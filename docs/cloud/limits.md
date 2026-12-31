@@ -64,6 +64,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `budgets.mine` (GET /api/v1/orgs/:orgId/budgets/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.people` (GET /api/v1/orgs/:orgId/budgets/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
 | `budgets.update` (PATCH /api/v1/orgs/:orgId/budgets/:budgetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `chatMoves.ask` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.begin` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.drop` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.finish` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/finish) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.part` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/parts/:part) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
+| `chatMoves.targets` (POST /api/v1/orgs/:orgId/chat-moves/targets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.estimate` (POST /api/v1/orgs/:orgId/code-searches/estimate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.get` (GET /api/v1/orgs/:orgId/code-searches/:searchId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
@@ -272,6 +279,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.list` (GET /api/v1/orgs/:orgId/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.containers.get` (GET /api/v1/orgs/:orgId/settings/containers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
+| `orgs.containers.set` (PUT /api/v1/orgs/:orgId/settings/containers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `orgs.coworkSpecs.get` (GET /api/v1/orgs/:orgId/settings/cowork-specs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `orgs.coworkSpecs.set` (PUT /api/v1/orgs/:orgId/settings/cowork-specs) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `orgs.create` (POST /api/v1/orgs) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -303,6 +312,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.rights` (GET /api/v1/orgs/:orgId/members/:userId/rights) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.people.change` (POST /api/v1/orgs/:orgId/people/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.file` (GET /api/v1/orgs/:orgId/people/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.get` (GET /api/v1/orgs/:orgId/people/:userId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.list` (GET /api/v1/orgs/:orgId/people) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
+| `orgs.people.setShown` (PUT /api/v1/orgs/:orgId/people/shown) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SEE-5 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.push.get` (GET /api/v1/orgs/:orgId/settings/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
@@ -347,6 +361,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `pullRequests.commits` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/commits) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.differences` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/differences) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.explain` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.explanation` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.files` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/files) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.find` (GET /api/v1/orgs/:orgId/pull-requests/find) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.list` (GET /api/v1/orgs/:orgId/pull-requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.look` (POST /api/v1/orgs/:orgId/pull-requests/look) | person | 12 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.picture` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/picture) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.readFiles` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/read-files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.search` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/search) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `push.arrived` (POST /api/v1/push/arrived) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
@@ -382,7 +408,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `roles.take` (DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.update` (PATCH /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `runner.aiSettings` (GET /internal/v1/runner/ai-settings) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `runner.chatMoves.content` (GET /internal/v1/runner/chat-moves/:moveId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-5 |
 | `runner.codeIndex.report` (POST /internal/v1/runner/code-index) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
+| `runner.data` (POST /internal/v1/runner/data) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -479,7 +508,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `sourceSignIns.listSources` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
-| `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.apply` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachmentPage` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.attachments` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
@@ -509,7 +539,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.shares` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.steps` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-1 |
 | `specs.agentChats.stopHelper` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
-| `specs.agentChats.takeBack` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.takeBack` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.takeBack` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.unshare` (DELETE /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.update` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentJobs.cancel` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
@@ -1389,12 +1420,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.areaStep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-4 |
 | `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
+| `specs.projects.copyRest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | #2408 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.firstSteps` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/first-steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.home` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/home) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ACC-3 |
+| `specs.projects.keepCopy` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #2408 |
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.listArchived` (GET /api/v1/orgs/:orgId/archived-spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.menuCounts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1448,9 +1481,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.documents` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.known` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-start) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.mergeAreas` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/merge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
-| `specs.recovery.newProduct` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-new-product) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.pause` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.report.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/report/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
@@ -1560,13 +1593,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleReasons.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
 | `specs.ruleReasons.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
 | `specs.ruleReasons.wishes` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/wishes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleSamples.bringFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.decideFile` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.dropFile` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.files` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.grade` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules/:ruleId/grade) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.next` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/next) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.plan` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.takeFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.takeFileBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.workbook` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/workbook) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleVerdicts.code` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/code) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
@@ -2035,6 +2076,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.examples` (GET /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.file` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.goBack` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.measure` (POST /api/v1/orgs/:orgId/studio/content-rules/measures) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.measures` (GET /api/v1/orgs/:orgId/studio/content-rules/measures) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.page` (GET /api/v1/orgs/:orgId/studio/content-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.refuse` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.runExamples` (POST /api/v1/orgs/:orgId/studio/content-rules/examples/run) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -2449,6 +2492,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `ticketStarts.list` (GET /api/v1/orgs/:orgId/ticket-starts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
+| `ticketStarts.read` (GET /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
+| `ticketStarts.update` (PATCH /api/v1/orgs/:orgId/ticket-starts/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
+| `ticketStarts.updateWriting` (PATCH /api/v1/orgs/:orgId/ticket-starts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-7 |
+| `usage.containers` (GET /api/v1/orgs/:orgId/usage/containers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-5 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -2605,6 +2653,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `chatMoves.ask` | request | 2 MiB | — | 413 `payload_too_large` | CLI-5 |
+| A request body of `chatMoves.part` | request | 5 MiB | — | 413 `payload_too_large` | CLI-5 |
 | A request body of `environments.create` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `environments.update` | request | 256 KiB | — | 413 `payload_too_large` | MCH-3 |
 | A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
@@ -2630,6 +2680,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `relay.systems` | request | 2 MiB | — | 413 `payload_too_large` | MCH-12 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
+| A request body of `runner.data` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
+| A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
@@ -2727,6 +2779,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.requirementCases.put` | request | 512 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.ruleSamples.bringFile` | request | 10 MiB | — | 413 `payload_too_large` | OLD-5 |
 | A request body of `specs.sentPages.send` | request | 256 KiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.sentPages.take` | request | 1 MiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.severalAnswers.offer` | request | 512 KiB | — | 413 `payload_too_large` | NXT-2 |
@@ -2921,6 +2974,19 @@ An app that runs in a workspace, at an address of its own ([previews.md](preview
 | One comment, and its picture | comment | 2,000 characters and 1,500,000 bytes | — | 422 `validation_failed`; the page makes the picture smaller first | SHW-2 |
 | Time until an app that is started again must answer | start | 15 min | — | the page says that nothing answers; whoever may change the workspace starts it again | SHW-2 |
 
+## Chats that move
+
+A chat that a person sends from their computer into a workspace ([move-a-chat.md](move-a-chat.md)). Counted together over all copies of platform-api.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| One move | move | 500 MiB | — | the desktop app says it before sending; 400 `validation_failed` | CLI-5 |
+| Moves that are under way | person | 3 | at once | 429 `rate_limited` (`details.reason`: `too_many_under_way`) | CLI-5 |
+| Moves that begin | person and organisation | 30 | 1 hour | 429 `rate_limited` (`details.reason`: `hourly`) | CLI-5 |
+| One part of a move | part | 5 MiB | — | 400 `bad_request` (`details.reason`: `part_size`) | CLI-5 |
+| How long what was sent is kept | move | 1 day | — | the move ends (`expired`) and what was sent is deleted | CLI-5 |
+| Folders of a chat, and commits asked for in each | request | 50 and 400 | — | 400 `validation_failed` | CLI-5 |
+
 ## Storage
 
 Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
@@ -2944,6 +3010,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `old_system_file` | object | 500 MiB, kept 30 days | — | 413 `payload_too_large` | OLD-7 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
+| One object of class `chat_move` | object | 500 MiB, kept 1 day | — | 413 `payload_too_large` | CLI-5 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
@@ -2998,6 +3065,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
 | Rules drawn for a sample of an old system; people who grade one | sample | 2,500; 100 | — | a sample never asks for more rules; 400 `validation_failed` for more people | OLD-5 |
 | A drawn rule that is kept for the person who has it before them | person and sample | one rule | 15 minutes | somebody else gets it; the answer of the first person still counts as a second one | OLD-5 |
+| A table with verdicts of experts that somebody brings back; its rows with something in them | request | 10 MiB; 5,000 | — | refused, with what to do (`details.reason`) | EAS-6 |
+| Tables with verdicts that one sample keeps | sample | 200 | — | 409 `conflict` with `details.reason` `file_many` | EAS-6 |
 | Characters of a meeting that are read at once for what was decided | agent job | 32,000 | — | the next part is a job of its own | KNW-4 |
 | Parts of a meeting that are read | file and project | 16 | — | the rest is not read, and the panel says so | KNW-4 |
 | Decisions, things to do and what was only talked about of a meeting | file and project | 400, 40 of one part | — | the rest is left out, and the panel says how many | KNW-4 |
@@ -3780,6 +3849,24 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Edits held while the database cannot be written | platform-api instance | 16 MiB (`SPECS_COLLAB_MAX_BUFFERED_BYTES`) | at once | the rooms close with 4503; browsers keep the edits and send them again | SPC-02 |
 | A co-editing socket without messages | connection | 30 min (`SPECS_COLLAB_IDLE_CLOSE_SECONDS`) | — | the socket closes with 4408 | SPC-02 |
 | Offline edits sent without asking | person | 14 days (`SPECS_COLLAB_OFFLINE_MAX_DAYS`) | — | older offline edits wait for the person to send or discard them | SPC-02 |
+
+## Pull requests to read
+
+PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pull requests and the page that shows one.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Repositories whose open pull requests are listed | organisation | 1,000 | — | those with the newest pushes are listed | PRQ-4 |
+| Open pull requests that are listed | repository | 500 | — | those that changed last are listed | PRQ-4 |
+| Changed files that the page shows | pull request | 1,000 | — | the page says that there are more, with a link to the Git host | PRQ-4 |
+| Commits that the page shows | pull request | 500 | — | the same | PRQ-4 |
+| The difference that is shown | file | 400,000 characters | — | it ends there, and the page says so | PRQ-4 |
+| Files whose differences are read at once | question | 20 | — | 400 `validation_failed` | PRQ-4 |
+| Places that a search finds | pull request | 200 | — | the first ones are shown, and the page says that there are more | PRQ-4 |
+| Changed lines that the model gets for an explanation | pull request | 140,000 characters, and 30,000 of a file | — | the files where a mistake matters most are shown to it, and the page says how many were not | PRQ-4 |
+| How long the answer of the model may be | explanation | 8,000 tokens | — | it is asked once more, then the page says that there is none | PRQ-4 |
+| Explanations that a person asks for | person | 20 | 1 minute | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| A picture that is shown | file | 5,000,000 bytes | — | the page says that it is too large, with a link to the Git host | PRQ-4 |
 
 ## Wikis of repositories
 

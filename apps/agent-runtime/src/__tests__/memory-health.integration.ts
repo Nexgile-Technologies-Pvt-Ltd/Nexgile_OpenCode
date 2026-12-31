@@ -62,7 +62,7 @@ const textsOf = (findings: Array<{ entries: Array<{ text: string }> }>): string[
 
 test('nothing waits before the first look, and it says when the next one is', async () => {
   const health = await get('/memory-health')
-  expect(health).toMatchObject({ open: { same: 0, against: 0, old: 0, no_source: 0, left: 0 }, undecided: 0, isLooking: false, rules: { at: '02:00', days: 30, usd: 0.5 }, timeZone: 'Europe/Berlin' })
+  expect(health).toMatchObject({ open: { same: 0, against: 0, old: 0, no_source: 0, left: 0 }, undecided: 0, notRead: 0, isLooking: false, rules: { at: '02:00', days: 30, usd: 0.5 }, timeZone: 'Europe/Berlin' })
   await until('the night is known', async () => (await get('/memory-health')).nextAt !== null)
   expect(await get('/memory-findings?what=same')).toEqual({ findings: [], next: null, timeZone: 'Europe/Berlin' })
 })

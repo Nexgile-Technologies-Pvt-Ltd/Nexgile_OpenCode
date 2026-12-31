@@ -25,6 +25,8 @@
 export interface CopySource {
   orgId: string
   workspaceId: string
+  /** The disk of a build (MCH-3): new workspaces get everything that it installed. Without it: for a thread's machine. */
+  isEnvironment?: boolean
 }
 
 export interface StartedCopy {

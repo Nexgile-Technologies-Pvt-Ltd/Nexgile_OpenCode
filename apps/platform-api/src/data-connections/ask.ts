@@ -15,6 +15,7 @@
 import { SqlFailure, type RawAnswer } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import type { OrgTx } from '@nexgile/db'
+import { bytesInWords } from '@nexgile/shared/databases'
 import type { DataEstimate, DataPrice, DataReason, DataRows } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { beginCheck } from './check.ts'
@@ -33,6 +34,8 @@ export interface Asking {
   manages: boolean
   workspaceId: string | null
   sessionId: string | null
+  /** For a chat: whether the person is still in its workspace. */
+  isHere?: (tx: OrgTx) => Promise<boolean>
   title: string
   statement: string
 }
@@ -53,13 +56,6 @@ const HOUR_MS = 3600_000
 export const usdOf = ({ perTerabyte, perHour }: DataPrice, bytes: number | null, ms: number | null): number | null => {
   const parts = [perTerabyte === null || bytes === null ? null : (perTerabyte * bytes) / TERABYTE, perHour === null || ms === null ? null : (perHour * ms) / HOUR_MS].filter((part) => part !== null)
   return parts.length === 0 ? null : Math.round(parts.reduce((sum, part) => sum + part, 0) * 1e6) / 1e6
-}
-
-/** `5 TB`, `1.5 GB`. */
-export function bytesInWords(bytes: number): string {
-  const units = ['bytes', 'KB', 'MB', 'GB', 'TB', 'PB']
-  const at = bytes < 1000 ? 0 : Math.min(units.length - 1, Math.floor(Math.log10(bytes) / 3))
-  return `${(bytes / 1000 ** at).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${units[at]}`
 }
 
 /** Why a question got no answer, for whoever asked. */
@@ -94,8 +90,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number): NoAn
 
 const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
-  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Data.'
-  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Data.' : null
+  if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. An administrator sees why under Settings, Databases.'
+  return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. An administrator checks it under Settings, Databases.' : null
 }
 
 /** What the check of a statement has to know: every table that it can be about. */
@@ -115,8 +111,8 @@ function whyClosed(tables: readonly store.TableRow[]): NoAnswer | null {
   if (!closed) return null
   const name = `${closed.schema}.${closed.name}`
   return closed.state === 'look_at_view'
-    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Data.`)
-    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Data.`)
+    ? new NoAnswer('refused', 'look_at_view', `The view "${name}" can show columns that are hidden. An administrator looks at it first, under Settings, Databases.`)
+    : new NoAnswer('refused', 'lost_rule', `In the table "${name}" a column that was hidden is not there any more, so it can have another name now. An administrator says which, under Settings, Databases.`)
 }
 
 interface Read {
@@ -157,7 +153,7 @@ async function stated(env: DataEnv, orgId: string, { row, sql, paths }: Read, si
 
 /** Whether it fits into the limits of a question. The day is looked at where the question is written down. */
 function overQuestion({ limits }: store.ConnectionRow, bytes: number | null): NoAnswer | null {
-  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Data.')
+  if (bytes === null) return limits.asksWithoutEstimate ? null : new NoAnswer('over_limit', 'no_estimate', 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. An administrator can allow it under Settings, Databases.')
   return bytes > limits.bytes ? new NoAnswer('over_limit', 'bytes', `This question would read ${bytesInWords(bytes)}, and the limit of the connection for one question is ${bytesInWords(limits.bytes)}. It was not asked. Ask for fewer days or fewer columns.`, bytes) : null
 }
 function overDay({ limits }: store.ConnectionRow, before: number, bytes: number | null): NoAnswer | null {
@@ -204,6 +200,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     if (before.person.id !== userId || before.connectionId !== asking.connectionId) throw new ApiError('conflict', 'Another question has this id.')
     return { question: before, answer: null }
   }
+  const maySee = async (tx: OrgTx): Promise<boolean> => (await store.mayStillAsk(tx, row, userId)) && (asking.isHere === undefined || (await asking.isHere(tx)))
   const at = new Date(env.now())
   const entry = (more: Pick<store.NewQuestion, 'state' | 'tables' | 'statedBytes'> & Partial<store.NewQuestion>): store.NewQuestion => ({
     id: questionId, connectionId: row.id, connectionName: row.name, userId, workspaceId: asking.workspaceId, sessionId: asking.sessionId, title: asking.title, statement: asking.statement, at, ...more,
@@ -250,7 +247,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
 
   const stop = new AbortController()
   const seen = setInterval(() => {
-    env.db.withOrg(orgId, async (tx) => (await store.questionIsWaitedFor(tx, questionId, new Date(env.now()))) && store.mayStillAsk(tx, row, userId), { name: 'data.waited_for' })
+    env.db.withOrg(orgId, async (tx) => (await store.questionIsWaitedFor(tx, questionId, new Date(env.now()))) && maySee(tx), { name: 'data.waited_for' })
       .then((goesOn) => { if (!goesOn) stop.abort() })
       // the database of the platform is away for a moment: the question goes on
       .catch(() => undefined)
@@ -280,7 +277,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {
     return env.db.withOrg(orgId, async (tx) => {
       // somebody took the right away, hid a column or paused the connection while it ran
-      const isGiven = given !== null && (await store.mayStillAsk(tx, row, userId))
+      const isGiven = given !== null && (await maySee(tx))
       const no = why ?? (isGiven ? null : new NoAnswer('stopped', 'stopped', CHANGED, bytes))
       const readBytes = given?.used?.readBytes ?? null
       const took = given?.used?.ms ?? ms

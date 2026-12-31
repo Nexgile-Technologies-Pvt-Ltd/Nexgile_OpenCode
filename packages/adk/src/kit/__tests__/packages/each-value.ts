@@ -5,7 +5,7 @@
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
 import { CONTENT_HARMS, CONTENT_SHAPES, ORDER_MARKS, QUESTION_IDS, questionOf, SETS_WITH_QUESTIONS } from '@nexgile/agent-spec/content-rules'
-import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, date, dateTime, document, email, example, fields, file, fromPerson, judge, judgeProgram, kept, link, list, money, number, object, optional, otherAgent, read, role, rule, sql, template, testCase, text, time, wish, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language, RuleSpec, Shape } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, JUDGE_PERSONAL, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -132,6 +132,24 @@ export const manyRows = [
     rows: [{ id: 'few', when: { count: { atMost: 9 } }, then: { shelf: 1, cold: true, side: 'left' } }, { id: 'all', when: {}, then: { shelf: 2, cold: false, side: 'right' } }],
   }),
 ]
+/** Variants that are chosen by a number, and by yes and no, one without "otherwise", and one whose row asks for less than that of the basis. The package `countries` has the others. */
+export const variants = [
+  some('by-count', { yes: 'boolean' }, {
+    rows: [{ id: 'some', when: { count: { atMost: 9 } }, then: { yes: true } }], otherwise: { yes: false },
+    variants: {
+      by: 'count', whenNone: 'basis',
+      of: [{ id: 'three', values: [3], cells: { some: { when: { count: null }, note: 'Three always fit.', basis: { when: { count: { atMost: 9 } } } } }, otherwise: null, state: 'approved' }],
+    },
+  }),
+  rule('by-spare', {
+    input: { spare: 'boolean', count: 'integer' }, output: { yes: 'boolean' },
+    table: {
+      rows: [{ id: 'all', when: {}, then: { yes: true } }],
+      variants: { by: 'spare', of: [{ id: 'new', values: [false], cells: { all: { when: { count: { atMost: 9 } }, basis: { when: { count: null } } } }, otherwise: { then: { yes: false } }, state: 'approved' }] },
+    },
+    state: 'approved', ...OWNED, source: FOUND,
+  }),
+]
 
 const COMMON = {
   object: part,
@@ -248,6 +266,13 @@ export const waits = testCase('waits', {
 // --- Judges ----------------------------------------------------------------------------------------------------------------------------------
 
 export const ready = READY_JUDGES.map((id) => judge(id, { ready: id, version: 1 }))
+/** Every kind of value that a program of one's own can have. */
+export const byProgram = judge('by-program', {
+  code: {
+    program: judgeProgram('by-program', { language: 'javascript', text: "export const judge = (seen, { most, isStrict, words, unit }) => ({ mark: isStrict && words.length > most ? 'wrong' : 'right', reason: unit })\n" }),
+    values: { most: 3, isStrict: true, words: ['part', 'box'], unit: 'words' },
+  },
+})
 /** The ready groups that `lending` does not compare, and every test of the agent as a case. */
 export const sameForAll = testCase('same-for-all', { agent: keeper, input: { partId: 'Anna Berger' }, expect: { alike: { person: { name: 'Anna Berger', address: 'Berger' }, compare: ['address', 'name'], cases: 'all' } } })
 /** A flag, and a cell with nothing in it. */
@@ -292,5 +317,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...wishes],
+  contents: [byProgram, store, boxes, howManyBoxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })

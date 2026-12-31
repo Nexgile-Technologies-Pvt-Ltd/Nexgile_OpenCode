@@ -19,6 +19,8 @@ export interface KeptSource {
   key: string
   name: string
   marker: string | null
+  /** The question or one of the sources has the key as a word of its own (S3 for a store of files): only in square brackets it is this source. */
+  isWord?: true
 }
 
 /** What one model said, and what it cost. `said` null: nothing usable, and why. */

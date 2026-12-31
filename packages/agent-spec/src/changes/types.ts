@@ -14,7 +14,7 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 /** Something inside a file that has a name of its own: a step, a branch, a row of a table, a field. */
 export interface Thing {
-  what: 'step' | 'trigger' | 'branch' | 'class' | 'row' | 'form_field' | 'connection' | 'model' | 'kept' | 'statement' | 'thing' | 'fact' | 'field' | 'input' | 'output' | 'items'
+  what: 'step' | 'trigger' | 'branch' | 'class' | 'row' | 'variant' | 'form_field' | 'connection' | 'model' | 'kept' | 'statement' | 'thing' | 'fact' | 'field' | 'input' | 'output' | 'items'
   id?: string
   title?: string
 }

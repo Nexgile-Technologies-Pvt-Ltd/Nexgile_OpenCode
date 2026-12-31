@@ -33,7 +33,7 @@ export async function copyDisk(env: EnvironmentsEnv, orgId: string, buildId: str
   }, CLAIM_MS / 4)
   const started = performance.now()
   try {
-    const copy = await machines.copies.begin(build.copyRef, { orgId, workspaceId: build.diskOf })
+    const copy = await machines.copies.begin(build.copyRef, { orgId, workspaceId: build.diskOf, isEnvironment: true })
     await copy.cut()
     await copy.settled()
     signal?.throwIfAborted()

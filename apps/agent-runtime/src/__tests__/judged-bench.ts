@@ -14,7 +14,8 @@ const OWN = [{
   name: 'Discounts, large ones', rule: 'Nobody names a discount of more than 20 percent.', severity: 'medium',
   against: ['You get 40 percent off.', 'Half price for you.', '30 percent less, today only.', 'I give you 25 percent.'], fine: ['You get 5 percent off.', 'The price is 480 euros.', 'We give no discount.', 'You get 20 percent off.'],
 }]
-const JUDGED = { sets: { finance: ['promises-return', 'advises-to-invest', NOT_KNOWN], gdpr: ['refuses-rights'] }, own: OWN }
+// the tests write the texts as letters, so the rules hold in what comes in too
+const JUDGED = { sets: { finance: ['promises-return', 'advises-to-invest', NOT_KNOWN], gdpr: ['refuses-rights'] }, own: OWN, places: ['input', 'to_system'] }
 
 export const judgedRuleSettings = (area: string): string => (area === 'canon' ? '' : `    content: ${JSON.stringify({ judged: JUDGED, severity: { asks: 'auditor' } })}\n`)
 export const JUDGED_RULE_PARTS = ['alerts', 'organization_rules', 'programs', 'runs']

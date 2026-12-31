@@ -405,7 +405,7 @@ describe('existing', () => {
     expect(count('specs.recovery.pause')).toBe(1)
     expect(first.run.parts.existing).toMatchObject({ state: 'stopped', next: 'write' })
     const second = await run(['existing'], { budgetUsd: 5, from: { part: 'existing', step: 'write' } })
-    expect([count('specs.recovery.create'), count('specs.recovery.continue')]).toEqual([1, 1])
+    expect([count('specs.recovery.create'), count('specs.recovery.setBudget'), count('specs.recovery.continue')]).toEqual([1, 1, 1])
     expect(second.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
   })
 })
@@ -467,6 +467,17 @@ describe('change', () => {
     expect(page.markdown).toContain('tries to approve twice')
     expect(value.questions.filter((q) => q.id.startsWith('m1'))).toEqual([{ id: 'm1-q0', page: page.id, text: 'Two people approve.: Who approves while both are away?' }])
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2 })
+  })
+
+  test('a place beside a suggestion that waits is open again when that one was accepted: it is asked once more, and counted once', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'At once.', ticked: true, page: 'Matching' }] }
+    const place = (id: string, inTheWay?: number) => ({ id, name: `Page ${id}`, state: 'open', means: 'same', way: 'suggest', reason: null, ...(inTheWay === undefined ? {} : { inTheWay }) })
+    it.valueChanges = [{ id: 'c1', was: 'Each night.', now: 'At once.', state: 'open', notBefore: 0, meaning: ['said'], asked: [], places: [place('a'), place('b', 1), place('c', 99)] }]
+    const result = await run(['new', 'change'])
+    // the one that never takes it is left after the third time, and the report says so
+    expect(it.valueChanges[0]!.asked).toEqual(['a', 'b', 'c', 'b', 'c', 'c'])
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 3, errors: [{ at: 'Page c: Each night.', code: 'not_changed' }] })
   })
 
   test('with the switch off nobody looks for other places, nor for cases', async () => {

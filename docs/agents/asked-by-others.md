@@ -23,7 +23,7 @@ Each change needs a reason, and stands in the record of the area. Everything is 
 | An access key | `Authorization: Bearer <key>` | A partner outside your company |
 | A program of your sign-in service | A token that the service gives it (OAuth 2.0, client credentials). Nobody hands over a key | Another department, and programs that come in the name of a person |
 
-A key with this role can ask agents, and do nothing else: every route of the REST API refuses it. For the second way, the settings say what the tokens are made for ([runtime.md](runtime.md#settings)):
+A key with this role can ask agents, and do nothing else: every route of the REST API refuses it. A [key for one example](ready-code.md#a-key-for-one-example) asks one agent alone, and can speak in the name of whoever made it. For the second way, the settings say what the tokens are made for ([runtime.md](runtime.md#settings)):
 
 ```yaml
 signIn:

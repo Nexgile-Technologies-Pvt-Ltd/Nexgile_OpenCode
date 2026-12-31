@@ -10,11 +10,13 @@
  *
  * SPJ-1: **Copy project** (`project-copy.ts`) needs both: the source project's `specs.project.view` (any role on it)
  * and the organisation's `specs.project.create`; the copy record of a project is read with `specs.project.view` on
- * it.
+ * it. #2408: what a copy that stopped did not come to is copied by whoever may archive the new project
+ * (`specs.project.delete`), may still make projects, and can open the old one; the first alone lets it stay as it is.
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, anyProjectResource, OWN_AUDIT, projectDetailJson, projectJson, projectKeyResource, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
@@ -23,7 +25,8 @@ import { archiveProject, createProject, getProject, purgeDateOf, restoreProject,
 import { automationsEnvOf } from '../automations/routes.ts'
 import { mayCreateProjects } from './authz.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
-import { copyJson, copyOfProject, copyProject, copyRecord } from './project-copy.ts'
+import { copyProject, copyRecord, copyTheRest, keepAsItIs, type CopyEnv } from './project-copy.ts'
+import { copyJson, copyOfProject } from './project-copy-record.ts'
 
 type R = typeof SPECS_ROUTES
 type ProjectRoutes =
@@ -37,11 +40,18 @@ type ProjectRoutes =
   | 'specs.projects.listArchived'
   | 'specs.projects.copy'
   | 'specs.projects.copyRecord'
+  | 'specs.projects.copyRest'
+  | 'specs.projects.keepCopy'
 
 /** SPJ-1: a copy writes a whole project, so a person makes at most 10 an hour (on top of the write limit). */
 const COPIES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 
 export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes> {
+  const copyEnv = (ctx: RequestContext): CopyEnv => {
+    if (!ctx.org || !mayCreateProjects(ctx.org.standing)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
+    const automations = { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }), log: ctx.log }
+    return { db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx), automations, log: ctx.log }
+  }
   return {
     'specs.projects.list': {
       // Every member may list; the list holds only the projects their effective role lets them view.
@@ -49,8 +59,8 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        const page = await listViewableProjects(tx, actorOf(ctx).userId, role, query)
+        const { tx, standing } = orgScope(ctx)
+        const page = await listViewableProjects(tx, actorOf(ctx).userId, standing, query)
         return { items: page.items.map((i) => ({ ...projectJson(i.project), ...(i.switchedOff ? { switchedOff: i.switchedOff } : {}), myRole: i.myRole, specsCount: i.specsCount, featuresCount: i.featuresCount, lastActivityAt: i.lastActivityAt.toISOString() })), nextCursor: page.nextCursor }
       },
     },
@@ -74,10 +84,9 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: COPIES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        if (!ctx.org || !mayCreateProjects(ctx.org.role)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
+        const env = copyEnv(ctx)
         const actor = actorOf(ctx)
-        const automations = { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }), log: ctx.log }
-        const made = await copyProject({ db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx), automations, log: ctx.log }, actor, params.orgId, params.projectId, body)
+        const made = await copyProject(env, actor, params.orgId, params.projectId, body)
         traceProject(ctx, made.projectId)
         const copy = await copyRecord(deps.db, params.orgId, actor.userId, made.copyId)
         const project = await deps.db.withOrg(
@@ -89,7 +98,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
           },
           { userId: actor.userId, name: 'specs.project_copy.answer' },
         )
-        return { project, copy: copyJson(copy) }
+        return { project, copy: copyJson(copy, env.specs.now()) }
       },
     },
 
@@ -100,7 +109,30 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       async handle(ctx, { params }) {
         const row = await copyOfProject(orgScope(ctx).tx, params.projectId)
         if (!row) throw new ApiError('not_found', 'This project was not made as a copy of another one.')
-        return copyJson(row)
+        return copyJson(row, specsContext(deps, ctx).now())
+      },
+    },
+
+    'specs.projects.copyRest': {
+      authz: { action: 'specs.project.delete', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: COPIES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const env = copyEnv(ctx)
+        const actor = actorOf(ctx)
+        traceProject(ctx, params.projectId)
+        const copy = await copyRecord(deps.db, params.orgId, actor.userId, await copyTheRest(env, actor, params.orgId, params.projectId))
+        return copyJson(copy, env.specs.now())
+      },
+    },
+
+    'specs.projects.keepCopy': {
+      authz: { action: 'specs.project.delete', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const specs = specsContext(deps, ctx)
+        return copyJson(await keepAsItIs(orgScope(ctx).tx, { specs }, actorOf(ctx), params.projectId), specs.now())
       },
     },
 
@@ -112,7 +144,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         const { tx } = orgScope(ctx)
         const project = await getProject(tx, params.projectId)
         if (!project) throw new ApiError('not_found')
-        return projectDetailJson(tx, actorOf(ctx).userId, project)
+        return projectDetailJson(tx, actorOf(ctx).userId, project, specsContext(deps, ctx).now())
       },
     },
 
@@ -125,7 +157,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         const project = await getProjectByKey(tx, params.key)
         if (!project) throw new ApiError('not_found')
         traceProject(ctx, project.id)
-        return projectDetailJson(tx, actorOf(ctx).userId, project)
+        return projectDetailJson(tx, actorOf(ctx).userId, project, specsContext(deps, ctx).now())
       },
     },
 
@@ -171,8 +203,8 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        const page = await listArchivedProjects(tx, actorOf(ctx).userId, role, query, deps.now(), SPECS_RETENTION_DAYS * 86_400_000)
+        const { tx, standing } = orgScope(ctx)
+        const page = await listArchivedProjects(tx, actorOf(ctx).userId, standing, query, deps.now(), SPECS_RETENTION_DAYS * 86_400_000)
         return {
           items: page.items.map((i) => ({
             ...projectJson(i.project),

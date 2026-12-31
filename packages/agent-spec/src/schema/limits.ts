@@ -204,6 +204,8 @@ export const PACKAGE_LIMITS = {
   sources: 20,
   /** Rows of one decision table. */
   rows: 1_000,
+  /** Variants of one decision table, such as one for each country. */
+  variants: 200,
   /** Rows that one read may ask for. */
   readRows: 1_000,
   /** Files that one read may ask for. */

@@ -24,7 +24,7 @@ import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceKind, WorkspaceMemberRole } from '@nexgile/platform-client'
+import { canWorkIn, type Member, type Workspace, type WorkspaceAccessEntry, type WorkspaceKind, type WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
@@ -122,7 +122,7 @@ interface RowChanges {
 export default function WorkspacesPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
+  const specsAllowed = canSeeSpecsAgentWorkspaces(org)
   const studioOn = useSetFlag('studio.enabled', org.orgId)
   const reviewOn = useSetFlag('cloud.auto_review', org.orgId)
   const searchOn = useSetFlag('cloud.weakness_search', org.orgId)
@@ -145,7 +145,7 @@ export default function WorkspacesPage() {
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.workspaces.title')}>{t('web.settings.workspaces.description')}</SettingsPageHeading>
-        {canCreateWorkspace(org.role) && (
+        {canCreateWorkspace(org) && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>
             <Plus aria-hidden="true" className="size-4" />
             {t('cloud.agents.newWorkspace')}
@@ -472,7 +472,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       className: 'text-right',
       cell: ws => (
         <div className="flex flex-wrap gap-1.5 empty:hidden xl:justify-end min-[90rem]:flex-nowrap min-[90rem]:whitespace-nowrap">
-          {workspaceControls(ws, org.role).map(control => (
+          {workspaceControls(ws, org).map(control => (
             <SecondaryButton
               key={control}
               className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -560,10 +560,11 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
   const [removing, setRemoving] = useState<string | null>(null)
 
   const members = state?.members ?? []
-  const orgRoleOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())?.role
+  const memberOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())
   const addable = state ? addableMembers(members, state.access) : []
   const chosen = addable.find(m => m.userId === person)
-  const addRoles = accessRoleOptions(chosen?.role)
+  const onlyLooks = !!chosen && !canWorkIn(chosen, 'cowork')
+  const addRoles = accessRoleOptions(chosen ?? undefined)
   const addRole = addRoles.includes(role) ? role : addRoles[0]!
 
   function entryName(entry: WorkspaceAccessEntry): string {
@@ -659,7 +660,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                 const name = entryName(entry)
                 const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
                 const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members, t('web.settings.members.unnamed'))
-                const options = accessRoleOptions(orgRoleOf(entry.userId))
+                const options = accessRoleOptions(memberOf(entry.userId))
                 return (
                   <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
                     <div className="flex min-w-0 flex-col">
@@ -728,7 +729,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       id={`${id}-role`}
                       value={addRole}
                       disabled={busy}
-                      aria-describedby={chosen?.role === 'viewer' ? `${id}-viewer-only` : undefined}
+                      aria-describedby={onlyLooks ? `${id}-viewer-only` : undefined}
                       onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
                       className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
                     >
@@ -740,7 +741,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                   </PrimaryButton>
                 </div>
               )}
-              {chosen?.role === 'viewer' && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
+              {onlyLooks && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
             </div>
           )}
           {notice && <Notice tone="info">{notice}</Notice>}

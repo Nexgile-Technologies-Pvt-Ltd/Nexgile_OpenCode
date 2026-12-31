@@ -1,7 +1,7 @@
 /** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, AUDITOR_ACTIONS, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, DEFAULT_OAUTH_SCOPES, FIRST_PARTY_ONLY_OAUTH_SCOPES, OAUTH_SCOPES, ORG_ROLES, type OrgRole, rightOf, ROUTES, scopeFits } from '@nexgile/platform-client'
 import { isAction } from '../actions.ts'
 import { POLICY, roleAllows } from '../policy.ts'
 import { actionsOfScopes, isOAuthScope, isScope, OAUTH_SCOPE_ACTIONS, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
@@ -63,8 +63,16 @@ describe('scope registry', () => {
       const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
       expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
       expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
-      // an auditor has it with any role when every action of it is an auditor's
-      expect([info.scope, info.auditor === true]).toEqual([info.scope, SCOPES[info.scope].every((a) => AUDITOR_ACTIONS.includes(a))])
+      // CTL-3: what somebody needs one of to choose it, whichever role gives it to them
+      expect([info.scope, info.opens]).toEqual([info.scope, restricted.length === 0 ? undefined : restricted])
+      expect([info.scope, scopeFits(info, { role: lowest as OrgRole })]).toEqual([info.scope, true])
+      for (const action of restricted) {
+        const right = rightOf(action)
+        if (right !== null) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [right] })]).toEqual([info.scope, true])
+      }
+      if (restricted.length > 0) expect([info.scope, scopeFits(info, { role: 'viewer', rights: [] })]).toEqual([info.scope, false])
+      // an auditor has the audit log's with any role
+      expect([info.scope, scopeFits(info, { role: 'viewer', auditor: true })]).toEqual([info.scope, restricted.length === 0 || info.scope === 'audit:read'])
     }
   })
 

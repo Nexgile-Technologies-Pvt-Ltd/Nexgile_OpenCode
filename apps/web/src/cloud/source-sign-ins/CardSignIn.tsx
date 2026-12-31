@@ -43,7 +43,8 @@ export function CardSignIn({ place: { client, orgId, workspaceId }, card, onSign
 
   return (
     <div className="mt-2.5 flex flex-col gap-2" data-card-sign-in="">
-      <div className="flex flex-wrap gap-2">
+      {/* one height for the web app's button and the shared app's beside it */}
+      <div className="flex flex-wrap gap-2 [&>button]:h-8">
         <OwnSignInButton state={card.isAgain ? 'ended' : 'none'} name={source.name} said={said} onSignIn={signIn} onSignOut={signIn} />
         {children}
       </div>

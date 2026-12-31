@@ -1281,7 +1281,7 @@ export interface ApiRoutes {
         usedAt: string | null
         uses: Array<{
           id: string
-          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
+          of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
           title: string
           page: string | null
           part: string | null
@@ -1447,7 +1447,7 @@ export interface ApiRoutes {
       usedAt: string | null
       uses: Array<{
         id: string
-        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report"
+        of: "connection" | "worker" | "mcp" | "site" | "other_agent" | "model" | "channel" | "event_address" | "memory" | "start" | "check" | "report" | "page_service"
         title: string
         page: string | null
         part: string | null
@@ -3595,7 +3595,7 @@ export interface ApiRoutes {
     query: {
       search?: string
       only?: "working"
-      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       before?: string
       limit?: number
     }
@@ -3605,7 +3605,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
         worker: {
           connection: string
           functions: Array<string>
@@ -3624,6 +3624,12 @@ export interface ApiRoutes {
           policies: Array<string> | null
           perMinute: number | null
         } | null
+        program: {
+          package: string
+          kind: "workflow" | "agent"
+          name: string
+          may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
+        } | null
         clientId: string | null
         createdBy: string
         createdByName: string | null
@@ -3636,7 +3642,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. A key of the role `program` does what one example needs, with one workflow or one agent, and does nothing else (docs/agents/ready-code.md); its rights `answer` and `talk`, and `tool` with an agent, are used in the name of the person who makes it. */
   'access_keys.create': {
     params: {
       area: string
@@ -3644,7 +3650,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard" | "program"
       worker?: {
         connection: string
         functions: Array<string>
@@ -3661,6 +3667,12 @@ export interface ApiRoutes {
       guard?: {
         policies: Array<string> | null
         perMinute: number | null
+      }
+      program?: {
+        package: string
+        kind: "workflow" | "agent"
+        name: string
+        may: Array<"start" | "files" | "ask" | "answer" | "talk" | "tool">
       }
       client?: {
         id: string
@@ -9567,7 +9579,8 @@ export interface ApiRoutes {
         actions: Array<{
           at: string
           action: string
-          key: string
+          about: Array<string>
+          key: string | null
           runId: string
           isSure: boolean
         }>
@@ -15279,7 +15292,10 @@ export interface ApiRoutes {
       }
       isCrowded: boolean
       isPart: boolean
-      at: string | null
+      at: Array<{
+        thing: string
+        place: string
+      }>
     }
   }
   /** The things of the picture as a list, or those of one place in it, each with how many of these facts name it. */
@@ -15450,6 +15466,7 @@ export interface ApiRoutes {
             }
             contradicts: boolean
           }
+          document: string
         }>
       }
       single: Array<{
@@ -17491,6 +17508,7 @@ export interface ApiRoutes {
         left: number
       }
       undecided: number
+      notRead: number
       lookedAt: string | null
       why: "no_money" | "no_price" | "no_model" | "away" | null
       isLooking: boolean
@@ -19574,6 +19592,14 @@ export interface ApiRoutes {
             message: string
           } | null
           at: string
+          ms: number
+          lines: Array<{
+            question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+            state: "yes" | "no" | "not_tested"
+            message: string | null
+            ms: number | null
+            at: string
+          }>
         }>
         good: number
         change: {
@@ -19605,6 +19631,11 @@ export interface ApiRoutes {
         reason: string
       }>
       labels: Array<string>
+      rules: {
+        labels: Array<string>
+        notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
       roles: Array<{
         role: string
         writes: boolean
@@ -20368,6 +20399,189 @@ export interface ApiRoutes {
       seen: number | null
     }
     answer: null
+  }
+  /** Asks a maker of models which ones it has, for a connection that nobody has saved, with sizes and prices from the list of this Runtime. The key is used for this question alone and goes in a header to the address of the connection. Nothing is saved. What the rules of the organisation forbid is not asked. */
+  'models.look_at_maker': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+    }
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks the maker behind a connection of the area which models it has now, with the key that the connection has. */
+  'models.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      state: "list" | "no_list" | "not_allowed" | "failed"
+      maker: "google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | null
+      today: string | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      models: Array<{
+        model: string
+        title: string | null
+        reads: number | null
+        answers: number | null
+        tools: boolean | null
+        shape: boolean | null
+        pictures: boolean | null
+        price: {
+          input: string
+          output: string
+          source: {
+            day: string
+            page: string
+          } | null
+        } | null
+        now: {
+          input: string
+          output: string
+          cacheRead: string
+          cacheWrite: string
+          above: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead: string
+            cacheWrite: string
+          }>
+        } | null
+        ends: string | null
+        onlyTries: boolean
+        isKnown: boolean
+        notAllowed: {
+          labels: Array<string>
+          makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+          places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+        } | null
+      }>
+      others: number
+      isWhole: boolean
+      provesKey: boolean
+    }
+  }
+  /** Asks one model of a connection that nobody has saved the questions of a test: whether it answers, calls a tool, answers in a shape, reads a picture, and sends its words while it writes them. Nothing of a case is in them. It costs a few tokens at the maker. The key is used for this alone, and nothing is saved. */
+  'models.try_model': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: Record<string, unknown>
+      keys: Record<string, string>
+      chosen: {
+        model: string
+        prices?: {
+          input: string
+          output: string
+          cacheRead?: string
+          cacheWrite?: string
+          above?: Array<{
+            inputTokens: number
+            input: string
+            output: string
+            cacheRead?: string
+            cacheWrite?: string
+          }>
+        }
+        contextTokens?: number
+        maxOutputTokens?: number
+        sees?: boolean
+      }
+    }
+    answer: {
+      state: "over" | "too_long" | "not_allowed"
+      notAllowed: {
+        labels: Array<string>
+        makers: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        places: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+      ms: number | null
+      version: string | null
+      costUsd: string | null
+      lines: Array<{
+        question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+        state: "yes" | "no" | "not_tested"
+        message: string | null
+        ms: number | null
+      }>
+    }
   }
   /** Sends a harmless and a harmful text to the service of a cloud that the settings file names, both made up, and says what it found in each. Nothing of a case is in them, and nothing is changed. The area does not have to ask this service yet. */
   'checks.test': {
@@ -25098,6 +25312,10 @@ export interface ApiRoutes {
         by: string | null
       }>
       hasTries?: boolean
+      throughKey?: {
+        id: string
+        name: string | null
+      }
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -25131,6 +25349,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26420,6 +26649,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -26542,6 +26782,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -27069,6 +27320,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -27624,6 +27886,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28087,6 +28360,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -28548,6 +28832,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29207,6 +29502,17 @@ export interface ApiRoutes {
         rules: Record<string, {
           title: string
           notes: Record<string, string>
+          variants?: {
+            by: {
+              field: string
+              title: string
+            }
+            of: Record<string, {
+              title: string
+              note?: string
+              notes: Record<string, string>
+            }>
+          }
         }>
         agents: Record<string, string>
         others?: Record<string, {
@@ -29324,6 +29630,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -29438,6 +29755,17 @@ export interface ApiRoutes {
           rules: Record<string, {
             title: string
             notes: Record<string, string>
+            variants?: {
+              by: {
+                field: string
+                title: string
+              }
+              of: Record<string, {
+                title: string
+                note?: string
+                notes: Record<string, string>
+              }>
+            }
           }>
           agents: Record<string, string>
           others?: Record<string, {
@@ -30766,6 +31094,88 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** What an example has to know that calls one workflow or one agent: its fields, its starts, the first question that it asks, where it is over A2A and over MCP, and what the caller may do with it. As the active release has it now, and never a value of a case. */
+  'ready_code.get': {
+    params: {
+      area: string
+    }
+    query: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      kind: "workflow" | "agent"
+      package: string
+      name: string
+      title: string
+      description: string | null
+      packageTitle: string
+      version: string
+      address: string
+      input: Record<string, unknown> | null
+      output: Record<string, unknown> | null
+      isNameTwice: boolean
+      starts: {
+        api: Array<string>
+        manual: Array<string>
+      }
+      needsPerson: boolean
+      question: {
+        title: string
+        to: string
+        form: Record<string, unknown>
+      } | null
+      workflows: Array<{
+        name: string
+        title: string
+      }>
+      a2a: {
+        isPartOn: boolean
+        isOpen: boolean
+        address: string | null
+        card: string | null
+        version: number
+        areaVersion: number
+        isAreaOpen: boolean
+        callers: Array<string>
+      }
+      tool: string
+      webhookHosts: Array<string> | null
+      hasFiles: boolean
+      hasChat: boolean
+      examples: Array<string>
+      may: {
+        start: boolean
+        talk: boolean
+        makeKey: boolean
+      }
+      administrators: Array<string>
+    }
+  }
+  /** The workflow as a tool, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. A call begins a run by the rules of `runs.start` and gives its result, or says after 20 seconds how it stands; a second tool says it later. */
+  'ready_tool.workflow': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
+  /** The agent as a tool, in the same way: a call says something to it in the name of the person who asks, or who has made the access key for it, and gives its answer. The conversation is one of this person in the Console too. */
+  'ready_tool.agent': {
+    params: {
+      area: string
+      package: string
+      name: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -31207,6 +31617,9 @@ models.list ~/models boua
 .connection ~/models/connections/{connection} a
 .save_connection =~/models/connections/{connection} a
 .give_key =~/models/connections/{connection}/key a
+.look_at_maker +~/models/look a
+.look_again +~/models/connections/{connection}/look a
+.try_model +~/models/try-unsaved a
 checks.test +~/checks/{check}/test a
 tools.list_changes ~/tool-changes
 .get_change ~/tool-changes/{package}/{kind}/{entry}
@@ -31389,4 +31802,7 @@ worker.next +/api/v1/worker/next -
 .hand_over +/api/v1/worker/calls/{ticket}/files - application/octet-stream
 workers.list ~/workers oaub
 door.mcp +/api/v1/door/mcp -
+ready_code.get ~/ready-code
+ready_tool.workflow +~/workflows/{package}/{name}/mcp * application/json
+.agent +~/agents/{package}/{name}/mcp * application/json
 `)

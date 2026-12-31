@@ -5,6 +5,7 @@
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
 import { auditOverviewHandlers } from './audit/overview/handlers.ts'
+import { containersHandlers } from './containers/handlers.ts'
 import { environmentHandlers } from './environments/handlers.ts'
 import { codeIndexHandlers } from './code-index/handlers.ts'
 import { codeIndexReportHandlers } from './code-index/report.ts'
@@ -30,12 +31,14 @@ import { emailSignInHandlers } from './modules/identity/email-handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
+import { orgPeopleHandlers } from './modules/orgs/people/routes.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { threadMachineHandlers } from './modules/runners/threads/handlers.ts'
 import { threadLineHandlers } from './modules/runners/threads/line-routes.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
+import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
 import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
@@ -86,6 +89,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { ticketStartHandlers } from './automations/ticket-starts/routes.ts'
 import { taskStartRunnerHandlers } from './cowork/task-starts/runner.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
@@ -167,8 +171,10 @@ import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
+import { pullRequestHandlers } from './pull-requests/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
+import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -176,6 +182,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...identityHandlers(deps),
     ...emailSignInHandlers(deps),
     ...orgHandlers(deps),
+    ...orgPeopleHandlers(deps),
     ...companyHandlers(deps),
     ...joinRequestHandlers(deps),
     ...roleRequestHandlers(deps),
@@ -195,6 +202,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...threadLineHandlers(deps),
     ...codeIndexHandlers(deps),
     ...environmentHandlers(deps),
+    ...containersHandlers(deps),
     ...codeIndexReportHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
@@ -238,9 +246,11 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...personGitRunnerHandlers(deps),
     ...personSourceHandlers(deps),
     ...taskStartHandlers(deps),
+    ...ticketStartHandlers(deps),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
+    ...dataRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
@@ -252,6 +262,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),
     ...previewHandlers(deps),
+    ...chatMoveHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
     ...sourceSignInHandlers(deps),
@@ -281,6 +292,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...agentLimitsHandlers(deps),
     ...wikiHandlers(deps),
     ...dataHandlers(deps),
+    ...pullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),

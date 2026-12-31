@@ -47,6 +47,8 @@ export interface ConnectionRow {
   updatedAt: Date
   tables: number
   toLookAt: number
+  /** Those that may be asked. */
+  tablesSeen: number
 }
 /** Who asks. Null: a program of the organisation, for whom only what is open for everybody is there. */
 export interface Asker {
@@ -73,7 +75,8 @@ const columns = (tx: OrgTx): SqlFragment => tx.fragment`
 
 const counts = (tx: OrgTx): SqlFragment => tx.fragment`
   (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id) as tables,
-  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('look_at_view', 'lost_rule')) as "toLookAt"`
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('look_at_view', 'lost_rule')) as "toLookAt",
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state = 'seen') as "tablesSeen"`
 
 export async function connectionsFor(tx: OrgTx, asker: Asker): Promise<ConnectionRow[]> {
   const rows = await tx.named('data.list')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} order by lower(c.name), c.id limit 200`
@@ -243,6 +246,16 @@ export async function tablesIn(tx: OrgTx, connectionId: string, statement: strin
     where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state <> 'not_chosen' and (strpos(s.said, t.name) > 0 or strpos(s.low, lower(t.name)) > 0 or t.name ~ '["\`\\]\\\\]')
     order by t.schema_name, t.name limit 2000`
   return rows.map((row) => ({ ...row }))
+}
+
+/** For a chat, which names a table as `schema.name` or by its name alone: what may be asked, as it was written, or else whatever the case of its letters. */
+export async function tablesCalled(tx: OrgTx, connectionId: string, said: string, limit: number): Promise<TableRow[]> {
+  const rows = await tx.named('data.tables_called')<TableRow & { isExact: boolean }>`
+    select ${tableColumns(tx)}, (t.name = ${said} or t.schema_name || '.' || t.name = ${said}) as "isExact" from data_tables t
+    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state = 'seen' and lower(${said}::text) in (lower(t.name), lower(t.schema_name || '.' || t.name))
+    order by t.schema_name, t.name limit 50`
+  const exact = rows.filter(({ isExact }) => isExact)
+  return (exact.length > 0 ? exact : [...rows]).slice(0, limit).map(({ isExact: _, ...row }) => row)
 }
 
 export interface TablePage {

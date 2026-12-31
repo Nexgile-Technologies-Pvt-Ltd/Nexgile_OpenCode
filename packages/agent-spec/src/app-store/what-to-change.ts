@@ -52,6 +52,13 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/talk-writer.yaml', what: 'What your sales team wants to talk about on a first visit.' },
     { file: 'workflows/visit.yaml', what: 'What stands on the page, in which language and time zone, and who is asked when a street is in several towns.' },
   ],
+  'set-up-project': [
+    { file: 'connections.yaml', what: 'The accounts for Asana and Trello. Whoever has only one of them connects that one, and takes the other one out of “where” in the two workflows.' },
+    { file: 'skills/usual-work/SKILL.md', what: 'The work that nearly every project of yours has. A board in Trello begins with it.' },
+    { file: 'workflows/set-up.yaml', what: 'The lists of a board and its labels. In Asana, sections and fields come from your template.' },
+    { file: 'ontology/actions/let-in-asana.yaml', what: 'Who says yes before people get in. The file for Trello beside it says the same for a board.' },
+    { file: 'agents/plan-writer.yaml', what: 'What your company does. It fits out shops here.' },
+  ],
   'leave-request': [
     { file: 'ontology/rules/leave.yaml', what: 'When the answer is yes without a person. Here a leave of up to two weeks is fine when it begins in a week or later.' },
     { file: 'agents/request-reader.yaml', what: 'The kinds of leave that your company has.' },

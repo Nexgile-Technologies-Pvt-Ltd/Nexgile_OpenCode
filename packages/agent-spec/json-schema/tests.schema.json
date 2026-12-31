@@ -233,6 +233,69 @@
           "additionalProperties": {},
           "description": "The input of what is tested. For a file that a person gave, its name and its text, as in an answer."
         },
+        "variants": {
+          "type": "object",
+          "properties": {
+            "in": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "all"
+                },
+                {
+                  "minItems": 1,
+                  "maxItems": 201,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64
+                  }
+                }
+              ],
+              "description": "\"all\", or a list with the ids of variants. \"basis\" is the table without its variants. The field that chooses the variant gets a value of each of them."
+            },
+            "but": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "failed"
+                    ],
+                    "description": "\"failed\": the table gives an error for this variant."
+                  },
+                  "output": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "description": "What is true for the output in this variant."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "What is expected in single variants in place of \"expect\", by the id of the variant."
+            }
+          },
+          "required": [
+            "in"
+          ],
+          "additionalProperties": false,
+          "description": "This case for several variants of the decision table, one after the other. Only for a test of a rule whose table has variants. Without it, the input says which variant it is."
+        },
         "talk": {
           "minItems": 1,
           "maxItems": 50,
@@ -1323,6 +1386,15 @@
                 "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
               },
               "description": "The kinds of files that are possible."
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "text",
+                "everything",
+                "itself"
+              ],
+              "description": "How much is read on pages that are pictures: \"text\" is their words, \"everything\" also handwriting, tables, formulas, charts, stamps and signatures, and \"itself\" that only where the words are not sure. Without it, the area says so."
             }
           },
           "required": [

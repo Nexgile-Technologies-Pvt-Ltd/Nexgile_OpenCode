@@ -6,16 +6,29 @@
  * between the Runtime and the database that would cost time.
  */
 import { SQL } from 'bun'
-import { Container, freePort, IMAGES } from './container.ts'
+import { Container, docker, freePort, IMAGES } from './container.ts'
 import { until } from './installation.ts'
 
+const DATA = '/var/lib/postgresql/data'
 /** A folder in the volume that `postgres` makes itself, so that it has the rights that PostgreSQL asks for. */
-const STANDBY_DATA = '/var/lib/postgresql/data/standby'
+const STANDBY_DATA = `${DATA}/standby`
+/** Whoever holds the disk of this one. */
+const diskOf = (name: string): string => `${name}-disk`
 
 export interface TwoDatabasesOptions {
   /** Settings of PostgreSQL beyond the usual ones, such as `shared_buffers=2GB`. */
   settings?: readonly string[]
+  /** Each has a disk of this size of its own, which `fill` can fill. It lies in the memory of the machine. Without it, it is as large as the disk of the machine. */
+  diskMb?: number
   log?: (line: string) => void
+}
+
+export interface Statement {
+  what: string
+  calls: number
+  allMs: number
+  eachMs: number
+  mostMs: number
 }
 
 export class TwoDatabases {
@@ -50,10 +63,39 @@ export class TwoDatabases {
   private urlAt = (port: number): string => `postgres://postgres:${this.password}@127.0.0.1:${port}/postgres`
 
   private readonly settings = (): string[] =>
-    ['listen_addresses=127.0.0.1', 'max_connections=300', 'wal_level=replica', 'max_wal_senders=8', 'max_slot_wal_keep_size=4GB', ...(this.options.settings ?? [])].flatMap((one) => ['-c', one])
+    ['listen_addresses=127.0.0.1', 'max_connections=300', 'wal_level=replica', 'max_wal_senders=8', 'max_slot_wal_keep_size=4GB', 'shared_preload_libraries=pg_stat_statements', 'pg_stat_statements.max=5000', ...(this.options.settings ?? [])].flatMap((one) => ['-c', one])
 
-  private run = (port: number, args: readonly string[]): Promise<Container> =>
-    Container.run(`${this.id}-${++this.count}`, ['--network', 'host', '--shm-size', '1g', '--env', `POSTGRES_PASSWORD=${this.password}`, '--env', `PGPASSWORD=${this.password}`, '--env', `PGPORT=${port}`, ...args])
+  private async run(port: number, args: readonly string[]): Promise<Container> {
+    const name = `${this.id}-${++this.count}`
+    return Container.run(name, [...(await this.disk(name)), '--network', 'host', '--shm-size', '1g', '--env', `POSTGRES_PASSWORD=${this.password}`, '--env', `PGPASSWORD=${this.password}`, '--env', `PGPORT=${port}`, ...args])
+  }
+
+  /** Its disk outlives the container that loses its power, because a second one holds it. */
+  private async disk(name: string): Promise<string[]> {
+    const { diskMb } = this.options
+    if (!diskMb) return []
+    const { status, stderr } = await docker('volume', 'create', '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', `o=size=${diskMb}m,mode=1777`, name)
+    if (status !== 0) throw new Error(`There is no disk for the database: ${stderr.slice(-300)}`)
+    await Container.run(diskOf(name), ['--volume', `${name}:${DATA}`, '--entrypoint', 'sleep', IMAGES.postgres, 'infinity'])
+    return ['--volume', `${name}:${DATA}`]
+  }
+
+  /** Something else takes so much of the disk of the first one, as a part of 1. All of it: nothing more can be written. 0: there is room again. */
+  async fill(part: number): Promise<void> {
+    if (!this.options.diskMb) throw new Error('The database has no disk of a size of its own (`diskMb`).')
+    const disk = new Container(diskOf(this.first.name))
+    const filler = `${DATA}/filler`
+    if (part === 0) {
+      await disk.inside('rm', '-f', filler)
+      // a PostgreSQL that could not even write its log has ended, and whoever watches over it starts it again
+      if (!(await this.first.isRunning())) await this.first.start()
+      await this.answers(this.first, this.port)
+    }
+    // the size of the filler, so that with everything else the disk is so full; `fallocate` takes nothing when it would not fit
+    else if (part < 1) await disk.inside('sh', '-c', `set -- $(df -Pk ${DATA} | tail -1); fallocate -l $(( $2 * ${Math.round(part * 1000)} / 1000 - $3 ))K ${filler}`)
+    else await disk.inside('sh', '-c', `cat /dev/zero >> ${filler} 2> /dev/null || true`)
+    this.options.log?.(`the disk of the database: ${(await disk.inside('sh', '-c', `df -Ph ${DATA} | tail -1`)).split(/\s+/).slice(1, 5).join(' ')}`)
+  }
 
   private async asked<T>(port: number, work: (sql: SQL) => Promise<T>): Promise<T> {
     const sql = new SQL(this.urlAt(port), { max: 1, connectionTimeout: 5 })
@@ -80,6 +122,7 @@ export class TwoDatabases {
     this.port = await freePort()
     this.first = await this.run(this.port, [IMAGES.postgres, ...this.settings()])
     await this.answers(this.first, this.port)
+    await this.asked(this.port, (sql) => sql`create extension pg_stat_statements`)
     await this.addStandby()
   }
 
@@ -131,6 +174,12 @@ export class TwoDatabases {
     return awayMs
   }
 
+  /** What this database spent most of its time on since it is the first one, without the values. */
+  slowest = (count = 10): Promise<Statement[]> =>
+    this.asked(this.port, async (sql) => await sql<Statement[]>`
+      select regexp_replace(query, '\\s+', ' ', 'g') as what, calls::int as calls, round(total_exec_time)::int as "allMs", round(mean_exec_time::numeric, 2)::float as "eachMs", round(max_exec_time)::int as "mostMs"
+      from pg_stat_statements where query not like 'COPY %' order by total_exec_time desc limit ${count}`)
+
   /** The standby is there again, and asked. */
   ready = (): Promise<void> => this.preparing
 
@@ -142,6 +191,12 @@ export class TwoDatabases {
 
   async close(): Promise<void> {
     await this.preparing.catch(() => {})
-    for (let number = 1; number <= this.count; number++) await new Container(`${this.id}-${number}`).remove()
+    for (let number = 1; number <= this.count; number++) {
+      const name = `${this.id}-${number}`
+      await new Container(name).remove()
+      if (!this.options.diskMb) continue
+      await new Container(diskOf(name)).remove()
+      await docker('volume', 'rm', '--force', name)
+    }
   }
 }

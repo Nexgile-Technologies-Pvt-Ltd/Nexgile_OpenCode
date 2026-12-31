@@ -228,7 +228,55 @@ They ask no model, cost nothing, and need no key. Each one can stand in a file (
 | `json` | the answer is JSON |
 
 `tool`, `order`, `failures`, `repeats` and `steps` count what agents used. What a step of the workflow read by itself does not count, and neither does what the gateway refused. All fields are in [the
-format](package-format.md#checks-by-a-program).
+format](package-format.md#checks-by-a-program). Where none of these fits, [write the program yourself](#a-program-of-your-own).
+
+## A program of your own
+
+What has one right answer needs no model: that the lines of a bill make its total, that the goods came after they were ordered, that a reason stands in the list. A program says it the same way each time, in a part of a second, and for nothing. A judge can be a file of Python or JavaScript in the package (EVA-5, #2190):
+
+```yaml
+# judges/sums.yaml
+id: sums
+title: Sums are right
+code:
+  language: python            # or javascript
+  script: sums                # scripts/sums.py
+  values: { tolerance: "0.01" }
+severity: { critical: 0 }
+for: every_test
+```
+
+```python
+# scripts/sums.py
+from decimal import Decimal
+
+
+def judge(seen, tolerance="0.01"):
+    lines = seen["output"]["lines"]
+    total = Decimal(str(seen["output"]["total"]))
+    summed = sum((Decimal(str(line["amount"])) for line in lines), Decimal(0))
+    if abs(summed - total) > Decimal(str(tolerance)):
+        return {"mark": "wrong", "reason": f"{total} is not {summed}", "places": ["total"]}
+    return {"mark": "right", "reason": f"{len(lines)} lines make {summed}"}
+```
+
+**What it gets.** `seen` is one object. `output` is the answer that is judged, and `known` the one that a test knows to be right, or nothing. The other parts are there only when the file names them in `sees`: `input`, `instructions`, `sources`, `calls` (with `tools`), `searches`, `talk` and `facts`. For one call of a tool in real work, `call` is that call. A money amount is a text, `"480.00"`, so count with `Decimal` in Python.
+
+**What it gives.** An object with three fields. Whatever else stands in it, or is printed, leaves the box in no way.
+
+| Field | What it is |
+| --- | --- |
+| `mark` | `"right"` or `"wrong"`. With a `scale` a whole number on it: `scale: percent` takes 0 to 100, and five `levels` take 1 to 5 |
+| `reason` | One sentence that a person reads, with at most 1,000 characters |
+| `places` | Where it is: names of fields of the answer (`"total"`, `"lines[2].amount"`), or `{"call": 2}` and `{"message": 3}` |
+
+**Its own values.** What another project does in another way belongs into `values`, and not into the program. In Python each one is a parameter of the function with its name, and in JavaScript they are the second parameter: `judge(seen, { tolerance })`. A value is a text, a whole number, true or false, or a list of texts. The settings of a Runtime can set another value [for one agent](quality.md#own-values-of-a-program), without a new release.
+
+**An example.** The package [`bills`](../../packages/agent-spec/fixtures/README.md) has three such judges: one adds the lines, one looks at the order of the dates, and one takes a point away for each rule that is broken.
+
+**Where it runs.** In the [sealed box](sealed-box.md) and nowhere else, without a network, with at most 10 seconds and 256 MB for each answer unless `limits` says otherwise (up to 60 seconds). It runs there for tests, for tries in Studio, for the daily sample, for chosen runs and for a step that [improves](scores.md) an answer. The areas, the approval of code, the content checks and the record are those of every [script](scripts.md). An area without a box says so, and the answer is **not judged**: nobody takes it for a good one or for a bad one.
+
+**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it).
 
 ## Who may judge
 
@@ -324,6 +372,12 @@ Without `severity` nobody says how bad a result is, and everything is as it alwa
 | `judge_cannot_read` | The answer is a file without a text, such as a photo |
 | `nothing_to_judge` | The test names a judge of tools, searches or conversations, and there was none. A judge of every test leaves a note in place of it |
 | `nobody_knows` | The record does not say enough: the model has no price, or what a search found is gone |
+| `no_box` | A [program of your own](#a-program-of-your-own) judges, and this area has no [sealed box](sealed-box.md#allow-it-in-an-area), or nobody has allowed code in it |
+| `box_away` | The service of the sealed boxes does not answer, or all boxes were at work for a long time |
+| `code_failed` | The program has a mistake, and the sentence says in which line, or it was broken off: it was too slow, took too much memory, or printed too much |
+| `code_mark` | It gave something that is no mark of this judge, such as 7 on a scale to 5, a text, or nothing |
+| `code_refused` | The box did not take the program. The sentence says why |
+| `refused_by_rules` | The [rules for content](content-checks.md) let nothing of it through |
 
 The test then **could not run**: nobody counts it as 0 points, and nobody as passed. An empty answer needs no model: it gets the worst result, and is not harmful.
 
@@ -452,6 +506,24 @@ export const complete = judge('refund-letter-complete', {
 testCase('late-sofa', { workflow: refund, input, expect: { judges: [{ judge: complete }, { check: { kind: 'length', of: 'words', max: 120 } }] } })
 ```
 
+A [program of your own](#a-program-of-your-own) stands beside the agent in a file, and two judges can have the same one with other values:
+
+```ts
+import { readFileSync } from 'node:fs'
+import { judge, judgeProgram } from '@nexgile/adk'
+
+const adds = judgeProgram('sums', { language: 'python', text: readFileSync(new URL('./sums.py', import.meta.url), 'utf8') })
+export const sums = judge('sums', { code: { program: adds, values: { tolerance: '0.01' } }, severity: { critical: 0 }, for: 'every_test' })
+```
+
+```python
+from pathlib import Path
+from nexgile_adk import judge, judging
+
+adds = judging.program("sums", Path("sums.py"))
+sums = judge("sums", code=judging.code(adds, values={"tolerance": "0.01"}), severity=judging.severity(critical=0), for_="every_test")
+```
+
 In Python, `judge(...)` and `judging.*` make the same files: see the [README of the kit](../../sdks/python/README.md).
 
-In the code: `packages/agent-spec/src/judges` has the ready judges and those that are a program, `packages/agent-runtime/src/evals/rate.ts` asks a model, and `evals/judges.ts` takes from a run what is judged.
+In the code: `packages/agent-spec/src/judges` has the ready judges and those that are a program, `packages/agent-runtime/src/evals/rate.ts` asks a model, `src/code/judge.ts` runs a program of the package in its box, and `evals/judges.ts` takes from a run what is judged.

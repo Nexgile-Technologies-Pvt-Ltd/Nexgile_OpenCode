@@ -77,6 +77,8 @@ describe('the pages of a product without code (WHL-7)', () => {
     // DGN-3: after them each feature gets a proposal of how it could be built
     expect(documents.filter((d) => d.kind === 'system_design').map((d) => d.title).sort()).toEqual(allTitles(features).map((title) => `${title} design`).sort())
     expect(documents).toHaveLength(PAGES.length + 18 + 18)
+    // what a page has nothing for is no empty heading that somebody has to look at
+    for (const d of documents.filter((d) => d.kind === 'feature')) expect(d.markdown.match(/^## .*/gm)).toEqual(['## Overview', '## Requirements', '## Not part of this'])
     // each link leads to a page of the run
     const there = new Set(documents.map((d) => `${d.kind === 'product' ? 'product' : d.kind === 'feature' ? 'features' : 'designs'}/${d.name}`))
     for (const d of documents) for (const [, place] of d.markdown.matchAll(/\]\(https?:\/\/[^/)]+\/o\/[^/)]+\/specs\/[^/)]+\/([^)#?]+)/g)) expect([d.title, place, there.has(place!)]).toEqual([d.title, place!, true])
@@ -114,6 +116,41 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect(b.turns.every((t) => (t.req.repositories ?? []).length === 0)).toBe(true)
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 3, failed: 0 } })
     expect((await b.areas(ids)).map((a) => a.repository.fullName)).toEqual(Array(5).fill(''))
+  })
+
+  test('code is connected while it writes: the pages are written from the documents as they were begun, and nobody opens the code', async () => {
+    const ids = await started(families(2, 2))
+    await b.go(ids, { until: async () => b.turns.some((t) => !isProduct(t)) })
+    await b.connect(ids)
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(b.turns.every((t) => (t.req.repositories ?? []).length === 0 && !/open_repository|code graph/.test(t.req.prompt))).toBe(true)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', isNew: true, areas: { done: 3, failed: 0 } })
+    expect((await b.documents(ids)).filter((d) => d.kind === 'feature')).toHaveLength(6)
+  })
+
+  test('an answer is changed after all of it was approved: the tree stays, what is being written goes on, and the pages to come are written with the new one', async () => {
+    const questions = [
+      { id: 'q1', text: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', options: [{ label: 'No, email only', pro: '', con: '' }, { label: 'Yes, at the front desk', pro: '', con: '' }], recommended: 0, answer: null },
+    ]
+    const ids = await started(families(2, 2), { questions })
+    const answer = (option: number) => b.call(b.people.editor, 'specs.recovery.tree.answer', ids, { questionId: 'q1', option })
+    expect((await answer(0)).status).toBe(202)
+    // the pages of the product are being written with the first answer
+    await b.go(ids, { until: async () => b.turns.some(isProduct) })
+    const says = (t: BranchTurn) => [t.req.prompt.includes('No, email only'), t.req.prompt.includes('Yes, at the front desk')]
+    expect(b.turns.map((t) => [isProduct(t), ...says(t)])).toEqual([[true, true, false]])
+    const tree = await b.treeOf(ids)
+
+    expect((await answer(1)).status).toBe(202)
+    // the tree is approved as it is: nothing changes it any more, and no agent is asked to
+    const now = await b.treeOf(ids)
+    expect([now.version, now.ask, now.questions![0]!.answer?.text]).toEqual([tree.version, null, 'Yes, at the front desk'])
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(b.turns.filter((t) => t.kind === 'branch' && !isProduct(t)).map(says)).toEqual([[false, true], [false, true]])
+    expect((await b.documents(ids)).filter((d) => d.kind === 'product')).toHaveLength(PAGES.length)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
   })
 
   test('what somebody wrote stays, a page that holds its hints is suggested in, and the others are proposed', async () => {

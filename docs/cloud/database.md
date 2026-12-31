@@ -2313,6 +2313,11 @@ The base tables:
   the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
   were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
   index by which the oldest skipped messages of a task are found, while people write.
+- `0681_pull_requests.sql` (PRQ-4, [read a pull request](read-pull-requests.md)) adds four tables on the tenant convention: `pull_request_repositories`, when the open pull
+  requests of a repository were read from its Git host and why they could not be; `pull_requests`, what a line of the list shows of each open one and of each that somebody
+  opened; `pull_request_pages`, what its page showed last, for when the host is away, never a line of code; and `pull_request_read_files`, the files that a person has read.
+  They go with the repository, and 30 days after a pull request was closed. `0682_pull_requests_index.sql` builds the indexes by which the thread or the run that opened
+  one is found. Expand only: new tables and indexes.
 - `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
@@ -2436,6 +2441,42 @@ The base tables:
 - `0677_studio_model_tries.sql` (BLD-2, [Studio proposes a model](../agents/models.md#studio-proposes-one)) adds `studio_model_tries` on the tenant convention with
   `project_access`: with which models the tests of an agent ran and what came of it, and what a model said about how hard its work is. Each row has the id of its
   order in `studio_runtime_orders` and stays when that is deleted after 30 days, until there are twenty newer ones of the agent. Expand only: one new table.
+- `0678_studio_rule_judges.sql` (GRD-4, [checks by a model](../agents/checks-by-a-model.md#in-studio)) adds `studio_runtime_areas.judges`: how often the models of an area
+  that judge texts were right about each rule in words, under a digest of it, and what they cost, as the Runtime told it last. Expand only: a new column.
+- `0679_comment_other_tickets.sql` (WLK-2, [flags](../specs/comments.md#flags)) lets `spec_comment_threads.other` be a copied ticket or a file of a chat. The program has
+  both since SOU-2, and the check refused them, so that a flag because of a ticket never became a comment. Expand only: two more words in a check.
+- `0683_member_days.sql` (SEE-5, [the members and their use](../agents/members.md)) adds to `memberships` the days on which somebody was here last: `signed_in_on` and
+  `signed_in_by`, the last sign-in with which they opened this organisation, `used_on`, and `token_used_on`; and to `organizations` since when they are known,
+  `member_days_since`. Days, never a time. Expand only: columns that are null. `0684_member_days_indexes.sql` builds three indexes concurrently: `studio_versions_person` and
+  `studio_runtime_use_person` for what one person did, and `usage_daily_person` for the use of some people over their days.
+- `0685_chat_moves.sql` (CLI-5, [move a chat](move-a-chat.md)) adds, on the tenant convention, `chat_moves`, one row for each chat that a person sends from their computer into a
+  workspace: how large it is, which parts of it arrived, how far it is and the id of the chat there. Not what the chat is called or holds. The rows go after 30 days, and with the workspace.
+  Expand only: a new table.
+- `0686_recovery_run_left_out.sql` (WHL-6, [the start of a run](../specs/recovery-runs.md#the-start)) adds `left_out` to `recovery_runs`: the files and the sources of Knowledge that
+  none of its agents reads, because the person who started it said so. Expand only: a column that may be empty.
+- `0687_containers.sql` (MCH-5, [Docker in a workspace](docker-in-a-workspace.md)) adds three tables on the tenant convention: `org_containers`, whether the
+  workspaces of an organisation have Docker and what it may use, with no row while nobody changed the usual; `workspace_containers`, whether the machine of a
+  workspace can have it, as the runner said last; and `workspace_container_days`, for how long Docker ran in a workspace on a day and the most that it took of
+  the memory and the disk, kept for 25 months. Expand only: new tables.
+  `0688_member_use_index.sql` builds the last one again, with `starts_with` in place of two borders: between them no key lies in a database that sorts as a language does.
+- `0689_studio_tool_texts_shut.sql` (TOL-3, [who opens a project](../agents/project-members.md)) gives the two tables of `0676` the policy `project_access` that every table below a project
+  of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
+- `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what
+  it cost, on the tenant convention. It goes with the pull request, and when the one of a newer commit is written. Expand only: a new table.
+- `0692_verdict_files.sql` and `0693_verdict_files_indexes.sql` (EAS-6, [verdicts in Excel](../specs/rule-checks.md#verdicts-in-excel)) add two tables on the tenant convention
+  with `area_limit`: `rule_sample_files`, a table with verdicts that somebody brought back for a sample of rules (its name, a SHA-256 of its bytes and where it stands, not the
+  file), and `rule_sample_file_rows`, its rows: what stood in them, what that means, and what became of it at the rule. `rule_sample_grades` and `rule_checks` get the name of an
+  expert who has no account (`expert_name`, and `expert_key` to know them again), `rule_sample_grades` also the file, how sure the expert is and a remark, `rule_checks` who brought
+  the verdict, `feature_rules` whose verdict confirmed the rule. The files go with their sample, and one that was not taken over can be deleted with every name in it. `0693`
+  builds the indexes on the tables that were there, concurrently. Expand only.
+- `0694_cowork_thread_plan.sql` (DOR-7, [agents in tickets](agents-in-tickets.md)) adds `cowork_threads.plan`: the steps of a thread, as its runner told
+  them last, for the comment of a ticket that changes while the agent works; and `is_settled`, that its runner has put it away because nothing of it is
+  left to look at. Expand only.
+- `0695_ticket_agents.sql` (DOR-7) adds five tables on the tenant convention: `ticket_agent_settings`, what the agent writes into tickets;
+  `ticket_agent_projects`, which tickets of a followed project start it and who may do that; `ticket_agent_news`, what a webhook said of a ticket, by ids,
+  once for each change (`unique (org_id, address, kind, change_id)`); `ticket_agent_runs`, an agent at work on a ticket, one for each ticket at a time
+  (the index `ticket_agent_runs_one_idx`); and `ticket_agent_comments`, its own comments. All of it goes with the project of the tracker, a run also
+  with its thread. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

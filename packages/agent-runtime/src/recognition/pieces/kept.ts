@@ -1,11 +1,7 @@
 /** The pieces of a page as they are kept: what a reader has found, who it was, and what a person has put right. Encrypted as the words are. */
-import { type Piece, type PieceContent, SURE_FROM, textOfPiece } from '@nexgile/text-recognition/pieces/piece'
+import { type Piece, type PieceContent, type PieceKind, SURE_FROM, textOfPiece } from '@nexgile/text-recognition/pieces/piece'
 import { decrypt, encrypt } from '../../record/case-keys.ts'
 import { canonicalJson } from '../../ledger/key.ts'
-
-/** Which pages of a document are read with everything on them: none, all of them, or those of which the first reading says that it is not sure. */
-export const READING_LEVELS = ['text', 'everything', 'itself'] as const
-export type ReadingLevel = (typeof READING_LEVELS)[number]
 
 export type KeptPiece = Piece & {
   /** A person has looked at the picture and says that this stands there, or that there is nothing (`isGone`). It is certain from then on. */
@@ -19,6 +15,8 @@ export interface KeptPieces {
   /** By how many degrees the text lies turned to the right in the picture. */
   angle: number
   pieces: KeptPiece[]
+  /** For these nobody has looked: the service does not know them, and the models of this machine are not there. */
+  lacks?: readonly PieceKind[]
 }
 
 type Place = { areaId: string; fileId: string; page: number }

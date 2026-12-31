@@ -1,11 +1,11 @@
 /** What the pages say about the rules for texts: their names in both languages, the addresses that name them, and how often a model was right. */
 import { expect, test } from 'bun:test'
 import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
-import { nameOfQuestion, QUESTION_IDS, QUESTION_SETS, questionsOfSet } from '@nexgile/agent-spec/content-rules'
+import { nameOfQuestion, QUESTION_IDS, QUESTION_SETS, questionsOfSet, usualPlacesOf } from '@nexgile/agent-spec/content-rules'
 import { textsOf } from '../../i18n/all.ts'
 import { mayMeasure, measureWords, type MeasuredRule } from '../measuring.ts'
 import { keyOfRule, nameOfAny, nameOfRule, ruleOfKey } from '../names.ts'
-import { QUESTIONS_OF_SET } from '../sets.ts'
+import { ASKED_COMING_IN, QUESTIONS_OF_SET } from '../sets.ts'
 import { fromSeverity, LEAST, leastOf, ownKey, severitiesWorstFirst } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -22,6 +22,7 @@ test('each ready rule has the name here that it has in Studio and in the package
 test('each law and standard has the ready rules here that it has in the package', () => {
   const sets = QUESTION_SETS.map((set) => [set, questionsOfSet(set)] as const).filter(([, questions]) => questions.length > 0)
   expect(Object.entries(QUESTIONS_OF_SET).map(([set, questions]) => `${set}: ${questions.join()}`)).toEqual(sets.map(([set, questions]) => `${set}: ${questions.map(({ id }) => id).join()}`))
+  expect(ASKED_COMING_IN).toEqual(QUESTION_IDS.filter((id) => usualPlacesOf(id).includes('input')))
 })
 
 test('whatever a rule is about has a name, and one that nobody knows here stands there as it is, with nothing that is unseen', () => {

@@ -7,7 +7,7 @@ import { resolveCitations } from '../agent-chat/citations.ts'
 import type { AgentChatMessageRow, AgentChatRow } from '../agent-chat/store.ts'
 import { documentAccess } from '../authz.ts'
 import { fitText } from '../fit-text.ts'
-import { linked } from './links.ts'
+import { linked, named } from './links.ts'
 import { answeredOf, isOver, lineOf, stepOf, type SeveralRow } from './store.ts'
 
 const L = SEVERAL_ANSWERS_LIMITS
@@ -42,7 +42,7 @@ export async function severalDetail(tx: OrgTx, { row, chat, question, isOn }: { 
         key, model, connectionName,
         state: answer ? (answer.said ? 'done' : 'failed') : 'waiting',
         reason: answer?.reason ?? null,
-        headline: answer?.said?.headline ?? '', line: result?.said?.lines[key] ?? '',
+        headline: fitText(named(answer?.said?.headline ?? '', sources.list), L.headlineChars), line: fitText(named(result?.said?.lines[key] ?? '', sources.list), L.headlineChars),
         text: answer?.said ? show(answer.said.text, L.answerChars) : '',
         costUsd: answer ? usd(answer.costUsd) : null,
         judgementUsd: judgements[key] ? usd(judgements[key].costUsd) : null,

@@ -12,34 +12,7 @@
  * The form never keeps a key beyond its dialog: the bodies are built when Save is pressed and the dialog empties its
  * field after it.
  */
-import {
-  AI_API_KEY_MAX,
-  AI_API_KEY_MIN,
-  AI_CONNECTION_MODELS_MAX,
-  AI_CONNECTION_WORKSPACES_MAX,
-  AI_CONNECTIONS_PER_ORG,
-  AI_MODEL_CONTEXT_MIN,
-  AI_MODEL_OUTPUT_MIN,
-  AI_MODEL_PRICE_MAX,
-  AI_MODEL_TOKENS_MAX,
-  AI_PERMISSION_MODES,
-  AI_POLICY_GLOB_MAX,
-  AI_POLICY_LIST_MAX,
-  HOSTED_CONNECTION_SLUG,
-  roleAllows,
-  type AiConnection,
-  type AiConnectionErrorCode,
-  type AiConnectionLastError,
-  type AiModelDetails,
-  type AiPermissionMode,
-  type AiPolicy,
-  type AiProviderType,
-  type AiWorkspaceScope,
-  type CreateAiConnectionBody,
-  type OrgRole,
-  type PutAiPolicyBody,
-  type UpdateAiConnectionBody,
-} from '@nexgile/platform-client'
+import { AI_API_KEY_MAX, AI_API_KEY_MIN, AI_CONNECTION_MODELS_MAX, AI_CONNECTION_WORKSPACES_MAX, AI_CONNECTIONS_PER_ORG, AI_MODEL_CONTEXT_MIN, AI_MODEL_OUTPUT_MIN, AI_MODEL_PRICE_MAX, AI_MODEL_TOKENS_MAX, AI_PERMISSION_MODES, AI_POLICY_GLOB_MAX, AI_POLICY_LIST_MAX, HOSTED_CONNECTION_SLUG, memberAllows, type AiConnection, type AiConnectionErrorCode, type AiConnectionLastError, type AiModelDetails, type AiPermissionMode, type AiPolicy, type AiProviderType, type AiWorkspaceScope, type CreateAiConnectionBody, type MemberStanding, type PutAiPolicyBody, type UpdateAiConnectionBody } from '@nexgile/platform-client'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import {
   ORG_CONNECTION_SLUG_PREFIX,
@@ -71,8 +44,8 @@ export interface AiPageControls {
 }
 
 /** Every member reads the page; owners and admins change it (the server answers 403 to the others). */
-export function aiPageControls(role: OrgRole): AiPageControls {
-  return { manageConnections: roleAllows(role, 'secret.org.manage'), editPolicy: roleAllows(role, 'org.update') }
+export function aiPageControls(who: MemberStanding): AiPageControls {
+  return { manageConnections: memberAllows(who, 'secret.org.manage'), editPolicy: memberAllows(who, 'org.update') }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

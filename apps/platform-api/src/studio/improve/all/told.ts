@@ -4,9 +4,10 @@
  * agents, stands in `studio_finding_choices`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioFindingNews, StudioFindingsTold, StudioToldFixed, StudioToldSet, StudioToldWays } from '@nexgile/platform-client'
+import type {  StudioFindingNews, StudioFindingsTold, StudioToldFixed, StudioToldSet, StudioToldWays } from '@nexgile/platform-client'
 import type { AuditSink } from '../../../audit/sink.ts'
-import { roleAllows } from '../../../authz/policy.ts'
+import { type Who } from '../../../authz/own-roles.ts'
+import { memberAllows } from '../../../authz/policy.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { NotificationChannel, NotificationType } from '../../../notifications/catalogue.ts'
 import { channelEnabled, preferencesFor, writePreferences, type PreferenceRow } from '../../../notifications/preferences.ts'
@@ -30,7 +31,7 @@ type Person = StudioActor & { userId: string }
 
 const byNews = <T>(of: (news: StudioFindingNews) => T): Record<StudioFindingNews, T> => ({ critical: of('critical'), back: of('back'), given: of('given'), digest: of('digest') })
 
-export async function toldPage(tx: OrgTx, userId: string, role: OrgRole): Promise<StudioFindingsTold> {
+export async function toldPage(tx: OrgTx, userId: string, who: Who): Promise<StudioFindingsTold> {
   const rows = new Map<StudioFindingNews, PreferenceRow[]>()
   for (const news of NEWS) rows.set(news, await preferencesFor(tx, [userId], TYPES[news]))
   const own = byNews((news): StudioToldWays => {
@@ -42,20 +43,20 @@ export async function toldPage(tx: OrgTx, userId: string, role: OrgRole): Promis
   return {
     mine: { ...own, digest: { ...own.digest, every, atHour, timeZone }, ofAll, version },
     fixed: byNews((news) => ({ inApp: isFixed(news, 'in_app'), email: isFixed(news, 'email') })),
-    chats: (await listChats(tx)).map(chatJson), maySet: roleAllows(role, 'studio.runtime.manage'),
+    chats: (await listChats(tx)).map(chatJson), maySet: memberAllows(who, 'studio.runtime.manage'),
   }
 }
 
 /** `isEmailOn`: an email was turned on now, so whoever wanted none at all before wants some again. */
-export async function setTold(env: ToldEnv, tx: OrgTx, actor: Person, role: OrgRole, { version, ofAll, ...set }: StudioToldSet): Promise<{ told: StudioFindingsTold; isEmailOn: boolean }> {
+export async function setTold(env: ToldEnv, tx: OrgTx, actor: Person, who: Who, { version, ofAll, ...set }: StudioToldSet): Promise<{ told: StudioFindingsTold; isEmailOn: boolean }> {
   const { every, atHour, timeZone } = set.digest
   if (!isTimeZone(timeZone)) throw wrongZone('body.digest.timeZone')
   const now = new Date(env.now())
-  const before = (await toldPage(tx, actor.userId, role)).mine
+  const before = (await toldPage(tx, actor.userId, who)).mine
   const wanted = NEWS.flatMap((news) => WAYS.filter(([way]) => before[news][way] !== set[news][way]).map(([way, channel]) => ({ type: TYPES[news], channel, enabled: set[news][way] })))
   const isSame = wanted.length === 0 && before.ofAll === ofAll && before.digest.every === every && before.digest.atHour === atHour && before.digest.timeZone === timeZone
   // pressed twice, or in two tabs
-  if (isSame && before.version >= version) return { told: await toldPage(tx, actor.userId, role), isEmailOn: false }
+  if (isSame && before.version >= version) return { told: await toldPage(tx, actor.userId, who), isEmailOn: false }
   if (before.version !== version || !(await db.putChoice(tx, actor.userId, { every, atHour, timeZone, ofAll, version }, now))) {
     throw new ApiError('conflict', 'You have changed this somewhere else in the meantime. Look at it again.', { details: { reason: 'changed', version: before.version } })
   }
@@ -66,14 +67,14 @@ export async function setTold(env: ToldEnv, tx: OrgTx, actor: Person, role: OrgR
       details: { changes: changed.map(({ type, channel, enabled }) => ({ type, channel, enabled })) },
     }, tx)
   }
-  return { told: await toldPage(tx, actor.userId, role), isEmailOn: changed.some(({ channel, enabled }) => channel === 'email' && enabled) }
+  return { told: await toldPage(tx, actor.userId, who), isEmailOn: changed.some(({ channel, enabled }) => channel === 'email' && enabled) }
 }
 
 /** What everybody hears whom it is for, whatever they have chosen. Turned off here, each person's own choice holds again. */
-export async function fixTold(env: ToldEnv, tx: OrgTx, actor: Person, role: OrgRole, set: StudioToldFixed): Promise<StudioFindingsTold> {
+export async function fixTold(env: ToldEnv, tx: OrgTx, actor: Person, who: Who, set: StudioToldFixed): Promise<StudioFindingsTold> {
   const now = new Date(env.now())
   await tx.named('studio.findings.rules_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-finding-rules:${tx.orgId}`}, 0))`
-  const { fixed: before } = await toldPage(tx, actor.userId, role)
+  const { fixed: before } = await toldPage(tx, actor.userId, who)
   let isChanged = false
   for (const news of NEWS) {
     for (const [way, channel] of WAYS) {
@@ -89,5 +90,5 @@ export async function fixTold(env: ToldEnv, tx: OrgTx, actor: Person, role: OrgR
       details: { fixed: NEWS.flatMap((news) => WAYS.filter(([way]) => set[news][way]).map(([, channel]) => `${news}:${channel}` as const)) },
     }, tx)
   }
-  return toldPage(tx, actor.userId, role)
+  return toldPage(tx, actor.userId, who)
 }

@@ -1,8 +1,8 @@
 /** What a picture of the whole graph shows: a circle for each kind, inside those that somebody has opened their groups or things, and a line for what joins two circles. Pure. */
-import { thingAt, type WholeGraph } from './graph.ts'
+import type { WholeGraph } from './graph.ts'
 import { type About, type Group, GROUP_LIMITS, groupsIn, ofKind, type RankOf } from './groups.ts'
 
-export const PICTURE_LIMITS = { /** Circles and lines. */ marks: 2_000, circles: 1_200, /** Places that somebody asks for at once. */ open: 60 } as const
+export const PICTURE_LIMITS = { /** Circles and lines. */ marks: 2_000, circles: 1_200, /** Places that somebody asks for at once. */ open: 60, /** Things that somebody looks for at once, such as those on a way. */ things: 40 } as const
 
 export interface Circle {
   place: string
@@ -35,14 +35,14 @@ export interface Picture {
   left: { lines: number; facts: number }
   /** Some of the places that were asked for stay closed, because there would be too many circles. */
   isCrowded: boolean
-  /** Where the thing is that was looked for. Null: it is not in this graph, or nobody looked for one. */
-  at: string | null
+  /** Where each of the things is that somebody looks for, in their order: itself, or the innermost circle that has it. */
+  at: string[]
 }
 
 type Own = Circle & { members: number[]; used: Set<number>; parent: number }
 
-/** `open`: the places that are open, those that matter most first. `thing`: everything around this one is opened too, before the others. */
-export async function pictureOf(graph: WholeGraph, { open, thing = null, most = PICTURE_LIMITS }: { open: readonly string[]; thing?: number | null; most?: { marks: number; circles: number } }, rankOf: RankOf): Promise<Picture> {
+/** `open`: the places that are open, those that matter most first. `things`: everything around each of these is opened too, before the others. */
+export async function pictureOf(graph: WholeGraph, { open, things = [], most = PICTURE_LIMITS }: { open: readonly string[]; things?: readonly number[]; most?: { marks: number; circles: number } }, rankOf: RankOf): Promise<Picture> {
   const circles: Own[] = graph.kinds.flatMap((kind) => {
     const members = ofKind(graph, kind)
     return members.length === 0 ? [] : [{ place: kind, inside: null, kind, what: 'kind' as const, thing: null, names: null, things: members.length, facts: 0, opens: true, isOpen: false, members, used: new Set<number>(), parent: -1 }]
@@ -75,7 +75,7 @@ export async function pictureOf(graph: WholeGraph, { open, thing = null, most = 
     return true
   }
 
-  if (thing !== null) while (circles[lies[thing]!]!.what !== 'thing' && (await openUp(lies[thing]!))) {}
+  for (const thing of things) while (circles[lies[thing]!]!.what !== 'thing' && (await openUp(lies[thing]!))) {}
   const wanted = [...new Set(open)].slice(0, PICTURE_LIMITS.open)
   for (const place of wanted) {
     // a circle can only be open inside of an open one
@@ -87,7 +87,7 @@ export async function pictureOf(graph: WholeGraph, { open, thing = null, most = 
   }
 
   const { lines, left } = linesOf(graph, circles, lies, Math.max(0, most.marks - circles.length))
-  return { circles: circles.map(({ members: _members, used: _used, parent: _parent, ...circle }) => circle), lines, left, isCrowded, at: thing === null ? null : circles[lies[thing]!]!.place }
+  return { circles: circles.map(({ members: _members, used: _used, parent: _parent, ...circle }) => circle), lines, left, isCrowded, at: things.map((thing) => circles[lies[thing]!]!.place) }
 }
 
 const pointsOf = ({ about }: Group): Pick<Circle, 'thing' | 'names'> => ({ thing: about.is === 'around' ? about.hub : null, names: about.is === 'names' ? [about.first, about.last] : null })
@@ -116,11 +116,5 @@ function linesOf(graph: WholeGraph, circles: Own[], lies: Int32Array, room: numb
     }),
     left: { lines: Math.max(0, all.length - room), facts: all.slice(room).reduce((sum, [, facts]) => sum + facts, 0) },
   }
-}
-
-/** Where a thing of the database stands in this graph. */
-export const wantedThing = (graph: WholeGraph, id: string | null): number | null => {
-  const at = id === null ? -1 : thingAt(graph, Number(id))
-  return at === -1 ? null : at
 }
 export { GROUP_LIMITS }

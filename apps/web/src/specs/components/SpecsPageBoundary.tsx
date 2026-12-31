@@ -33,7 +33,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   sharedRequirements: 'features', sharedRequirement: 'features', platformUpgrades: 'features', platformUpgrade: 'features',
   lostPrograms: 'features', lostProgram: 'features', whatChanged: 'features', forks: 'features',
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
-  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design', wordChanges: 'design',
+  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design', wordChanges: 'design', verdictFile: 'design',
   skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', drawings: 'knowledge', drawing: 'knowledge', knowledgeFile: null, documentFile: null,
   ask: 'ask', severalAnswers: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
@@ -66,14 +66,17 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'home'
     case 'tools':
     case 'results':
-    case 'recovery':
     case 'parity':
       return route.page
+    // the page says it once it knows whether there is an old system (`useMenuPlace`): the menu keeps a tool that was open
+    case 'recovery':
+      return null
     case 'differences':
     case 'difference':
       return 'differences'
     case 'oldSystem':
     case 'wordChanges':
+    case 'verdictFile':
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'

@@ -21,17 +21,18 @@ const OUTSIDER = '0193a000-0000-7000-8000-0000000000e2'
 
 const principal = (workspaceId = WS): RunnerPrincipal => ({ kind: 'runner', runnerInstanceId: INSTANCE, orgId: ORG, workspaceId, homeWorkspaceId: workspaceId, credentialId: 'c1', credential: 'session' })
 
-/** A database of one organisation: `runner_events` by (workspace, id), and the access rows `workspaceRoleFor` reads. */
+/** A database of one organisation: `runner_events` by (workspace, id), and the access rows `placeFor` reads. */
 function fakeDb(access: Record<string, 'owner' | 'editor' | 'viewer'> = { [EDITOR]: 'editor' }) {
   const stored = new Map<string, { type: string; userId: string | null; payload: Record<string, unknown> }>()
   let pending: Array<[string, { type: string; userId: string | null; payload: Record<string, unknown> }]> = []
   const tx = {
     orgId: ORG,
+    fragment: () => '',
     named: (name: string) => async (_strings: TemplateStringsArray, ...values: unknown[]) => {
       if (name === 'runners.access_role') {
-        const userId = String(values[0])
+        const userId = String(values.find((v) => typeof v === 'string' && v !== ''))
         const role = access[userId] ?? null
-        return [{ kind: 'interactive', state: 'running', desired_state: 'running', role, org_role: role ? 'editor' : null }]
+        return [{ kind: 'interactive', is_deleted: false, is_going: false, role, who: role ? { role: 'editor' } : null }]
       }
       if (name === 'runners.event_insert') {
         const [id, , workspaceId, , type, , , userId, payload] = values as [string, string, string, string, string, Date, Date, string | null, Record<string, unknown>]

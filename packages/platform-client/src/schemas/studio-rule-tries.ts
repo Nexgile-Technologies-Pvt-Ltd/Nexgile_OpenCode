@@ -22,6 +22,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_CONTENT_RULES_LIMITS, StudioContentRulesPage, StudioContentRulesSeen } from './studio-content-rules.ts'
 import { StudioPerson } from './studio-projects.ts'
+import { StudioSeverity } from './studio-releases.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_RULE_TRY_LIMITS = {
@@ -70,11 +71,15 @@ export type StudioRuleTry = z.infer<typeof StudioRuleTry>
  * than Studio and know more of them.
  */
 const Places = z.array(Place).min(1).max(STUDIO_RULE_PLACES.length)
+/** How bad it is, and what follows from that, where the rules say it (GRD-4). */
+export const STUDIO_RULE_FOLLOWS = ['note', 'warn', 'ask', 'refuse'] as const
+const Follow = z.enum(STUDIO_RULE_FOLLOWS)
+const howBad = { severity: StudioSeverity.optional(), follows: Follow.optional() }
 const Find = z.discriminatedUnion('what', [
-  z.strictObject({ what: z.literal('value'), kind: z.string(), rule: z.string().nullable(), server: z.literal(true).optional(), words: z.string(), places: Places, then: z.enum(['let_through', 'note', 'hide', 'ask', 'refuse']), count: Count }),
-  z.strictObject({ what: z.literal('mark'), mark: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count }),
+  z.strictObject({ what: z.literal('value'), kind: z.string(), rule: z.string().nullable(), server: z.literal(true).optional(), words: z.string(), places: Places, then: z.enum(['let_through', 'note', 'hide', 'ask', 'refuse']), count: Count, ...howBad }),
+  z.strictObject({ what: z.literal('mark'), mark: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'approval']), count: Count, ...howBad }),
   z.strictObject({ what: z.literal('harm'), harm: z.string(), level: z.string(), words: z.string().nullable(), places: Places, then: z.enum(['note', 'ask', 'refuse']), count: Count }),
-  z.strictObject({ what: z.literal('topic'), name: z.string(), places: Places, then: z.enum(['note', 'approval', 'refuse']) }),
+  z.strictObject({ what: z.literal('topic'), name: z.string(), places: Places, then: z.enum(['note', 'approval', 'refuse']), ...howBad }),
   z.strictObject({ what: z.literal('server'), name: z.string(), says: z.enum(['note', 'ask', 'refuse', 'wait']), reason: z.string().nullable(), isAway: z.boolean(), places: Places }),
 ])
 export type StudioTriedFind = z.infer<typeof Find>
@@ -99,18 +104,32 @@ const Fit = z.strictObject({
   says: z.string().nullable(),
 })
 export type StudioTriedFit = z.infer<typeof Fit>
+/** `TriedJudged`: what the model of an area has judged by the rules in words (GRD-4). Only a Runtime says it. */
+const Judged = z.strictObject({
+  rules: z.array(z.strictObject({
+    name: z.string(), question: z.string().nullable(), sets: z.array(z.string()), severity: StudioSeverity, then: Follow, sentence: z.string(), words: z.string().nullable(), why: z.string().nullable(), places: Places,
+  })).max(L.finds),
+  asked: Count,
+  without: z.strictObject({ why: z.string(), then: z.enum(['go_on', 'ask', 'wait', 'refuse']) }).nullable(),
+  calls: Count,
+  costUsd: z.string(),
+  tookMs: z.number().min(0),
+})
+export type StudioTriedJudged = z.infer<typeof Judged>
 export const StudioTriedText = z.strictObject({
   verdict: z.enum(['pass', 'ask', 'refuse', 'wait']),
   raises: z.boolean(),
   reads: z.array(z.union([z.string(), z.strictObject({ kind: z.string(), number: z.string() })])),
   found: z.array(Find).max(L.finds),
   more: Count,
-  gaps: z.array(z.strictObject({ gap: z.enum(['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule']), name: z.string().optional(), why: z.string().optional() })).max(200),
+  gaps: z.array(z.strictObject({ gap: z.enum(['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule', 'judged']), name: z.string().optional(), why: z.string().optional() })).max(200),
   tookMs: z.number().min(0),
   /** Only with `read`. From an older Runtime it is missing then, too. */
   sentences: Sentences.optional(),
   /** Only for a text that comes in, and with a rule about topics or sense. From an older Runtime it is missing then, too. */
   fit: Fit.optional(),
+  /** Only where a rule in words holds for the text, and only from a Runtime that knows them. */
+  judged: Judged.optional(),
 })
 export type StudioTriedText = z.infer<typeof StudioTriedText>
 

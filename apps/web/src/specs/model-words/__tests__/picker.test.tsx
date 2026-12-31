@@ -98,6 +98,8 @@ describe('Details under an answer', () => {
       'Your answer before this one had big-1. The word now stands for big-2.',
       'Its helpers read with small-1.',
     ])
+    // it asked no helper: there is nothing to say of one
+    expect(said('big-2', { ...by, helpers: 'small-1' }, false, false)).toEqual(['Recommended: written with big-2.'])
     expect(said('big-2', by, true)[0]).toBe('The model you chose for this chat is no longer allowed, so Recommended answered.')
   })
   test('a named model, or an answer from before the words, has its name there too; without a name there is nothing to open', () => {

@@ -860,7 +860,7 @@ async function setStatus(
       where id = ${t.id} and org_id = ${tx.orgId}`
   } else {
     await tx.named('specs.comments.reopen')`
-      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null, kept = false where id = ${t.id} and org_id = ${tx.orgId}`
+      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null, kept = false, flag = flag - 'decided' where id = ${t.id} and org_id = ${tx.orgId}`
   }
   // DGN-3: the design of a feature that begins with this point as not settled hears of it
   if (t.kind !== null && fullDepthOf(tx.orgId)) await lookAtDesignLater(tx, t.documentId, `${t.id}:${now.getTime()}`)
@@ -870,6 +870,16 @@ async function setStatus(
     meta: actor.meta,
   })
   return true
+}
+
+/**
+ * WHL-4: what a person decided of a flag before its page was there, as their words under it. `closes`: the page says it, so the flag is closed as they
+ * closed it, and nobody is told: whoever made the page took it over as it is.
+ */
+export async function writeDecision(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, { body, closes, kept }: { body: string; closes: boolean; kept: boolean }): Promise<void> {
+  const t = await lockThread(tx, threadId)
+  const commentId = body.trim() === '' ? null : await writeReply(env, tx, actor, t, { body, mentions: [] })
+  if (closes) await setStatus(env, tx, actor, t, 'resolved', { why: kept && commentId ? { commentId, of: null, kept: true } : null })
 }
 
 async function firstComment(tx: OrgTx, threadId: string): Promise<Pick<CommentRow, 'source' | 'sourceRef'> | undefined> {

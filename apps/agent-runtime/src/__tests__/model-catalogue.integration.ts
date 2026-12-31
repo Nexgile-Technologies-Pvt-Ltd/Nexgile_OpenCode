@@ -137,7 +137,7 @@ describe('every model that the connections lead to', () => {
     expect(await program.runtime.organizationRules.take(await rulesFile(RELEASE_KEY.signer, 1, { models: { names: ['claude-*', 'large'], labels: ['eu'] } }), by)).toMatchObject({ kind: 'taken' })
     try {
       const why = async (connection: string, model: string) => (await entryOf(connection, model)).notAllowed
-      expect([await why('claude', 'claude-opus-4-5'), await why('house', 'large'), await why('house', 'large-2'), await why('azure', 'our-deployment'), await why('here', 'granite-embedding-311m-multilingual-r2')]).toEqual([null, null, { labels: [] }, { labels: [] }, null])
+      expect([await why('claude', 'claude-opus-4-5'), await why('house', 'large'), await why('house', 'large-2'), await why('azure', 'our-deployment'), await why('here', 'granite-embedding-311m-multilingual-r2')]).toEqual([null, null, { labels: [], makers: [], places: [] }, { labels: [], makers: [], places: [] }, null])
       // and whoever gives it to a role all the same is refused
       const refused = async (value: object) => {
         const { status, body } = await put('models.extra', value)

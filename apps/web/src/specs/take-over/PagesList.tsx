@@ -191,7 +191,7 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
         <div className="flex min-w-0 flex-col gap-1">
           <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{writtenWords(list.items, list.more, t)}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-sum="">
-            {first ? [t('specs.takeOver.withoutFlag', n(clean.length)), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
+            {first ? [...(clean.length > 0 ? [t('specs.takeOver.withoutFlag', n(clean.length))] : []), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -236,9 +236,9 @@ export function PagesList({ list, of, place, owner, pages, many, sending, onAsk 
               {taken.slice(0, takenRows.shown).map((page) => {
                 const href = madePath(place.orgSlug, place.projectKey, page)
                 return (
-                  <li key={pageKey(page)} className="flex min-w-0 items-start gap-2 py-2.5 text-label-sm" data-page-taken={pageKey(page)}>
+                  <li key={pageKey(page)} className="flex min-w-0 items-start gap-2 py-2.5 text-label-sm pointer-coarse:py-3.5" data-page-taken={pageKey(page)}>
                     <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
-                    <span className="min-w-0 flex-1 wrap-anywhere" dir="auto">{href ? <ShellLink href={href} className="underline-offset-2 hover:underline">{page.title}</ShellLink> : page.title}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere" dir="auto">{href ? <ShellLink href={href} className="underline-offset-2 hover:underline pointer-coarse:py-3.5">{page.title}</ShellLink> : page.title}</span>
                     <span className="shrink-0 text-foreground/70"><PageFacts page={page} /></span>
                   </li>
                 )

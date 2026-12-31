@@ -14,7 +14,7 @@ const view = (over: Partial<CoworkSpecsViewProps> = {}) =>
 
 describe('specs in Cowork (CWK-1)', () => {
   test('who may switch it is who the route lets', () => {
-    for (const role of ORG_ROLES) expect([role, aiPageControls(role).editPolicy]).toEqual([role, roleAllows(role, 'org.update')])
+    for (const role of ORG_ROLES) expect([role, aiPageControls({ role }).editPolicy]).toEqual([role, roleAllows(role, 'org.update')])
   })
 
   test('the switch says whose rights count, and waits while its request runs', () => {

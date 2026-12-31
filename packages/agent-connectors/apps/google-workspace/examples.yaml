@@ -2716,12 +2716,11 @@ actions:
             body:
               requests:
                 - {createNamedRange: {name: "nexgile_call n1umjgbs ${run.uuid}", range: {tabId: t.0, startIndex: 1, endIndex: 33}}}
-                - {insertText: {location: {tabId: t.0, index: 25}, text: ",9"}}
-                - {deleteContentRange: {range: {tabId: t.0, startIndex: 27, endIndex: 28}}}
-                - {deleteContentRange: {range: {tabId: t.0, startIndex: 24, endIndex: 25}}}
+                - {insertText: {location: {tabId: t.0, index: 26}, text: "9"}}
+                - {deleteContentRange: {range: {tabId: t.0, startIndex: 25, endIndex: 26}}}
               writeControl: {requiredRevisionId: ALm37BMWVhSVQxX21rY2ItNXlmdmRpbE8yMG5rb3dMYmZIckdSLzE}
           answer:
-            replies: [{createNamedRange: {namedRangeId: kix.5e90097dcb57}}, {}, {}, {}]
+            replies: [{createNamedRange: {namedRangeId: kix.5e90097dcb57}}, {}, {}]
             writeControl: {requiredRevisionId: ALm37BMWVhSVQxX21rY2ItNXlmdmRpbE8yMG5rb3dMYmZIckdSLzI}
             documentId: "1eaIT1_mkcb-5yfvdilO20nkowLbfHrGR"
             commentUpdateState: NO_UPDATES_REQUESTED
@@ -2730,19 +2729,19 @@ actions:
         output:
           count: 1
           places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
       output:
         document: "1eaIT1_mkcb-5yfvdilO20nkowLbfHrGR"
         state: ALm37BMWVhSVQxX21rY2ItNXlmdmRpbE8yMG5rb3dMYmZIckdSLzI
         count: 1
         places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
     - input: {document: "1eaIT1_mkcb-5yfvdilO20nkowLbfHrGR", find: "9,400 EUR", text: "9,900 EUR"}
       known:
         output:
           count: 1
           places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
       request: {method: GET, path: /documents/1eaIT1_mkcb-5yfvdilO20nkowLbfHrGR, query: {includeTabsContent: "true", fields: "documentId,title,revisionId,tabs"}}
       answer:
         title: Contract
@@ -2773,7 +2772,7 @@ actions:
         state: ALm37BMWVhSVQxX21rY2ItNXlmdmRpbE8yMG5rb3dMYmZIckdSLzI
         count: 1
         places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
   insert-text:
     - input: {document: "1RMDpKWFZmxuNcD90iZDmls1rTY2MFHAk", block: b1-tj58gx5qo, text: It holds for *30* days.}
       request: {method: GET, path: /documents/1RMDpKWFZmxuNcD90iZDmls1rTY2MFHAk, query: {includeTabsContent: "true", fields: "documentId,title,revisionId,tabs"}}
@@ -5417,13 +5416,12 @@ actions:
               requests:
                 - {createNamedRange: {name: "nexgile_call n1umjgbs ${run.uuid}", range: {tabId: t.0, startIndex: 1, endIndex: 33}}}
                 - {deleteNamedRange: {namedRangeId: kix.b505ef6610ad}}
-                - {insertText: {location: {tabId: t.0, index: 25}, text: ",9"}}
-                - {deleteContentRange: {range: {tabId: t.0, startIndex: 27, endIndex: 28}}}
-                - {deleteContentRange: {range: {tabId: t.0, startIndex: 24, endIndex: 25}}}
+                - {insertText: {location: {tabId: t.0, index: 26}, text: "9"}}
+                - {deleteContentRange: {range: {tabId: t.0, startIndex: 25, endIndex: 26}}}
                 - {createNamedRange: {name: price, range: {tabId: t.0, startIndex: 23, endIndex: 32}}}
               writeControl: {requiredRevisionId: ALm37BMVNQTG5COHRFRVhYbkpxcWFLTkstVFFsbnFjODFmQzJ2LzI}
           answer:
-            replies: [{createNamedRange: {namedRangeId: kix.cbd372891ac8}}, {}, {}, {}, {}, {createNamedRange: {namedRangeId: kix.e21a8e4b3776}}]
+            replies: [{createNamedRange: {namedRangeId: kix.cbd372891ac8}}, {}, {}, {}, {createNamedRange: {namedRangeId: kix.e21a8e4b3776}}]
             writeControl: {requiredRevisionId: ALm37BMVNQTG5COHRFRVhYbkpxcWFLTkstVFFsbnFjODFmQzJ2LzM}
             documentId: "1SPLnB8tEEXXnJqqaKNK-TQlnqc81fC2v"
             commentUpdateState: NO_UPDATES_REQUESTED
@@ -5433,21 +5431,21 @@ actions:
           name: price
           count: 1
           places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
       output:
         document: "1SPLnB8tEEXXnJqqaKNK-TQlnqc81fC2v"
         state: ALm37BMVNQTG5COHRFRVhYbkpxcWFLTkstVFFsbnFjODFmQzJ2LzM
         name: price
         count: 1
         places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
     - input: {document: "1SPLnB8tEEXXnJqqaKNK-TQlnqc81fC2v", name: price, text: "9,900 EUR"}
       known:
         output:
           name: price
           count: 1
           places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+          before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
       request: {method: GET, path: /documents/1SPLnB8tEEXXnJqqaKNK-TQlnqc81fC2v, query: {includeTabsContent: "true", fields: "documentId,title,revisionId,tabs"}}
       answer:
         title: Contract
@@ -5486,7 +5484,7 @@ actions:
         name: price
         count: 1
         places: [{block: b1-xwyvdx5qo, text: "Price for 200 pieces: 9,900 EUR."}]
-        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":23,\"take\":2,\"put\":[{\"text\":\",4\",\"style\":{\"bold\":true}}]}]}]"}
+        before: {steps: "[{\"do\":\"words\",\"at\":\"b1-xwyvdx5qo\",\"turns\":[{\"from\":24,\"take\":1,\"put\":[{\"text\":\"4\",\"style\":{\"bold\":true}}]}]}]"}
   write-comment:
     - input: {document: "1CxOEcMnobSLbgP4tQK5zA7sC4uebtKyU", block: b1-tj58gx5qo, words: "9,400 EUR", text: "Is this with the discount?"}
       request:

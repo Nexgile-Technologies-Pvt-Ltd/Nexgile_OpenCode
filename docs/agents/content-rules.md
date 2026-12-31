@@ -29,6 +29,7 @@ organization.
 From then on every connected Runtime hears of it, and the page says for each one which version works in which area, since when it was not reached, and
 what of the version it cannot hold. The signed file of each version can be taken there, for a Runtime without a connection.
 
+- **Checks by a model** have a [page of their own](checks-by-a-model.md#in-studio), with the way there on the page. What somebody chooses on it goes into the same draft.
 - **Back to an older version** is a new version with the old content, and somebody approves it like every other one.
 - **A secret list.** The words of a list that is marked as secret are for those who may write or approve the rules. Everybody else sees its name and how long
   it is, and so does a [program](studio-for-programs.md) with the token of an Owner. In the database of Studio the rules lie encrypted with the key of the
@@ -51,6 +52,7 @@ try a text or the text of a file, with the version that holds, with the draft, o
 - **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
   organization has one text of more than 50,000 characters at a time, and four more wait.
 - **Whether each sentence has a source,** when somebody also gives what the agent has read ([Try it](sources-of-answers.md#try-it)).
+- **What a model judges** by [rules in words](checks-by-a-model.md) only a connected Runtime can say, as for subjects. The page then shows the rule, how bad it is, the sentence and why.
 - **What the agent does with it,** where a rule names [topics or stops texts without sense](only-these-topics.md#try-it), also after what was said before.
 - **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
 
@@ -120,6 +122,7 @@ place that says what each of them does.
 - **`notIn`** names parts of the world: `eu`, `us`, `canada`, `china`, `others`, and `unknown` for an address of which nobody has said where it is. What a maker says about its service is in the [list of the makers](models.md#makers-that-are-ready-to-choose), Amazon Bedrock and Google Vertex say it with their region, and a server of your own with a [label](models.md#labels) such as `eu` in the settings file.
 - **It counts who can get a text, and where it can go.** OpenRouter and Hugging Face send a request on to others. So a version that keeps every text from Groq also stops a model at OpenRouter that Groq can answer for, and lets one through that only its maker and the large clouds have. At Hugging Face, the name of a provider behind the model (`openai/gpt-oss-120b:cerebras`) says who answers.
 - A model that is not allowed gets nothing, in a run that goes on too, and nobody can choose it. The page "Models" says why.
+- Nobody adds a provider that is forbidden, or gives one that is there an address that is. Its card on the page [Add a provider](models.md#add-a-provider) says so before anybody types a key. A provider from before the rule stays in the list, so that somebody can take it away, and gets no text.
 - A Runtime that is older than these two fields holds everything else and says on the page of the rules that it does not know them.
 
 ## How the rules join

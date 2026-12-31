@@ -6,8 +6,9 @@ import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
 import { copyFrom, type ReadyCopy, type ReadySkill } from '@nexgile/agent-spec/skills/ready'
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_READY_LIMITS, STUDIO_READY_WRITES, type OrgRole, type StudioReadyCopy, type StudioReadyInProject, type StudioReadyPlace, type StudioReadyReaders, type StudioReadySkill, type StudioReadySkillOne, type StudioReadySkills, studioRightAllows,
+  STUDIO_READY_LIMITS, STUDIO_READY_WRITES,  type StudioReadyCopy, type StudioReadyInProject, type StudioReadyPlace, type StudioReadyReaders, type StudioReadySkill, type StudioReadySkillOne, type StudioReadySkills, studioRightAllows,
 } from '@nexgile/platform-client'
+import { type Standing } from '../../../authz/policy.ts'
 import { packageFile } from '../../projects/files.ts'
 import { openProject } from '../../projects/service.ts'
 import { filesOf, readFiles } from '../../projects/store.ts'
@@ -21,9 +22,7 @@ import { placesChanged } from './own.ts'
 import { contentOf, filesOfReady, findReady, needReady, newerThan, readySkills } from './shelf.ts'
 import * as db from './store.ts'
 
-export interface Looker extends Caller {
-  role: OrgRole
-}
+export type Looker = Caller & Standing
 
 /** `isKept`: this copy gets its newer version from the library or from a repository, and nobody is offered another one here. */
 const newerOf = (copy: ReadyCopy, isKept: boolean): string | null => (isKept ? null : newerThan(copy))

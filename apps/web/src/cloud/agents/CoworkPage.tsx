@@ -30,12 +30,14 @@ const WorkspaceAppPage = lazy(() => import('../../pages/WorkspaceAppPage'))
 /** Direct chat needs no workspace. Keep the runner-only entry for deployments without it. */
 export default function CoworkPage() {
   const { t } = useTranslation()
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
+  const mayCreate = canCreateWorkspace(org)
   const userId = useKnownSession().session?.user.id
   const creationOn = useFlag('cloud.workspace.create', orgId)
   const usesAi = useFlag('cloud.ai', orgId)
   const direct = useFlagOffByDefault('cloud.cowork.direct', orgId)
-  const useDirect = direct === 'on' && canCreateWorkspace(role)
+  const useDirect = direct === 'on' && mayCreate
   const [entry, setEntry] = useState<Entry>()
   const chat = useHomeChatEntry()
   const fromHome = !!chat
@@ -48,7 +50,7 @@ export default function CoworkPage() {
       return
     }
     const controller = new AbortController()
-    void openPersonalWorkspace(platform, workspacesStoreFor(orgId), userId, canCreateWorkspace(role) && creationOn).then(async workspace => {
+    void openPersonalWorkspace(platform, workspacesStoreFor(orgId), userId, mayCreate && creationOn).then(async workspace => {
       await whenWorkspaceActive(controller.signal)
       if (controller.signal.aborted) return
       if (workspace?.cowork?.canRun && workspace.state === 'running') {
@@ -60,7 +62,7 @@ export default function CoworkPage() {
       if (!controller.signal.aborted) setEntry({ problem: agentsProblem(error) })
     })
     return () => controller.abort()
-  }, [userId, orgId, slug, role, creationOn, fromHome, direct, useDirect, usesAi])
+  }, [userId, orgId, slug, mayCreate, creationOn, fromHome, direct, useDirect, usesAi])
 
   if (!userId) return <LoadingScreen label={t('cloud.cowork.opening')} />
   if (!usesAi) return <UsesNoAiPage text={t('web.noAi.cowork')}><ShellLink className="text-accent underline underline-offset-2" href={agentsPath(slug)}>{t('web.noAi.workspaces')}</ShellLink></UsesNoAiPage>
@@ -76,20 +78,21 @@ export default function CoworkPage() {
       </ErrorScreen>
     )
   }
-  return <CoworkApp workspace={entry && 'workspace' in entry ? entry.workspace : null} chat={chat} userId={userId} canAddRepository={creationOn && canCreateWorkspace(role)} />
+  return <CoworkApp workspace={entry && 'workspace' in entry ? entry.workspace : null} chat={chat} userId={userId} canAddRepository={creationOn && mayCreate} />
 }
 
 function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { workspace: Workspace | null; chat: ChatStartState | null; userId: string; canAddRepository: boolean; direct?: boolean }) {
   const { t } = useTranslation()
-  const { orgId, slug, role } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
   const hasComposer = !!workspace || !!chat
   const workspaceMenu = useMemo(() => {
     const menu = createWorkspaceMenu({
-      orgId, orgSlug: slug, role, currentId: workspace?.id ?? null, notRunning: { personal: workspace }, accountHref: '/account',
+      orgId, orgSlug: slug, who: org, currentId: workspace?.id ?? null, notRunning: { personal: workspace }, accountHref: '/account',
       signOut: () => void sessionStore.signOut(),
     })
     if (direct) {
-      addDirectChat(menu, { orgId, slug, userId, mayCreate: canAddRepository, mayConnect: canInstallApp(role) })
+      addDirectChat(menu, { orgId, slug, userId, mayCreate: canAddRepository, mayConnect: canInstallApp(org) })
     } else if (hasComposer) {
       // Keep the unsent draft in this tab's app while navigating other panes.
       const draft = { text: '', input: null as HTMLTextAreaElement | null, focus: false }
@@ -97,13 +100,13 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
       menu.Composer = function Composer() {
         const pending = useHomeChat(orgId, userId)
         if (pending) return <HomeChat embedded key={pending.request.key} chat={pending} slug={slug} orgId={orgId} userId={userId} />
-        return workspace && <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} mayConnectModel={canInstallApp(role)} />
+        return workspace && <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} mayConnectModel={canInstallApp(org)} />
       }
       menu.focusComposer = () => {
         if (draft.input) draft.input.focus()
         else draft.focus = true
       }
-    } else if (!canCreateWorkspace(role)) {
+    } else if (!canCreateWorkspace(org)) {
       menu.Composer = function Composer() {
         return <ReaderStart orgId={orgId} line={menu.withoutWorkspace?.() ?? ''} />
       }
@@ -111,7 +114,7 @@ function CoworkApp({ workspace, chat, userId, canAddRepository, direct }: { work
       menu.focusComposer = () => { toast.info(menu.withoutWorkspace?.() ?? '', { id: 'no-workspace' }) }
     }
     return menu
-  }, [orgId, slug, role, workspace, userId, canAddRepository, hasComposer, direct])
+  }, [org, orgId, slug, workspace, userId, canAddRepository, hasComposer, direct])
   const pending = direct ? <CoworkFallback orgId={orgId} userId={userId} />
     : chat && <HomeChat key={chat.request.key} chat={chat} slug={slug} orgId={orgId} userId={userId} />
   return (

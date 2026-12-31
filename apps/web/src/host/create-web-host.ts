@@ -104,6 +104,8 @@ export interface RunnerConnection {
    * role changes, so it is right for as long as the host is.
    */
   role?: WorkspaceAccess
+  /** With `role`: what the organisation's own roles let them do there (CTL-3); unset: all that the role allows. */
+  rights?: readonly string[]
 }
 
 export interface WebHost {
@@ -234,7 +236,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // out here so a production build folds it and leaves the counter out of the workspace page's chunk
   // (`build/guards.ts` fails a build that has it).
   const send = (channel: string, args: unknown[]): Promise<unknown> => {
-    const refused = refusedForRole(channel, conn.role)
+    const refused = refusedForRole(channel, conn, args)
     return refused ? Promise.reject(refused) : client.invoke(channel, ...args)
   }
   const settled: Parameters<typeof buildClientApi>[0] = {

@@ -44,7 +44,7 @@ import type {
  * the status badge is independent from the column.
  */
 export function KanbanBoardContainer() {
-  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions, leadingAction } =
+  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions, leadingAction, isCompactMode } =
     useAppShellContext()
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
@@ -531,14 +531,14 @@ export function KanbanBoardContainer() {
         <div className="flex min-w-0 items-center gap-2">
           {/* On a phone: back to the list of chats */}
           {leadingAction}
-          <span className="min-w-0 truncate text-label-lg font-semibold">{t('kanban.allTasks')}</span>
+          <span className={cn('truncate text-label-lg font-semibold', isCompactMode ? 'max-w-[60%] shrink-0' : 'min-w-0')}>{t('kanban.allTasks')}</span>
           {projectOptions.length > 0 && (
             <KanbanProjectFilter
               projects={projectOptions}
               value={projectFilter}
               onChange={setProjectFilter}
               // Gives way after the title
-              className="ml-1 shrink-[0.25]"
+              className={isCompactMode ? 'min-w-0' : 'ml-1 shrink-[0.25]'}
             />
           )}
           {usingProjectColumns && editingProject && (
@@ -548,13 +548,14 @@ export function KanbanBoardContainer() {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <BoardListToggle
+          {/* On a phone the arrow before the title goes to the list, and the title needs the room */}
+          {!isCompactMode && <BoardListToggle
             value="board"
             onChange={view => {
               if (view === 'list') showList()
             }}
             className={HEADER_HIDE_BELOW.xs}
-          />
+          />}
           <PanelHeaderButton
             variant="secondary"
             icon={<Plus />}
@@ -564,10 +565,10 @@ export function KanbanBoardContainer() {
             disabled={!activeWorkspaceId}
             className="@max-mobile/shell:h-9"
           />
-          <PanelHeaderOverflowMenu
+          {!isCompactMode && <PanelHeaderOverflowMenu
             showBelow="xs"
             items={[{ key: 'list', icon: <List className="size-3.5" />, label: t('kanban.list'), onSelect: showList }]}
-          />
+          />}
         </div>
       </PanelHeaderRow>
       <div className="min-h-0 flex-1">

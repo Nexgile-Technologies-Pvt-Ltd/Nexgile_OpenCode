@@ -94,7 +94,7 @@ function checkRuleEntry(mine: ReadyRule, others: Iterable<ReadyRule>, examples: 
   }
 
   const answers = cases.map((one) => ({ ...one, result: says(one.row)! }))
-  const good = answers.flatMap(({ result, ...one }) => (result.ok ? [{ ...one, output: result.output as Values, by: result.row }] : []))
+  const good = answers.flatMap(({ result, ...one }) => (result.ok ? [{ ...one, output: result.output as Values, by: result.row, variant: result.variant }] : []))
   const counts = countAnswers(rule, good.map(({ output }) => output))
   const numbers: RuleNumbers = { cases: cases.length, answered: good.length, answers: counts }
   const results = [passed('rule'), checkCases(mine, answers, good, counts, leftOut)]
@@ -106,10 +106,11 @@ function checkRuleEntry(mine: ReadyRule, others: Iterable<ReadyRule>, examples: 
 
 // ── What it says to the cases ───────────────────────────────────────────────
 
-type Good = Omit<CaseOfRule, 'decided'> & { decided: Values; output: Values; by: string | undefined }
+type Good = Omit<CaseOfRule, 'decided'> & { decided: Values; output: Values; by: string | undefined; variant: string | null | undefined }
 
 const WHY: Record<Exclude<RuleResult, { ok: true }>['code'], string> = {
   no_row: 'no row of its table fits',
+  no_variant: 'its table has no variant for it',
   several_rows: 'more than one row of its table fits',
   no_place: 'its table does not say how important the result of a row is',
   two_currencies: 'the rows that fit give amounts in different currencies',
@@ -130,14 +131,29 @@ function checkCases({ rule, checked }: ReadyRule, answers: readonly { row: numbe
   }
   const says = Object.entries(counts).map(([field, each]) => `${quote(field)} is ${Object.entries(each).map(([answer, n]) => `${rule.output.properties[field]!.type === 'boolean' ? answer : shownValue(answer)} in ${n.toLocaleString('en-US')} (${percent(n, good.length)})`).join(', ')}.`)
   if (checked.way.by === 'table' && good.length >= ENOUGH) {
-    const hit = new Set(good.map(({ by }) => by))
-    const never = checked.way.table.rows.map(({ id }) => id).filter((id) => !hit.has(id))
-    if (never.length > 0) findings.push({ code: 'unused_rows', fields: [], count: never.length, of: checked.way.table.rows.length, text: `${never.length === 1 ? 'One row' : `${never.length} rows`} of its table decided none of these cases: ${listed(never.slice(0, 2 * EXAMPLES))}${never.length > 2 * EXAMPLES ? ' and others' : ''}.` })
+    const hit = new Set(good.map(({ by, variant }) => rowKey(by, variant)))
+    const rows = rowsThatDecide(checked.way)
+    const never = rows.filter(({ keys }) => !keys.some((key) => hit.has(key))).map(({ name }) => name)
+    if (never.length > 0) findings.push({ code: 'unused_rows', fields: [], count: never.length, of: rows.length, text: `${never.length === 1 ? 'One row' : `${never.length} rows`} of its table decided none of these cases: ${listed(never.slice(0, 2 * EXAMPLES))}${never.length > 2 * EXAMPLES ? ' and others' : ''}.` })
   }
   const same = Object.entries(counts).filter(([, each]) => Object.keys(each).length === 1).map(([field]) => field)
   if (same.length > 0 && good.length >= ENOUGH) findings.push({ code: 'one_answer', fields: same, count: good.length, of: all, text: `${listed(same)} ${same.length === 1 ? 'is' : 'are'} the same for every case, so these cases do not show whether the rule tells them apart.` })
   const about = [`${count(all, 'past case')}.`, ...says, leftOut].filter((one) => one !== '').join(' ')
   return without.size > 0 ? failed('cases', findings, about) : passed('cases', findings, about)
+}
+
+const rowKey = (row: string | undefined, variant: string | null | undefined): string => JSON.stringify([row ?? null, variant ?? null])
+/**
+ * The rows that could have decided. A row of the basis stands in each variant that does not leave it out, and is used when it has decided in one of
+ * them. A row that only one variant has is named with it.
+ */
+function rowsThatDecide({ table, variants }: Extract<CheckedRule['way'], { by: 'table' }>): Array<{ name: string; keys: string[] }> {
+  const all = [...(variants?.byId.values() ?? [])]
+  const inBasis = new Set(table.rows.map(({ id }) => id))
+  return [
+    ...table.rows.map(({ id }) => ({ name: id, keys: [rowKey(id, null), ...all.map((variant) => rowKey(id, variant.id))] })),
+    ...all.flatMap(({ id: variant, title, table: own }) => own.rows.flatMap(({ id }) => (inBasis.has(id) ? [] : [{ name: `${id} (${title})`, keys: [rowKey(id, variant)] }]))),
+  ]
 }
 
 /** Yes and no first, and otherwise what came most often. */

@@ -7,8 +7,9 @@
  * file that is kept as proof must not leave out a part that is there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type CodeToday, type Connections, type OldSpecsOfRule, type OpenConnectionNode, type OrgRole, type RequirementSource } from '@nexgile/platform-client'
+import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type CodeToday, type Connections, type OldSpecsOfRule, type OpenConnectionNode, type RequirementSource } from '@nexgile/platform-client'
 import { sourceAnchorsOf, resolveSourceAnchor, type SourceAnchor } from '@nexgile/spec-model'
+import type { Who } from '../../../authz/own-roles.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { uuidArray } from '../../../modules/storage/lifecycle.ts'
@@ -147,7 +148,7 @@ export interface EvidenceRequest {
   projectId: string
   of: string
   who: SourceReader
-  orgRole?: OrgRole | null
+  member?: Who | null
 }
 
 /** Texts of these kinds are no page of requirements or of a design that somebody could agree to: an API contract is a file, a note is a source. */
@@ -223,7 +224,7 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       throw new ApiError('limit_reached', `${places.length} requirements are too many for one file: at most ${EVIDENCE_MAX_PARTS} are possible at once. Take one requirement of the page.`, { details: { limit: 'evidence_parts', count: places.length, max: EVIDENCE_MAX_PARTS } })
     }
 
-    const connected = (ref: string) => connectionsOf(env, { orgId: i.orgId, projectId: i.projectId, of: ref, depth: 3, offset: 0, isProof: true, who: i.who, ...(i.orgRole === undefined ? {} : { orgRole: i.orgRole }) }, env.log)
+    const connected = (ref: string) => connectionsOf(env, { orgId: i.orgId, projectId: i.projectId, of: ref, depth: 3, offset: 0, isProof: true, who: i.who, ...(i.member === undefined ? {} : { member: i.member }) }, env.log)
     const refs = [of ? placeRef(page.id, of.id) : `document:${page.id}`, ...places.filter((p) => p !== of).map((p) => placeRef(page.id, p.id))]
     const answers = await eachOf(refs, AT_ONCE, connected)
     const unread = [...new Set(answers.flatMap((a) => a.missing))]

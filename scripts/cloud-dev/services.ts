@@ -302,6 +302,8 @@ export const DEV_SERVICES: DevService[] = [
       // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
       ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
       ...platformApiGitLabEnv(ctx),
+      // WIS-4: a chat can ask the stack's own PostgreSQL, or a made-up warehouse on this machine
+      PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: [ctx.env.PLATFORM_ALLOW_PRIVATE_DATA_HOSTS, '127.0.0.1/32'].filter(Boolean).join(','),
       // EVR-1: messages for the browsers of tests go to the made-up push service, beside the real ones
       PLATFORM_PUSH_TEST_ORIGIN: localhost(port(ctx.env, 'NEXGILE_DEV_DOCUMENTS_PORT')),
     }),

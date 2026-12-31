@@ -132,6 +132,9 @@ export {
   getLibraryVersionsPath,
   restoreProjectLibraryVersion,
   fileDigest,
+  // MCH-2: what a thread saved on its own machine
+  libraryVersionFiles,
+  adoptLibraryVersion,
 } from './library.ts';
 export { WORKSPACE_UPLOADS_DIR } from './workspace-uploads.ts';
 export type {
@@ -163,7 +166,7 @@ export {
 export type { InstructionsTemplatePart } from './instructions.ts';
 
 // Usage and cost limit (PRJ-10)
-export { getProjectUsageLedgerPath, appendProjectUsageRecord, readProjectUsageRecords } from './usage-ledger.ts';
+export { getProjectUsageLedgerPath, appendProjectUsageRecord, keepOneProjectUsageRecord, readProjectUsageRecords } from './usage-ledger.ts';
 export {
   PROJECT_COST_LIMIT_MAX_USD,
   usageDay,

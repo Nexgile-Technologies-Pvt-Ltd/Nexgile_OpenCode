@@ -92,6 +92,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'rule-checks/RuleCode.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
   'rule-checks/useRuleQueue.ts specs.ruleChecks.mine': 'answered one after the other: what is answered leaves the list, and it is read again',
   'rule-samples/GradeCard.tsx specs.sources.list': 'the sources of one requirement: 50 at most, and a page holds 500',
+  'rule-samples/verdicts/dialogs.tsx specs.ruleSamples.bringFile': 'only which file it is now: its page reads the rows',
   'search/useSpecsSearch.ts specs.search.query': SEARCH,
   'sources/choices.ts specs.knowledge.org.list': SEARCH,
   'sources/choices.ts specs.knowledge.project.list': SEARCH,

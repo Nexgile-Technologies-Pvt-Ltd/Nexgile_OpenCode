@@ -2123,7 +2123,7 @@ export default function App() {
   const openInSessionBrowserPanel = useCallback(async (url: string, sessionId: string) => {
     try {
       const browser = window.electronAPI.browserPane
-      const id = await browser.create({ show: false })
+      const id = await browser.create({ show: false, forSessionId: sessionId })
       store.set(browserDockTabsAtom, previous => {
         const dock = previous[sessionId] ?? EMPTY_DOCK_TABS
         return { ...previous, [sessionId]: { ...dock, tabs: [...dock.tabs, id], active: id } }
@@ -2435,7 +2435,7 @@ export default function App() {
             const fileUrl = normalized.startsWith('//')
               ? `file://${normalized.slice(2).split('/').map(encodeURIComponent).join('/')}`
               : `file:///${normalized.replace(/^\//, '').split('/').map((part, index) => index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part)).join('/')}`
-            const id = await window.electronAPI.browserPane.create({ show: false })
+            const id = await window.electronAPI.browserPane.create({ show: false, forSessionId: focusedSessionId })
             try {
               try {
                 await window.electronAPI.browserPane.navigate(id, fileUrl)

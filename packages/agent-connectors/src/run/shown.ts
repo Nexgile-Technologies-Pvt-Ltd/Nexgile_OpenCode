@@ -69,6 +69,8 @@ export interface ShownBefore {
 export type Show = (parts: ShowParts) => Promise<ShownBefore>
 /** `known`: nobody was asked, and the action is tried again. What it has written down may say that it was done, and then nothing can be shown any more. */
 export type ShowParts = PrepareParts & Pick<FunctionParts, 'file' | 'known'>
+/** What a person sees of something before it goes. When nobody was asked and the action is tried again, it may be gone already. */
+export const beforeItGoes = (see: Show): Show => async (parts) => (parts.known === null ? see(parts) : { parts: [] })
 /** By the id of the system and the name in `shows`. */
 export type AppShows = Readonly<Record<string, Readonly<Record<string, Show>>>>
 

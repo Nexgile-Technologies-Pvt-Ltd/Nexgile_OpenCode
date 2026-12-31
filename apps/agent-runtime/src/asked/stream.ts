@@ -2,6 +2,7 @@
 import type { AskedTaskRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
+import { following, whenEnough } from '../runs/following.ts'
 import { type Asking, cancelTask, seenTask, taskRow } from './operations.ts'
 import { AskedError, isOver, type StreamEvent, type Task } from './protocol.ts'
 import type { Open, SeenTask } from './tasks.ts'
@@ -10,71 +11,15 @@ import type { Open, SeenTask } from './tasks.ts'
 const LONGEST_WAIT_MS = 50_000
 /** A step that is at work ends first. Most take less. */
 const CANCEL_WAIT_MS = 5_000
-/** When no news came for so long, it is looked at once more. */
-const LOOK_AGAIN_MS = 10_000
 /** A line ends after so long, and whoever still wants to hear comes again. */
 export const LONGEST_LINE_MS = 60 * 60_000
 
 /** Over, or waiting for whoever asks. */
 const isSettled = ({ state }: SeenTask): boolean => isOver(state) || state === 'TASK_STATE_INPUT_REQUIRED'
 
-/** Calls `look` now, and each time when there may be something new, one after the other. True ends it. */
-function following({ runtime, offer: { area } }: Asking, runId: string, look: () => Promise<boolean>, failed: (error: unknown) => void): { close(): void } {
-  let [isOpen, isLooking, isMore] = [true, false, false]
-  let again: NodeJS.Timeout | undefined
-  const close = (): void => {
-    isOpen = false
-    clearTimeout(again)
-    news.close()
-  }
-  const wake = async (): Promise<void> => {
-    isMore = true
-    if (isLooking) return
-    isLooking = true
-    clearTimeout(again)
-    try {
-      while (isMore && isOpen) {
-        isMore = false
-        if (await look()) close()
-      }
-    } catch (error) {
-      close()
-      failed(error)
-    } finally {
-      isLooking = false
-      if (isOpen) again = setTimeout(() => void wake(), LOOK_AGAIN_MS)
-    }
-  }
-  const news = runtime.programs.news.follow(area, runId, () => void wake())
-  void wake()
-  return { close }
-}
-
 /** The task as soon as it is over or asks something, or as it is after a while. */
-export async function whenSettled(asking: Asking, row: AskedTaskRow, { isEnough = isSettled, longestMs = LONGEST_WAIT_MS }: { isEnough?(seen: SeenTask): boolean; longestMs?: number } = {}): Promise<SeenTask> {
-  const { runtime, request } = asking
-  const { closing } = runtime.programs
-  return await new Promise<SeenTask>((resolve, reject) => {
-    let last: SeenTask | null = null
-    const done = (then: () => void) => {
-      clearTimeout(late)
-      line.close()
-      closing.removeEventListener('abort', stop)
-      request.signal.removeEventListener('abort', stop)
-      then()
-    }
-    const stop = (): void => done(() => (last ? resolve(last) : void seenTask(asking, row).then(resolve, reject)))
-    const late = setTimeout(stop, longestMs)
-    const line = following(asking, row.runId, async () => {
-      last = await seenTask(asking, await taskRow(asking, row.runId))
-      if (!isEnough(last)) return false
-      done(() => resolve(last!))
-      return true
-    }, (error) => done(() => reject(error)))
-    closing.addEventListener('abort', stop)
-    request.signal.addEventListener('abort', stop)
-  })
-}
+export const whenSettled = (asking: Asking, row: AskedTaskRow, { isEnough = isSettled, longestMs = LONGEST_WAIT_MS }: { isEnough?(seen: SeenTask): boolean; longestMs?: number } = {}): Promise<SeenTask> =>
+  whenEnough(asking.runtime, { area: asking.offer.area, run: row.runId }, { look: async () => await seenTask(asking, await taskRow(asking, row.runId)), isEnough, longestMs, signal: asking.request.signal })
 
 /** Ends the run of a task, and gives it as it is then. A step that takes longer ends later, and nothing begins after it. */
 export async function canceled(asking: Asking, id: string): Promise<Task> {
@@ -137,7 +82,7 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
     const pieces = await piecesOf(asking, row, ({ text, isMore }) => {
       if (!isSaid) say([{ artifactUpdate: { taskId, contextId, artifact: { artifactId: 'answer', name: 'Answer', parts: [{ text }] }, append: isMore, lastChunk: false } }])
     })
-    const line = following(asking, row.runId, async () => {
+    const line = following(runtime, { area: asking.offer.area, run: row.runId }, async () => {
       const seen = await seenTask(asking, await taskRow(asking, row.runId))
       if (changed(last.task, seen.task)) {
         // the end is the last that is said

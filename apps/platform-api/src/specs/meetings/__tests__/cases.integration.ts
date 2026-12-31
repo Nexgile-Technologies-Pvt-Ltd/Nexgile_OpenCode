@@ -34,7 +34,7 @@ const P = {} as Record<'owner' | 'eddie' | 'mia' | 'carla' | 'victor' | 'outside
 const NAMES = { owner: 'Olivia Owner', eddie: 'Eddie Editor', mia: 'Mia Member', carla: 'Carla Commenter', victor: 'Victor Viewer' } as const
 
 const setSwitch = async (on: boolean) => {
-  await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: on, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SOU-4 test' })
+  await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: on, allowOrgs: on ? [A] : [], denyOrgs: on ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SOU-4 test' })
   await w.deps.flags.refresh()
 }
 

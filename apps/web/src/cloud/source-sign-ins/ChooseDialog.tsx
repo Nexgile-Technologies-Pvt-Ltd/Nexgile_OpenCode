@@ -99,7 +99,7 @@ export function ChooseDialog({ client, params, name, now, onClose, onChosen }: {
           name="whose-sign-in"
           value={mode}
           disabled={isSaving}
-          onPick={setMode}
+          onPick={(picked: PersonSourceMode) => setMode(picked)}
           choices={CHOICES.map(({ value, name: is, hint }) => ({ value, name: t(is), hint: t(hint) }))}
         />
         {ends && <div data-whose-sign-in-ends=""><Notice tone="info">{ends}</Notice></div>}

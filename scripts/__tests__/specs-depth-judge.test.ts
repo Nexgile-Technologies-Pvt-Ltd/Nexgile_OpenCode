@@ -105,6 +105,23 @@ describe('the cases of a requirement', () => {
     expect(counted.numbers.casesAnswered.why).toContain('one sentence was said to answer more than 4 cases')
   })
 
+  test('rules of one line beside a requirement are asked for no case of their own, and answer those of the requirement; alone on a page they are its requirement', async () => {
+    const rules = '\n## Behaviour and rules\n- There are 5,000 customers today.\n- Only the owner of an account pays from it.\n'
+    const feature = (name: string, markdown: string) => page(name, markdown, { kind: 'feature' })
+    const judge = madeUp({ cases: (q) => (q.text.includes('Pay an invoice') ? said({ no_right: ['answered', '2.2', 'Only the owner of an account pays'] }) : undefined) })
+    const beside = await countRuns([run({ pages: [feature('Paying', PAGE + rules)] })], { judge })
+    expect(judge.of('cases').map((q) => /THE REQUIREMENT is requirement (\d+)/.exec(q.ask)?.[1])).toEqual(['1', '1', '1'])
+    expect(judge.of('cases')[0]!.text).toContain('2.2 Only the owner of an account pays from it.')
+    expect(caseOf(beside, 'no_right')).toMatchObject({ counts: true, restsOn: { where: '2.2' } })
+    expect(beside.numbers.casesAnswered.evidence.filter((e) => e.words.startsWith('Rules'))).toEqual([])
+
+    const alone = madeUp({})
+    const { numbers } = await countRuns([run({ pages: [feature('Paying', `# Paying\n${rules}`)] })], { judge: alone })
+    expect(alone.of('cases')).toHaveLength(3)
+    expect(numbers.casesAnswered.of).toBeGreaterThan(0)
+    expect(numbers.casesAnswered.evidence.every((e) => e.words.startsWith('Rules: '))).toBe(true)
+  })
+
   test('an open question covers a case, and the page of another question does not', async () => {
     const asked = run({ questions: [{ id: 'OP-1', page: 'paying', text: 'What happens when two people pay the same invoice at once?' }, { id: 'OP-2', page: null, text: 'Who owns the budget of the next year?' }] })
     const judge = madeUp({ cases: () => said({ two_at_once: ['open', 'Q1', 'two people pay the same invoice at once'] }) })

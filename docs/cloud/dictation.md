@@ -27,6 +27,11 @@ it:
 
 It stays in this browser until you remove it under **Settings, AI, Dictation**.
 
+Twenty short requests in five languages, read by made-up voices, had 11 wrong words in 100: German 9, French 14 and Spanish 13 with the small model,
+Hindi 22 and Japanese 6 (counted in signs) with the middle one; 8 of the 10 names of files in them were right. On a server with 4 slow cores and no
+graphics card the words of a sentence stood there after 2 to 4 seconds with the small model and after 7 to 11 with the middle one, and `…` shows meanwhile
+that they are on their way. A graphics card makes it several times faster. `apps/web/e2e/dictation-voices.nightly.e2e.ts` measures it again.
+
 ## For an Owner or Admin: where speech is turned into text
 
 **Settings, AI, Dictation** has three choices:
@@ -39,6 +44,7 @@ It stays in this browser until you remove it under **Settings, AI, Dictation**.
 
 - Connections that can listen are those of OpenAI, Groq, OpenRouter, Mistral, xAI, Z.ai, MiniMax, DeepSeek and Google, and a server of your own
   that has `POST …/audio/transcriptions`, as Whisper servers do. Claude has no speech service.
+  This way was tried with a made-up speech service, not yet with the real ones (#2294).
 - The choice counts everywhere at once: in every workspace from its next heartbeat, also for its own connections, and for the microphone of
   before. It counts even while the switch is off.
 - A chosen connection that is deleted, or cannot listen any more, leaves the browser. Speech never goes quietly to another provider.

@@ -272,11 +272,14 @@ describe('the copy of the disk', () => {
 
   test('no room at the host: not tried again, and the page says why', async () => {
     const copies = e.env.machines!.copies
-    const full = e.worker({ machines: { ...e.env.machines!, copies: { ...copies, begin: async () => { throw new VolumeCopyError('no_space', 'disk quota exceeded') } } } })
+    const asked: unknown[] = []
+    const full = e.worker({ machines: { ...e.env.machines!, copies: { ...copies, begin: async (_ref, source) => { asked.push(source); throw new VolumeCopyError('no_space', 'disk quota exceeded') } } } })
     const { id } = await e.environment(A())
     for (let i = 0; i < 30 && (await builds(id))[0]!.is_active; i++) await e.pass(full)
     expect((await builds(id))[0]).toMatchObject({ state: 'failed', error_code: 'copy', copy_tries: COPY_TRIES_MAX })
     expect((await builds(id))[0]!.error_message).toContain('no room')
+    // The host leaves nothing out that new workspaces want, as it does in the copy for a thread
+    expect(asked).toEqual([{ orgId: A(), workspaceId: expect.any(String), isEnvironment: true }])
   })
 
   test('a job that died in the middle of the copy: the next one makes it, once', async () => {

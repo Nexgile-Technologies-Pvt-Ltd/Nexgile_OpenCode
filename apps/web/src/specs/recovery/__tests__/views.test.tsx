@@ -46,7 +46,9 @@ describe('where a run is', () => {
     expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
     // WHL-7: with nothing but what people wrote, nobody lists or reads code
     expect(said({ state: 'planning', way: 'tree' })).toBe(en('specs.recovery.now.planningTree'))
-    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningNew'))
+    expect(said({ state: 'planning', way: 'tree', repositories: [], isNew: true })).toBe(en('specs.recovery.now.planningNew'))
+    // of a product with code the repositories are not known yet either
+    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningTree'))
     expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
     expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')

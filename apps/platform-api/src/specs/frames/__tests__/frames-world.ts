@@ -52,7 +52,7 @@ export const metrics = { reads: counter('figma_reads_total'), frames: counter('f
 export const appWith = (flags: FlagService): WorldApp => w.app({ config: { port: 0, internalPort: 0 }, deps: { knowledgeConnections: connections, rateLimitStore, flags } })
 
 export async function openWorld(name: string): Promise<void> {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, name)
   A = c.orgA.id
   Object.assign(P, { owner: c.members.A.owner, admin: c.members.A.admin, editor: c.members.A.editor, viewer: c.members.A.viewer, stranger: await w.signIn(`stranger-${name}@a.test`), outsider: c.members.B.owner })

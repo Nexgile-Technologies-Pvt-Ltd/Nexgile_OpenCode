@@ -44,7 +44,7 @@ export function ComposerCard({ leading, trailing, children, hint, toolbarStart, 
         {/* Without "+", the words start where the chat's would (14px in) */}
         <div className={cn('min-w-0 flex-1 overflow-hidden rounded-r-2xl', !leading && 'pl-0.5', trailing && '[&>textarea]:pr-16')}>{children}</div>
         {/* Keep Send inside the input, clear of the native scrollbar on the far right. */}
-        {trailing && <div className="absolute right-5 bottom-[11px]">{trailing}</div>}
+        {trailing && <div className="absolute right-5 bottom-[11px] pointer-coarse:right-2 pointer-coarse:bottom-1">{trailing}</div>}
       </div>
       {hint}
       {(toolbarStart || toolbarEnd || toolbarOverlay) && (

@@ -1,18 +1,17 @@
 /**
  * Browser fixture of ../tree-approval.browser.test.ts, and the page with the made-up tree to look at: the run view with a service in memory.
- * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off, `?plan=check` the one of a check, `?plan=new` the one of a product without code, `?plan=nothing` of one of which nobody wrote anything; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?paged`: of one whose first pages were there before its code, `?paged=all` of one with a page of each feature, `?paged=designs` with four pages of the system's design to write; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
+ * `?plan=areas`: the dialog that plans a run with `specs.full_depth` off, `?plan=check` the one of a check; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?paged`: of one whose first pages were there before its code, `?paged=all` of one with a page of each feature, `?paged=designs` with four pages of the system's design to write; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { setupI18n } from '@nexgile/shared/i18n'
-import type { RecoveryNewProduct, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
+import type { RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { flagsStore } from '../../../../shell/flags'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { FirstWeekSaid, type FirstWeekAnswer } from '../../../automations/FirstWeek'
 import { SideSheetHost } from '../../../components/SideSheet'
 import { CheckDialog, ModelDialog, PlanDialog } from '../../dialogs'
-import { NewProductDialog } from '../../NewProductDialog'
 import { TreeApproval } from '../../TreeApproval'
 import { bigTree, newTree, plannedTree, tree, treeId, treeRun, TreeService, TWO_MODELS } from '../tree-fixtures'
 
@@ -83,36 +82,6 @@ function Plan() {
   )
 }
 
-const NEW_READ: RecoveryNewProduct = {
-  hasText: true,
-  read: [
-    { kind: 'description', id: null, name: 'Description of the project', files: 1, read: 1, why: null },
-    { kind: 'answers', id: null, name: 'Answers in Get started', files: 1, read: 1, why: null, date: '2026-12-20' },
-    { kind: 'knowledge', id: treeId(0xc1), name: 'Brief.md', files: 1, read: 1, why: null, date: '2026-11-24' },
-    { kind: 'knowledge', id: treeId(0xc2), name: 'Meeting of 10 December', files: 1, read: 1, why: null, amount: { unit: 'minutes', count: 34 }, date: '2026-12-10' },
-    { kind: 'knowledge', id: treeId(0xc3), name: 'Scan of a form.pdf', files: 1, read: 0, why: 'no_text', amount: { unit: 'pages', count: 2 } },
-  ],
-}
-
-/** WHL-7: the dialog that begins the whole product. */
-function NewProduct() {
-  const [sent, setSent] = useState<unknown[]>([])
-  const [said, setSaid] = useState('')
-  const call = async (name: string, input: { body?: unknown }) => {
-    if (name === 'specs.modelWords.get') return service.words
-    setSent((all) => [...all, input.body])
-    if (query.has('refused') && sent.length === 0) throw Object.assign(new Error('refused'), { code: 'conflict', status: 409, details: { reason: 'recovery_active', runId: treeId(0xd9) } })
-    return service.run
-  }
-  return (
-    <main>
-      <p data-plan-sent={sent.length}>{JSON.stringify(sent)}</p>
-      <p data-plan-said={said} />
-      <NewProductDialog client={{ call } as never} params={{ orgId: org.orgId, projectId: project.id }} place={{ orgSlug: org.slug, projectKey: project.key }} product={query.get('plan') === 'nothing' ? { read: [], hasText: false } : NEW_READ} may={{ maySetBudget: query.get('as') !== 'editor' }} onClose={() => setSaid('closed')} onStale={() => setSaid('stale')} onPlanned={() => setSaid('planned')} />
-    </main>
-  )
-}
-
 /** The dialog that changes the word of a run, which somebody else can change too. */
 function Model() {
   const [run, setRun] = useState<RecoveryRun>(() => {
@@ -129,4 +98,4 @@ function Model() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(['new', 'nothing'].includes(query.get('plan') ?? '') ? <NewProduct /> : query.has('plan') ? <Plan /> : query.has('model') ? <Model /> : <Page />)
+createRoot(document.getElementById('root')!).render(query.has('plan') ? <Plan /> : query.has('model') ? <Model /> : <Page />)

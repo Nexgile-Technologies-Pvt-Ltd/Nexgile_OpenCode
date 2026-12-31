@@ -67,8 +67,8 @@ export function studioAssistantHandlers(deps: AppDeps): Handlers<typeof STUDIO_A
       rateLimit: READS,
       audit: null,
       handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
-        return overview(tx, actorOf(ctx).userId, params.projectId, mayManageOrgAi(role))
+        const { tx, standing } = orgScope(ctx)
+        return overview(tx, actorOf(ctx).userId, params.projectId, mayManageOrgAi(standing))
       },
     },
     'studio.assistant.start': {

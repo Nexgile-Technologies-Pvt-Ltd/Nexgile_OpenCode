@@ -97,7 +97,8 @@ Beside each of the three lines stands what a month of it costs, and while it is 
   the project create, change, turn on and off, run and delete them. Some settings are only for Admins and Owners (see
   [Restrictions](#restrictions)).
 - **Pause all automations**: **Settings → Automations** (`/o/<organisation>/settings/automations`). Every member sees
-  whether the organisation's automations run; organisation Owners and Admins pause and resume them.
+  whether the organisation's automations run; organisation Owners and Admins pause and resume them. Below it stands which
+  [tickets start the agent](../cloud/agents-in-tickets.md).
 - **The inbox**: the person asked to run an automation, and the people told that one was paused, get a notice that
   opens the automation.
 
@@ -785,6 +786,8 @@ there starts it too. Jira has no label with a space in it: `build-it` does. Nexg
   tracker by itself starts nothing, and the comment says so. For Azure Boards made by hand, the service hook **Work item updated** needs
   **Resource details to send** set to **All**.
 - The labels of such an item are the tracker's: Nexgile does not change them. To try again, take the label off there.
+
+In Jira, a ticket can also be assigned to the agent, or a comment can mention it, and it answers in the ticket: [Agents in tickets](../cloud/agents-in-tickets.md).
 
 **An older "Build it"** (version 1) starts only for an item that is made with the label. Open it and press **Update**.
 

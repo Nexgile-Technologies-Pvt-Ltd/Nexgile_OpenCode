@@ -44,7 +44,7 @@ async function changedRequirement(tx: OrgTx, projectId: string, now: number): Pr
     join spec_documents x on x.org_id = d.org_id and x.deleted_at is null and x.retired_at is null
       and ((d.kind in ('requirements', 'bugfix') and x.spec_id = d.spec_id and x.kind = 'design') or (d.kind = 'feature' and x.design_feature_id = d.id and x.kind = 'system_design'))
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('requirements', 'bugfix', 'feature') and d.deleted_at is null and d.retired_at is null
-      and (d.spec_id is null or s.deleted_at is null) and d.text_changed_at > coalesce(x.text_changed_at, x.created_at) and d.text_changed_at > ${new Date(now - MOMENT_DAYS * DAY_MS)}
+      and (d.spec_id is null or s.deleted_at is null) and d.text_changed_at > coalesce(x.behind_since, x.text_changed_at, x.created_at) and d.text_changed_at > ${new Date(now - MOMENT_DAYS * DAY_MS)}
     order by d.text_changed_at desc, d.id limit ${REQUIREMENTS_READ}`
   for (const r of rows) {
     const isWritten = r.specId ? await hasWrittenDesign(tx, r.specId) : !(await isUnwritten(tx, { projectId: r.projectId, scope: 'feature', title: r.designTitle, markdown: r.designMarkdown }))

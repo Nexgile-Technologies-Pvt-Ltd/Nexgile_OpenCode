@@ -332,7 +332,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
 
 export default function SpecsHomePage({ client }: { client?: SpecsClient }) {
   const org = useCurrentOrg()
-  return <SpecsHome key={org.orgId} orgId={org.orgId} orgSlug={org.slug} orgName={org.name} mayCreate={canCreateProject(org.role)} client={client} />
+  return <SpecsHome key={org.orgId} orgId={org.orgId} orgSlug={org.slug} orgName={org.name} mayCreate={canCreateProject(org)} client={client} />
 }
 
 function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: string; orgSlug: string; orgName: string; mayCreate: boolean; client?: SpecsClient }) {

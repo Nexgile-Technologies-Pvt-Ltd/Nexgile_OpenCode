@@ -12,6 +12,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import type { CompanyAsk, DomainPerson, InvitableRole } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
+import { acrossTheirOrganisations, isOwnerRow, memberMay, memberMayAcross } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { isSwitchedOff } from '../directory/store.ts'
 import { askOf } from '../join-requests/store.ts'
@@ -109,13 +110,16 @@ export async function mayStart(db: Db, userId: string, email: string | null): Pr
   if (!domain) return true
   const rows = await db.system(
     'company.lookup',
-    (tx) => tx.named('company.only_here')<{ held: boolean }>`
-      select exists (
-        select 1 from org_domains d join organizations o on o.id = d.org_id
-        where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null
-          and o.settings->'onlyHere' = 'true'::jsonb
-          and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id = ${userId} and m.role in ('owner', 'admin'))
-      ) as held`,
+    async (tx) => {
+      await acrossTheirOrganisations(tx, userId)
+      return tx.named('company.only_here')<{ held: boolean }>`
+        select exists (
+          select 1 from org_domains d join organizations o on o.id = d.org_id
+          where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null
+            and o.settings->'onlyHere' = 'true'::jsonb
+            and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')})
+        ) as held`
+    },
     { name: 'company.only_here' },
   )
   return rows[0]?.held !== true
@@ -139,7 +143,7 @@ export async function domainPeople(db: Db, orgId: string, page: { limit: number;
     (tx) => tx.named('company.domain_people')<{ id: string; email: string; name: string | null; created_at: Date; us: string; organisations: number; personal: boolean; invited: boolean; asks: boolean }>`
       select u.id, u.primary_email::text as email, nullif(btrim(u.display_name), '') as name, u.created_at,
         (extract(epoch from u.created_at) * 1000000)::bigint::text as us,
-        (select count(*)::int from memberships m join organizations o on o.id = m.org_id where m.user_id = u.id and m.role = 'owner' and o.deleted_at is null and not o.personal) as organisations,
+        (select count(*)::int from memberships m join organizations o on o.id = m.org_id where m.user_id = u.id and ${isOwnerRow(tx)} and o.deleted_at is null and not o.personal) as organisations,
         exists (select 1 from memberships m join organizations o on o.id = m.org_id where m.user_id = u.id and o.deleted_at is null and o.personal) as personal,
         exists (select 1 from invitations i where i.org_id = ${orgId} and i.email = u.primary_email and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}) as invited,
         exists (select 1 from join_requests r where r.org_id = ${orgId} and r.user_id = u.id and r.decided_at is null and r.expires_at > ${now}) as asks
@@ -175,12 +179,12 @@ interface Deps {
   now: Date
 }
 
-/** The names of up to `limit` people of the organisation who have one: of its owners and administrators, or of the others. */
+/** The names of up to `limit` people of the organisation who have one: of those who look after it, or of the others. */
 async function names(tx: OrgTx, administrators: boolean, limit: number): Promise<string[]> {
   const rows = await tx.named('company.people')<{ display_name: string }>`
     select u.display_name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and (m.role in ('owner', 'admin')) = ${administrators} and coalesce(u.display_name, '') <> ''
-    order by (m.role = 'owner') desc, m.created_at, m.user_id
+    where m.org_id = ${tx.orgId} and ${memberMay(tx, 'org.update')} = ${administrators} and coalesce(u.display_name, '') <> ''
+    order by ${isOwnerRow(tx)} desc, m.created_at, m.user_id
     limit ${limit}`
   return rows.map((r) => r.display_name)
 }

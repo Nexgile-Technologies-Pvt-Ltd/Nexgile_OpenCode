@@ -50,6 +50,7 @@
     "./copied-files": "./src/lib/copied-files.ts",
     "./after-sending": "./src/lib/after-sending.ts",
     "./drop-when-drawn": "./src/lib/drop-when-drawn.ts",
+    "./finger-room": "./src/lib/finger-room.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./host-clock": "./src/lib/host-clock.ts",
     "./input-method": "./src/lib/input-method.ts",

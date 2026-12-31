@@ -23,6 +23,8 @@ export interface TakeProps {
   catalogue: Catalogue
   /** Null: this person cannot change what the roles have, or nothing is known yet. */
   list: ModelsOfArea | null
+  /** What the role has to know of a model that the catalogue does not have, or not completely. */
+  values?: Partial<OneModel>
 }
 
 const draftNow = (area: string, role: Role): Draft => keptOf(area, role.role)?.draft ?? savedDraft(role)
@@ -43,7 +45,7 @@ export function mayChoose(area: AreaOfMe, list: ModelsOfArea | null): boolean {
   return list !== null && !isKept && maySee({ needs: 'settings.set' }, area.roles)
 }
 
-export function TakeModel({ area, model, catalogue, list }: TakeProps) {
+export function TakeModel({ area, model, catalogue, list, values }: TakeProps) {
   const texts = useTexts()
   const { t } = texts
   const { address } = useConsole()
@@ -75,7 +77,7 @@ export function TakeModel({ area, model, catalogue, list }: TakeProps) {
       const knownAs = isNamed ? model.model : (model.knownAs ?? undefined)
       const about = { connection: model.connection, model: asksForName ? named : model.model }
       // what another role says of this model holds for it here too, such as the price of its contract, and else what the last one said
-      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about)) ?? (model.before?.said as Partial<OneModel> | undefined)
+      const there = knownModels(list).find((one) => keyOf(one) === keyOf(about)) ?? (model.before?.said as Partial<OneModel> | undefined) ?? values
       const as = hasNext ? how : 'first'
       if (as === 'next' && draft!.models.length >= MOST_MODELS) found.how = t('models.choose.take.full', { count: MOST_MODELS })
       else {

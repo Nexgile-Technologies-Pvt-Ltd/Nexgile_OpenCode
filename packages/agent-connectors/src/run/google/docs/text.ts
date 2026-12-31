@@ -297,7 +297,6 @@ const changeLook: AppFunction = (parts) => changeDocument(parts, (seen): Plan =>
         const units = unitsOf(paragraph)
         const ranges = some ? some.map(({ from, to }) => [units[from]!.at, units[to - 1]!.end] as const) : units.length > 0 ? [[paragraph.at, paragraph.end - 1] as const] : []
         for (const [from, to] of ranges) requests.push(styleText(where, from, to, text, [...new Set(fields)].join(',')))
-        if (style === undefined && side === undefined && list === undefined && level === undefined && ranges.length === 0) return
       }
       if (list !== undefined || level !== undefined) {
         const now = paragraph.bullet ? (tab.lists[paragraph.bullet.list]?.kind ?? 'bullets') : null

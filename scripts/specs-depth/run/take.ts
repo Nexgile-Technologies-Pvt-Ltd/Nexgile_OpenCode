@@ -77,6 +77,8 @@ const LOOK_MS = 5_000
 const QUIET_LOOKS = 5
 /** An agent says within half a minute what a place means. */
 const MEANING_LOOKS = 60
+/** So often a place is asked to change: one beside a suggestion that waits takes no other, and is open again when that one was accepted. */
+const PRESSES = 3
 
 const isBeingWritten = (state: ValueChange['state']): boolean => state === 'changing' || state === 'going_back'
 
@@ -87,8 +89,9 @@ const isBeingWritten = (state: ValueChange['state']): boolean => state === 'chan
  */
 export async function changeEverywhere(w: World, projectId: string): Promise<number> {
   const params = { orgId: w.orgId, projectId }
-  /** What was seen to its end, with the places that were asked to change. */
-  const pressed = new Map<string, Set<string>>()
+  /** What was seen to its end, with the places that were asked to change, and how often. */
+  const pressed = new Map<string, Map<string, number>>()
+  const refused = new Set<string>()
   const looks = new Map<string, number>()
   let changed = 0
   let reads = 0
@@ -103,9 +106,9 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
       throw error
     }
     for (const { id, state } of changes) {
-      const isPressed = pressed.has(id)
       if (isBeingWritten(state)) quiet = -1
-      if (state !== 'open' || isPressed) continue
+      if (state !== 'open' || refused.has(id)) continue
+      const asked = pressed.get(id) ?? new Map<string, number>()
       const change = await w.api.call('specs.valueChanges.get', { params: { ...params, changeId: id } })
       const seen = (looks.get(id) ?? 0) + 1
       looks.set(id, seen)
@@ -113,17 +116,19 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
         quiet = -1
         continue
       }
-      const same = change.places.filter((p) => p.state === 'open' && p.means === 'same' && (p.way === 'change' || p.way === 'suggest'))
-      pressed.set(id, new Set(same.map((p) => p.id)))
+      const same = change.places.filter((p) => p.state === 'open' && p.means === 'same' && (p.way === 'change' || p.way === 'suggest') && (asked.get(p.id) ?? 0) < PRESSES)
       const what = change.now === null ? `"${change.was}" is gone` : `${change.was} is now ${change.now}`
-      w.say(`${what}: ${same.length} other places change, ${change.places.filter((p) => p.means === 'other').length} mean something else, ${change.places.filter((p) => p.means === 'unsure' || p.means === 'waiting').length} are not sure`)
+      if (!pressed.has(id)) w.say(`${what}: ${same.length} other places change, ${change.places.filter((p) => p.means === 'other').length} mean something else, ${change.places.filter((p) => p.means === 'unsure' || p.means === 'waiting').length} are not sure`)
+      else if (same.length > 0) w.say(`${what}: ${same.length} places are asked once more`)
+      pressed.set(id, asked)
       if (same.length === 0) continue
       try {
         await w.api.call('specs.valueChanges.change', { params: { ...params, changeId: id }, body: { placeIds: same.map((p) => p.id) } })
-        changed += same.length
+        changed += same.filter((p) => !asked.has(p.id)).length
+        for (const p of same) asked.set(p.id, (asked.get(p.id) ?? 0) + 1)
         quiet = -1
       } catch (error) {
-        pressed.set(id, new Set())
+        refused.add(id)
         note(w, what, refusalOf(error))
       }
     }

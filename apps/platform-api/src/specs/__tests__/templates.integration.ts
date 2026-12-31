@@ -11,6 +11,7 @@ import { TemplateDetail, TemplateList, WORK_ITEM_LIMITS } from '@nexgile/platfor
 import { newDesignDocMarkdown, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { builtInTemplate, MAX_TEMPLATE_BYTES, renderTemplate, TEMPLATE_TYPES } from '@nexgile/spec-model/templates'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { createWorkItem } from '../work-items/service.ts'
@@ -118,11 +119,15 @@ async function twoAtOnce(who: Person, path: string) {
 describe('a project\'s templates', () => {
   test('every type is listed in order, built-in until saved; each reads with its built-in text', async () => {
     const projectId = await aProject()
-    const list = await w.call(P.viewer, 'GET', templates(projectId))
+    const listed = () => w.call(P.viewer, 'GET', templates(projectId))
+    // DPH-2: the page of a feature stands behind `specs.full_depth` (feature-template.integration.ts)
+    await setFullDepth(w, false, A)
+    expect((await listed()).body.items.map((t: { type: string }) => t.type)).toEqual(TEMPLATE_TYPES.filter((type) => type !== 'feature'))
+    await setFullDepth(w, true, A)
+    const list = await listed()
     expect(list.status).toBe(200)
     expect(TemplateList.safeParse(list.body).success).toBe(true)
-    // DPH-2: the page of a feature stands behind `specs.full_depth` (feature-template.integration.ts)
-    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual(TEMPLATE_TYPES.filter((type) => type !== 'feature'))
+    expect(list.body.items.map((t: { type: string }) => t.type)).toEqual([...TEMPLATE_TYPES])
     expect(list.body.items.every((t: { customised: boolean; updatedAt: unknown }) => !t.customised && t.updatedAt === null)).toBe(true)
     for (const type of ['spec-requirements', 'product-measures', 'system-design-service', 'work-item'] as const) {
       const one = await w.call(P.viewer, 'GET', `${templates(projectId)}/${type}`)

@@ -37,7 +37,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -150,8 +150,8 @@ export function useStateText(userId: string) {
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
     const { state, areas, allowed, pages } = run
-    // WHL-7: a product without code; while it is planned only the missing repositories say it
-    const isNew = run.isNew === true || run.repositories.length === 0
+    // WHL-7: a product without code
+    const isNew = run.isNew === true
     if (state === 'planning') return t(run.way !== 'tree' ? 'specs.recovery.now.planning' : isNew ? 'specs.recovery.now.planningNew' : 'specs.recovery.now.planningTree')
     if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
@@ -458,7 +458,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
       {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
       {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}
-      {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(run.startedAt === null ? 'specs.recovery.stop.discard' : 'specs.recovery.stop.save')}</DangerButton>}
+      {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(stopWords(run).save)}</DangerButton>}
     </>
   )
   const fewer = run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>

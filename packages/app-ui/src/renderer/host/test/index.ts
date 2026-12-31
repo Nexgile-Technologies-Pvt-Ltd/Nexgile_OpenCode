@@ -18,6 +18,7 @@ import { DEFAULT_COMPUTER_USE_SETTINGS } from '@nexgile/shared/computer-use/type
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
 import type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostLogger, WorkspaceAccess } from '../types'
 import type { ActionOverrides } from '../../actions/registry'
+import { channelMinRole } from '../channel-roles'
 import { InMemoryRpcClient, type TestAnswer } from './rpc-stub'
 
 export { InMemoryRpcClient, type TestAnswer } from './rpc-stub'
@@ -203,6 +204,8 @@ export interface TestHostOptions {
   hotkeyDefaults?: ActionOverrides
   /** The person's role in the workspace (WEB-05); unset reads as `'owner'`, as on the desktop. */
   workspaceAccess?: WorkspaceAccess
+  /** With `workspaceAccess`: what an own role of the organisation lets them do there (CTL-3); unset: all that the role allows. */
+  workspaceRights?: readonly string[]
   /** Client methods replaced on the API. */
   api?: Partial<ElectronAPI>
 }
@@ -243,7 +246,8 @@ export function createTestHost(options: TestHostOptions = {}): TestHost {
     crash: options.crash ?? NOOP_CRASH_REPORTER,
     filesPlatform: options.filesPlatform ?? 'posix',
     ...(options.hotkeyDefaults ? { hotkeyDefaults: options.hotkeyDefaults } : {}),
-    ...(options.workspaceAccess ? { workspaceAccess: options.workspaceAccess } : {}),
+    ...(options.workspaceAccess ? { workspaceAccess: options.workspaceAccess, minRoleOf: channelMinRole } : {}),
+    ...(options.workspaceRights ? { workspaceRights: options.workspaceRights } : {}),
     rpc,
   }
 }

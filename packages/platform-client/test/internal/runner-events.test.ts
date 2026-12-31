@@ -48,7 +48,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'outside_thread.changed': {
     outsideId: '01a2273d-97a2-7000-9e62-918f72541c99', projectId: 'proj_abc123', projectSlug: 'app', threadId: 'thr_abc123', state: 'needs_you',
     question: { needs: 'question', text: 'Should an empty cart answer 200?', choices: ['Yes', 'No'] }, report: 'The test is red since Monday.',
-    pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'draft', checks: 'pending' }, branch: 'nexgile/thread-abcd1234/cart', spentUsd: 0.4213, at: '2026-12-02T12:00:00.000Z',
+    pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'draft', checks: 'pending' }, branch: 'nexgile/thread-abcd1234/cart',
+    plan: [{ text: 'See why it is red', state: 'done' }, { text: 'Repair the cart', state: 'now' }, { text: 'Test both', state: 'waits' }], spentUsd: 0.4213, at: '2026-12-02T12:00:00.000Z',
   },
   'work_item_thread.steps': {
     runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', round: 1,
@@ -71,6 +72,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   },
   'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
   'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
+  'containers.used': { can: true, seconds: 600, memoryBytes: 734_003_200, diskBytes: 3_328_599_654, packages: 2, packagesBytes: 48_234_496 },
+  'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -186,13 +189,14 @@ describe('RUNNER_EVENT_TYPES', () => {
     const base = { outsideId: 'out_1', projectId: 'p_1', projectSlug: 'app', threadId: 'thr_1', state: 'working', spentUsd: 0, at: '2026-12-02T12:00:00.000Z' }
     const rejection = (o: object) => runnerEventRejection(event('outside_thread.changed', { ...base, ...o }))
     const question = { needs: 'question', text: 'Which?', choices: ['A', 'B'] }
-    for (const good of [{}, { state: 'stopped', stopReason: 'cost_limit' }, { state: 'needs_you', question }, { question: { ...question, choices: [] } }, { report: 'r'.repeat(4_000) }, { budgetUsd: 10 }]) expect(rejection(good)).toBeNull()
+    for (const good of [{}, { state: 'stopped', stopReason: 'cost_limit' }, { state: 'needs_you', question }, { question: { ...question, choices: [] } }, { report: 'r'.repeat(4_000) }, { budgetUsd: 10 }, { plan: [] }, { plan: [{ text: 'Look', state: 'now' }] }]) expect(rejection(good)).toBeNull()
     const { outsideId: _o, ...noId } = base
     expect(runnerEventRejection(event('outside_thread.changed', noId))).toBe('invalid_data')
     for (const bad of [
       { state: 'sleeping' }, { spentUsd: -1 }, { budgetUsd: 0 }, { report: 'r'.repeat(4_001) }, { stopReason: 'It was stopped' }, { task: 'the whole task' }, { text: 'a message' },
       { question: { ...question, needs: 'money' } }, { question: { ...question, text: 'q'.repeat(1_001) } }, { question: { ...question, choices: ['A', 'B', 'C', 'D', 'E'] } }, { question: { ...question, answer: 'A' } },
       { pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' } }, { pr: { url: 'no url', number: 7, state: 'open', checks: 'none' } }, { projectSlug: '' },
+      { plan: [{ text: '', state: 'now' }] }, { plan: [{ text: 'Look', state: 'soon' }] }, { plan: [{ text: 'x'.repeat(201), state: 'now' }] }, { plan: Array.from({ length: 21 }, () => ({ text: 'Look', state: 'now' })) },
     ]) expect(rejection(bad)).toBe('invalid_data')
     // four bytes a character: the runner cuts it before it sends it
     expect(rejection({ report: '😀'.repeat(2_000), question: { ...question, text: '😀'.repeat(500) } })).toBe('too_large')

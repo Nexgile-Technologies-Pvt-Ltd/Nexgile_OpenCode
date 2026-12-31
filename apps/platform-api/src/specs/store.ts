@@ -20,10 +20,11 @@ import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjec
 import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { MemberRemoved } from '../modules/orgs/hooks.ts'
-import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
+import { effectiveRole, ownsProject, ownsProjectRow, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
@@ -328,9 +329,9 @@ async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Pr
   const rows = await tx.named('specs.member.other_owners')<{ kept: boolean }>`
     select exists (
       select 1 from spec_project_members o join memberships om on om.org_id = o.org_id and om.user_id = o.user_id
-      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.role = 'owner' and o.user_id <> ${userId}
+      where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> ${userId}
         and ${hasAccount(tx, tx.fragment`o.user_id`)}
-        and (om.role <> 'viewer' or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and m.role = 'viewer'))) as kept`
+        and (${memberMay(tx, 'specs.work', tx.fragment`om`)} or exists (select 1 from memberships m where m.org_id = o.org_id and m.user_id = ${userId} and not ${memberMay(tx, 'specs.work')}))) as kept`
   if (!rows[0]?.kept) throw lastOwner()
 }
 
@@ -349,9 +350,9 @@ async function checkOwnersNow(tx: OrgTx): Promise<void> {
  * also an admin's): refused as `AuthzRefusal` (403, audited as `authz.denied`).
  */
 async function requireOwnerForOwnerChange(tx: OrgTx, actor: SpecsActor, project: SpecProjectRow, from: SpecsRole | null, to: SpecsRole | null): Promise<void> {
-  if (from !== 'owner' && to !== 'owner') return
+  if (!ownsProject(from) && !ownsProject(to)) return
   const role = await effectiveRole(tx, actor, { id: project.id, orgId: project.orgId, visibility: project.visibility })
-  if (role !== 'owner') throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
+  if (!ownsProject(role)) throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
 }
 
 export interface PutMemberResult {
@@ -375,7 +376,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   }
   refuseOtherRole(was, from)
   // The last owner first: of two owners demoting each other at once, the second one gets 409 whatever its role is now.
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, role)
   const at = new Date(ctx.now())
   let member: SpecProjectMemberRow | undefined
@@ -394,7 +395,7 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
-    if (from === 'owner') await checkOwnersNow(tx)
+    if (ownsProject(from)) await checkOwnersNow(tx)
   }
   if (!member) throw new Error('specs: the member row was not written')
   await recordSpecsEvent(tx, ctx, {
@@ -417,10 +418,10 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const project = await requireProject(tx, projectId, { forUpdate: true })
   const from = await memberRole(tx, projectId, userId)
   if (!from) throw new ApiError('not_found')
-  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  if (ownsProject(from)) await refuseLastOwner(tx, projectId, userId)
   await requireOwnerForOwnerChange(tx, actor, project, from, null)
   await tx.named('specs.member.delete')`delete from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
-  if (from === 'owner') await checkOwnersNow(tx)
+  if (ownsProject(from)) await checkOwnersNow(tx)
   const at = new Date(ctx.now())
   await recordSpecsEvent(tx, ctx, {
     projectId,
@@ -447,7 +448,7 @@ export async function removeOrgMember(tx: OrgTx, events: SpecsEventContext, e: P
     where p.org_id = ${tx.orgId} order by p.id for no key update of p`
   const gone = await tx.named('specs.member.left_org')<{ projectId: string; role: SpecsRole }>`
     delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.user_id = ${e.userId}::uuid
-      and (pm.role <> 'owner' or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and o.role = 'owner' and o.user_id <> pm.user_id))
+      and (not ${ownsProjectRow(tx)} or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and ${ownsProjectRow(tx, tx.fragment`o`)} and o.user_id <> pm.user_id))
     returning pm.project_id::text as "projectId", pm.role`
   const { userId, ...meta } = e.actor
   for (const { projectId, role } of gone.sort((a, b) => a.projectId.localeCompare(b.projectId))) {

@@ -10,7 +10,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
-import type { OrgRole, Workspace } from '@nexgile/platform-client'
+import type { MemberStanding, Workspace } from '@nexgile/platform-client'
 import type { HostWorkspaceMenu, WorkspaceItem } from '@/host/types'
 import { platform } from '../../shell/platform'
 import { orgBySlug } from '../../shell/session'
@@ -24,7 +24,8 @@ import { workspacesStoreFor, type AgentsClient, type WorkspacesStore } from './w
 export interface WorkspaceMenuOptions {
   orgId: string
   orgSlug: string
-  role: OrgRole
+  /** Who the person is in the organisation. */
+  who: MemberStanding
   /** Null until the person has opened a workspace in Cowork. */
   currentId: string | null
   /** Given while Cowork shows without a running workspace: the person's own one, or null when they have none. */
@@ -69,7 +70,7 @@ function withoutWorkspaceKey(personal: Pick<Workspace, 'cowork' | 'lastActiveAt'
 export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspaceMenu {
   const store = options.store ?? workspacesStoreFor(options.orgId)
   const allHref = agentsPath(options.orgSlug)
-  const newHref = canCreateWorkspace(options.role) ? newWorkspacePath(options.orgSlug) : null
+  const newHref = canCreateWorkspace(options.who) ? newWorkspacePath(options.orgSlug) : null
   const client = options.client ?? platform
   const words = (key: string, values?: Record<string, string | number>) => options.translate?.(key) ?? i18n.t(key, { ...spaceWording(orgBySlug(options.orgSlug)), ...values })
   const rename = async (name: string) => {
@@ -90,7 +91,7 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
     useItems() {
       const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
       const current = items.find(ws => ws.id === options.currentId)
-      const mayRename = !!current && workspaceActions(current, options.role).includes('settings')
+      const mayRename = !!current && workspaceActions(current, options.who).includes('settings')
       return { items: workspaceMenuItems(items, options), allHref, newHref, accountHref: options.accountHref ?? null, signOut: options.signOut ?? null, rename: mayRename ? rename : null }
     },
   }

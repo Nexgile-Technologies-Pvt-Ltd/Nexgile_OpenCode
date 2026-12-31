@@ -264,8 +264,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const org = useCurrentOrg()
   const client = props.client ?? platform
   const id = useId()
-  const mayCreate = canCreateWorkspace(org.role)
-  const mayInstall = canInstallApp(org.role)
+  const mayCreate = canCreateWorkspace(org)
+  const mayInstall = canInstallApp(org)
 
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<AgentsProblem | null>(null)

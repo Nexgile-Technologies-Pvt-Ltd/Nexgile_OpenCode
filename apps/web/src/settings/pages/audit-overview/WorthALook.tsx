@@ -2,7 +2,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye } from 'lucide-react'
-import { AUDIT_LOOK_KINDS, AUDIT_OVERVIEW_LIMITS, type AuditLook, type AuditLooks, firstLooks, lookWords } from '@nexgile/platform-client'
+import { AUDIT_LOOK_KINDS, AUDIT_OVERVIEW_LIMITS, type AuditLook, type AuditLooks, firstLooks, lookWords, memberAllows } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { codeOf, detailString, reasonOf } from '../../../shell/errors'
@@ -45,7 +45,8 @@ export function WorthALook({ orgId, loaded, from, onShow }: WorthALookProps) {
   const keep = (look: AuditLook) => setKept((others) => new Set([...others, look.id]))
   const [said, setSaid] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const mayAll = ['owner', 'admin'].includes(useOptionalCurrentOrg()?.role ?? '')
+  const org = useOptionalCurrentOrg()
+  const mayAll = org !== null && memberAllows(org, 'org.update')
   const me = sessionStore.snapshot().session?.user.id
   const words = wordsOfLooks(t)
   const unsee = (look: AuditLook) => {

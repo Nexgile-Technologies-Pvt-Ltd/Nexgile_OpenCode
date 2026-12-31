@@ -1,7 +1,8 @@
 /**
  * WHL-5: what a person has to decide after a long run, gathered from where it stands (docs/specs/recovery-runs.md#the-report). Read only:
  *
- * - `flag:<thread>`, `flag:<page>.<n>`: a difference at a sentence of a page (report-flags.ts, docs/specs/comments.md#flags), decided there;
+ * - `flag:<thread>`, `flag:<page>.<n>`: a difference at a sentence of a page (report-flags.ts, docs/specs/comments.md#flags), decided there, or here
+ *   while nobody took the page over (report-waiting.ts);
  * - `promise:<id>`: what people wrote and no code does (`recovery_promises`);
  * - `question:<message>:<question>`: what an area could not find out and asked in its chat;
  * - `rule:<id>`: a rule that no agent could make agree with its code (`rule_verdicts`);
@@ -24,19 +25,23 @@ import {
   type RecoveryReportLine,
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
+import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ticketAddress } from '../../trackers/client.ts'
 import { trackersOf } from '../../trackers/store.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { fitText } from '../fit-text.ts'
+import type { SettledFlag } from '../flags/stored.ts'
 import { pointRows, pointsFor, type OpenPointRow } from '../open-points/store.ts'
+import { filePage } from '../repo-sync/host-pages.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
-import { readAreas, type AreaRow, type RunRow } from './store.ts'
+import type { FlagAt } from './report-waiting.ts'
+import { readAreas, readRepositories, type AreaRow, type RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
 import { readMerges } from './work-store.ts'
 
@@ -71,6 +76,8 @@ export interface RunLine {
   point: OpenPointRow | null
   /** Pages that a decision is about: they get the open point. */
   documents: string[]
+  /** Of a flag of a page that waits (`does` is `waiting`): where it stands, and what became of its text. */
+  waits?: { at: FlagAt[]; question: string | null; as: SettledFlag['as'] | null } | undefined
 }
 
 export interface RunLines {
@@ -86,6 +93,15 @@ export const cut = (text: string, max: number): string => {
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const title = (text: string) => cut(oneLine(text), L.titleChars)
 const says = (text: string) => cut(text, L.sideChars)
+const IS_FILE = /\.[a-z][a-z0-9]{0,5}$/i
+/** A sentence of the tree without the files that it names at its end, "… when the parcel is free. (07-delivery.md; src/price.ts)": they are where it comes from, and no part of the question. */
+export function withoutFiles(sentence: string): { text: string; files: string[] } {
+  const line = oneLine(sentence).trim().replace(/\.$/, '')
+  const at = line.endsWith(')') ? line.lastIndexOf('(') : -1
+  const [text, files] = [line.slice(0, Math.max(0, at)).trim(), line.slice(at + 1, -1).split(/[;,]/).map((f) => f.trim())]
+  // each of them is a file: a remark in brackets stays
+  return text && files.every((f) => IS_FILE.test(f)) ? { text, files } : { text: sentence, files: [] }
+}
 const digest = (...parts: string[]) => new Bun.CryptoHasher('sha256').update(parts.join('\n')).digest('hex')
 
 const NO_SIDE = { name: null, says: null, headings: [], file: null, url: null } satisfies Omit<Side, 'who'>
@@ -100,6 +116,14 @@ interface Found {
 }
 
 // ---- where they are from ----
+
+/** An answer of a flag of a page that waits, with what its sentence says then. */
+const optionOf = ({ n, title, keeps, line, isRecommended }: FlagLine['answers'][number]): RunLine['options'][number] => ({
+  id: String(n),
+  label: title,
+  isRecommended,
+  ...(keeps ? { text: { is: 'keeps' } } : line === null ? {} : { text: { is: 'writes', line: says(line) } }),
+})
 
 /** The flags of the pages. What the page says stands beside what the other place says. */
 function flagLine(f: FlagLine): Unread {
@@ -116,10 +140,11 @@ function flagLine(f: FlagLine): Unread {
     threadId: f.threadId,
     areaId: f.page.areaId,
     about: null,
-    options: [],
-    does: 'flag',
+    options: f.waits.length === 0 ? [] : f.answers.map(optionOf).sort((a, b) => Number(b.isRecommended) - Number(a.isRecommended)).slice(0, L.options),
+    does: f.waits.length === 0 ? 'flag' : 'waiting',
+    ...(f.waits.length === 0 ? {} : { waits: { at: f.waits, question: f.question, as: f.settled?.as ?? null } }),
     asked: f.asked,
-    settled: f.settled && { choice: null, text: f.settled.text === null ? null : cut(f.settled.text, 2_000), why: f.settled.why === null ? null : cut(f.settled.why, 2_000), by: f.settled.by, at: f.settled.at, where: 'page' },
+    settled: f.settled && { choice: null, text: f.settled.text === null ? null : cut(f.settled.text, 2_000), why: f.settled.why === null ? null : cut(f.settled.why, 2_000), by: f.settled.by, at: f.settled.at, where: f.waits.length === 0 ? 'page' : 'here' },
     documents: f.pages.flatMap((p) => p.documentId ?? []),
   }
 }
@@ -292,16 +317,31 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
     const own = pages.find((p) => (f.documentId !== null ? p.documentId === f.documentId : p.kind === 'feature' && nameOf(p.title) === nameOf(f.name)))
     return own ? pageOf(own) : { title: f.name, kind: 'feature', documentId: f.documentId, name: null, isGone: false, proposal: null }
   }
+  const repositories = await readRepositories(tx, run.id)
+  const addresses = await addressesOf(tx, repositories.map((r) => r.id))
+  /** Where a place that the agent named opens: a document of the feature, or a file of the code as the run read it. */
+  const placeOf = (f: ProductFeature, name: string): NonNullable<Side['places']>[number] => {
+    const fileId = f.sources.find((s) => s.fileId !== null && s.title === name)?.fileId ?? null
+    const own = f.places.find((p) => name === p.path || (p.path.endsWith('/') && name.startsWith(p.path)))
+    const repository = repositories.find((r) => (own ? r.id === own.repositoryId : repositories.length === 1))
+    const address = repository && addresses.get(repository.id)
+    // a document that is no source of the feature has a name only: without a folder nobody knows whether it is code
+    return { name, fileId, url: fileId === null && address && (own || name.includes('/')) ? filePage(address, { path: name, commit: repository.commitSha }) : null }
+  }
   return (await readFeatures(tx, run.id))
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
-      f.differences.flatMap((d, n): Unread[] => isFlagged(f, d.text) ? [] : [{
+      f.differences.flatMap((d, n): Unread[] => {
+        if (isFlagged(f, d.text)) return []
+        const { text, files } = withoutFiles(d.text)
+        const isLong = Array.from(oneLine(text)).length > L.titleChars
+        return [{
           id: `tree:${f.id}:${n}`,
           same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
           kind: TREE_KIND[d.kind],
           // the few words of the tree ("code: 50 euros") say too little without it
-          title: title(d.text),
-          sides: Array.from(oneLine(d.text)).length > L.titleChars ? [{ ...NO_SIDE, who: 'agent', says: says(d.text) }] : [],
+          title: title(text),
+          sides: isLong || files.length > 0 ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files.join(', ')), ...(files.length > 0 ? { places: files.slice(0, L.sidePlaces).map((name) => placeOf(f, name)) } : {}) }] : [],
           files: f.sources.flatMap((s) => s.fileId ?? []),
           now: null,
           page: pageOfFeature(f),
@@ -311,7 +351,8 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
           does: 'decide',
           settled: null,
           documents: f.documentId ? [f.documentId] : [],
-        }]),
+        }]
+      }),
     )
 }
 

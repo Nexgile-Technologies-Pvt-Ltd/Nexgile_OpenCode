@@ -12,7 +12,9 @@ if (onnx?.wasm) onnx.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.
 
 const model = new SpeechModel()
 const say = (reply: SpeechReply) => self.postMessage(reply)
-const threads = self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.floor(navigator.hardwareConcurrency / 2) || 1)) : 1
+// Only an isolated page has shared memory, and the desktop app's window. Two threads of one core help little, but a computer with four or less can spare all but one
+const cores = navigator.hardwareConcurrency || 1
+const threads = typeof SharedArrayBuffer === 'function' ? Math.max(1, Math.min(8, cores <= 4 ? cores - 1 : Math.floor(cores / 2))) : 1
 
 self.onmessage = async ({ data }: MessageEvent<SpeechCall>) => {
   try {

@@ -221,10 +221,13 @@ export function cannotAddConnectionKey(
   host: ProviderHostKind,
   access: 'owner' | 'editor' | 'viewer',
   policy: Pick<CloudProviderPolicy, 'allowWorkspaceConnections'>,
-): 'cloud.ai.orgPolicy.workspaceConnectionsOff' | 'cloud.ai.ownerManages' | null {
+  /** False for the workspace's owner whose own roles leave its settings out (CTL-3) */
+  mayChangeSettings = true,
+): 'cloud.ai.orgPolicy.workspaceConnectionsOff' | 'cloud.ai.ownerManages' | 'cloud.ai.rightMissing' | null {
   if (host !== 'cloud') return null
   if (!policy.allowWorkspaceConnections) return 'cloud.ai.orgPolicy.workspaceConnectionsOff'
-  return access === 'owner' ? null : 'cloud.ai.ownerManages'
+  if (access !== 'owner') return 'cloud.ai.ownerManages'
+  return mayChangeSettings ? null : 'cloud.ai.rightMissing'
 }
 
 interface PolicyApi {

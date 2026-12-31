@@ -626,7 +626,8 @@
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
-  & [data-phase-line] {
+  /* The documents of a spec and the way back to a list (`PlaceLine`) are equally high: from one to the other the text does not move */
+  & :is([data-phase-line], [data-place-line]) {
     /* Close to its edges: the first line of the text stands above 160 pixels */
     & ol { gap: .375rem; padding: .125rem 1rem; }
     & li > :is(a, span) {
@@ -653,7 +654,7 @@
   }
 }
 
-.document-frame[data-phone] [data-phase-line] {
+.document-frame[data-phone] :is([data-phase-line], [data-place-line]) {
   & ol { gap: .25rem; padding: .25rem .5rem; }
   & li > :is(a, span) { padding-inline: .5rem; font-size: var(--fs-label-sm); }
 }
@@ -663,8 +664,8 @@
 @media (max-height: 30rem) {
   .document-frame .frame-phases {
     & > .frame-phases-wait { height: 1.75rem; }
-    & [data-phase-line] ol { padding-block: .125rem; }
-    & [data-phase-line] li > :is(a, span) { min-height: 1.5rem; }
+    & :is([data-phase-line], [data-place-line]) ol { padding-block: .125rem; }
+    & :is([data-phase-line], [data-place-line]) li > :is(a, span) { min-height: 1.5rem; }
   }
 }
 
@@ -678,10 +679,10 @@
 
   &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
 
-  /* Project lists and specs use the pane. Leave the reading column for notes and inline comments. */
+  /* Project lists, specs and the documents beside them use the pane, all with the same edges. Leave the reading column for notes and inline comments. */
   &:not([data-has-margin]) > .frame-column:is(
     [data-wide]:not(:has(> .map-room)),
-    :has(div[data-spec-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+    :has(div[data-spec-page], div[data-project-doc], section[data-component-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
   ) {
     box-sizing: border-box;
     max-width: 100%;

@@ -12,9 +12,9 @@
 import type { PermissionMode } from '../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
 import type { BoundPr, PrMonitorState } from '@nexgile/protocol/pr-watch';
-import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot, BudgetWait } from '@nexgile/core/types';
+import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot, BudgetWait, ChatMoveMark } from '@nexgile/core/types';
 
-export type { BudgetWait };
+export type { BudgetWait, ChatMoveMark };
 
 /**
  * Session fields that persist to disk.
@@ -81,8 +81,12 @@ export const SESSION_PERSISTENT_FIELDS = [
   'turnInFlight',
   // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
   'isWikiTold',
+  // The thread whose own machine has this chat; this one shows what that machine told (session-manager/far-sessions.ts)
+  'farThread',
   // It waits for money: a budget was used up (session-manager/budget-end.ts)
   'budgetWait',
+  // CLI-5: it went on elsewhere, or came from there (chat-moves)
+  'moves',
   // Messages that a turn was to give the agent, until the agent has them (unfinished-turn.ts)
   'unheard',
   // Sharing
@@ -245,8 +249,12 @@ export interface SessionConfig {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** MCH-2: the thread whose own machine has this chat. */
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
   unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
@@ -434,8 +442,11 @@ export interface SessionHeader {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
   unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /**
@@ -596,8 +607,11 @@ export interface SessionMetadata {
   turnInFlight?: { startedAt: number; pid: number; born?: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  farThread?: string;
   /** A budget in money was used up: the chat waits for money (CTL-1). */
   budgetWait?: BudgetWait;
+  /** CLI-5: its moves to another computer and from there, the oldest first. */
+  moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
   unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
   /** ID of last message user has read - for unread detection */

@@ -21,9 +21,9 @@ export async function ownJira(tickets = 0, types: readonly string[] = ['Epic', '
   const [key, person, token] = [`J${tag}`, `reader-${tag.toLowerCase()}@fabrikam.test`, `made-up-${randomUUID()}`]
   const [writer, writerToken] = [`writer-${tag.toLowerCase()}@fabrikam.test`, `made-up-${randomUUID()}`]
   await order('token', { product: 'cloud', of: 'jira', token, person, groups, scopes: ['read:jira-work', 'read:jira-user'] })
-  await order('token', { product: 'cloud', of: 'jira', token: writerToken, person: writer, editor: true, scopes: ['read:jira-work', 'write:jira-work'] })
+  await order('token', { product: 'cloud', of: 'jira', token: writerToken, person: writer, editor: true, scopes: ['read:jira-work', 'write:jira-work', 'read:jira-user'] })
   const { id } = await order<{ id: string }>('jira', { product: 'cloud', project: key, name: `Shop ${tag}`, tickets, types, readers: [person, writer] })
-  return { key, id, name: `Shop ${tag}`, token, writerToken }
+  return { key, id, name: `Shop ${tag}`, token, writer, writerToken }
 }
 /** A list to choose from that every new ticket of the project wants, and the project's components, offered to the types named; the field's id. */
 export async function wantsCostCentre(jira: { key: string }, componentsOf: readonly string[]): Promise<string> {
@@ -71,4 +71,14 @@ export async function shop(team: SpecsTeam): Promise<{ jira: Jira; projectId: st
 }
 
 /** What a ticket says in the made-up Jira. */
-export const ticketOf = (key: string) => order<{ title: string; type: string; status: string; priority: string; labels: string[]; text: string | null; comments: string[]; fields: Record<string, unknown> }>('ticket', { product: 'cloud', key })
+export const ticketOf = (key: string) => order<{ title: string; type: string; status: string; priority: string; labels: string[]; text: string | null; comments: string[]; written: Array<{ id: string; by: string; adf: unknown }>; fields: Record<string, unknown> }>('ticket', { product: 'cloud', key })
+
+/** Tickets and work items in step, a token that may write, and a webhook: what an agent in the tickets needs (DOR-7). */
+export async function inStep(team: SpecsTeam, trackerId: string, jira: Jira): Promise<void> {
+  const params = { orgId: team.orgId, trackerId }
+  const client = clientOf(team)
+  await client.call('specs.trackerSync.update', { params, body: { on: true } })
+  await client.call('specs.trackerSending.start', { params, body: { credential: { token: jira.writerToken } } })
+  const { sync, secret } = await client.call('specs.trackerSync.makeWebhook', { params, body: { by: 'person' } })
+  await order('webhook', { product: 'cloud', project: jira.key, url: sync.webhook!.url, secret })
+}

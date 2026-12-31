@@ -13,9 +13,11 @@
  *   somebody ended it), `state` is `ended` and `ended_at` waits for the sweep (sweep.ts), which opens the comments again.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STANDARDS_API_LIMITS, type AskStandardExceptionBody, type DecideStandardExceptionBody, type OrgRole, type StandardException } from '@nexgile/platform-client'
+import { STANDARDS_API_LIMITS, type AskStandardExceptionBody, type DecideStandardExceptionBody, type StandardException } from '@nexgile/platform-client'
+import { peopleWho, type Who } from '../authz/own-roles.ts'
+import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
-import { allowedSpecsActions, findLiveProject } from '../specs/authz.ts'
+import { allowedSpecsActions, findLiveProject, ownsProjectRow } from '../specs/authz.ts'
 import { resolveAnsweredThread } from '../specs/comments.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
 import { recordInProject } from './activity.ts'
@@ -69,14 +71,15 @@ const FROM_EXCEPTIONS = (tx: OrgTx) => tx.fragment`
   left join users dc on dc.id = e.decided_by
   join ${FROM_RULES(tx)} on r.org_id = e.org_id and r.id = e.rule_id`
 
-const isOrgManager = (role: OrgRole | null | undefined): boolean => role === 'owner' || role === 'admin'
+/** Whoever changes the standards of the organisation decides where a rule has no owner. */
+const isOrgManager = (who: Who | null): boolean => who !== null && memberAllows(who, 'org.update')
 
-/** Whether a member with `orgRole` decides about exceptions of a rule owned by `ownerId`. */
-export const mayDecideFor = (ownerId: string | null, userId: string, orgRole: OrgRole | null): boolean => (ownerId ? ownerId === userId : isOrgManager(orgRole))
+/** Whether a member who is `who` decides about exceptions of a rule owned by `ownerId`. */
+export const mayDecideFor = (ownerId: string | null, userId: string, who: Who | null): boolean => (ownerId ? ownerId === userId : isOrgManager(who))
 
 export interface Reader {
   userId: string
-  orgRole: OrgRole | null
+  who: Who | null
   now: number
   /** Projects whose Admin or Owner the reader is. */
   adminOf?: ReadonlySet<string>
@@ -86,7 +89,7 @@ export function exceptionJson(r: ExceptionRow, reader: Reader): StandardExceptio
   const today = utcDayOf(reader.now)
   // an approved one whose day has passed is over, whether the sweep noted it yet or not
   const state = r.state === 'approved' && r.until < today ? 'ended' : r.state
-  const owns = mayDecideFor(r.ownerId, reader.userId, reader.orgRole)
+  const owns = mayDecideFor(r.ownerId, reader.userId, reader.who)
   return {
     id: r.id,
     rule: ruleRef(r),
@@ -130,7 +133,7 @@ export function projectExceptions(tx: OrgTx, projectId: string, today: string): 
 /** Requests that wait (oldest first) and exceptions that end within 30 days (soonest first), of the rules `userId` decides about. */
 export async function exceptionsOverview(tx: OrgTx, reader: Reader): Promise<{ requests: ExceptionRow[]; ending: ExceptionRow[]; more: { requests: number; ending: number } }> {
   const today = utcDayOf(reader.now)
-  const mine = isOrgManager(reader.orgRole) ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
+  const mine = isOrgManager(reader.who) ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
   const requests = await tx.named('standards.exceptions_requested')<ExceptionRow & { of: number }>`
     select ${EXCEPTION_COLUMNS(tx)}, count(*) over ()::int as of from ${FROM_EXCEPTIONS(tx)} where e.org_id = ${tx.orgId} and e.state = 'requested' and ${mine} order by e.requested_at, e.id limit ${L.overviewRows}`
   const ending = await tx.named('standards.exceptions_ending')<ExceptionRow & { of: number }>`
@@ -139,8 +142,6 @@ export async function exceptionsOverview(tx: OrgTx, reader: Reader): Promise<{ r
   const left = (rows: ReadonlyArray<{ of: number }>) => (rows[0]?.of ?? 0) - rows.length
   return { requests, ending, more: { requests: left(requests), ending: left(ending) } }
 }
-
-const orgManagers = async (tx: OrgTx): Promise<string[]> => (await tx.named('standards.org_managers')<{ userId: string }>`select user_id as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`).map((r) => r.userId)
 
 const noticePayload = (e: ExceptionRow) => ({ exceptionId: e.id, projectId: e.projectId, projectKey: e.projectKey, ruleNumber: e.number, until: e.until })
 
@@ -173,7 +174,7 @@ export async function askException(tx: OrgTx, env: StandardsEnv, actor: SpecsCha
     values (${id}, ${tx.orgId}, ${projectId}, ${documentId}, ${body.ruleId}, ${body.reason}, ${body.until}::text::date, ${actor.userId}, ${new Date(now)})`
   await recordInProject(tx, env, actor, 'specs.standards.exception_requested', { projectId, documentId }, id, { projectId, exceptionId: id, ruleId: body.ruleId, ...(documentId ? { documentId } : {}), until: body.until })
   const row = await readException(tx, id)
-  const recipients = rule.ownerId ? [rule.ownerId] : await orgManagers(tx)
+  const recipients = rule.ownerId ? [rule.ownerId] : await peopleWho(tx, 'org.update')
   if (row && recipients.length > 0) await env.notifier.notify(tx, { type: 'specs.standards.exception_requested', orgId: tx.orgId, recipients, payload: noticePayload(row), actorId: actor.userId, dedupeKey: `standard_exception:${id}:requested` })
   return id
 }
@@ -185,11 +186,11 @@ const coveredThreads = (tx: OrgTx, e: Pick<ExceptionRow, 'ruleId' | 'projectId' 
   where x.org_id = ${tx.orgId} and x.rule_id = ${e.ruleId} and x.verdict = 'breaks' and x.thread_id is not null and (${e.documentId}::uuid is null or d.id = ${e.documentId}::uuid)`
 
 /** The rule's owner decides (403 for anybody else, the project's Owner too). */
-export async function decideException(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, orgRole: OrgRole, id: string, body: DecideStandardExceptionBody): Promise<void> {
+export async function decideException(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, who: Who, id: string, body: DecideStandardExceptionBody): Promise<void> {
   const at = new Date(env.now())
   const e = await readException(tx, id, { lock: true })
   if (!e) throw new ApiError('not_found')
-  if (!mayDecideFor(e.ownerId, actor.userId, orgRole)) throw new ApiError('forbidden', "Only the rule's owner decides about its exceptions.")
+  if (!mayDecideFor(e.ownerId, actor.userId, who)) throw new ApiError('forbidden', "Only the rule's owner decides about its exceptions.")
   if (e.version !== body.version) throw new ApiError('version_conflict', undefined, { details: { version: e.version } })
   if (e.state !== 'requested') throw new ApiError('conflict', 'This exception was decided already.', { details: { reason: 'decided' } })
   if (body.approve && e.until < utcDayOf(env.now())) throw new ApiError('conflict', 'The day this exception was asked for has passed.', { details: { reason: 'past' } })
@@ -224,14 +225,14 @@ export async function decideException(tx: OrgTx, env: StandardsEnv, actor: Specs
  * Takes a request back, or ends an exception before its day: who asked (a request only), the project's Admins and
  * Owners, and the rule's owner. 404 for somebody who may not see the project and does not own the rule.
  */
-export async function withdrawException(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, orgRole: OrgRole, id: string): Promise<void> {
+export async function withdrawException(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, who: Who, id: string): Promise<void> {
   const e = await readException(tx, id, { lock: true })
   if (!e) throw new ApiError('not_found')
-  const owns = mayDecideFor(e.ownerId, actor.userId, orgRole)
+  const owns = mayDecideFor(e.ownerId, actor.userId, who)
   const project = await findLiveProject(tx, e.projectId)
   const actions = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
   if (!owns && !actions.includes('project.view')) throw new ApiError('not_found')
-  const json = exceptionJson(e, { userId: actor.userId, orgRole, now: env.now(), adminOf: new Set(actions.includes('project.manage') ? [e.projectId] : []) })
+  const json = exceptionJson(e, { userId: actor.userId, who, now: env.now(), adminOf: new Set(actions.includes('project.manage') ? [e.projectId] : []) })
   if (json.state !== 'requested' && json.state !== 'approved') throw new ApiError('conflict', 'This exception is over already.', { details: { reason: 'decided' } })
   if (!json.mayWithdraw) throw new ApiError('forbidden')
   // `ended_at` stays empty: the sweep opens the comments again and notes the end
@@ -260,7 +261,7 @@ export async function remindOfEndings(tx: OrgTx, env: StandardsEnv): Promise<num
       and e.until - ${today}::text::date <= least(${L.reminderDays}::int, (e.until - (e.decided_at at time zone 'UTC')::date) / 2)
     order by e.until, e.id limit 200`
   for (const e of rows) {
-    const owners = await tx.named('standards.project_owners')<{ userId: string }>`select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${e.projectId} and role = 'owner'`
+    const owners = await tx.named('standards.project_owners')<{ userId: string }>`select pm.user_id as "userId" from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.project_id = ${e.projectId} and ${ownsProjectRow(tx)}`
     const recipients = [...new Set([...(e.requestedBy ? [e.requestedBy] : []), ...owners.map((o) => o.userId)])]
     if (recipients.length > 0) await env.notifier.notify(tx, { type: 'specs.standards.exception_ending', orgId: tx.orgId, recipients, payload: noticePayload(e), actorId: null, dedupeKey: `standard_exception:${e.id}:ending` })
     await tx.named('standards.exception_reminded')`update design_standard_exceptions set reminded_at = ${new Date(now)} where org_id = ${tx.orgId} and id = ${e.id}`

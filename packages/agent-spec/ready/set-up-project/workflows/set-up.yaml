@@ -1,0 +1,339 @@
+id: set-up
+title: Set up a project
+time_zone: Europe/Berlin
+case:
+  key: ${input.order}
+  keep: 90d
+triggers:
+  # Whoever starts it by hand means it, also a second time. The number of the order still gives one project, and no work twice
+  - { id: by-hand, kind: manual, case_key: "${run.id}" }
+  - { id: from-sales, kind: api, limit: { at_once: 5 } }
+input:
+  type: object
+  properties:
+    order: { type: string, minLength: 1, maxLength: 80, title: Number of the order }
+    customer: { type: string, minLength: 1, maxLength: 200, title: Who has ordered }
+    name: { type: string, minLength: 2, maxLength: 150, title: "Name of the project, such as Shop opening Vienna" }
+    wants: { type: string, minLength: 1, maxLength: 20000, title: "What they have ordered, in their own words or in those of the order" }
+    begins: { type: string, format: date, title: First day of the project }
+    where: { type: string, enum: [asana, trello], title: Where it is set up }
+    template: { type: string, minLength: 1, maxLength: 200, title: "Asana: the name of the template" }
+    dates:
+      type: array
+      maxItems: 20
+      title: "Asana: the days that the template asks for"
+      items: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 200, title: Its name in the template }, day: { type: string, format: date, title: Day } }, required: [name, day] }
+    roles:
+      type: array
+      maxItems: 20
+      title: "Asana: who takes the roles of the template"
+      items: { type: object, properties: { role: { type: string, minLength: 1, maxLength: 200, title: Its name in the template }, person: { type: string, minLength: 1, maxLength: 320, title: Name or mail address } }, required: [role, person] }
+    people: { type: array, maxItems: 20, title: "Who gets in: names or mail addresses, in Trello also @ and the account", items: { type: string, minLength: 1, maxLength: 300 } }
+    freeDays: { type: array, maxItems: 60, title: Public holidays and other days on which nobody works, items: { type: string, format: date } }
+  required: [order, customer, name, wants, begins, where, people, freeDays]
+steps:
+  - id: in-system
+    title: Set it up
+    kind: choose
+    branches:
+      - id: in-asana
+        title: In Asana, from the template
+        when: ${input.where} == 'asana'
+        steps:
+          - { id: templates, title: Which templates are there?, kind: read, read: templates, with: {}, retry: { attempts: 3, wait: 10s } }
+          - id: named
+            title: Is it one of them?
+            kind: data
+            results:
+              marked: { each: "${steps.templates.output}", fields: { isIt: "not is_missing(${input.template}) and lower(${item.name}) == lower(trim(${input.template}))" } }
+              found: 'where(${steps.named.output.marked}, "isIt", "==", true)'
+              template: 'join(pick(${steps.named.output.found}, "template"), " ")'
+              all: 'join(pick(${steps.templates.output}, "name"), "; ")'
+          - id: which
+            title: Which template is meant?
+            when: len(${steps.named.output.found}) != 1
+            kind: ask
+            to: role:project-team
+            question: "Which template does the project ${input.name} begin with? These are there: ${steps.named.output.all}"
+            form:
+              - { id: template, label: Name of the template, kind: text, required: true, max_length: 200 }
+            deadline: 1d
+            stand_in: role:project-lead
+            give_up: 3d
+            on_failure:
+              steps:
+                - { id: nobody-said, title: Nobody has said which one, kind: end, result: open, message: "Nobody has said with which template the project ${input.name} begins. Nothing was made." }
+              then: stop
+          - id: told
+            title: The one that was named
+            when: not is_missing(${steps.which.output})
+            kind: data
+            results:
+              marked: { each: "${steps.templates.output}", fields: { isIt: "lower(${item.name}) == lower(trim(${steps.which.output.template}))" } }
+              found: 'where(${steps.told.output.marked}, "isIt", "==", true)'
+              template: 'join(pick(${steps.told.output.found}, "template"), " ")'
+          - id: is-gone
+            title: Is there such a template?
+            kind: choose
+            branches:
+              - id: gone
+                title: There is none, or there are several
+                when: not is_missing(${steps.which.output}) and not is_missing(${steps.told.output.found}) and len(${steps.told.output.found}) != 1
+                steps:
+                  - { id: no-template, title: No template, kind: end, result: open, message: "Asana has no single template with the name ${steps.which.output.template}. Nothing was made." }
+            otherwise: { steps: [] }
+          - { id: template, title: This is the template, kind: rule, rule: which-template, with: { found: "${steps.named.output.template}", told: "${steps.told.output.template}" } }
+          - { id: asks-for, title: Which days and roles does it have?, kind: read, read: template-in-asana, with: { template: "${steps.template.output.template}" }, retry: { attempts: 3, wait: 10s } }
+          - id: its-own
+            title: Their names
+            kind: data
+            results:
+              days: { each: "${steps.asks-for.output.dates}", fields: { name: "lower(trim(${item.name}))" } }
+              roles: { each: "${steps.asks-for.output.roles}", fields: { name: "lower(trim(${item.name}))" } }
+              # In Asana the beginning of a project has the number 1 in every template
+              begins: len(where(${steps.asks-for.output.dates}, "date", "==", "1")) > 0
+              others: 'where(${steps.asks-for.output.dates}, "date", "!=", "1")'
+          - id: days-in-order
+            title: Are the days of the order those of the template?
+            when: not is_missing(${input.dates})
+            kind: data
+            results:
+              days: { each: "${input.dates}", fields: { name: "${item.name}", low: "lower(trim(${item.name}))", isKnown: 'contains(pick(${steps.its-own.output.days}, "name"), lower(trim(${item.name})))' } }
+              unknown: 'join(pick(where(${steps.days-in-order.output.days}, "isKnown", "==", false), "name"), ", ")'
+          - id: roles-in-order
+            title: Are the roles of the order those of the template?
+            when: not is_missing(${input.roles})
+            kind: data
+            results:
+              roles: { each: "${input.roles}", fields: { name: "${item.role}", isKnown: 'contains(pick(${steps.its-own.output.roles}, "name"), lower(trim(${item.role})))' } }
+              unknown: 'join(pick(where(${steps.roles-in-order.output.roles}, "isKnown", "==", false), "name"), ", ")'
+          - id: no-day
+            title: Does it need a day that the order does not have?
+            kind: data
+            results:
+              days: { each: "${steps.its-own.output.others}", fields: { name: "${item.name}", isThere: 'not is_missing(${steps.days-in-order.output.days}) and contains(pick(${steps.days-in-order.output.days}, "low"), lower(trim(${item.name})))' } }
+              missing: 'join(pick(where(${steps.no-day.output.days}, "isThere", "==", false), "name"), ", ")'
+          - id: fits
+            title: Do the order and the template fit?
+            kind: choose
+            branches:
+              - id: day-missing
+                title: A day is missing
+                when: ${steps.no-day.output.missing} != ''
+                steps:
+                  - { id: needs-day, title: A day is missing, kind: end, result: open, message: "The template ${steps.asks-for.output.name} needs a day for ${steps.no-day.output.missing}. Write it into the order. Nothing was made." }
+              - id: day-unknown
+                title: The template does not have such a day
+                when: not is_missing(${steps.days-in-order.output.unknown}) and ${steps.days-in-order.output.unknown} != ''
+                steps:
+                  - { id: no-such-day, title: No such day, kind: end, result: open, message: "The template ${steps.asks-for.output.name} does not ask for ${steps.days-in-order.output.unknown}. Nothing was made." }
+              - id: role-unknown
+                title: The template does not have such a role
+                when: not is_missing(${steps.roles-in-order.output.unknown}) and ${steps.roles-in-order.output.unknown} != ''
+                steps:
+                  - { id: no-such-role, title: No such role, kind: end, result: open, message: "The template ${steps.asks-for.output.name} has no role ${steps.roles-in-order.output.unknown}. Nothing was made." }
+            otherwise: { steps: [] }
+          - { id: first-day, title: The beginning, when: "${steps.its-own.output.begins}", kind: data, results: { start: "${input.begins}" } }
+          - id: make-project
+            title: Make the project
+            kind: action
+            action: make-project-in-asana
+            with: { name: "${input.name}", template: "${steps.template.output.template}", about: "Order ${input.order} of ${input.customer}.", start: "${steps.first-day.output.start}", dates: "${input.dates}", roles: "${input.roles}", freeDays: "${input.freeDays}" }
+            on_failure: stop
+          - { id: brought, title: What has the template brought?, kind: read, read: work-in-asana, with: { project: "${steps.make-project.output.project}" }, retry: { attempts: 5, wait: 10s } }
+          - id: in-project
+            title: Its parts and its work
+            kind: data
+            results:
+              parts: { each: "${steps.make-project.output.sections}", fields: { number: "${item.section}", name: "${item.name}" }, only: true }
+              work: 'pick(${steps.brought.output}, "title")'
+    otherwise:
+      title: In Trello, on a board
+      steps:
+        - id: make-board
+          title: Make the board
+          kind: action
+          action: make-board-in-trello
+          with: { name: "${input.name}", about: "Order ${input.order} of ${input.customer}.", lists: [Find out, Agree, Prepare, Do, Hand over], seenBy: people }
+          on_failure: stop
+        - { id: for-customer, title: A label for what the customer has to do, kind: action, action: make-label-in-trello, with: { board: "${steps.make-board.output.board}", name: Waits for the customer, color: orange }, on_failure: stop }
+        - { id: for-money, title: A label for what costs money, kind: action, action: make-label-in-trello, with: { board: "${steps.make-board.output.board}", name: Money, color: green }, on_failure: stop }
+        - { id: for-days, title: A label for days that cannot move, kind: action, action: make-label-in-trello, with: { board: "${steps.make-board.output.board}", name: Fixed day, color: red }, on_failure: stop }
+        - id: on-board
+          title: Its lists
+          kind: data
+          results:
+            parts: { each: "${steps.make-board.output.lists}", fields: { number: "${item.list}", name: "${item.name}" }, only: true }
+  # From here on it is the same for both
+  - id: place
+    title: Where is it?
+    kind: rule
+    rule: where-it-is
+    with:
+      project: ${steps.make-project.output.project}
+      project_link: ${steps.make-project.output.link}
+      project_parts: ${steps.in-project.output.parts}
+      project_work: ${steps.in-project.output.work}
+      board: ${steps.make-board.output.board}
+      board_link: ${steps.make-board.output.link}
+      board_parts: ${steps.on-board.output.parts}
+  - id: known
+    title: What stands there already?
+    kind: data
+    results:
+      low: { each: "${steps.place.output.work}", fields: { title: "lower(trim(${item}))" } }
+      titles: 'pick(${steps.known.output.low}, "title")'
+      parts: 'pick(${steps.place.output.parts}, "name")'
+  - id: plan
+    title: What does this order need?
+    kind: agent
+    agent: plan-writer
+    with: { order: "${input.wants}", parts: "${steps.known.output.parts}", there: "${steps.place.output.work}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: add
+    title: Add it
+    kind: each
+    items: ${steps.plan.output.work}
+    # One after the other, so that it stands there in the order of the plan
+    at_once: 1
+    max: 20
+    steps:
+      - id: look
+        title: In which part, and by when?
+        kind: data
+        results:
+          title: trim(${item.title})
+          part: 'join(pick(where(${steps.place.output.parts}, "name", "==", ${item.part}), "number"), " ")'
+          isThere: contains(${steps.known.output.titles}, lower(${steps.look.output.title}))
+          hasPart: contains(${steps.known.output.parts}, ${item.part})
+          # The first day of work is day 1. Weekends and free days are never counted
+          day: 'date_add(date_add(${input.begins}, -1, "days"), ${item.day}, "working_days", ${input.freeDays})'
+          by: 'format_date(${steps.look.output.day}, "EEEE, d MMMM", "en")'
+          end_of_day: 'parse_date(format_date(${steps.look.output.day}, "yyyy-MM-dd 17:00"), "yyyy-MM-dd HH:mm")'
+      - id: may
+        title: Does it go in?
+        kind: rule
+        rule: goes-in
+        with: { isThere: "${steps.look.output.isThere}", hasPart: "${steps.look.output.hasPart}", title: "${item.title}", text: "${item.text}" }
+      - id: add-task
+        title: Add it in Asana
+        when: ${steps.may.output.goes} and ${input.where} == 'asana'
+        kind: action
+        action: add-work-in-asana
+        with: { project: "${steps.place.output.number}", section: "${steps.look.output.part}", title: "${steps.look.output.title}", text: "${item.text}", due: "${steps.look.output.day}" }
+        on_failure: continue
+      - { id: label, title: Which label?, kind: rule, rule: which-label, with: { about: "${item.about}" } }
+      - id: add-card
+        title: Add it in Trello
+        when: ${steps.may.output.goes} and ${input.where} == 'trello'
+        kind: action
+        action: add-card-in-trello
+        with: { board: "${steps.place.output.number}", list: "${steps.look.output.part}", title: "${steps.look.output.title}", text: "${item.text}", labels: "${steps.label.output.labels}", due: "${steps.look.output.end_of_day}" }
+        on_failure: continue
+      - { id: came, title: Is it there now?, kind: data, results: { is_in: "not is_missing(${steps.add-task.output}) or not is_missing(${steps.add-card.output})" } }
+    output:
+      title: ${steps.look.output.title}
+      part: ${item.part}
+      by: ${steps.look.output.by}
+      goes: ${steps.may.output.goes}
+      why: ${steps.may.output.why}
+      is_in: ${steps.came.output.is_in}
+      task: ${steps.add-task.output.link}
+      card: ${steps.add-card.output.link}
+  - id: in-asana-too
+    title: Let the people in
+    when: len(${input.people}) > 0 and ${input.where} == 'asana'
+    kind: action
+    action: let-in-asana
+    with: { project: "${steps.place.output.number}", people: "${input.people}" }
+    on_failure: continue
+  - id: in-trello-too
+    title: Let the people in
+    when: len(${input.people}) > 0 and ${input.where} == 'trello'
+    kind: action
+    action: let-in-trello
+    with: { board: "${steps.place.output.number}", people: "${input.people}" }
+    on_failure: continue
+  - id: made
+    title: What was made
+    kind: data
+    results:
+      begins: format_date(${input.begins}, "EEEE, d MMMM yyyy", "en")
+      from_template: len(${steps.place.output.work})
+      went_in: 'where(${steps.add.output}, "is_in", "==", true)'
+      failed: 'where(where(${steps.add.output}, "is_in", "==", false), "goes", "==", true)'
+      stayed_out: 'where(${steps.add.output}, "goes", "==", false)'
+      has_open: len(${steps.plan.output.open}) > 0
+      are_in: not is_missing(${steps.in-asana-too.output}) or not is_missing(${steps.in-trello-too.output})
+  - id: write
+    title: Write its page
+    kind: write-file
+    name: ${input.name}
+    content: |
+      # {{name}}
+
+      {{about}} It begins on {{begins}}. {{system}}: {{link}}
+
+      ## What stands in it
+
+      {{#template}}
+      - From the template {{template}}: {{from_template}} pieces of work{{#moved}}, with their days moved to the new beginning{{/moved}}
+      {{/template}}
+      {{#went_in}}
+      - {{part}}: {{title}}, by {{by}}.{{#task}} {{task}}{{/task}}{{#card}} {{card}}{{/card}}
+      {{/went_in}}
+
+      {{#stayed_out}}
+      - This did not go in: {{title}}. {{why}}
+      {{/stayed_out}}
+      {{#failed}}
+      - This is missing, because {{system}} did not take it: {{title}}, by {{by}}
+      {{/failed}}
+
+      ## What the order leaves open
+
+      {{#open}}
+      - {{.}}
+      {{/open}}
+      {{^has_open}}
+      Nothing.
+      {{/has_open}}
+
+      ## Who is in it
+
+      {{#are_in}}
+      The project lead has said yes to these people.
+
+      {{#people}}
+      - {{.}}
+      {{/people}}
+      {{/are_in}}
+      {{^are_in}}
+      Nobody was let in, so only our own account sees it.
+      {{/are_in}}
+    language: en
+    with:
+      name: ${input.name}
+      about: Order ${input.order} of ${input.customer}.
+      begins: ${steps.made.output.begins}
+      system: ${steps.place.output.system}
+      link: ${steps.place.output.link}
+      template: ${steps.asks-for.output.name}
+      from_template: ${steps.made.output.from_template}
+      moved: ${steps.its-own.output.begins}
+      went_in: ${steps.made.output.went_in}
+      stayed_out: ${steps.made.output.stayed_out}
+      failed: ${steps.made.output.failed}
+      open: ${steps.plan.output.open}
+      has_open: ${steps.made.output.has_open}
+      people: ${input.people}
+      are_in: ${steps.made.output.are_in}
+  - { id: ready, title: The project is set up, kind: end, result: ready, message: "The project ${input.name} is set up. ${steps.place.output.link}" }
+output:
+  page: ${steps.write.output.file}
+  link: ${steps.place.output.link}
+  went_in: ${steps.made.output.went_in}
+  stayed_out: ${steps.made.output.stayed_out}
+  open: ${steps.plan.output.open}
+deadline: 7d
+budget: { money: { amount: "0.50", currency: EUR } }

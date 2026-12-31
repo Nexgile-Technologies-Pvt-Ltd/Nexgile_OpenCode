@@ -23,6 +23,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { azureAccess, azureSignIn, KEY_SERVICES, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
@@ -148,6 +149,8 @@ export interface AreaSettings {
   memory: MemoryOfArea
   /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
   usage: UsageRules
+  /** How much is read on the pages of files that are pictures, who does it, and for how much money (BLD-4). It counts where the feature `files` is on. */
+  pageReading: PageReading
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
   runQuestions: RunQuestionsSetting
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
@@ -467,6 +470,7 @@ export const AREA_VALUES = {
   modelFacts: z.record(z.string().regex(FACTS_ID, 'is not a name: small letters, digits and "-", at most 64'), modelFacts).refine((all) => Object.keys(all).length <= MOST_FACTS, `has more than ${MOST_FACTS}`).superRefine((all, ctx) => {
     for (const { key, other } of twiceInFacts(all)) ctx.addIssue({ code: 'custom', message: `is about the same model as "${other}"`, path: [key] })
   }),
+  pageReading: pageReadingSchema,
   work: workSchema,
   checks: z
     .record(
@@ -671,6 +675,7 @@ function schemas({ folder, env }: SettingsSource) {
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
+    pageReading: AREA_VALUES.pageReading.nullish().transform((v): PageReading => v ?? USUAL_PAGE_READING),
     runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
     conversations: z
       .strictObject({

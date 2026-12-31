@@ -118,8 +118,8 @@ and the traceability counts them the same way. A document whose sections follow 
 Lines are 1-based in the document's Markdown. A result lists at most 1,000 findings (`omitted` counts the rest), in
 document order. The analysis's own `ears` findings are the EARS linter's again, so only the linter's are listed.
 
-A criterion is asked for what a test can measure: a vague word ("fast", "relevant", "where applicable"), a comparison without a
-number ("faster than the old one"), what nothing can prove ("never fail", "100% of the time"), a time without its unit ("within
+A criterion is asked for what a test can measure: a vague word ("fast", "relevant", "where applicable", "as the person is used
+to it"), a comparison without a number ("faster than the old one"), what nothing can prove ("never fail", "100% of the time"), a time without its unit ("within
 5"), and what is still open ("TBD", "???"). The checks know a list of such words and no more: of bad sentences whose words are not on it, the
 agent of [Analyze requirements](agent-jobs.md#analyze-requirements) finds what is missing. What stands in quotation marks or in code is a name, such as the button "Secure erase",
 and is not judged; neither are "how many" and "that many", nor what a criterion names as its source
@@ -263,7 +263,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
-| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about. A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
@@ -301,9 +301,13 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
-   needed and why, or that nothing answers it. It never sees what the writing agent thought.
+   needed and why, or that nothing answers it. It never sees what the writing agent thought. Each "answered" and each unexpected "not needed" is then asked about
+   once more, by itself: a sentence that is about something else does not answer a case.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
+   It also gets the requirements of up to six **other pages of the product** that touch this one: those that name it or that it names, and in a long run those at the
+   same place of the tree. Several agents write these at the same time, so one page says "every invoice goes on at once" and another one "the second of two equal
+   invoices waits". What cannot both hold in one moment is a finding with the words of both; a rule of another page is never missing here.
 
 The writing agent then closes what they found, with a new criterion, with the words of the page that say it already, or with the reason why none is needed, and
 the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
@@ -312,11 +316,15 @@ That happens three times at most.
 **What becomes of it.**
 
 - On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
-- What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. An answer writes its criterion
+- What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. One question stands for several
+  cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
   [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
 - When the two agents do not agree, the question says what each of them thinks.
 - After an answer with one page or two, nobody is asked about another part of the product that the sources leave open: that has its turn with the page about it.
+- Of a run that writes a whole product, what the sources leave open comes up on one page: each page has a check of its own, so the first of
+  them says for every note which page of the tree settles it, and the others wait for that and take only their own. A note about a feature that a
+  person left out of the tree comes up nowhere. Without that answer each check takes all notes, as before.
 - What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
 
@@ -333,9 +341,11 @@ That happens three times at most.
   its page.
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
-writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run. The answer says what it
+writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
+requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
 did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
-limit was reached, says why, and what it did not look at can be looked at later.
+limit was reached, says why, and what it did not look at can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
+when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.
 
 When the server that works on a check is killed, another one goes on with it after about two minutes, from the last step that was kept: nothing is written twice,
 and at most one step is paid for again.

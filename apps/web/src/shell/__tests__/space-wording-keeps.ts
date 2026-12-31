@@ -42,7 +42,9 @@ export type KeepReason = keyof typeof KEEP_REASONS
 
 export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The shared app, on the desktop only: the licence account's page, VS Code extensions, opening a cloud workspace,
-  // the app's updates, and a computer's managed settings
+  // where a chat goes on in the cloud (the name of a space of the person), the app's updates, and a computer's managed settings
+  'chat.toCloud.newPlace': 'desktop',
+  'chat.toCloud.place': 'desktop',
   'settings.about.updateChannelManaged': 'desktop',
   'settings.about.updatesOff': 'desktop',
   'settings.about.updatesOffDesc': 'desktop',
@@ -104,6 +106,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.setup.step_ending.description': 'team',
   'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
+  // WIS-4: whoever has a personal space connects the databases there, and nobody else could ask them, so it has no card for people
+  'web.data.list.noneAsker': 'team',
+  'web.data.people.hint.everyone': 'team',
+  'web.data.people.hint.people': 'team',
+  'web.data.refused.notAllowed': 'team',
   'web.wiki.first.askAdmin': 'team',
   'web.wiki.settings.audienceExample': 'team',
   'web.setupStep.finished.anonymous': 'team',
@@ -259,6 +266,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.approvals.templates.defaultReadOnly': 'team',
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
+  'specs.automations.tickets.adminsOnly': 'team',
   'specs.codeFolders.note.whoCan': 'team',
   // SGN-2: a personal space has no guests; a guest's own pages name the organisation that shared something with them
   'specs.guests.blocked.off': 'team',
@@ -328,6 +336,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.parity.decide.secondOnlyYou': 'team',
   'specs.project.closedToRole.editors': 'team',
   'specs.project.closedToRole.managers': 'team',
+  'specs.project.copy.rest.notAllowed': 'team',
   'specs.project.errors.notOrgMember': 'team',
   'specs.project.form.visibilityOrganisation': 'team',
   'specs.project.form.visibilityOrganisationHint': 'team',
@@ -411,6 +420,22 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.privacy.restore.title': 'team',
 
   // Settings: members, roles, ownership, single sign-on
+  'web.roles.builtIn.admin': 'team',
+  'web.roles.builtIn.owner': 'team',
+  'web.roles.group.organisation': 'team',
+  'web.roles.person.builtInOnly': 'team',
+  'web.roles.person.gone': 'team',
+  'web.roles.problem.holderGone': 'team',
+  'web.roles.right.automations.pause.opens': 'team',
+  'web.roles.right.budgets.manage.opens': 'team',
+  'web.roles.right.data.ask.opens': 'team',
+  'web.roles.right.knowledge.connect.opens': 'team',
+  'web.roles.right.machines.manage.opens': 'team',
+  'web.roles.right.organisation.change.name': 'team',
+  'web.roles.right.organisation.export.name': 'team',
+  'web.roles.right.organisation.export.opens': 'team',
+  'web.roles.right.secrets.manage.opens': 'team',
+  'web.roles.switchedOff': 'team',
   'web.budgets.form.personGone': 'team',
   'web.budgets.form.scope.organisation': 'team',
   'web.budgets.form.warnHint': 'team',

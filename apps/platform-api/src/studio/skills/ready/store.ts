@@ -4,7 +4,8 @@
  * Every function runs in the caller's organisation transaction, and sees the projects and skills that the person sees.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, StudioProjectAccessKind } from '@nexgile/platform-client'
+import type {  StudioProjectAccessKind } from '@nexgile/platform-client'
+import { type Standing } from '../../../authz/policy.ts'
 import { grantOf, type StudioProjectGrant } from '../../../authz/studio-project.ts'
 import { unitColumns, unitJoin, type InUnit } from '../../units/store.ts'
 
@@ -64,12 +65,12 @@ export const copiesInLibrary = (tx: OrgTx, readyId: string): Promise<LibraryPlac
   select 'library' as in, l.id, l.title, l.name, l.said, l.follows as "isKept", ${unitColumns(tx)}
   from ${inLibrary(tx)} ${unitJoin(tx, tx.fragment`l.unit_id`)} where l.said like ${`${readyId} %`} order by lower(l.title), l.id`
 
-export async function copiesInProjects(tx: OrgTx, readyId: string, by: { userId: string; role: OrgRole }): Promise<ProjectPlace[]> {
+export async function copiesInProjects(tx: OrgTx, readyId: string, by: Standing & { userId: string }): Promise<ProjectPlace[]> {
   const rows = await tx.named('studio.ready.in_projects')<PlaceRow & { access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
     select 'project' as in, c.project_id as id, c.title, c.name, c.said, c.is_shared as "isKept", g.access, g.in_unit as "inUnit", g.may::int as may
     from ${inProjects(tx)} join studio_projects m on m.org_id = ${tx.orgId} and m.id = c.project_id and m.branch_of is null cross join lateral studio_project_grant(c.project_id, ${by.userId}::uuid) g
     where c.said like ${`${readyId} %`} order by lower(c.title), c.project_id, c.name`
-  return rows.map(({ access, inUnit, may, ...row }) => ({ ...row, in: 'project', grant: grantOf({ access, inUnit }, may, by.role) }))
+  return rows.map(({ access, inUnit, may, ...row }) => ({ ...row, in: 'project', grant: grantOf({ access, inUnit }, may, by) }))
 }
 
 /** The copies in one project or one branch. */

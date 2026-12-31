@@ -62,6 +62,12 @@ export type NextMove =
 /** How often an attempt is sent at most by itself, the first call included. */
 export const MOST_SENDS = 3
 
+/**
+ * How often one goes out that goes on each time where the last one ended, such as one that waits for a long job over there. Each of these calls knows what is done,
+ * so they are not counted against a second booking; there is a bound so that a mistake cannot go round for ever.
+ */
+export const MOST_SENDS_THAT_GO_ON = 20
+
 /** The pause before the second and the third call: a system that is in trouble gets a moment. */
 export const REPEAT_PAUSE_MS = [1_000, 10_000] as const
 

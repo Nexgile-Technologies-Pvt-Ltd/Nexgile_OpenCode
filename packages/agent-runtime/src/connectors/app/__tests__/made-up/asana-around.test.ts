@@ -7,8 +7,8 @@ import { madeUpWorld, MINUTE } from './world.ts'
 
 const NO_PLAN = /need another plan of Asana. It says: "Payment Required: [^"]+ are only available from the plan (Starter|Advanced|Enterprise) on. This workspace has (Personal|Starter|Advanced)."/
 
-function asanaWorld() {
-  const world = madeUpWorld({ app: 'asana', service: 'asana', secretOf: asanaToken, person: 'olivia', fields: { workspace: DEV_ASANA.workspace } })
+function asanaWorld(projects?: string) {
+  const world = madeUpWorld({ app: 'asana', service: 'asana', secretOf: asanaToken, person: 'olivia', fields: { workspace: DEV_ASANA.workspace, ...(projects !== undefined && { projects }) } })
   const { state } = world
   const does = (command: string, input: JsonObject = {}): any => world.apps.do('asana', command, input)
   const task = (name: string): any => state().tasks.find((one: any) => one.name === name)
@@ -16,7 +16,7 @@ function asanaWorld() {
 }
 
 describe('portfolios', () => {
-  const { read, done, notDone, notRead, lost, does, state, as } = asanaWorld()
+  const { read, answered, done, notDone, notRead, lost, does, state, as } = asanaWorld()
   test('those that the account sees, and what is in one with how each project stands', async () => {
     expect((await read('find-portfolios', {})).map((one: any) => one.name)).toEqual(['Openings 2027'])
     expect(await read<JsonObject[]>('find-portfolios', { words: 'board' })).toEqual([])
@@ -29,6 +29,12 @@ describe('portfolios', () => {
     expect((await read('find-portfolios', {})).map((one: any) => one.name)).toEqual(['Openings 2027', 'Board only'])
     as('eddie')
     expect(await read<JsonObject[]>('find-portfolios', {})).toEqual([])
+  })
+  test('Asana shows a hundred at once, and the answer says so', async () => {
+    expect((await answered('find-portfolios', {})).notes ?? []).toEqual([])
+    await does('portfolios', { count: 120 })
+    expect((await answered('find-portfolios', {})).notes).toEqual(['Asana shows a hundred portfolios at once. Name a part of the name to find others.'])
+    expect(await read<JsonObject[]>('find-portfolios', { words: 'Portfolio 120' })).toMatchObject([{ name: 'Portfolio 120' }])
   })
   test('a project goes in at its place and out again, and doing it twice changes nothing', async () => {
     const items = () => state().portfolios[0].items
@@ -85,6 +91,7 @@ describe('goals and periods', () => {
     await notDone('change-goal', { goal: 'Finish the website', reached: '1' }, /works out the number of this goal itself/)
     await notDone('change-goal', { goal: 'Be in every larger city', reached: '1' }, /has no number/)
     await notDone('change-goal', { goal: 'Open five shops' }, /Say what should change/)
+    await notDone('change-goal', { goal: 'Open five shops', due: 'the end of May' }, /"due" has to be a date/)
     await notDone('change-goal', { goal: 'Open six shops', reached: '1' }, /shows no goal "Open six shops"/)
   })
   test('a lost answer, also when the goal has another name afterwards', async () => {
@@ -98,8 +105,19 @@ describe('goals and periods', () => {
   })
 })
 
+describe('a connection that holds to projects', () => {
+  const WEBSITE = '1209000000000666'
+  const { read, state } = asanaWorld(WEBSITE)
+  test('names of what serves a goal only the goals and its own projects', async () => {
+    expect(state().projects[0]).toMatchObject({ gid: WEBSITE, name: 'Website' })
+    expect((await read<JsonObject>('read-goal', { goal: 'Finish the website' })).supportedBy).toMatchObject([{ kind: 'project', name: 'Website' }])
+    expect((await read<JsonObject>('read-goal', { goal: 'Open five shops' })).supportedBy).toEqual([])
+    expect(((await read<JsonObject>('read-goal', { goal: 'Be in every larger city' })).supportedBy as JsonObject[]).map(({ kind }) => kind)).toEqual(['goal', 'goal'])
+  })
+})
+
 describe('who works how much', () => {
-  const { read, done, notDone, notRead, lost, does, state } = asanaWorld()
+  const { read, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
   test('the plans of a project or a person in a span', async () => {
     expect(await read<JsonObject[]>('find-allocations', { project: 'Website' })).toEqual([expect.objectContaining({ personName: 'Mia Member', projectName: 'Website', start: '2027-04-01', end: '2027-04-30', effort: '50', effortIn: 'percent' })])
     expect(await read<JsonObject[]>('find-allocations', { person: 'mia member', from: '2027-05-01' })).toEqual([])
@@ -113,6 +131,7 @@ describe('who works how much', () => {
     expect(await done('change-allocation', { allocation, end: '2027-06-15', effort: null, person: 'mia member' })).toMatchObject({ before: { start: '2027-05-01', end: '2027-05-31', effort: '4', effortIn: 'hoursPerDay' } })
     expect(state().allocations.at(-1)).toMatchObject({ person: 'mia', end: '2027-06-15', effort: null })
     expect((await lost('change-allocation', { allocation, effort: '30' }, { method: 'PUT', times: 3 })).found).toMatchObject({ kind: 'found', output: { before: { effort: null } } })
+    expect(await shown('delete-allocation', { allocation })).toEqual({ parts: [{ title: 'Mia Member', to: 'Office move', text: '2027-05-01 – 2027-06-15' }] })
     await done('delete-allocation', { allocation })
     expect(state().allocations).toHaveLength(1)
     // a second plan with the same days is another plan
@@ -120,13 +139,18 @@ describe('who works how much', () => {
     await done('make-allocation', same)
     const { found } = await lost('make-allocation', same, { method: 'POST' })
     expect(found).toMatchObject({ kind: 'found', output: { allocation: state().allocations.at(-1).gid } })
+    // whatever else he does there in other days, or by somebody else's plan, is not taken for it
+    await done('make-allocation', { ...same, end: '2027-06-30' })
     expect((await lost('make-allocation', same, { fault: 'error_500', method: 'POST' })).found.kind).toBe('not_found')
+    await done('delete-allocation', { allocation: state().allocations.at(-1).gid })
     expect((await lost('delete-allocation', { allocation: state().allocations.at(-1).gid }, { method: 'DELETE' })).found.kind).toBe('found')
     expect(state().allocations).toHaveLength(2)
   })
   test('an end before its beginning, more hours than a day has, and a smaller plan', async () => {
     const plan = { project: 'Website', person: 'mia member', start: '2027-05-01', end: '2027-05-31' }
     await notDone('make-allocation', { ...plan, end: '2027-04-01' }, /The end is before the beginning/)
+    await notDone('make-allocation', { ...plan, start: 'in May' }, /"start" has to be a date/)
+    await notDone('make-allocation', { ...plan, end: '2027-02-30' }, /"end" has to be a date/)
     await notDone('make-allocation', { ...plan, effort: '25', effortIn: 'hoursPerDay' }, /A day has 24 hours/)
     await notDone('change-allocation', { allocation: state().allocations[0].gid }, /Say what should change/)
     await does('plan', { plan: 'advanced' })
@@ -194,7 +218,7 @@ describe('around a task', () => {
 })
 
 describe('tags, fields and teams of the company', () => {
-  const { read, done, notDone, notRead, lost, does, state } = asanaWorld()
+  const { read, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
   const fields = async (): Promise<any[]> => read('list-fields', {})
   test('a tag is made once and deleted', async () => {
     const { tag } = await done('make-tag', { name: 'Vienna', color: 'dark-red' })
@@ -202,6 +226,7 @@ describe('tags, fields and teams of the company', () => {
     await notDone('make-tag', { name: 'vienna' }, /There is a tag "vienna" already/)
     expect((await lost('make-tag', { name: 'Graz' }, { method: 'POST' })).found.kind).toBe('found')
     expect((await lost('make-tag', { name: 'Linz' }, { fault: 'error_500', method: 'POST' })).found.kind).toBe('not_found')
+    expect(await shown('delete-tag', { tag: 'graz' })).toEqual({ parts: [{ title: 'Graz' }] })
     expect((await lost('delete-tag', { tag: 'Graz' }, { method: 'DELETE' })).found.kind).toBe('found')
     await done('delete-tag', { tag })
     expect((await read('find-tags', {})).some((one: any) => ['Vienna', 'Graz'].includes(one.name))).toBe(false)
@@ -223,6 +248,7 @@ describe('tags, fields and teams of the company', () => {
     expect((await read('read-project', { project: 'Website' })).fields.map((one: any) => one.name)).not.toContain('City')
     expect((await lost('add-field-to-project', { project: 'Website', field: 'City' }, { method: 'POST' })).found.kind).toBe('found')
     expect((await lost('take-field-from-project', { project: 'Website', field: 'City' }, { method: 'POST' })).found.kind).toBe('found')
+    expect(await shown('delete-field', { field: 'City' })).toEqual({ parts: [{ title: 'City', text: '- Vienna\n- Graz West\n- Linz an der Donau' }] })
     expect((await lost('delete-field', { field: 'City' }, { method: 'DELETE' })).found.kind).toBe('found')
     expect((await fields()).some((one) => one.name === 'City')).toBe(false)
   })

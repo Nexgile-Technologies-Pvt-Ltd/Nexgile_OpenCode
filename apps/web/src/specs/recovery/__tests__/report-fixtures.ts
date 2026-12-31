@@ -91,7 +91,7 @@ export function report(over: Partial<RecoveryReport> = {}): RecoveryReport {
     written: { features: 23, designs: 19, requirements: 161, criteria: 1284, edges: 402, parts: 12, taken: 0, waiting: 42, gone: 0 },
     checked: { all: 1284, open: 0, agree: 1250, writtenAgain: 0, toAccept: 0, decided: 12, person: 22, skipped: 0 },
     missing: [],
-    leftOut: [{ why: 'plan_only', text: 'Gift cards', files: 3, names: ['docs/gift-cards.md'] }, { why: 'binary', text: null, files: 271, names: [] }],
+    leftOut: [{ why: 'plan_only', text: 'Gift cards', files: 3, names: ['docs/gift-cards.md'] }, { why: 'binary', text: null, files: 271, names: [] }, { why: 'plan_only', text: 'An app for the phone', files: 0, names: [] }],
     more: 0,
     closed: 0,
     before: null,

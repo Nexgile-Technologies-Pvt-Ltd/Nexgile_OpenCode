@@ -265,6 +265,8 @@ export interface RunnerBrowserHostOptions {
   browseSecret?: string
   /** The member a session was started by (`startedBy`), or null (scheduled tasks: the workspace's profile). */
   memberOf: (sessionId: string) => string | null
+  /** CTL-3: why whoever the browser works for has none of its saved sign-ins. */
+  signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
   /** The project folder whose `.nexgile/browser.json` applies (RUN-10's `setProjectFolderResolver` row). */
   projectFolderOf: (sessionId: string, workspaceId: string | null) => string | null
   /**
@@ -319,6 +321,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     ...(options.launch ? { launch: options.launch } : {}),
     ...(executablePath ? { executablePath } : {}),
     memberOf: options.memberOf,
+    ...(options.signInsRefusal ? { signInsRefusal: options.signInsRefusal } : {}),
     projectFolderOf: options.projectFolderOf,
     sitePolicy: await storedSitePolicySource(options.configDir),
     isSwitchedOff,

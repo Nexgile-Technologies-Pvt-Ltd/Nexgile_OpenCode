@@ -51,8 +51,8 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.findings.lookAtMany': {
       authz: EDIT, rateLimit: MANY, audit: OWN_ROWS,
       handle(ctx, { params, body }) {
-        const { tx, role } = orgScope(ctx)
-        return lookAtMany(env, tx, actorOf(ctx), role, params.limitId, body)
+        const { tx, standing } = orgScope(ctx)
+        return lookAtMany(env, tx, actorOf(ctx), standing, params.limitId, body)
       },
     },
     'studio.findings.report': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { query }) => reportOf(env, orgScope(ctx).tx, query) },
@@ -82,15 +82,15 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.findings.told': {
       authz: VIEW, rateLimit: READS, audit: null,
       handle(ctx) {
-        const { tx, role } = orgScope(ctx)
-        return toldPage(tx, actorOf(ctx).userId, role)
+        const { tx, standing } = orgScope(ctx)
+        return toldPage(tx, actorOf(ctx).userId, standing)
       },
     },
     'studio.findings.setTold': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: CHANGES, audit: { none: 'notification.preferences_changed is written in the transaction of the change (none when nothing changed)' },
       async handle(ctx, { params, body }) {
         const by = actorOf(ctx)
-        const { told, isEmailOn } = await deps.db.withOrg(params.orgId, (tx) => setTold(env, tx, by, ctx.org!.role, body), { userId: by.userId, name: 'studio.findings.set_told' })
+        const { told, isEmailOn } = await deps.db.withOrg(params.orgId, (tx) => setTold(env, tx, by, ctx.org!.standing, body), { userId: by.userId, name: 'studio.findings.set_told' })
         if (isEmailOn) await resubscribe(deps, by.userId)
         return told
       },
@@ -98,8 +98,8 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.findings.fixTold': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { body }) {
-        const { tx, role } = orgScope(ctx)
-        return fixTold(env, tx, actorOf(ctx), role, body)
+        const { tx, standing } = orgScope(ctx)
+        return fixTold(env, tx, actorOf(ctx), standing, body)
       },
     },
     'studio.findings.addChat': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => addChat(env, orgScope(ctx).tx, actorOf(ctx), body) },

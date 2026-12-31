@@ -9,12 +9,12 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-38 systems with 1079 actions, of which 444 only read and 635 change something, and 108 starts.
+38 systems with 1080 actions, of which 445 only read and 635 change something, and 108 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [Asana](work-systems.md#asana) | 23 | 42 | 6 | A made-up service |
+| [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
@@ -589,6 +589,8 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. `writeDown(value, 'paid')` keeps as much of what the system takes money for, so that the next try and the other steps of the run (`inRun`) have it without paying again. When it cannot be written, nothing more is sent.
 
 **When a try ends in the middle.** A call goes out three times at most, and then the Runtime only looks. That look sees a whole result, and not the half of one: a chart that was made and has no name yet, or a sheet without its cells. So when only a look, or a person, said that nothing was there, the next attempt with the same key and input gets in `known` what the last one has written down, and goes on where it stopped. This holds for the same step of the run, however long it takes, and for another run of the case within 30 minutes. After a clear no of the system it begins from the start. So write down what you have made as soon as you know its number.
+
+Before that next attempt, the Runtime waits until nothing can come late any more, five minutes. A function in `look` that knows better, because every request of the calls before had its answer, says so with `goesOn: true` beside its empty list: a part is done, nothing is on its way, and the same call does the rest. Then it goes out again at once, also a fourth time and up to 20 times, as long as nobody has pressed Stop. While a long job of the system is still running, such as a copy that takes minutes, the look says `NotReady`, and is asked again after a pause.
 
 **Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats`, `costs` and `takes` when the function says them, `tidies: true` when it only ends something after the work, such as a session, so that the action is done whatever comes of it, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. A body or an answer that is no text, such as a workbook, is written as `base64:UEsDB…`. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `agreed` is what a person has said yes to, for an action with `shows`: what that function asks comes before the example, and has tests of its own. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 

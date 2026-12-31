@@ -104,7 +104,6 @@ const addTable: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const all = [...(head.length > 0 ? [head] : []), ...rows]
   const count = Math.max(0, ...all.map((row) => row.length))
   if (count === 0) throw new BadInput('The table is empty. Give the heads of its columns in "head", or its rows in "rows".')
-  if (count > MOST_COLUMNS) throw new BadInput(`A table of Google Docs has at most ${MOST_COLUMNS} columns, and this one has ${count}.`)
   const table: NewBlock = { kind: 'table', hasHead: head.length > 0, rows: all.map((row, nth) => Array.from({ length: count }, (_, column) => [cellOf([{ text: typed(row[column] ?? ''), look: {} }], {}, head.length > 0 && nth === 0)])) }
   return putIn(seen, targetIn(seen, input), [table], (marks, made) => {
     // where nothing stands above it, an empty line does
@@ -168,7 +167,6 @@ const addRow: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
     }
     return { cells: Array.from({ length: width(table) }, (_, nth) => likeCell(model.cells[nth], words.get(nth) ?? '', !isHead)) }
   })
-  if (rows.length === 0) throw new BadInput('"rows" is empty.')
   const draft = new Draft()
   const made = putRows(draft, spot, at, rows)
   const requests = draft.finish()

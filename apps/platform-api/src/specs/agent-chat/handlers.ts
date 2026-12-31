@@ -9,7 +9,7 @@
  * minute and 5 open at once per person on an instance.
  *
  * Route rules (step 11): start 30 an hour, send 20 a minute (`Idempotency-Key`, PLT-13, plus the daily turns of
- * step 7), cancel and delete 60 a minute, apply 60 an hour, per person; reads 600 a minute (specs' READS). Start and
+ * step 7), cancel and delete 60 a minute, apply 300 an hour, per person; reads 600 a minute (specs' READS). Start and
  * send are behind the kill switch `specs.agent_chat` (OPS-16's `gates.routes`, and the service checks it again).
  * Audit rows are the module's own (`specs.agent_chat.*`, written with the change).
  *
@@ -67,7 +67,8 @@ export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, window
 export const AGENT_CHAT_SENDS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 export const AGENT_CHAT_STREAMS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const AGENT_CHAT_CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-export const AGENT_CHAT_APPLIES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 3600 }
+/** One long run leaves more than a hundred pages, and those with a flag are taken over one by one (BIG-3). */
+export const AGENT_CHAT_APPLIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 300, windowSeconds: 3600 }]
 /** EDT-1: decisions on a chat's changes across documents. */
 export const AGENT_CHAT_DECIDES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** AGT-5: "read" marks (each chat opened, each answer that ends while it is shown) and Markdown downloads. */

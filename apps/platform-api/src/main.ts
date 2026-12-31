@@ -105,6 +105,8 @@ import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-reche
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { registerRuleReasonsJobs, startRuleReasons } from './specs/rule-reasons/index.ts'
+import { ruleSamplesEnv } from './specs/rule-samples/routes.ts'
+import { registerVerdictFileJobs } from './specs/rule-samples/verdict-files/effects.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
@@ -166,6 +168,7 @@ import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispat
 import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
+import { registerContainersSink } from './containers/index.ts'
 import { environmentsEnvOf } from './environments/env.ts'
 import { registerEnvironmentJobs } from './environments/jobs.ts'
 import { registerEnvironmentsPrivacy } from './environments/privacy.ts'
@@ -178,6 +181,8 @@ import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
+import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
@@ -344,6 +349,12 @@ import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerExplainJob } from './pull-requests/explain/run.ts'
+import { PullRequestReader } from './pull-requests/read.ts'
+import { PULL_REQUESTS_FLAG, pullRequestsEnv } from './pull-requests/env.ts'
+import { registerPullRequestEvents } from './pull-requests/events.ts'
+import { registerPullRequestJobs } from './pull-requests/jobs.ts'
+import { registerPullRequestExportPart } from './pull-requests/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -354,6 +365,7 @@ import { registerStudioUnitLeavers } from './studio/units/alone.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
+import { registerChatMoveJobs } from './modules/chat-moves/index.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { previewsDoor, previewSocketRoute, registerPreviewJobs } from './modules/previews/index.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
@@ -529,6 +541,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  deps.lifecycle.onShutdown('orgs.member_days', () => deps.memberDays.settled())
   deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
@@ -616,6 +629,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-5: that a task reached a limit, and what a person changed about its limits (`task_limits.reached`, `task_limits.changed`)
   const removeTaskLimitSinks = registerTaskLimitSinks(() => taskStartsEnvOf(deps))
   deps.lifecycle.onShutdown('cowork.task_limit_sinks', async () => removeTaskLimitSinks())
+  // MCH-5: what Docker and the system packages of the workspaces used, and what people changed of them (`containers.used`, `containers.changed`)
+  const removeContainersSink = registerContainersSink(deps)
+  deps.lifecycle.onShutdown('containers.event_sink', async () => removeContainersSink())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
@@ -625,6 +641,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PRQ-1: what stands on the code host under a finding follows the thread that repairs it
   const stopWatchingFixes = watchFixes()
   deps.lifecycle.onShutdown('review.fixes', async () => stopWatchingFixes())
+  // DOR-7: the comments in a ticket, and its work item, follow the thread that works on it
+  const stopWatchingTickets = watchTicketRuns({ now: deps.now, logger, workItems: workItemsEnv(deps).work })
+  deps.lifecycle.onShutdown('ticket_agents.runs', async () => stopWatchingTickets())
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
@@ -1156,6 +1175,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // WEB-14: unfinished transfers expire after a day; rows go after 30 days
     registerFileTransferJobs(registry, deps.objects)
+    // CLI-5: a workspace makes the chat that a person sent; what never came to its end goes after a day
+    registerChatMoveJobs(registry, () => deps)
     // SHW-1: preview addresses whose time is over
     registerPreviewJobs(registry, () => deps)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
@@ -1260,6 +1281,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       sends: metrics.trackerSends,
     }
     registerTrackerSendingJobs(registry, trackerSending)
+    // DOR-7: what happens in a ticket that an agent works on, or is asked to, and its comments there
+    registerTicketAgentJobs(registry, ticketAgentsEnvOf(deps))
     // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
     registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
@@ -1362,6 +1385,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps))
+    let explains: PullRequestReader | null = null
+    // PRQ-4: the list of pull requests is read from the Git hosts when somebody looks at it, and what happens there is noted
+    registerPullRequestJobs(registry, () => pullRequestsEnv(deps))
+    registerExplainJob(registry, () => pullRequestsEnv(deps), () => (explains ??= new PullRequestReader(pullRequestsEnv(deps))))
+    const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('pull_requests.events', async () => removePullRequestEvents())
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1458,6 +1487,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSearchExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
+    // PRQ-4: the files of pull requests that a person marked as read
+    registerPullRequestExportPart()
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them
@@ -1568,6 +1599,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPastWorkJobs(registry, deps)
     // SOU-5: what was asked for, compared with the rules of the features
     registerRuleReasonsJobs(registry, deps)
+    registerVerdictFileJobs(registry, () => ruleSamplesEnv(deps))
     registerOldSystemJobs(registry, deps)
     registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)

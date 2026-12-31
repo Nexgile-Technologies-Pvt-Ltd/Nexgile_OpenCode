@@ -7,6 +7,7 @@
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
+import { noteGone } from '../../automations/ticket-starts/news.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../../knowledge/connections/service.ts'
@@ -140,6 +141,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
         if (!on) await commentsMissed(tx, of.id)
         const gone = missing.length > 0 ? await markTheseGone(tx, of.id, missing, asked, ctx.now()) : 0
+        if (gone > 0) await noteGone(tx, of.id, ctx.now())
         await forgetHints(tx, of.id, named)
         return { ...counts, gone }
       })

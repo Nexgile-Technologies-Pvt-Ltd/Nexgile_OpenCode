@@ -5,7 +5,7 @@
 import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_TRIAL_ROUTES, StudioTrialLook } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -32,8 +32,8 @@ export function trialEnvOf(deps: Pick<AppDeps, 'auditSink' | 'config' | 'db' | '
 
 export function studioTrialHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIAL_ROUTES> {
   const rightsOf = (ctx: RequestContext): Omit<TrialRights, 'operate'> => {
-    const { role } = orgScope(ctx)
-    return { use: roleAllows(role, 'studio.project.create'), manage: roleAllows(role, 'studio.runtime.manage') }
+    const { standing } = orgScope(ctx)
+    return { use: memberAllows(standing, 'studio.project.create'), manage: memberAllows(standing, 'studio.runtime.manage') }
   }
   const look = async (ctx: RequestContext): Promise<StudioTrialLook> => {
     const env = trialEnvOf(deps)

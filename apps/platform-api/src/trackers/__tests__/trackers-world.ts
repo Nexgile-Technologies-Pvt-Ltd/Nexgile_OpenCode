@@ -16,6 +16,7 @@ import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fa
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
@@ -310,9 +311,7 @@ export async function turnOf(who: Person, o: { projectId?: string; scopes?: stri
   const [projectId, chatId, messageId] = [o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+  await readRulesOf(w.t, messageId)
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: o.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
     const client = new Client({ name: 'nexgile-specs-agent', version: '1' })

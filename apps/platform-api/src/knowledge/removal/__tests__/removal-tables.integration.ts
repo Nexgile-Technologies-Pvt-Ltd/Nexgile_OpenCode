@@ -114,7 +114,7 @@ const HOLDS_NONE: Record<string, string> = {
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
-  'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
+  'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
@@ -143,6 +143,8 @@ const HOLDS_NONE: Record<string, string> = {
     `studio_findings studio_finding_runs studio_finding_events`,
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
+  'the pull requests of a repository as its Git host lists them, which of their files a person has read, and what a model wrote about their changes; no line of code and no knowledge file':
+    `pull_request_repositories pull_requests pull_request_pages pull_request_read_files pull_request_explanations`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
@@ -152,6 +154,8 @@ const HOLDS_NONE: Record<string, string> = {
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
+    `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
@@ -174,6 +178,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
   'how many tries of a draft somebody asked for on a day, and what they cost': `studio_try_days`,
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
+  'how a chat went from a computer into a workspace: who sent it, how large it was and which chat it is there': `chat_moves`,
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
@@ -417,14 +422,16 @@ describe('what the report reads', () => {
     shared_requirements: 'anchor requirement_id',
     shared_requirement_versions: 'requirement_id',
     spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url corrected',
-    feature_rules: 'ref section heading kind text_key confirmed_key',
-    rule_checks: 'state wording_key evidence_key right_key',
+    feature_rules: 'ref section heading kind text_key confirmed_key confirmed_expert',
+    rule_checks: 'state wording_key evidence_key right_key expert_name expert_key',
     rule_check_answers: 'state',
     rule_verdicts: 'anchor before_key wording_key code code_key state reason verdict commit_sha to_place place_error',
     rule_samples: 'seed ended_because',
     rule_sample_layers: '',
     rule_sample_rules: 'ref text_key code_key',
-    rule_sample_grades: 'answer',
+    rule_sample_grades: 'answer expert_name expert_key sure',
+    rule_sample_files: 'name sha256 expert state sample_was',
+    rule_sample_file_rows: 'sheet expert said answer sure problem effect',
     word_changes: 'way state putting pause error terms',
     word_change_texts: 'kind ref before_key after_key made_by state step reason',
     word_change_jobs: 'step error',

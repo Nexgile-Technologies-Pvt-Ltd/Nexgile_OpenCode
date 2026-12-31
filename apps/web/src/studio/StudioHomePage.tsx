@@ -11,7 +11,7 @@ import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Braces, Bug, Building2, ChartColumn, Check, Info, Minus, Plus, ScrollText, Server, ShieldCheck, Sparkles, Store, Table2, UsersRound, type LucideIcon } from 'lucide-react'
-import { memberAllows, roleAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
+import { memberAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { settingsPath } from '../settings/registry'
@@ -238,7 +238,7 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasFindings={hasFindings} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} hasTables={canTakeIn} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && memberAllows(org, 'member.invite')} mayShare={hasAccess && memberAllows(org, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasFindings={hasFindings} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} hasTables={canTakeIn} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
         units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
         waiting={
           <>

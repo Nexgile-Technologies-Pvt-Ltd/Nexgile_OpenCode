@@ -28,6 +28,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { followDifferencesInTx } from '../../drift/differences/follow-text.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { followDemandLinksInTx } from '../demands/link-rows.ts'
+import { behindSinceInTx } from '../design-behind.ts'
 import { followGoalLinksInTx, followGoalsInTx, hasGoalDocumentKind, writerOf } from '../goals/follow.ts'
 import { followCaseStatesInTx } from '../requirement-cases/rows.ts'
 import { followScopeInTx } from '../scope/rows.ts'
@@ -159,8 +160,10 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   await noticeChangeInTx(tx, { documentId: input.documentId, projectId: row.projectId, kind: row.kind, actorUserId: input.actorUserId, atOnce: input.atOnce === true, suggestionIds: input.suggestionIds ?? [] })
+  const behindSince = await behindSinceInTx(tx, { documentId: input.documentId, kind: row.kind, isFromProgram: input.program === 'api', suggestionIds: input.suggestionIds ?? [] })
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
-    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now()
+    update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now(), text_changed_at = now(),
+      behind_since = ${behindSince}
     where id = ${input.documentId} and org_id = ${tx.orgId}
     returning revision::text as revision`
   const revision = Number(updated?.revision ?? current + 1)

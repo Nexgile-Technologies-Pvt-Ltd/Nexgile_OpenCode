@@ -9,6 +9,8 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { valueChangesEnv } from '../env.ts'
+import { lookAtPage } from '../look.ts'
 import { asksOf, placesAs, SECRET, valueWorld, type Page, type Scene, type World } from './world.ts'
 
 setDefaultTimeout(120_000)
@@ -263,10 +265,28 @@ describe('what is one change, and what is none', () => {
     await x.page(s, 'product', 'Limits', '# Limits\n\nOver 10,000 euros two people look at it.\n')
     await x.edit(feature.id, '10,000 euros', '20,000 euros')
     await x.quiet()
-    const { lookAtPage } = await import('../look.ts')
-    const { valueChangesEnv } = await import('../env.ts')
     await Promise.all([1, 2, 3].map(() => lookAtPage(valueChangesEnv(x.deps), x.A, feature.id)))
     expect(await x.list(s)).toHaveLength(1)
+    expect(x.failed).toEqual([])
+  })
+
+  test('somebody who goes on writing the page while it is looked at does not stand in the way, and neither does the look', async () => {
+    const s = await x.scene()
+    const feature = await x.page(s, 'feature', 'Approval', FEATURE)
+    await x.page(s, 'product', 'Limits', '# Limits\n\nOver 5,000 euros two people look at it.\n')
+    await x.edit(feature.id, '5,000 euros', '10,000 euros')
+    await x.w.t.admin`update value_change_looks set at_once = true where document_id = ${feature.id}`
+    let look: Promise<unknown> = Promise.resolve()
+    // as the text of a page is stored: the page is held, and then the row of its look
+    await x.w.t.admin.begin(async (tx) => {
+      await tx`select id from spec_documents where id = ${feature.id} for update`
+      look = lookAtPage(valueChangesEnv(x.deps), x.A, feature.id)
+      await Bun.sleep(1_000)
+      await tx`update value_change_looks set last_at = clock_timestamp() where document_id = ${feature.id}`
+    })
+    await look
+    await x.settle()
+    expect((await x.list(s)).map((c) => [c.was, c.now])).toEqual([['5,000 euros', '10,000 euros']])
     expect(x.failed).toEqual([])
   })
 

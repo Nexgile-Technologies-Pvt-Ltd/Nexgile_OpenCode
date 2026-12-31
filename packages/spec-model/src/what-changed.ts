@@ -10,7 +10,7 @@ import { swappedNames } from './name-places.ts';
 import { sourceAnchorsOf } from './source-anchors.ts';
 import { changedPieces, likeness, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, type TextPiece } from './value-places.ts';
 import { termKey } from './terms.ts';
-import { valueKey, type ValueLanguage, type WrittenValue } from './written-values.ts';
+import { valueKey, valuesIn, type ValueLanguage, type WrittenValue } from './written-values.ts';
 
 /** What changed, as it was read: enough to look for it. */
 export type ChangeFacts =
@@ -96,6 +96,29 @@ export function whatChanged(before: string, after: string, { kind, known = [], l
   // a name that took over a number with it ("Limit 5" to "Limit 6") is the value alone
   const found = [...out.values()].slice(0, CHANGES_MAX);
   return [...found, ...goneRules(before, after, kind, next, changed.flatMap((c) => (c.before && !c.after ? [c.before] : [])))];
+}
+
+const withoutValues = (text: string): string => valuesIn(text).reduceRight((left, v) => `${left.slice(0, v.from)}0${left.slice(v.to)}`, text);
+
+/**
+ * Whether a page changed in more than what `whatChanged` tells: a rule that is new, or one that says something else beside its values and names.
+ * Who has only put the new values into another page has not brought that page in step with these.
+ */
+export function changedInMore(before: string, after: string, { kind, known = [], language }: { kind: string; known?: readonly string[]; language?: ValueLanguage | null }): boolean {
+  if (before === after) return false;
+  const [old, next] = [textPieces(before), textPieces(after)];
+  const changed = changedPieces(old, next);
+  // so many pieces changed that they are not told apart
+  if (changed.length === 0) return old.length !== next.length || old.map((p) => p.text).toSorted().join('\n') !== next.map((p) => p.text).toSorted().join('\n');
+  const written = language ?? valueLanguageOf(after.slice(0, 20_000)) ?? 'en';
+  const gone = changed.flatMap((c) => (c.before && !c.after ? [c.before] : []));
+  if (goneRules(before, after, kind, next, gone).length !== gone.length) return true;
+  return changed.some((c) => {
+    if (!c.before) return true;
+    if (!c.after) return false;
+    const [was, now] = [withoutValues(c.before.text), withoutValues(c.after.text)];
+    return was !== now && swappedNames(was, now, { known, language: written }).length === 0;
+  });
 }
 
 /** The numbered rules that stand nowhere in the page any more. */

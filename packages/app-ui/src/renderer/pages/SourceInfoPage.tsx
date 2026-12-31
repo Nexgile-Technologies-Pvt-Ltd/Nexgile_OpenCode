@@ -13,7 +13,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { SourceAvatar } from '@/components/ui/source-avatar'
-import { deriveConnectionStatus, statusAfterToolsRequest } from '@/components/ui/source-connection-status'
+import { deriveConnectionStatus, isSameSource, statusAfterToolsRequest, withWhoseSignIn } from '@/components/ui/source-connection-status'
 import { SourceMenu } from '@/components/app-shell/SourceMenu'
 import { confirmDelete } from '@/lib/confirm-delete'
 import { routes, navigate } from '@/lib/navigate'
@@ -201,7 +201,10 @@ function getPermissionsDescription(source: LoadedSource, t: (key: string) => str
 export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: SourceInfoPageProps) {
   const { t } = useTranslation()
   const { leaveDeleted } = useNavigation()
-  const [source, setSource] = useState<LoadedSource | null>(null)
+  const [loaded, setSource] = useState<LoadedSource | null>(null)
+  // The host knows first whose sign-in is used there (CTL-7): the workspace hears of another choice a little later
+  const [whoseSignIn, setWhoseSignIn] = useState<'all' | 'own' | 'both' | null>(null)
+  const source = useMemo(() => withWhoseSignIn(loaded, whoseSignIn), [loaded, whoseSignIn])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [permissionsConfig, setPermissionsConfig] = useState<PermissionsConfigFile | null>(null)
@@ -268,7 +271,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
       return
     }
     setError(null)
-    setSource((current) => (current && JSON.stringify(current.config) === JSON.stringify(latest.config) ? current : latest))
+    setSource((current) => (current && isSameSource(current, latest) ? current : latest))
   }, [workspaceSources, sourceSlug, t])
 
   // A server a project folder declares (MCP-03): nothing connects to it before approval
@@ -463,10 +466,10 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const isMcpServerAllowed = useMcpServerAllowed()
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
-  // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop
+  // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop, nor where the platform asks for each person (CTL-7)
   // The same plain sentence as in Settings → MCP Servers, above the transport's own words
   const mcpErrorKey = source?.config.type === 'mcp' ? summariseServerError(source.config.connectionError)?.key : undefined
-  const refusedHosts = useEgressCheck(source ? sourceHosts(source.config) : [])
+  const refusedHosts = useEgressCheck(source && source.ownSignIn?.mode !== 'own' ? sourceHosts(source.config) : [])
   // Approving a variable changes every member's sessions: the workspace's owner only, in the cloud (D11)
   const mayApproveEnvVars = useRoleAllows('settings:setMcpApprovedEnvVars')
   const mayTest = useRoleAllows('sources:test') && !blockedByOrganization && !projectMcpBlocked
@@ -583,7 +586,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
           )}
 
           {/* Sign in from the browser (the cloud's editors and owner) */}
-          {OwnSignIns && <OwnSignIns slug={sourceSlug} name={sourceName} onChanged={reloadTools} />}
+          {OwnSignIns && <OwnSignIns slug={sourceSlug} name={sourceName} onChanged={reloadTools} onWhose={setWhoseSignIn} />}
           <SourceSignInPanel source={source} />
 
           {/* Connection */}

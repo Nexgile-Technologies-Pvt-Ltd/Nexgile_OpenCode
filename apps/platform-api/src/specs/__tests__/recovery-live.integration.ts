@@ -38,7 +38,7 @@ let git = ''
 const P = {} as Record<Who, Person>
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'wrk')
   A = c.orgA.id
   P.owner = c.members.A.owner
@@ -352,7 +352,7 @@ describe('the finished pages (WHL-4)', () => {
     expect(await isNew()).toBe(true)
     const { lines } = await report(ids)
     const line = lines.find((l) => l.kind === 'differs')
-    expect(line?.does).toBe('flag')
+    expect(line?.does).toBe('waiting')
     await w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,markdown}', to_jsonb('Something else entirely, and longer than it was before.'::text)) where id = ${ids.messages[1]!}`
     expect(await isNew()).toBe(true)
     // its helper has ended: the page can be taken over now

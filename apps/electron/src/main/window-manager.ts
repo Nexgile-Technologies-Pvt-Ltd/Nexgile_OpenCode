@@ -11,6 +11,7 @@ import { existsSync } from 'fs'
 import { release } from 'os'
 import { fileURLToPath } from 'url'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { isDictationLanguagesEnabled } from '@nexgile/shared/feature-flags'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import { RPC_CHANNELS, type WindowCloseRequestSource } from '@nexgile/app-ui/shared/types'
 import type { SavedWindow } from './window-state'
@@ -279,6 +280,9 @@ export class WindowManager {
         // main/preload-bridge.ts.
         sandbox: true,
         webviewTag: false, // Browser integration uses WebContentsView, not <webview>
+        // The speech model on this computer works on several cores only with memory that its threads share (EVR-3). This window alone gets it: the
+        // app's own pages come from file://, which no header can isolate; a web page in the browser pane has a window and a process of its own.
+        ...(isDictationLanguagesEnabled() ? { enableBlinkFeatures: 'SharedArrayBufferUnrestrictedAccessAllowed' } : {}),
         // Tell the renderer which native material sits behind the window (ThemeContext data-vibrancy)
         additionalArguments: [SESSION_POPUP_ARG + popupName, ...(windowVibrancy ? [`--craft-window-vibrancy=${windowVibrancy}`] : [])],
       }

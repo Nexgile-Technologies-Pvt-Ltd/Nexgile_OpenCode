@@ -38,7 +38,7 @@ import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { PrCard, PrWatchLine, ThreadPrButtons } from './ThreadPrControls'
 import { threadPrAction } from './thread-pr-action'
-import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
+import { threadStateLabelKey, threadStateLabelValues } from '@nexgile/shared/threads/waits'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadMessageLine, ThreadWaitsLine } from './ThreadWaits'
 import { ThreadOutside } from './ThreadOutside'
@@ -48,7 +48,8 @@ import { AppClosedBanner, resumeHeld, RunningElsewhereBanner, ThreadResumeLine }
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
 import { ThreadRewoundLine } from './ThreadRewind'
 import { OVERVIEW_ASKS_SHOWN } from '@nexgile/shared/threads/approvals'
-import { ReportPictures, ReportPreviewLine, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
+import { ThreadMachineLine, ThreadMemoryLine } from './ThreadOwnMachine'
+import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
@@ -143,8 +144,8 @@ export function ThreadStateBadge({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
   const state = threadState(thread)
   return (
-    <Info_Badge color={THREAD_STATE_COLORS[state]} dot data-thread-state={state} data-stop-reason={thread.stopped?.reason}>
-      {t(threadStateLabelKey(thread))}
+    <Info_Badge color={thread.machine?.line && state === 'queued' ? 'warning' : THREAD_STATE_COLORS[state]} dot data-thread-state={state} data-stop-reason={thread.stopped?.reason}>
+      {t(threadStateLabelKey(thread), threadStateLabelValues(thread))}
     </Info_Badge>
   )
 }
@@ -277,7 +278,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>
             </div>
           ) : (
-            <ThreadAppsProvider workspaceId={workspaceId} projectSlug={projectSlug} available={state.appsAvailable === true}>
             <ol
               className={cn(
                 'space-y-3',
@@ -310,7 +310,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
                 />
               ))}
             </ol>
-            </ThreadAppsProvider>
           )}
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
           {state.coordinatorSilent && (
@@ -488,6 +487,13 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
             {thread && <ChevronRight className="size-4 text-tertiary transition-transform duration-micro group-hover:translate-x-0.5" aria-hidden="true" />}
           </div>
         </div>
+        {/* MCH-2: the machine that it has for itself, and what it wants to remember. */}
+        {thread && (thread.machine || thread.wantsToRemember?.length) && (
+          <div className="flex flex-col gap-1 px-3 pb-2 empty:hidden">
+            <ThreadMachineLine thread={thread} />
+            <ThreadMemoryLine thread={thread} onOpen={() => onOpen(thread.id)} />
+          </div>
+        )}
         {thread && <ThreadSetupLine thread={thread} onAction={(action) => onAction(action, thread.id)} />}
         {/* THR-14: Run / "App running on port N" with Stop, when the project has a run command. */}
         {thread && <ThreadAppLine thread={thread} />}

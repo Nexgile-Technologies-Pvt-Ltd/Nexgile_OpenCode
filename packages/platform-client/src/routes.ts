@@ -18,6 +18,7 @@ import { AUTH_ROUTES } from './schemas/auth.ts'
 import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
+import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
@@ -45,6 +46,7 @@ import { COMPANY_ROUTES } from './schemas/company.ts'
 import { ROLE_REQUEST_ROUTES } from './schemas/role-requests.ts'
 import { MCP_ROUTES } from './schemas/mcp.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
+import { ORG_PEOPLE_ROUTES } from './schemas/org-people.ts'
 import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { PUSH_ROUTES } from './schemas/push.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
@@ -58,6 +60,7 @@ import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
+import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
@@ -226,10 +229,12 @@ import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
+import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
+import { CONTAINERS_ROUTES } from './schemas/containers.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
 // OPS-10: the operator routes of the internal listener (`/internal/v1/ops/`)
@@ -246,6 +251,7 @@ export const ROUTES = {
   ...SETUP_HANDOVER_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
+  ...ORG_PEOPLE_ROUTES,
   ...INVITATION_ROUTES,
   ...SECRET_ROUTES,
   ...KEY_ROUTES,
@@ -261,12 +267,15 @@ export const ROUTES = {
   ...GIT_SIGN_IN_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
+  ...PULL_REQUESTS_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TICKET_START_ROUTES,
   ...ENVIRONMENT_ROUTES,
+  ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
@@ -276,6 +285,7 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
+  ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...PUSH_ROUTES,

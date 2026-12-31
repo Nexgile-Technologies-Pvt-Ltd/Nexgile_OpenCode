@@ -19,7 +19,7 @@ import { API_TOKEN_EXPIRY_DAYS, mayGiveRole, PERSONAL_TOKENS_MAX, STUDIO_SCOPES,
 import type { OrgTx, Tx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
-import { standingHere, type Who } from '../../authz/own-roles.ts'
+import { type Who } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -303,7 +303,7 @@ export function apiTokenHandlers(deps: AppDeps): {
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
         const userId = signedInUserId(ctx)
         const { tx } = orgScope(ctx)
-        if (roleAboveCreator(standingHere(orgScope(ctx)), body.role)) {
+        if (roleAboveCreator(orgScope(ctx).standing, body.role)) {
           throw new ApiError('forbidden', 'A service token cannot have a higher role than yours.', { details: { reason: 'role_above_creator' } })
         }
         await lockFor(tx, 'service')

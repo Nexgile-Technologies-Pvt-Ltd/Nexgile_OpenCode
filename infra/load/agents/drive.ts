@@ -67,14 +67,15 @@ export class Approver {
   constructor(
     private readonly installation: Installation,
     private readonly afterMs: number,
+    /** The cases of this workflow go on waiting. */
+    private readonly notOf = '',
   ) {
     this.loop = this.run()
   }
 
   private async run(): Promise<void> {
     while (!this.stopped.signal.aborted) {
-      const open = await this.installation.owner<Array<{ id: string }>>`
-        select id from approvals where state = 'open' and created_at <= ${new Date(Date.now() - this.afterMs)} order by created_at limit 50`.catch(() => [])
+      const open = await this.waiting()
       for (let at = 0; at < open.length; at += 5) {
         await Promise.all(
           open.slice(at, at + 5).map(async ({ id }) => {
@@ -84,6 +85,17 @@ export class Approver {
         )
       }
       if (open.length < 50) await Bun.sleep(500)
+    }
+  }
+
+  /** Nobody while the database is away. A login that was closed throws at once, and gives no promise that fails. */
+  private async waiting(): Promise<Array<{ id: string }>> {
+    try {
+      return await this.installation.owner<Array<{ id: string }>>`
+        select id from approvals a where state = 'open' and created_at <= ${new Date(Date.now() - this.afterMs)}
+          and not exists (select 1 from runs r where r.area_id = a.area_id and r.id = a.run_id and r.workflow = ${this.notOf}) order by created_at limit 50`
+    } catch {
+      return []
     }
   }
 

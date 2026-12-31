@@ -14,11 +14,12 @@ const REPOSITORY = resolve(import.meta.dir, '../..')
 /** Each run begins with an empty one. */
 export const WORLD_FOLDER = join(REPOSITORY, 'infra/.data/clients')
 const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs', 'memory', 'organization_rules', 'settings']
-const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
+const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', 'ready-code': 'scripts/agent-clients/packages/ready-code', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
 /** What agents of other platforms may ask for: a workflow that asks somebody, one that ends at once, and the agent of the help desk. */
 const OFFERS = [
   { kind: 'workflow', package: 'client-tests', name: 'asks' }, { kind: 'workflow', package: 'client-tests', name: 'echo' }, { kind: 'workflow', package: 'client-files', name: 'claim' },
-  { kind: 'workflow', package: 'client-tests', name: 'long' }, { kind: 'agent', package: 'helpdesk', name: 'refunds' },
+  { kind: 'workflow', package: 'client-tests', name: 'long' }, { kind: 'workflow', package: 'refund', name: 'refund' },
+  { kind: 'workflow', package: 'ready-code', name: 'order' }, { kind: 'workflow', package: 'ready-code', name: 'nothing' }, { kind: 'workflow', package: 'ready-code', name: 'letter' }, { kind: 'agent', package: 'helpdesk', name: 'refunds' },
 ] as const
 /** Policies for programs with a model of their own (docs/agents/checks-for-programs.md). The map of `locked` goes to the program. */
 const HIDES = { data: [{ kinds: ['name', 'iban', 'card'], places: ['input', 'from_outside', 'to_model'], then: 'hide' }], orders_wait: true }
@@ -40,6 +41,8 @@ export interface ClientsWorld {
   as(person: PersonOf, method: string, path: string, body?: unknown): Promise<any>
   /** An access key of its own in the area `finance`, so that what it starts can be counted. */
   newKey(): Promise<{ id: string; key: string }>
+  /** The last run that an access key has started, also in the name of whoever has made it. */
+  lastRunOf(key: string): Promise<string | null>
   /** How many runs an access key has started. */
   runsOf(key: string): Promise<number>
   /** A paid invoice in the made-up finance system, over so many euros. */
@@ -134,6 +137,10 @@ function worldOf({ ports, cookies, keys, receiverPort, hostSecret }: Kept): Clie
       return ((await answer.json()) as { access_token: string }).access_token
     },
     newKey: () => keyFor(as, 'finance', 'operator'),
+    async lastRunOf(key) {
+      const [row] = (await database`select run_id as id from starts where access_key = ${key} order by run_id desc limit 1`) as Array<{ id: string }>
+      return row?.id ?? null
+    },
     async runsOf(key) {
       const [row] = (await database`select count(*)::int as n from runs where started_by = ${key}`) as [{ n: number }]
       return row.n

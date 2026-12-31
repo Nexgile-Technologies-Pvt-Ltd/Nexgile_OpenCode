@@ -91,6 +91,7 @@ import {
   type ArtifactsPolicyView,
   type ArtifactsUserSettings,
 } from '@nexgile/shared/artifacts/policy'
+import { looksOnly } from '@nexgile/shared/protocol/cloud-rights'
 
 /** How long the project chat's coordinator is held to a selected part (it gets every message as a wake). */
 const COORDINATOR_GUARD_TTL_MS = 10 * 60 * 1000
@@ -590,7 +591,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
         // ART-37: the capabilities the organisation lets pages be granted
         allowed: (capability) => isCapabilityAllowed(getArtifactsPolicyState(), capability),
         // The desktop app has no principal: its person may do everything
-        viewOnly: ctx.principal?.role === 'viewer',
+        viewOnly: !!ctx.principal && looksOnly(ctx.principal),
         limiter: capabilityLimiter,
         // ART-46 files: the folder of the session that made it (a thread's is its worktree), else its project's
         projectFolder: async (config) => {

@@ -43,7 +43,7 @@ export type CodeSearchReason = (typeof CODE_SEARCH_REASONS)[number]
  * Why nobody read a part. `limit`: the limit in dollars had no room for it. `part_limit`: the agent used up what one part may cost. `no_answer`: the model
  * gave no answer that can be used. `timeout`: it took too long. `too_much`: the repository has more parts than one search takes.
  */
-export const CODE_SEARCH_NOT_READ = ['limit', 'part_limit', 'no_answer', 'timeout', 'too_much'] as const
+export const CODE_SEARCH_NOT_READ = ['limit', 'part_limit', 'no_answer', 'timeout', 'too_much', 'too_many_files', 'not_finished'] as const
 export type CodeSearchNotRead = (typeof CODE_SEARCH_NOT_READ)[number]
 /** Code that a program left out before any agent read: it is not the team's own, or no person wrote it. */
 export const CODE_SEARCH_LEFT_OUT = ['library', 'generated', 'test', 'ignored', 'too_large', 'not_read'] as const

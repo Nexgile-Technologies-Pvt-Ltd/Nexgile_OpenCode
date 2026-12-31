@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import type { OrgTx } from '@nexgile/db'
 import { PagesToTake, PageToTakeText, SentPagePeople } from '@nexgile/platform-client'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -204,6 +205,20 @@ describe('sending', () => {
       expect([JSON.stringify(body).slice(0, 60), (await api.call(P.editor, 'POST', at(projectId), body)).status]).toEqual([JSON.stringify(body).slice(0, 60), status])
     }
     expect(((await w.t.admin`select 1 from page_sends where project_id = ${projectId}`) as unknown[]).length).toBe(0)
+  })
+
+  test('who has a part of the project, or is a guest, is not told who else works there', async () => {
+    const projectId = await aProject()
+    const people = async (who: Person) => {
+      const res = await api.call(who, 'GET', at(projectId, '/people'))
+      return [res.status, res.status === 200 ? SentPagePeople.parse(res.body).items.length : null]
+    }
+    expect(await people(P.other)).toEqual([200, 4])
+    await w.t.admin`delete from spec_project_members where project_id = ${projectId} and user_id = ${P.other.userId}`
+    await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${projectId}, ${P.other.userId}, 'editor', now(), now())`
+    expect(await people(P.other)).toEqual([200, 0])
+    await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: P.outsider.userId, email: 'unused@b.test', role: 'editor', now: w.clock.now })
+    expect(await people(P.outsider)).toEqual([200, 0])
   })
 
   test('the agent read a file that the other one may not open: refused; closed later, the page is not theirs any more', async () => {

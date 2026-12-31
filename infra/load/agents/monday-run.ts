@@ -3,14 +3,17 @@
  * beside what the systems around the Runtime have in their books. The scenario A8 and the test of each night run it, large and small.
  */
 import type { Tally } from '../driver/stats.ts'
-import { breaks, type Broken, type Trouble } from './breaks.ts'
+import { breaks, type Broken, isChange, type Trouble } from './breaks.ts'
 import { compare, type Comparison } from './compare.ts'
 import { giveCases } from './drive.ts'
 import { type Done, keepAtWork, sendOrders, TOTAL } from './everything.ts'
-import { AREA, type Installation } from './installation.ts'
+import { AREA, type Installation, until } from './installation.ts'
 import { toldCases, Watch } from './measure.ts'
-import { besides, firstRun, handIn, judge, Monday, type MondayOptions, openPages, outside, searchHandbook, talk, type Timed, withoutEnd } from './monday.ts'
+import { type Copy, goBack, type Restored, takeCopy } from './monday-restore.ts'
+import { besides, firstRun, handIn, type Headers, judge, longTalk, MODEL_MS, Monday, type MondayOptions, openPages, outside, searchHandbook, talk, type Timed, withoutEnd } from './monday.ts'
+import { keepRefusing, type Known, quietRefusals } from './refusals.ts'
 import { percentiles } from './scenario.ts'
+import type { Statement } from './two-databases.ts'
 
 export interface MondayPlan {
   /** People with the Console open. Each opens a page, reads it and opens the next one. */
@@ -22,12 +25,20 @@ export interface MondayPlan {
   ordersPerSecond: number
   files: number
   fileBytes: number
+  /** All of them come again after so long. Without it, the next one comes when one is over. */
+  filesEveryMs?: number
   /** People who search in the handbook. */
   searchers: number
   sums: number
   reports: number
   /** Runs that judges look at in one round. */
   judged: number
+  /** Cases that wait for the yes of a person the whole day. */
+  waiting?: number
+  /** So many messages and answers has one conversation before the day begins, and it goes on. */
+  longTalk?: number
+  /** So many times in a second somebody asks for what is not theirs. */
+  refusalsPerSecond?: number
   /** The load goes on for so long, and until the last break is over. */
   ms: number
   /** Without any trouble, to see what is usual. */
@@ -35,6 +46,8 @@ export interface MondayPlan {
   breaks: ReadonlyArray<readonly Trouble[]>
   /** How long a thing is away. */
   awayMs: number
+  /** After the day, the database goes back to a copy that was made so long before its end. */
+  backMs?: number
 }
 
 export interface MondayResult {
@@ -42,15 +55,22 @@ export interface MondayResult {
   books: Comparison
   repeated: number
   /** What was taken and has no end, or a wrong one. `doubled`: more runs than orders. */
-  missing: { orders: number; doubled: number; talks: number; sums: number; reports: number; files: number; judged: number; open: number }
+  missing: { orders: number; doubled: number; talks: number; sums: number; reports: number; files: number; judged: number; open: number; waiting: number }
   /** What Studio was told, and what there is. */
   studio: { told: number; there: number }
   recordIsWhole: boolean
+  /** Requests for what is not theirs, and answers that were not the refusal of a quiet day. */
+  refused: { count: number; weaker: number }
   usual: { firstWordMs: Percentiles; pagesMs: Percentiles }
   /** Under load, without the time of the breaks. */
-  load: { firstWordMs: Percentiles; pagesMs: Percentiles; pages: Record<string, Percentiles & { count: number }>; searchMs: Percentiles; besidesMs: Percentiles; fileMs: Percentiles }
+  load: { firstWordMs: Percentiles; pagesMs: Percentiles; pages: Record<string, Percentiles & { count: number }>; searchMs: Percentiles; besidesMs: Percentiles; fileMs: Percentiles; longTalk: { firstWordMs: Percentiles; pageMs: Percentiles } }
   broken: Broken[]
-  count: { orders: number; answers: number; pages: number; searches: number; files: number; sums: number; reports: number; judged: number }
+  /** The updates and the ways back. */
+  changed: Broken[]
+  restored: Restored | null
+  /** Where the time goes: the slowest requests of the pages, and the statements that take most of the database. */
+  slowest: { requests: Array<Percentiles & { path: string }>; statements: Statement[] }
+  count: { orders: number; answers: number; pages: number; searches: number; files: number; sums: number; reports: number; judged: number; waiting: number; longTalk: number }
   drainMs: number
   used: ReturnType<Watch['stop']>
   notes: string[]
@@ -71,17 +91,19 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     // most of them are employees, some decide, and a few look after the agents
     const crowd = { employee: await installation.crowd(share(plan.people, 0.85), 'employee'), 'finance-lead': await installation.crowd(share(plan.people, 0.1), 'finance-lead'), operator: await installation.crowd(share(plan.people, 0.05), 'operator') }
     const talkers = Array.from({ length: plan.talks }, (_, at) => crowd.employee[at % crowd.employee.length]!)
+    const { waits, long } = await beforeTheDay(monday, plan, crowd.employee[0]!)
     // PostgreSQL does this by itself within the first minute of a new database. Until then its plans for empty tables are poor ones
     await installation.owner.unsafe('analyze')
 
     const usual = await quiet(installation, talkers.slice(0, 5), { employee: crowd.employee.slice(0, 2), 'finance-lead': crowd['finance-lead'].slice(0, 1), operator: crowd.operator.slice(0, 1) }, some, plan.quietMs)
+    const refusals = plan.refusalsPerSecond ? await quietRefusals(installation, await knownIds(installation, some.run)) : []
     log(`usual: the first word after ${usual.firstWordMs.p50} ms, pages ${usual.pagesMs.p95} ms (p95)`)
 
     const day = new AbortController()
     const { signal } = day
     const watch = new Watch(() => installation.programs.map(({ pid }) => pid), installation.databaseName).start()
     const began = performance.now()
-    const trier = { person: crowd.employee.at(-1)!, given: new Set<string>() }
+    const trier = { id: `employee-${crowd.employee.length}`, person: crowd.employee.at(-1)!, given: new Set<string>() }
     const work = Promise.all([
       talk(installation, talkers, { signal, pauseMs: plan.talkPauseMs }),
       sendOrders(installation, { ratePerSecond: plan.ordersPerSecond, count: 10_000_000, tries: 100, signal }),
@@ -89,32 +111,40 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
       keepAtWork(installation, 'report', { atOnce: plan.reports, signal }),
       openPages(installation, crowd, some, { signal, everyMs: plan.pageEveryMs }),
       searchHandbook(installation, crowd.employee.slice(0, plan.searchers), { signal, everyMs: plan.talkPauseMs }),
-      handIn(installation, crowd.employee.slice(-plan.files), { signal, size: plan.fileBytes }),
+      handIn(installation, crowd.employee.slice(-plan.files), { signal, size: plan.fileBytes, ...(plan.filesEveryMs && { everyMs: plan.filesEveryMs }) }),
       judge(installation, { signal, runs: plan.judged }),
       besides(installation, { signal }),
+      long?.goOn({ signal, pauseMs: plan.talkPauseMs / 2 }) ?? null,
+      refusals.length > 0 ? keepRefusing(installation, refusals, { signal, perSecond: plan.refusalsPerSecond! }) : null,
     ])
-    const broken: Broken[] = []
+    const [broken, changed]: [Broken[], Broken[]] = [[], []]
+    const taken: { copy: Promise<Copy> | null } = { copy: null }
+    const { backMs } = plan
+    const copyAt = backMs === undefined ? undefined : setTimeout(() => void (taken.copy = takeCopy(installation)).catch(() => {}), Math.max(0, plan.ms - backMs))
     try {
       const slot = plan.ms / (plan.breaks.length + 1)
       for (const [at, troubles] of plan.breaks.entries()) {
         await Bun.sleep(Math.max(0, began + slot * (at + 0.5) - performance.now()))
         const one = await breaks(monday, troubles, trier, { awayMs: plan.awayMs, usualFirstWordMs: usual.firstWordMs.p50 ?? 0 })
-        broken.push(one)
+        ;(isChange(troubles) ? changed : broken).push(one)
         log(`${at + 1}. ${one.what}: ${one.normalAfterMs === null ? `not normal: ${JSON.stringify(one.after)}` : `normal after ${one.normalAfterMs} ms`}`)
         if (one.normalAfterMs === null) break
       }
       await Bun.sleep(Math.max(0, began + plan.ms - performance.now()))
     } finally {
       day.abort()
+      clearTimeout(copyAt)
     }
     const used = watch.stop()
-    const [talks, orders, sums, reports, looked, searches, files, judges, empty] = await work
+    const statements = await monday.databases.slowest()
+    const [talks, orders, sums, reports, looked, searches, files, judges, empty, ongoing, refused] = await work
     log(`all given: ${orders.orders.size} orders, ${talks.taken.size} messages`)
     const drained = performance.now()
     const open = await quietWork(installation)
     const drainMs = Math.round(performance.now() - drained)
 
     const told = await toldCases(installation.owner)
+    const stillWaiting = await waitingFor(installation)
     const known = new Set(told.map(({ invoiceId }) => invoiceId))
     const books = await installation.books()
     // of what the trier gave without an answer, nobody was told that it is taken
@@ -125,31 +155,41 @@ export async function runMonday(plan: MondayPlan, options: MondayOptions, before
     const stateOf = async (workflow: string, done: Done): Promise<number> => done.given.size - (await owner<Array<{ id: string }>>`select id from runs where workflow = ${workflow} and state = 'done'`).filter(({ id }) => done.given.has(id)).length
     const [{ wrongSums, orderRuns, runs }] = (await owner<Array<{ wrongSums: number; orderRuns: number; runs: number }>>`
       select count(*) filter (where workflow = 'order')::int as "orderRuns", count(*) filter (where workflow = 'sum' and state = 'done' and input ? 'seconds' and jsonb_array_length(input->'rows') > 1 and output->>'total' is distinct from ${TOTAL})::int as "wrongSums", count(*)::int as runs from runs`) as unknown as [{ wrongSums: number; orderRuns: number; runs: number }]
-    const spans = broken.map(({ from, to }) => [from, to] as const)
+    const spans = [...broken, ...changed].map(({ from, to }) => [from, to] as const)
     const quick = (times: readonly Timed[]): Percentiles => percentiles(outside(times, spans))
     const studio = await studioKnows(monday, runs)
     const record = await installation.commandMeanwhile(['record', 'check', '--area', AREA])
+    // before the database goes back
+    const missing = {
+      orders: await stateOf('order', orders), doubled: orderRuns - accepted.size + first.accepted.size, talks: (await withoutEnd(installation, talks)).length + (ongoing ? (await withoutEnd(installation, ongoing)).length : 0), sums: (await stateOf('sum', sums)) + wrongSums,
+      reports: await stateOf('report', reports), files: files.wrong.length, judged: judges.missing, open, waiting: waits - stillWaiting,
+    }
+    const restored = taken.copy && (await goBack(monday, await taken.copy, accepted, { trier, usualFirstWordMs: usual.firstWordMs.p50 ?? 0, ratePerSecond: Math.max(20, 4 * plan.ordersPerSecond) }))
     return {
       books: compared,
       repeated: books.repeated,
-      missing: {
-        orders: await stateOf('order', orders), doubled: orderRuns - accepted.size + first.accepted.size, talks: (await withoutEnd(installation, talks)).length, sums: (await stateOf('sum', sums)) + wrongSums,
-        reports: await stateOf('report', reports), files: files.wrong.length, judged: judges.missing, open,
-      },
+      missing,
       studio,
       recordIsWhole: record.status === 0,
+      refused: { count: refused?.count ?? 0, weaker: refused?.weaker ?? 0 },
       usual,
       load: {
         firstWordMs: quick(talks.first), pagesMs: quick(all(looked.pages)), pages: Object.fromEntries([...looked.pages].map(([page, times]) => [page, { ...quick(times), count: times.length }])),
-        searchMs: quick(searches.times), besidesMs: quick(empty.times), fileMs: quick(files.whole),
+        searchMs: quick(searches.times), besidesMs: quick(empty.times), fileMs: quick(files.whole), longTalk: { firstWordMs: quick(ongoing?.first ?? []), pageMs: quick(ongoing?.opened ?? []) },
       },
       broken,
-      count: { orders: orders.orders.size, answers: talks.whole.length, pages: all(looked.pages).length, searches: searches.times.length, files: files.whole.length, sums: sums.given.size, reports: reports.given.size, judged: judges.judged },
+      changed,
+      restored,
+      slowest: {
+        requests: [...looked.requests].map(([path, times]) => ({ path, ...quick(times) })).sort((a, b) => (b.p95 ?? 0) - (a.p95 ?? 0)).slice(0, 10),
+        statements,
+      },
+      count: { orders: orders.orders.size, answers: talks.whole.length, pages: all(looked.pages).length, searches: searches.times.length, files: files.whole.length, sums: sums.given.size, reports: reports.given.size, judged: judges.judged, waiting: waits, longTalk: (plan.longTalk ?? 0) + 2 * (ongoing?.whole.length ?? 0) },
       drainMs,
       used,
       notes: [
-        ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, 'the person': monday.approver }),
-        ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]),
+        ...said({ talks, orders, sums, reports, pages: looked, searches, files, judges, 'the area beside it': empty, ...(ongoing && { 'the long conversation': ongoing }), ...(refused && { 'what is not theirs': refused }), 'the person': monday.approver }),
+        ...files.wrong.slice(0, 5).map((one) => `files: ${one}`), ...compared.examples, ...(record.status === 0 ? [] : [`the record: ${record.said.slice(0, 500)}`]), ...(restored?.notes.map((one) => `the restore: ${one}`) ?? []),
       ],
     }
   } finally {
@@ -166,11 +206,37 @@ async function quiet(installation: Installation, talkers: Parameters<typeof talk
   return { firstWordMs: percentiles(talks.first.map((one) => one.ms)), pagesMs: percentiles(all(looked.pages).map((one) => one.ms)) }
 }
 
+/** What is there when the day begins: thousands of cases that wait for a person, and a conversation that has gone on for weeks. The model answers at once until then. */
+async function beforeTheDay({ installation, options: { company, log = () => {} } }: Monday, { waiting = 0, longTalk: messages = 0 }: MondayPlan, person: Headers): Promise<{ waits: number; long: Awaited<ReturnType<typeof longTalk>> | null }> {
+  if (waiting > 0) {
+    await giveCases(installation, { workflow: 'waits', ratePerSecond: 50, count: waiting, run: 'waits-', twiceEvery: 0 })
+    await until(`${waiting} approvals`, async () => (await waitingFor(installation)) === waiting, 10 * 60_000)
+    log(`${waiting} approvals wait`)
+  }
+  if (messages === 0) return { waits: waiting, long: null }
+  await installation.set({ modelMs: 0 })
+  const long = await longTalk(installation, person, messages)
+  await installation.set({ modelMs: MODEL_MS, ...company })
+  log(`one conversation has ${messages} messages`)
+  return { waits: waiting, long }
+}
+
+/** What somebody could have found in an address or a message: a run, a conversation of somebody else, and an approval that waits. */
+async function knownIds({ owner }: Installation, run: string): Promise<Known> {
+  const [conversation] = await owner<Array<{ id: string }>>`select conversation_id as id from conversation_turns limit 1`
+  const [approval] = await owner<Array<{ id: string }>>`select a.id from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id where a.state = 'open' and r.workflow = 'waits' limit 1`
+  if (!conversation || !approval) throw new Error('On a quiet day there is a conversation and an approval that waits.')
+  return { run, conversation: conversation.id, approval: approval.id }
+}
+
+const waitingFor = async ({ owner }: Installation): Promise<number> =>
+  ((await owner<Array<{ count: number }>>`select count(*)::int as count from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id where a.state = 'open' and r.workflow = 'waits'`) as unknown as [{ count: number }])[0].count
+
 /** Until nothing is at work any more. A conversation is a run that stays open, and waits for the next message. */
 async function quietWork({ owner }: Installation, atMostMs = 10 * 60_000): Promise<number> {
   for (const end = performance.now() + atMostMs; ; await Bun.sleep(1_000)) {
     const [{ count }] = (await owner<Array<{ count: number }>>`
-      select ((select count(*) from runs where workflow not like 'chat:%' and ended_at is null) + (select count(*) from conversation_turns where answered_at is null))::int as count`) as unknown as [{ count: number }]
+      select ((select count(*) from runs where workflow not like 'chat:%' and workflow <> 'waits' and ended_at is null) + (select count(*) from conversation_turns where answered_at is null))::int as count`) as unknown as [{ count: number }]
     if (count === 0 || performance.now() > end) return count
   }
 }

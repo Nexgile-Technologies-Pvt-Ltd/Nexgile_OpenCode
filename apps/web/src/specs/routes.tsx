@@ -127,6 +127,7 @@ const RecoveryPage = lazyPage(() => import('./recovery/RecoveryPage'))
 const RunReportPage = lazyPage(() => import('./recovery/RunReportPage'))
 const OldSystemPage = lazyPage(() => import('./old-system/OldSystemPage'))
 const WordChangesPage = lazyPage(() => import('./word-changes/WordChangesPage'))
+const VerdictFilePage = lazyPage(() => import('./rule-samples/verdicts/VerdictFilePage'))
 const PlacesPage = lazyPage(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazyPage(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazyPage(() => import('./compare-systems/ComparisonPage'))
@@ -406,6 +407,8 @@ function PageOfRoute({ route }: { route: SpecsRoute }) {
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} />
+    case 'verdictFile':
+      return <VerdictFilePage key={`${route.key}/old-system/verdicts/${route.fileId}`} projectKey={route.key} sampleId={route.sampleId} fileId={route.fileId} />
     case 'wordChanges':
       return <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} />
     case 'sharedRequirements':

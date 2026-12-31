@@ -2,12 +2,12 @@
  * The organisation settings registry (WEB-07 step 1): the pages of `/o/:orgSlug/settings/:page`. Each issue that adds a
  * page registers it with one line in `pages/index.ts` (WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
  * `billing`, `audit`, `activity`, OPS-07 `data`, PLT-18 `sso`, SPC pages from order 200); the frame
- * (`OrgSettingsPage.tsx`) lists the pages the person's role may see, by group and in `order` within one.
+ * (`OrgSettingsPage.tsx`) lists the pages the person may see, by group and in `order` within one.
  *
  * The web app keeps no copy of PLT-04's matrix: a page that declares an `action` is shown when PLT-04's `ROLE_ACTIONS`
- * (`@nexgile/platform-client`, kept equal to the server's policy by its own test) gives that action to the role, or a right
- * that an administrator gave the member on top of it does (`memberAllows`: an auditor sees `audit`); only
- * a page without one compares the role with `minRole` (viewer < editor < admin < owner). The server still decides
+ * (`@nexgile/platform-client`, kept equal to the server's policy by its own test) gives that action to the role, or something
+ * that the member has on top of it does (`memberAllows`: an auditor sees `audit`, and an own role of the organisation opens the pages
+ * of its rights, CTL-3); a page without one is for every member. The server still decides
  * every request, and a 403 shows `web.settings.notAllowed`.
  *
  * A personal space (ADR 0014) has one member, so it has no page about other people: a page whose `action` a personal
@@ -15,7 +15,7 @@
  * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
-import { memberAllows, ORG_ROLES, personalSpaceAllows, standingOf, type FlagKey, type MemberStanding, type OrgRole, type StudioGapsGroup } from '@nexgile/platform-client'
+import { memberAllows, personalSpaceAllows, type FlagKey, type MemberStanding, type StudioGapsGroup } from '@nexgile/platform-client'
 
 /** The groups of the navigation, in its order, with the key of each name. */
 export const SETTINGS_GROUPS = {
@@ -38,10 +38,8 @@ export interface OrgSettingsPageDef {
   group?: SettingsGroupId
   /** Its place in the group; default: `KNOWN_PAGE_ORDER` for the ids there, else 1000. */
   order?: number
-  /** The PLT-04 action needed to see the page; none: every member (or `minRole`). */
+  /** The action needed to see the page (`memberAllows`, so by whichever role or right); none: every member. */
   action?: string
-  /** Only for a page without an `action`; default `viewer`. */
-  minRole?: OrgRole
   /** A page about the other people of an organisation: not shown in a personal space, which has none. */
   teamOnly?: boolean
   /** A page about agents: not in the navigation of an organisation that uses no AI, and its address says why. */
@@ -80,11 +78,6 @@ export const DEFAULT_PAGE_ORDER = 1000
 
 const PAGE_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 
-/** Viewer < editor < admin < owner (`ORG_ROLES` lists them from the most rights). */
-export function roleRank(role: OrgRole): number {
-  return ORG_ROLES.length - 1 - ORG_ROLES.indexOf(role)
-}
-
 /** The group a page stands in. */
 export const pageGroup = (def: Pick<OrgSettingsPageDef, 'group'>): SettingsGroupId => def.group ?? 'organisation'
 
@@ -93,17 +86,15 @@ export function pageOrder(def: Pick<OrgSettingsPageDef, 'id' | 'order'>): number
   return def.order ?? KNOWN_PAGE_ORDER[def.id] ?? DEFAULT_PAGE_ORDER
 }
 
-/** Whether `who` may see the page: its action when it has one, else `minRole`; in a personal space, only pages that fit one. */
-export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'minRole' | 'teamOnly'>, who: OrgRole | MemberStanding, personal = false): boolean {
-  const member = standingOf(who)
+/** Whether `who` may see the page: by its action when it has one; in a personal space, only pages that fit one. */
+export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'teamOnly'>, who: MemberStanding, personal = false): boolean {
   if (personal && (def.teamOnly || (def.action !== undefined && !personalSpaceAllows(def.action)))) return false
-  if (def.action) return memberAllows(member, def.action)
-  return roleRank(member.role) >= roleRank(def.minRole ?? 'viewer')
+  return def.action === undefined || memberAllows(who, def.action)
 }
 
 /** What a page says to somebody whose role may not see it: who can open it, so that nobody asks an admin for an owner's page. */
-export function notAllowedKey(def: Pick<OrgSettingsPageDef, 'action' | 'minRole'>): string {
-  return pageAllowed(def, 'admin') ? 'web.settings.notAllowed' : 'web.settings.notAllowedOwner'
+export function notAllowedKey(def: Pick<OrgSettingsPageDef, 'action'>): string {
+  return pageAllowed(def, { role: 'admin' }) ? 'web.settings.notAllowed' : 'web.settings.notAllowedOwner'
 }
 
 export class OrgSettingsRegistry {
@@ -113,11 +104,10 @@ export class OrgSettingsRegistry {
   register(def: OrgSettingsPageDef): void {
     if (!PAGE_ID.test(def.id)) throw new Error(`settings page id "${def.id}" must be 1 to 40 lowercase letters, digits and inner dashes`)
     if (this.pages.has(def.id)) throw new Error(`settings page "${def.id}" is registered twice`)
-    if (def.minRole && !(ORG_ROLES as readonly string[]).includes(def.minRole)) throw new Error(`settings page "${def.id}" has an unknown minRole "${def.minRole}"`)
     this.pages.set(def.id, def)
   }
 
-  /** The page with this id, whatever the role, or undefined. */
+  /** The page with this id, whoever asks, or undefined. */
   page(id: string): OrgSettingsPageDef | undefined {
     return this.pages.get(id)
   }
@@ -128,7 +118,7 @@ export class OrgSettingsRegistry {
   }
 
   /** The pages `who` may see, in navigation order (`personal`: in a personal space). */
-  allowedPages(who: OrgRole | MemberStanding, personal = false): OrgSettingsPageDef[] {
+  allowedPages(who: MemberStanding, personal = false): OrgSettingsPageDef[] {
     return this.all().filter(def => pageAllowed(def, who, personal))
   }
 }
@@ -145,7 +135,7 @@ export function registerOrgSettingsPage(def: OrgSettingsPageDef): void {
   orgSettingsRegistry.register(def)
 }
 
-export function allowedPages(who: OrgRole | MemberStanding, personal = false): OrgSettingsPageDef[] {
+export function allowedPages(who: MemberStanding, personal = false): OrgSettingsPageDef[] {
   return orgSettingsRegistry.allowedPages(who, personal)
 }
 

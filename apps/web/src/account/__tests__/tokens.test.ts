@@ -42,7 +42,7 @@ describe('where a token can be made', () => {
     expect(places[0]!.scopes).toBe(API_TOKEN_SCOPES)
     expect(places[1]!.scopes.map(s => s.scope)).toEqual(['specs:read', 'specs:write', 'knowledge:read'])
     // every one of them can be chosen: none is disabled for the role
-    expect(places[1]!.scopes.every(s => scopeAllowed(s, places[1]!.role))).toBe(true)
+    expect(places[1]!.scopes.every(s => scopeAllowed(s, places[1]!))).toBe(true)
   })
 
   test('a guest of single documents has none, and somebody who became a member is there once, with their role', () => {
@@ -85,26 +85,26 @@ describe('the form', () => {
   })
 
   test('name 1 to 80 characters (trimmed), at least one allowed scope, a valid expiry', () => {
-    expect(tokenFormProblems(initialTokenForm(), 'owner', NOW)).toEqual({ name: 'web.apiTokens.create.nameRequired', scopes: 'web.apiTokens.create.scopesRequired' })
-    expect(tokenFormProblems({ name: '   ', scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameRequired')
-    expect(tokenFormProblems({ name: 'x'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
-    expect(tokenFormProblems({ name: ` ${'x'.repeat(80)} `, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW)).toEqual({})
+    expect(tokenFormProblems(initialTokenForm(), { role: 'owner' }, NOW)).toEqual({ name: 'web.apiTokens.create.nameRequired', scopes: 'web.apiTokens.create.scopesRequired' })
+    expect(tokenFormProblems({ name: '   ', scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, NOW).name).toBe('web.apiTokens.create.nameRequired')
+    expect(tokenFormProblems({ name: 'x'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, NOW).name).toBe('web.apiTokens.create.nameTooLong')
+    expect(tokenFormProblems({ name: ` ${'x'.repeat(80)} `, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, NOW)).toEqual({})
     // A viewer's audit scope does not count as a scope
-    expect(tokenFormProblems({ name: 'CI', scopes: ['audit:read'], expiry: { kind: 'days', days: 30 } }, 'viewer', NOW).scopes).toBe('web.apiTokens.create.scopesRequired')
+    expect(tokenFormProblems({ name: 'CI', scopes: ['audit:read'], expiry: { kind: 'days', days: 30 } }, { role: 'viewer' }, NOW).scopes).toBe('web.apiTokens.create.scopesRequired')
   })
 
   test('accented letters and emoji are names too, counted as PLT-14 counts them, so the page never sends a name it refuses', () => {
     // The server's `.max(80)` counts code points (zod 4.6): 80 emoji (160 UTF-16 units) are a name, 81 are over on both sides
     for (const name of ['Déploiement ünïcode', 'CI 🚀', '🔑'.repeat(40), '🔑'.repeat(41), '🔑'.repeat(80), '🔑'.repeat(81), 'é'.repeat(80), 'é'.repeat(81)]) {
       const form: TokenFormValues = { name, scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }
-      const pageAccepts = tokenFormProblems(form, 'owner', NOW).name === undefined
+      const pageAccepts = tokenFormProblems(form, { role: 'owner' }, NOW).name === undefined
       const serverAccepts = CreatePersonalTokenBody.safeParse({ name, scopes: ['org:read'], expiresInDays: 30 }).success
       // What the page sends is the name as typed (trimmed)
-      if (pageAccepts) expect(createTokenBody(form, 'owner', NOW)?.name).toBe(name)
+      if (pageAccepts) expect(createTokenBody(form, { role: 'owner' }, NOW)?.name).toBe(name)
       expect({ name, pageAccepts }).toEqual({ name, pageAccepts: serverAccepts })
     }
-    expect(tokenFormProblems({ name: '🔑'.repeat(80), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBeUndefined()
-    expect(tokenFormProblems({ name: '🔑'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, 'owner', NOW).name).toBe('web.apiTokens.create.nameTooLong')
+    expect(tokenFormProblems({ name: '🔑'.repeat(80), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, NOW).name).toBeUndefined()
+    expect(tokenFormProblems({ name: '🔑'.repeat(81), scopes: ['org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'owner' }, NOW).name).toBe('web.apiTokens.create.nameTooLong')
   })
 
   test('a date from tomorrow to 366 days ahead; today, the past, day 367 or a made-up date are refused', () => {
@@ -117,21 +117,21 @@ describe('the form', () => {
     expect(expiresInDays({ kind: 'date', date: '2026-02-30' }, NOW)).toBeNull()
     expect(expiresInDays({ kind: 'date', date: '' }, NOW)).toBeNull()
     expect(expiresInDays({ kind: 'days', days: 0 }, NOW)).toBeNull()
-    expect(tokenFormProblems({ name: 'CI', scopes: ['org:read'], expiry: { kind: 'date', date: '' } }, 'owner', NOW).expiry).toBe('web.apiTokens.create.expiryInvalid')
+    expect(tokenFormProblems({ name: 'CI', scopes: ['org:read'], expiry: { kind: 'date', date: '' } }, { role: 'owner' }, NOW).expiry).toBe('web.apiTokens.create.expiryInvalid')
   })
 
   test('scopes above the role are disabled; the body keeps only allowed scopes, in PLT-14 order', () => {
     const audit = API_TOKEN_SCOPES.find(s => s.scope === 'audit:read')!
-    expect(scopeAllowed(audit, 'admin')).toBe(true)
-    expect(scopeAllowed(audit, 'editor')).toBe(false)
-    expect(scopeAllowed(API_TOKEN_SCOPES.find(s => s.scope === 'workspaces:write')!, 'editor')).toBe(true)
-    expect(createTokenBody({ name: ' CI ', scopes: ['workspaces:read', 'audit:read', 'org:read'], expiry: { kind: 'days', days: 30 } }, 'editor', NOW)).toEqual({ name: 'CI', scopes: ['org:read', 'workspaces:read'], expiresInDays: 30 })
-    expect(createTokenBody(initialTokenForm(), 'owner', NOW)).toBeNull()
+    expect(scopeAllowed(audit, { role: 'admin' })).toBe(true)
+    expect(scopeAllowed(audit, { role: 'editor' })).toBe(false)
+    expect(scopeAllowed(API_TOKEN_SCOPES.find(s => s.scope === 'workspaces:write')!, { role: 'editor' })).toBe(true)
+    expect(createTokenBody({ name: ' CI ', scopes: ['workspaces:read', 'audit:read', 'org:read'], expiry: { kind: 'days', days: 30 } }, { role: 'editor' }, NOW)).toEqual({ name: 'CI', scopes: ['org:read', 'workspaces:read'], expiresInDays: 30 })
+    expect(createTokenBody(initialTokenForm(), { role: 'owner' }, NOW)).toBeNull()
   })
 
   test("an auditor has the audit log's scope with any role, and no other scope more", () => {
     for (const role of ['editor', 'viewer'] as const) {
-      const more = API_TOKEN_SCOPES.filter(info => scopeAllowed(info, { role, auditor: true }) && !scopeAllowed(info, role))
+      const more = API_TOKEN_SCOPES.filter(info => scopeAllowed(info, { role, auditor: true }) && !scopeAllowed(info, { role }))
       expect(more.map(info => info.scope)).toEqual(['audit:read'])
       expect(scopeAllowed(more[0]!, { role, auditor: false })).toBe(false)
     }

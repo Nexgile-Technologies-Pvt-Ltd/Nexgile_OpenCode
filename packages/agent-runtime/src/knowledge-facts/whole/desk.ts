@@ -14,7 +14,7 @@ import { isNameThere } from '../../knowledge-sources/there.ts'
 import { dayAfter, endOfDay } from '../../ledger/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  type AreaTx, type BaseRow, countListed, countPairs, endAfter, type FactFilter, type FactReader, type FactRow, getArea, getFactMap, listFacts, loadWhole, namesById, type NamedRow, orderedByName, pageOf, readFacts, type Store, StoreError, tookTooLong, type WholeRows,
+  type AreaTx, type BaseRow, countListed, countPairs, documentsOfFacts, endAfter, type FactFilter, type FactReader, type FactRow, getArea, getFactMap, listFacts, loadWhole, namesById, type NamedRow, orderedByName, pageOf, readFacts, type Store, StoreError, tookTooLong, type WholeRows,
 } from '../../store/index.ts'
 import type { FactMap } from '../map.ts'
 import { keyOf } from '../names.ts'
@@ -49,12 +49,14 @@ export interface NamedCircle extends Omit<Circle, 'thing' | 'names'> {
   thing: NamedThing | null
   names: [string, string] | null
 }
-export interface WholePicture extends Omit<Picture, 'circles'> {
+export interface WholePicture extends Omit<Picture, 'circles' | 'at'> {
   version: number
   circles: NamedCircle[]
   things: number
   facts: number
   isPart: boolean
+  /** Where the things are that somebody looks for: the circle of each, or the innermost one that has it. One that is not in this graph is not here. */
+  at: Array<{ thing: string; place: string }>
 }
 export interface ListedThing extends NamedThing {
   /** So many facts with these filters name it. */
@@ -71,7 +73,7 @@ export interface Way {
 export interface Looks {
   pairs: number
   contradictions: { count: number; first: Array<{ thing: NamedThing; link: string; side: 'from' | 'to'; others: number }> }
-  alone: { count: number; first: Array<{ thing: NamedThing; why: WhyAlone; fact: FactRow }> }
+  alone: { count: number; first: Array<{ thing: NamedThing; why: WhyAlone; fact: FactRow; /** As the list of what waits names it, because there it is decided. */ document: string }> }
   single: Array<{ kind: string; thing: NamedThing }>
   isPart: boolean
 }
@@ -104,15 +106,15 @@ export class WholeFacts {
     this.limits = { ...WHOLE_LIMITS, ...parts.limits }
   }
 
-  /** `open`: the places that are open. `thing`: one that somebody looks for, with everything around it opened. */
-  async picture(areaId: string, asker: Asker, base: string, filter: WholeFilter, { open = [], thing = null }: { open?: readonly string[]; thing?: string | null } = {}): Promise<WholePicture> {
+  /** `open`: the places that are open. `things`: those that somebody looks for, with everything around each of them opened. */
+  async picture(areaId: string, asker: Asker, base: string, filter: WholeFilter, { open = [], things = [] }: { open?: readonly string[]; things?: readonly string[] } = {}): Promise<WholePicture> {
     const { version, graph } = await this.graph(areaId, asker, base, filter)
     return this.parts.store.inArea(areaId, async (tx) => {
-      const wanted = thing === null ? -1 : thingAt(graph, Number(thing))
-      const { circles, ...rest } = await pictureOf(graph, { open, thing: wanted === -1 ? null : wanted }, rankIn(tx, base, graph))
+      const wanted = [...new Set(things)].slice(0, PICTURE_LIMITS.things).map((id) => ({ id, thing: thingAt(graph, Number(id)) })).filter(({ thing }) => thing !== -1)
+      const { circles, at, ...rest } = await pictureOf(graph, { open, things: wanted.map(({ thing }) => thing) }, rankIn(tx, base, graph))
       const names = await this.namesIn(tx, base, graph, circles.flatMap((circle) => [circle.thing ?? [], circle.names ?? []].flat()))
       return {
-        ...rest, version, things: graph.ids.length, facts: graph.fact.length, isPart: graph.isPart,
+        ...rest, version, things: graph.ids.length, facts: graph.fact.length, isPart: graph.isPart, at: wanted.map(({ id }, i) => ({ thing: id, place: at[i]! })),
         circles: circles.map((circle) => ({ ...circle, thing: circle.thing === null ? null : names(circle.thing), names: circle.names && [names(circle.names[0]).name, names(circle.names[1]).name] })),
       }
     }, 'facts.whole_names')
@@ -177,10 +179,11 @@ export class WholeFacts {
       const names = await this.namesIn(tx, base, graph, [...first.map(({ thing }) => thing), ...single.map(({ thing }) => thing)])
       const things = await namesById(tx, base, firstAlone.map(({ id }) => String(id)))
       const facts = new Map((await readFacts(tx, who, [...new Set(firstAlone.map(({ fact }) => String(fact)))])).map((fact) => [fact.id, fact]))
+      const documents = await documentsOfFacts(tx, base, [...facts.keys()])
       return {
         pairs: await countPairs(tx, who, 'open'),
         contradictions: { count: contradictions.length, first: first.map((one) => ({ ...one, thing: names(one.thing) })) },
-        alone: { count: alone.length, first: firstAlone.flatMap(({ id, why, fact }) => { const [thing, said] = [things.get(String(id)), facts.get(String(fact))]; return thing && said ? [{ thing, why, fact: said }] : [] }) },
+        alone: { count: alone.length, first: firstAlone.flatMap(({ id, why, fact }) => { const [thing, said, document] = [things.get(String(id)), facts.get(String(fact)), documents.get(String(fact))]; return thing && said && document ? [{ thing, why, fact: said, document }] : [] }) },
         single: single.map(({ kind, thing }) => ({ kind, thing: names(thing) })),
         isPart: graph.isPart,
       }

@@ -147,7 +147,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         const words = wordsOfRule(model, rule.rule)
         return (
           <div key={index} className="flex min-w-0 flex-col gap-1" data-step-rule={rule.rule}>
-            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule)}</p>
+            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule, words.titleOfVariant)}</p>
             {step.kind !== 'rule' && <p dir="auto" className="text-secondary wrap-anywhere">{lineOf(t, rule.output, words.output)}</p>}
           </div>
         )

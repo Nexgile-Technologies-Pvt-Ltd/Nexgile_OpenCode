@@ -36,11 +36,11 @@ const APPROVE = { action: 'studio.skill.approve', orgFrom: 'params.orgId' } as c
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
 const callerOf = (ctx: RequestContext): Caller => {
-  const who = ctx.org!
+  const who = ctx.org!.standing
   return { ...actorOf(ctx), approves: memberAllows(who, 'studio.skill.approve'), writes: memberAllows(who, 'studio.package.edit') }
 }
 
-const lookerOf = (ctx: RequestContext): Looker => ({ ...callerOf(ctx), role: ctx.org!.role })
+const lookerOf = (ctx: RequestContext): Looker => ({ ...ctx.org!.standing, ...callerOf(ctx) })
 
 export function studioSkillHandlers(deps: AppDeps): Handlers<typeof STUDIO_SKILL_ROUTES & typeof STUDIO_SKILL_SOURCE_ROUTES & typeof STUDIO_READY_SKILL_ROUTES> {
   const env = skillsEnv(deps)
@@ -76,7 +76,7 @@ export function studioSkillHandlers(deps: AppDeps): Handlers<typeof STUDIO_SKILL
     'studio.skills.decide': { authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => decide(env, orgScope(ctx).tx, callerOf(ctx), params.textId, params.version, body) },
 
     // skills from any Git address (BLD-7)
-    'studio.skills.addresses': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => addressesOf(orgScope(ctx).tx, memberAllows(ctx.org!, 'org.update')) },
+    'studio.skills.addresses': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => addressesOf(orgScope(ctx).tx, memberAllows(ctx.org!.standing, 'org.update')) },
     'studio.skills.allow': { authz: ADDRESSES, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => setAddresses(env, orgScope(ctx).tx, callerOf(ctx), body) },
     'studio.skills.take': {
       authz: EDIT_ALONE, rateLimit: LOOKS, audit: OWN_ROWS,

@@ -1,10 +1,12 @@
 /** Asks the model of an area about a text, within the time and the money that the rules allow (GRD-4). */
+import type { ContentPlace } from '@nexgile/agent-spec/content'
 import { type JudgedRules, JUDGED_LIMITS } from '@nexgile/agent-spec/content-rules'
 import type { ModelClient, ModelMessage } from '../../contracts/index.ts'
 import { JUDGE_ROLE } from '../../evals/model-judge.ts'
 import { compare, sum } from '../../models/decimal.ts'
 import { highestCostOf, type ModelPrices } from '../../models/prices.ts'
-import { type AskedPart, charsOf, type FoundSentence, type JudgedPart, MOST_PARTS, partsOf, questionFor, readPart, type RuleToJudge } from './question.ts'
+import { type AskedPart, charsOf, type FoundSentence, type JudgedPart, MOST_PARTS, partsOf, questionFor, readPart } from './question.ts'
+import type { RuleToJudge } from './rules.ts'
 
 /**
  * Why nobody can say whether a text is against the rules.
@@ -45,6 +47,8 @@ export function notJudgedWords(why: NotJudged, { most }: Pick<JudgedRules, 'most
 
 export interface AskToJudge {
   areaId: string
+  /** Where the text is judged: it says whose text it is. Left out: nobody says it. */
+  place?: ContentPlace | null
   rules: readonly RuleToJudge[]
   texts: readonly string[]
   /** What a model that reads the text needs. */
@@ -74,7 +78,7 @@ class Not extends Error {
   }
 }
 
-export async function judge({ areaId, rules, texts, labels, model, most, signal }: AskToJudge, { models, pricesOf, now = () => performance.now() }: JudgeParts): Promise<Judgement> {
+export async function judge({ areaId, place = null, rules, texts, labels, model, most, signal }: AskToJudge, { models, pricesOf, now = () => performance.now() }: JudgeParts): Promise<Judgement> {
   const began = now()
   const role = model ?? JUDGE_ROLE
   const parts = partsOf(texts)
@@ -83,7 +87,7 @@ export async function judge({ areaId, rules, texts, labels, model, most, signal 
   const end = (found: FoundSentence[], notJudged: NotJudged | null): Judgement => ({ found, notJudged, costUsd: costs.length === 0 ? '0' : sum(costs), tookMs: Math.round(now() - began), calls })
   if (parts.length === 0 || rules.length === 0) return end([], null)
   if (parts.length > MOST_PARTS) return end([], 'too_long')
-  const asked = parts.map((part) => ({ part, question: questionFor(rules, texts, part) }))
+  const asked = parts.map((part) => ({ part, question: questionFor(rules, texts, part, place) }))
   const prices = (await pricesOf?.(areaId, role)) ?? null
   const priceOf = (questions: readonly AskedPart[]): string => (prices === null ? '0' : sum(questions.map((one) => highestCostOf(prices, { inputTokens: Math.ceil(charsOf(one) / CHARS_OF_TOKEN), outputTokens: USUAL_TOKENS }))))
   if (compare(priceOf(asked.map(({ question }) => question)), most.usd) > 0) return end([], 'too_dear')

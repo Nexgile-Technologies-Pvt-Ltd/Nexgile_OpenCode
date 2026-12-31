@@ -81,12 +81,13 @@ describe('every project in one list', () => {
   })
   test('without the switch nothing for one industry is there', () => {
     const without = readyOnShelf(null, new Set()).map(({ key }) => key)
-    expect(without).toEqual(READY.filter(({ id }) => !(INDUSTRY_READY_IDS as readonly string[]).includes(id) && !['answer-comments', 'help-desk', 'prepare-visit', 'repair-mistake'].includes(id)).map(({ id }) => id))
+    expect(without).toEqual(READY.filter(({ id }) => !(INDUSTRY_READY_IDS as readonly string[]).includes(id) && !['answer-comments', 'help-desk', 'prepare-visit', 'repair-mistake', 'set-up-project'].includes(id)).map(({ id }) => id))
   })
   test('one that begins with new parts is there where all of them are switched on', () => {
     const has = (id: string, ...on: NewPartsGroup[]) => readyOnShelf(null, new Set(on)).some(({ key }) => key === id)
     expect([has('help-desk'), has('help-desk', 'cht'), has('help-desk', 'kbs', 'lib'), has('help-desk', 'cht', 'kbs')]).toEqual([false, false, false, true])
     expect([has('prepare-visit'), has('prepare-visit', 'cnx', 'fil', 'flw'), has('prepare-visit', 'cnx', 'fil', 'flw', 'qua')]).toEqual([false, false, true])
+    expect([has('set-up-project', 'cnx', 'fil', 'flw', 'qua'), has('set-up-project', 'cnx', 'fil', 'flw', 'lib', 'qua')]).toEqual([false, true])
     expect([has('answer-comments', 'cnx', 'fil', 'flw', 'qua'), has('answer-comments', 'cnx', 'fil', 'flw', 'lib', 'qua')]).toEqual([false, true])
     expect([has('repair-mistake'), has('repair-mistake', 'sbx'), has('repair-mistake', 'cnx'), has('repair-mistake', 'cnx', 'sbx')]).toEqual([false, false, false, true])
   })

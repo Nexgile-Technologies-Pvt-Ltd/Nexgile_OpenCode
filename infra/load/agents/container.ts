@@ -63,6 +63,12 @@ export class Container {
   /** As when its machine loses the power. */
   kill = (): Promise<unknown> => this.does('kill', this.name)
   start = (): Promise<unknown> => this.does('start', this.name)
+  /** A command in it. Gives what it said. */
+  inside = async (...command: string[]): Promise<string> => {
+    const { status, stdout, stderr } = await docker('exec', this.name, ...command)
+    if (status !== 0) throw new Error(`${command[0]} in ${this.name} failed: ${stderr.slice(-800)}`)
+    return stdout.trim()
+  }
   restart = (): Promise<unknown> => this.does('restart', this.name)
   stop = (): Promise<unknown> => this.does('stop', this.name)
   /** It keeps every line open and says nothing. */

@@ -45,6 +45,8 @@ describe('the makers of models that are ready to choose', () => {
     expect(whoGets({ kind: 'openai-compatible', address: 'https://api.deepseek.com', maker: 'mistral' })).toEqual({ maker: 'deepseek', makers: ['deepseek'], places: ['china'] })
     // a program in front of it: nobody knows where it is
     expect(whoGets({ kind: 'openai-compatible', address: 'https://models.example.test/v1', maker: 'groq' })).toEqual({ maker: 'groq', makers: ['groq'], places: ['unknown'] })
+    // a program in front of a service that sends a text on changes nothing about who gets it
+    expect(whoGets({ kind: 'openai-compatible', address: 'https://models.example.test/v1', maker: 'openrouter' }, 'openai/gpt-oss-120b').makers).toContain('groq')
     expect(whoGets({ kind: 'openai-compatible', address: 'https://models.example.test/v1' })).toEqual({ maker: null, makers: [], places: ['unknown'] })
     expect(whoGets({ kind: 'openai-compatible', address: 'https://models.example.test/v1', labels: ['eu', 'no-training'] })).toEqual({ maker: null, makers: [], places: ['eu'] })
     // a label says nothing about a place that is known

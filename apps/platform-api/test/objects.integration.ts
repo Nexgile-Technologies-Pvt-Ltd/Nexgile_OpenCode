@@ -178,6 +178,17 @@ describe('an upload from createUpload to ready', () => {
     expect(await new Response(await w.deps.objects.read(A(), u.id)).text()).toBe('first')
   })
 
+  test('in a bucket without versions, what a signed PUT replaced after the check is neither read nor offered', async () => {
+    const owner = ctx.members.A.owner
+    const u = await readyObject(owner, A(), text('first'))
+    await w.t.admin`update objects set version_id = null where id = ${u.id}`
+    expect(await new Response(await w.deps.objects.read(A(), u.id)).text()).toBe('first')
+    expect((await put(u, text('other'))).status).toBe(200)
+    const err = apiErrorOf(await w.deps.objects.read(A(), u.id).catch((e: unknown) => e))
+    expect([err.code, err.details]).toEqual(['conflict', { reason: 'object_changed' }])
+    expect((await link(owner, A(), u.id)).body.error.details).toEqual({ reason: 'object_changed' })
+  })
+
   test('the signed PUT is refused after 15 minutes and the link after 5 minutes (fake clock)', async () => {
     const owner = ctx.members.A.owner
     const late = await createUpload(owner, A())

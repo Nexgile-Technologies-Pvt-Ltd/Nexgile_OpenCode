@@ -196,7 +196,7 @@ export interface ISessionManager {
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+    internal?: { id?: string; emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
@@ -538,6 +538,19 @@ export interface ISessionManager {
     sessionId: string,
     workspaceId: string,
   ): Promise<import('@nexgile/shared/protocol').RemoteSessionTransferPayload | null>
+
+  /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
+  chatToMove(sessionId: string, workspaceId: string): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
+
+  /** The folders in which a chat works; null when there is no such chat here. */
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null
+
+  /** Makes the chat that came from another computer; it shows once everything is written. */
+  makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
+  hasMovedChat(sessionId: string): boolean
+
+  /** Keeps with a chat that it went on elsewhere; null takes the mark away. */
+  markChatMoved(sessionId: string, moveId: string, mark: import('@nexgile/core/types').ChatMoveMark | null): void
 
   /**
    * Import a session bundle into a target workspace.

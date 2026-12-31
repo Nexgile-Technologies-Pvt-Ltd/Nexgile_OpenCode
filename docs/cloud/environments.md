@@ -26,7 +26,7 @@ ports:
   - 5173
 rebuild: [nightly, change]  # this is also what happens without it; `never` for neither
 watch: [requirements/*.txt] # more files whose change asks for a build; `*` and `**`, at most 8 in one pattern
-packages: [libpq-dev]       # Debian packages: needs the rights of an administrator, see below
+packages: [libpq-dev]       # Debian packages, installed before the first step, see below
 ```
 
 **`.devcontainer/devcontainer.json`** (or `.devcontainer.json`), in the [open format](https://containers.dev/implementors/json_reference/). Used
@@ -37,8 +37,12 @@ another file of that format, or `none`.
 
 - A folder of the repository can be described too (`apps/shop` with its own `.nexgile/`), as an environment of its own.
 - A mistake ends the build before anything runs, with the line and the field. A field that nobody knows is told, and not used.
-- `packages`, and features of the open format, need the rights of an administrator inside the machine. A build cannot have them yet
-  ([#2330](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2330)): it fails with a sentence that says so.
+- `packages` are installed with `apt-get` before the first step, and each step may use `sudo`. Both need
+  [Docker and system packages](docker-in-a-workspace.md) turned on for the organisation, and `deb.debian.org` among the allowed addresses. Without
+  them the build fails with a sentence that says which is missing. New workspaces have everything that was installed.
+- A step may use Docker as well: images that it fetches or builds are there in every new workspace. A secret belongs into `docker build --secret`, not
+  into `--build-arg`: the search for secrets looks at Docker's disk too.
+- Features of the open format that our image does not have are not installed yet: the build fails with their names.
 
 ## Several repositories together
 

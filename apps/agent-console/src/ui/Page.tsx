@@ -75,10 +75,21 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
-      {error ? <ErrorNotice error={error} isPage /> : null}
-      {error && error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
+      <Failed error={error} refresh={refresh} isPage />
       {error ? null : data !== undefined ? children : isSaid ? <span hidden data-not-yet="" /> : <Waiting isLost={isLost} />}
     </>
+  )
+}
+
+/** Why the Runtime said no, with a way to ask once more after a mistake of its own. Nothing while there is no error. */
+export function Failed({ error, refresh, isPage = false }: Pick<Known<unknown>, 'error'> & { refresh: Shown<unknown>['refresh'] | undefined; isPage?: boolean }) {
+  return (
+    error && (
+      <>
+        <ErrorNotice error={error} isPage={isPage} />
+        {error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
+      </>
+    )
   )
 }
 

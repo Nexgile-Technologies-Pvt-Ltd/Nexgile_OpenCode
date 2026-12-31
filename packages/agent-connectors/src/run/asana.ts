@@ -13,7 +13,7 @@ import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { ABOVE, ABOVE_SHOWS } from './asana/above.ts'
-import { AROUND, readHistory, type Told } from './asana/around.ts'
+import { AROUND, AROUND_SHOWS, readHistory, type Told } from './asana/around.ts'
 import { PROJECT_SHOWS, PROJECTS } from './asana/projects.ts'
 import { type Asks, FIELD, fieldsIn, get, gidOf, gone, isLike, isTaskWithin, isWithin, keptTo, isOurs, lettersOf, list, many, MOST_BYTES, MOST_OF_A_TITLE, MOST_PAGES, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, ofTask, one, onlyOpen, optionsOf, ownNumber, PAGE, pagesOf, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send, suggested, tagIn, taskIn, textsIn, type Values, withPeople, wordsOf, WORKSPACE, WRITTEN } from './asana/shared.ts'
 import { type ChoicesOf, eachOnce, MOST_CHOICES, nameOrNumber, withinOne } from './choices.ts'
@@ -595,4 +595,4 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'add-file': addFile, 'added-file': addedFile, 'remove-file': removeFile, 'gone-file': gone('/attachments/{number}', 'file', 'the number of a file'),
   'new-tasks': newTasks, 'changed-tasks': changedTasks, 'moved-tasks': movedTasks, 'new-comments': newComments,
 }
-export const SHOW: AppShows[string] = { ...PROJECT_SHOWS, ...ABOVE_SHOWS }
+export const SHOW: AppShows[string] = { ...PROJECT_SHOWS, ...ABOVE_SHOWS, ...AROUND_SHOWS }

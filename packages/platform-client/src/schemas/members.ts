@@ -5,7 +5,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
-import { OrgRoleSchema } from './roles.ts'
+import { OrgRoleSchema, roleAllows, type OrgRole } from './roles.ts'
+import { canWorkInWorkspaces } from './workspace-place.ts'
 
 export const MemberItem = z.strictObject({
   userId: Id,
@@ -28,11 +29,23 @@ export const MemberItem = z.strictObject({
   /** CTL-3: the names of the organisation's own roles that count for them, by themselves or through a group, by name. Absent: none. */
   ownRoles: z.array(z.string().max(200)).max(200).optional(),
   /**
+   * CTL-3: what their own roles add to their role where others give them work: they work in workspaces, on projects in Specs, lead all of
+   * them as an Admin does, or ask databases. Absent: nothing (`canWorkIn`, `leadsSpecs` say what counts with the role).
+   */
+  worksIn: z.array(z.enum(['cowork', 'specs', 'all_specs', 'data'])).max(4).optional(),
+  /**
    * Present once they deleted their account: they cannot sign in any more, and stay a member for the few days in which support can bring
    * the account back. Nothing can be given to them.
    */
   accountDeleted: z.literal(true).optional(),
 })
+
+type WhatTheyMay = { role: OrgRole; worksIn?: readonly ('cowork' | 'specs' | 'all_specs' | 'data')[] | undefined }
+/** Whether somebody in the list of members can be given work there, or only look on: a Viewer can through an own role of the organisation. */
+export const canWorkIn = (member: WhatTheyMay, where: 'cowork' | 'specs' | 'data'): boolean =>
+  (where === 'cowork' ? canWorkInWorkspaces({ role: member.role }) : roleAllows(member.role, where === 'specs' ? 'specs.work' : 'data.ask')) || member.worksIn?.includes(where) === true
+/** Whether they count as an Admin in every spec project. */
+export const leadsSpecs = (member: WhatTheyMay): boolean => roleAllows(member.role, 'specs.manage') || member.worksIn?.includes('all_specs') === true
 
 export const MembersQuery = z.strictObject({
   /** 1 to 100 members a page (50 by default), ordered by when they joined. */

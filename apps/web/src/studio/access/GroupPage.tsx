@@ -6,7 +6,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessWho, type StudioGroupDetail, type StudioGroupPerson } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessWho, type StudioGroupDetail, type StudioGroupPerson } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -62,7 +62,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
 
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
   const group = value?.first.group ?? null
-  const mayManage = !org.personal && roleAllows(org.role, 'studio.people.manage')
+  const mayManage = !org.personal && memberAllows(org, 'studio.people.manage')
   const mayChange = group !== null && !group.fromDirectory && mayManage
   const total = value?.first.total ?? 0
   const isGone = error !== null && studioProblem(error).key === 'studio.errors.gone'

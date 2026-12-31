@@ -62,6 +62,8 @@ Code runs in an area only when three things are so. Whatever is missing, a progr
 2. An administrator [turns the part on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings of the area do: `features: [sealed_box]` ([runtime.md](runtime.md#new-parts-of-an-area)).
 3. An administrator of the area has allowed it, with a reason: on the page **Sealed box** of the [Console](console.md#sealed-box), or with `PUT /api/v1/areas/<area>/box` with `{ "isOn": true, "reason": "For the sums of the month" }`. A key cannot do it. Nobody has allowed it at the beginning.
 
+A release with a script cannot be installed in an area without a box. One whose only programs are [judges](judges.md#a-program-of-your-own) can, because the work of its agents does not wait for them: there its judges say "not judged, no box here".
+
 Who allowed it, who forbade it again, when and why stands in the record of the area (`code.turned_on`, `code.turned_off`). Forbidding it holds from the next program on; one that is at work comes to its end. The page, and `GET /api/v1/areas/<area>/box`, says to administrators, operators and auditors whether code may run, how strong the walls are, what the trial from the inside found, how many boxes are at work, and how many programs of the area came to a limit today.
 
 ## A program in a run

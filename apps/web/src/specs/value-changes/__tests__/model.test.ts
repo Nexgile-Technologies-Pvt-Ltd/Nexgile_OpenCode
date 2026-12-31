@@ -82,7 +82,7 @@ describe('the words above the list', () => {
 
 describe('when the page says something', () => {
   const day = Date.parse(AT)
-  test('while something waits or is written, and for a day after it', () => {
+  test('while something waits or is written, and for a week after it', () => {
     expect(isWaiting(change([place()]))).toBe(true)
     expect(isWaiting(change([place({ means: 'other' })]))).toBe(false)
     expect(isWaiting(change([], { state: 'changing' }))).toBe(true)
@@ -90,7 +90,7 @@ describe('when the page says something', () => {
     expect([isWaiting(change([place({ stays: 'approved' })])), isWaiting(change([place({ foundOn: 'code' })])), isWaiting(change([place({ stays: 'signed' })]))]).toEqual([true, true, false])
     expect(isWaiting(change([], { state: 'over' }))).toBe(false)
     const done = change([place({ state: 'changed' })], { state: 'changed' })
-    expect([isRecent(done, day + 1), isRecent(done, day + RECENT_MS)]).toEqual([true, false])
+    expect([isRecent(done, day + 1), isRecent(done, day + 25 * 3_600_000), isRecent(done, day + RECENT_MS)]).toEqual([true, true, false])
     expect(isRecent(change([], { state: 'back' }), day)).toBe(false)
     expect(isRecent(change([], { state: 'flagged' }), day)).toBe(false)
   })

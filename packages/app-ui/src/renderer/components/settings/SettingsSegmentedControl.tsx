@@ -80,7 +80,7 @@ export function SettingsSegmentedControl<T extends string = string>({
             disabled={option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              'motion-press inline-flex h-control-sm in-data-compact:h-9 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm font-medium',
+              'motion-press inline-flex h-control-sm in-data-compact:h-9 min-w-[var(--finger-room,0px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-sm font-medium',
               'text-label-sm [&_svg]:size-3.5 [&_svg]:shrink-0',
               size === 'sm' ? 'px-2' : 'px-2.5',
               'disabled:cursor-not-allowed disabled:opacity-50',

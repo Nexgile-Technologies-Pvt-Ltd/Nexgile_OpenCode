@@ -14,6 +14,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS, type OpenPointSideBody } from '@nexgile/platform-client'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
+import { expertKey } from '@nexgile/spec-model/verdict-words'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
@@ -23,7 +24,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { lockChecks, lockRule, type CheckRow, type LockedRule } from './store.ts'
 
 /** What a verdict asks of an answer. */
-export type Said = Pick<CheckRow, 'state' | 'wordingKey' | 'rightKey' | 'expertId' | 'needed'>
+export type Said = Pick<CheckRow, 'state' | 'wordingKey' | 'rightKey' | 'expertId' | 'expertKey' | 'needed'>
 
 /** What the answers say of the rule's present words. */
 export interface Verdict<T extends Said = CheckRow> {
@@ -35,32 +36,36 @@ export interface Verdict<T extends Said = CheckRow> {
   enough: boolean
 }
 
-type Words = Pick<LockedRule, 'textKey' | 'confirmedKey' | 'confirmedBy'>
+type Words = Pick<LockedRule, 'textKey' | 'confirmedKey' | 'confirmedBy' | 'confirmedExpert'>
+
+/** Whether the rule is confirmed by what this answer says. */
+const isConfirmer = (rule: Pick<Words, 'confirmedBy' | 'confirmedExpert'>, c: Pick<Said, 'expertId' | 'expertKey'>): boolean =>
+  rule.confirmedExpert !== null ? c.expertKey === expertKey(rule.confirmedExpert) : c.expertId !== null && c.expertId === rule.confirmedBy
 
 export function verdictOf<T extends Said>(rule: Words, checks: readonly T[]): Verdict<T> {
   const about = rule.textKey
   const right = checks.filter((c) => (c.state === 'confirmed' && c.wordingKey === about) || (c.state === 'corrected' && c.rightKey === about))
   const wrong = checks.filter((c) => (c.state === 'rejected' || c.state === 'corrected') && c.wordingKey === about && !right.includes(c))
-  const others = rule.confirmedKey === about && rule.confirmedBy !== null && !checks.some((c) => c.expertId === rule.confirmedBy)
+  const others = rule.confirmedKey === about && (rule.confirmedBy !== null || rule.confirmedExpert !== null) && !checks.some((c) => isConfirmer(rule, c))
   const corrections = new Set(wrong.flatMap((c) => (c.rightKey ? [c.rightKey] : [])))
   const needed = Math.max(1, ...checks.map((c) => c.needed))
   return { right, wrong, disagree: (wrong.length > 0 && (right.length > 0 || others)) || corrections.size > 1, enough: wrong.length === 0 && right.length >= needed }
 }
 
 /**
- * Confirms the rule, or takes back what its people had confirmed, after `by` answered. The rule and its checks are
- * locked by this. Answers whether it is confirmed now.
+ * Confirms the rule, or takes back what its people had confirmed, after `by` answered; with `expert` it was somebody without an account, for
+ * whom `personId` vouches (EAS-6). The rule and its checks are locked by this. Answers whether it is confirmed now.
  */
-export async function settleRule(tx: OrgTx, events: SpecsEventContext, rule: LockedRule, by: { personId: string; actor: SpecsChangeActor | null }, now: Date): Promise<boolean> {
+export async function settleRule(tx: OrgTx, events: SpecsEventContext, rule: LockedRule, by: { personId: string; expert?: { key: string; name: string } | undefined; actor: SpecsChangeActor | null }, now: Date): Promise<boolean> {
   const checks = await lockChecks(tx, rule.id)
   const verdict = verdictOf(rule, checks)
   const doc = { id: rule.documentId, projectId: rule.projectId }
   const confirmed = rule.confirmedKey === rule.textKey
-  if (!confirmed && verdict.enough && verdict.right.some((c) => c.expertId === by.personId)) {
-    await writeConfirmation(tx, events, doc, rule.id, by.personId, by.actor, now)
+  if (!confirmed && verdict.enough && verdict.right.some((c) => (by.expert ? c.expertKey === by.expert.key : c.expertId === by.personId))) {
+    await writeConfirmation(tx, events, doc, rule.id, by.personId, by.actor, now, by.expert?.name)
     return true
   }
-  if (confirmed && !verdict.enough && checks.some((c) => c.expertId !== null && c.expertId === rule.confirmedBy)) {
+  if (confirmed && !verdict.enough && checks.some((c) => isConfirmer(rule, c))) {
     await takeConfirmationBack(tx, events, doc, rule.id, by.actor, now)
     return false
   }
@@ -149,7 +154,8 @@ export async function openDisagreement(env: OpenPointsEnv, actor: SpecsChangeAct
           if (!project) return
           const sender = involved.map((c) => c.sentBy).find((id) => id !== null) ?? null
           const owner = sender && (await allowedSpecsActions(tx, { userId: sender }, project)).role ? sender : null
-          const confirmedBy = rule.confirmedKey === rule.textKey && rule.confirmedBy && !checks.some((c) => c.expertId === rule.confirmedBy) ? await nameOf(tx, rule.confirmedBy) : null
+          const others = rule.confirmedKey === rule.textKey && !checks.some((c) => isConfirmer(rule, c))
+          const confirmedBy = others ? (rule.confirmedExpert ?? (rule.confirmedBy && (await nameOf(tx, rule.confirmedBy)))) : null
           const place = withPlace && rule.ref ? sourceAnchorsOf(document.markdown, document.kind).find((a) => a.id === rule.ref && !a.repeated) : undefined
           const link: PlacedLink = { documentId, ...(place ? { place } : {}) }
           const { sides, note } = pointOf(rule, verdict, confirmedBy)

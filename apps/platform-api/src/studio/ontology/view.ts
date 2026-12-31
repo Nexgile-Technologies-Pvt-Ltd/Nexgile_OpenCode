@@ -10,6 +10,8 @@ import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
+import { standingOfRow } from '../../authz/own-roles.ts'
+import { type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
@@ -25,9 +27,9 @@ export interface Caller extends ProjectStanding {
 
 export const mayDecide = (one: ProjectStanding): boolean => allowsInProject(one, 'studio.entry.approve')
 
-export async function callerOf(tx: OrgTx, userId: string, { role, studioApprover, studioProject }: ProjectStanding): Promise<Caller> {
+export async function callerOf(tx: OrgTx, userId: string, standing: ProjectStanding): Promise<Caller> {
   const [row] = await tx.named('studio.map.caller')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
-  return { userId, role, studioApprover, studioProject, email: row?.email ?? null }
+  return { ...standing, userId, email: row?.email ?? null }
 }
 
 /** How a package names this person. An address with a character that a package does not take is replaced by the id. */
@@ -42,10 +44,10 @@ export interface OwnerPerson extends ProjectStanding {
 /** The member of the organisation that `person:…` names, with their right on the project, or null when there is none (any more). */
 export async function ownerPersonOf(tx: OrgTx, projectId: string, owner: string): Promise<OwnerPerson | null> {
   const name = owner.slice('person:'.length)
-  const [row] = await tx.named('studio.map.owner')<Omit<OwnerPerson, 'studioProject'>>`
-    select u.id, u.display_name as name, m.role, m.studio_approver as "studioApprover" from memberships m join users u on u.id = m.user_id
+  const [row] = await tx.named('studio.map.owner')<{ id: string; name: string | null; who: Standing }>`
+    select u.id, u.display_name as name, ${standingOfRow(tx)} as who from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
-  return row ? { ...row, studioProject: await studioProjectGrant(tx, projectId, row.id, row.role) } : null
+  return row ? { ...row.who, id: row.id, name: row.name, studioProject: await studioProjectGrant(tx, projectId, row.id, row.who) } : null
 }
 
 /** The first day that is over nowhere on earth: an entry is refused as past only when its last day is over for everybody. */

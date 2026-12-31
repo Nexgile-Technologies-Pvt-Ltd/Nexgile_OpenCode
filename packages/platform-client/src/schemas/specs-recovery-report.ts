@@ -22,6 +22,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { WaitingFlagPassage } from './knowledge-text.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 import { RECOVERY_DOCUMENT_KINDS, RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
 import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
@@ -40,6 +41,8 @@ export const RECOVERY_REPORT_LIMITS = {
   decisionChars: 1_000,
   whyChars: 1_000,
   sides: 6,
+  /** Places that one side names. */
+  sidePlaces: 10,
   /** Things that a part of the report names; `count` says how many there are. */
   named: 10,
   options: 10,
@@ -103,9 +106,11 @@ export const RecoveryReportSide = z.strictObject({
   says: z.string().max(L.sideChars).nullable(),
   /** The chapters of the file, from the top. */
   headings: z.array(z.string()).max(50),
-  /** Of a file: it opens at these words, by the promise that has them. */
-  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: Id.nullable() }).nullable(),
+  /** Of a file: it opens at these words, by the promise or the comment that has them, or by the flag of a page that waits (`<page>.<number>`). */
+  file: z.strictObject({ id: Id, version: z.number().int().min(1).nullable(), passage: z.union([Id, WaitingFlagPassage]).nullable() }).nullable(),
   url: z.string().max(8_000).nullable(),
+  /** WLK-2: of what the agent saw in the tree: the places that it names, each where it opens. `says` has their names. */
+  places: z.array(z.strictObject({ name: z.string().max(4_200), fileId: Id.nullable(), url: z.string().max(8_000).nullable() })).max(L.sidePlaces).optional(),
 })
 export type RecoveryReportSide = z.infer<typeof RecoveryReportSide>
 
@@ -137,7 +142,17 @@ export const RecoveryReportLine = z.strictObject({
   /** The part of the product that it was found in. */
   about: z.string().nullable(),
   /** The answers that the agent offers, the one it recommends first. */
-  options: z.array(z.strictObject({ id: z.string().max(100), label: z.string(), isRecommended: z.boolean() })).max(L.options),
+  options: z
+    .array(
+      z.strictObject({
+        id: z.string().max(100),
+        label: z.string(),
+        isRecommended: z.boolean(),
+        /** Of a line that is `waiting`: `keeps`, the text stays; `writes`, the sentence is `line` as soon as somebody decides so. Without it nobody wrote the words yet. */
+        text: z.discriminatedUnion('is', [z.strictObject({ is: z.literal('keeps') }), z.strictObject({ is: z.literal('writes'), line: z.string().max(L.sideChars) })]).optional(),
+      }),
+    )
+    .max(L.options),
   /** What it costs when it is wrong, and why; `weighedBy` null: guessed by rules, and nobody said why. */
   costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length),
   reason: z.string().max(L.reasonChars).nullable(),
@@ -164,8 +179,11 @@ export const RecoveryReportLine = z.strictObject({
     .nullable(),
   /** The open point that it became. */
   point: z.number().int().min(1).nullable(),
-  /** `decide`: it is decided here. Else where it is: at its sentence (`flag`), in the run's rules, or the features. */
-  does: z.enum(['decide', 'flag', 'rules', 'features']),
+  /**
+   * `decide`: it is decided here. `waiting`: here too, and the answer goes into the text of a page that nobody took over yet, at the sentence that it is
+   * about. Else where it is: at its sentence (`flag`), in the run's rules, or the features.
+   */
+  does: z.enum(['decide', 'waiting', 'flag', 'rules', 'features']),
   /** The comment in which a flag is decided, on the page of the line. Null for one on a page that nobody took over yet, and for every other line. */
   threadId: Id.nullable(),
   /** Who may know it: whoever owns the code, or brought the file. */
@@ -205,6 +223,8 @@ export const RECOVERY_REPORT_MISSING = [
   'files',
   /** Rules that were not compared with the code. */
   'rules',
+  /** Pages whose requirements the second agent did not go through to the end, as when the budget was used up. */
+  'cases',
   /** Pages with a heading and nothing below it. */
   'sections',
 ] as const

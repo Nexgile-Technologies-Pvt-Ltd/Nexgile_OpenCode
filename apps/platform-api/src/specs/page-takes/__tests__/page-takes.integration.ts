@@ -27,6 +27,7 @@ import { startFeatureRules } from '../../feature-rules.ts'
 import { moveFeature } from '../../feature-tree.ts'
 import { purgeSpecs } from '../../jobs.ts'
 import { createProjectDoc } from '../../project-docs.ts'
+import { startRuleNumbers } from '../../rule-numbers.ts'
 import { startSearchIndex } from '../../search/index.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { pageTakesEnv, type PageTakesEnv } from '../env.ts'
@@ -75,7 +76,7 @@ beforeAll(async () => {
     flags: w.deps.flags,
   })
   const { db, logger } = w.deps
-  stops.push(startSearchIndex({ db, logger, now: () => w.clock.now }), startDesignDocs({ db, logger, now: () => w.clock.now }), startFeatureRules({ db, logger, now: () => w.clock.now, enabled: () => true }), startDocumentFacts({ db, logger }))
+  stops.push(startRuleNumbers({ db, logger, now: () => w.clock.now, enabled: () => true }), startSearchIndex({ db, logger, now: () => w.clock.now }), startDesignDocs({ db, logger, now: () => w.clock.now }), startFeatureRules({ db, logger, now: () => w.clock.now, enabled: () => true }), startDocumentFacts({ db, logger }))
   const base = agentChatEnvOf(api.deps)
   chatEnv = {
     ...base,
@@ -195,6 +196,15 @@ async function undone(projectId: string, id: string): Promise<PageTake> {
   await work(id)
   return get(projectId, id)
 }
+/** Until the platform has given the requirements of these pages their numbers. */
+async function numbered(ids: readonly string[]): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const rows = (await w.t.admin.unsafe(`select markdown from spec_documents where id in (${ids.map((id) => `'${id}'`).join(',')})`)) as Array<{ markdown: string }>
+    if (rows.every((r) => /^### REQ-[A-Z0-9]+-\d+: /m.test(r.markdown) && r.markdown.includes('\n2. IF'))) return
+    await Bun.sleep(50)
+  }
+  throw new Error('the requirements got no numbers')
+}
 const states = (take: PageTake) => take.pages.map((p) => [p.title.replace('Page ', ''), p.state, ...(p.problem ? [p.problem.code] : []), ...p.stays])
 
 // ── the whole database ──────────────────────────────────────────────────────
@@ -271,7 +281,8 @@ describe('one press', () => {
       waits.push(performance.now() - asked)
       expect(now.counts.taken).toBeGreaterThanOrEqual(last)
       last = now.counts.taken
-      await Bun.sleep(50)
+      // as a page asks: more often, the questions and not the work are what is measured
+      await Bun.sleep(500)
       api = anApp()
     }
     await working
@@ -304,6 +315,39 @@ describe('one press', () => {
     // the same question once more is the same press
     const { id } = await ok(press(projectId, answer, 1))
     expect(ids).toContain(id)
+  })
+
+  test('another press of the same person takes the page in this very moment: the answer is that press, and not an error', async () => {
+    const projectId = await aProject()
+    const answer = await proposed(projectId, [page('a')])
+    const first = Bun.randomUUIDv7()
+    let second: ReturnType<WorldApp['call']> | undefined
+    await w.t.admin.begin(async (sql) => {
+      await sql`insert into page_takes (id, org_id, project_id, taken_by, chat_id, is_sent, state, created_at, worked_at) values (${first}, ${A}, ${projectId}, ${P.editor.userId}, ${answer.chatId}, false, 'working', ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
+      await sql`insert into page_take_pages (id, org_id, project_id, take_id, position, message_id, proposal_id, document_type, is_change, title) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${first}, 0, ${answer.messageId}, 'p1', 'feature', false, 'Page a')`
+      second = press(projectId, answer, 1)
+      // it waits for the row of the first one
+      for (let i = 0; i < 100 && ((await w.t.admin`select 1 from pg_locks where not granted`) as unknown[]).length === 0; i++) await Bun.sleep(20)
+    })
+    expect((await ok(second!)).id).toBe(first)
+    await work(first)
+    expect((await get(projectId, first)).counts.taken).toBe(1)
+    expect(((await w.t.admin`select 1 from page_takes where project_id = ${projectId}`) as unknown[]).length).toBe(1)
+  })
+
+  test('a second agent looks at a page in this moment: it waits, and Try again takes it once that is over', async () => {
+    const projectId = await aProject()
+    const answer = await proposed(projectId, [page('a'), page('b')])
+    const check = Bun.randomUUIDv7()
+    await w.t.admin`insert into depth_checks (id, org_id, project_id, message_id, began, requested_by, state, pages, max_cost_usd)
+      values (${check}, ${A}, ${projectId}, ${answer.messageId}, 'answer', ${P.editor.userId}, 'working', '[{"key":"p1","documentId":null,"title":"Page a","look":null}]', 1)`
+    const take = await taken(projectId, answer, 2)
+    expect(states(take)).toEqual([['a', 'failed', 'conflict'], ['b', 'taken']])
+    expect(take.pages[0]!.problem!.details.reason).toBe('looked_at')
+    await w.t.admin`update depth_checks set state = 'done', ended_at = now() where id = ${check}`
+    await ok(api.call(P.editor, 'POST', at(projectId, `/${take.id}/again`)))
+    await work(take.id)
+    expect(states(await get(projectId, take.id))).toEqual([['a', 'taken'], ['b', 'taken']])
   })
 
   test('the history of a page says who took it over, and together with which others that are still there', async () => {
@@ -405,6 +449,14 @@ describe('Undo', () => {
       { name: 'deleted', stays: ['deleted'], did: (id) => call(P.owner, 'DELETE', `/documents/${id}`, undefined, 204) },
       { name: 'read', stays: [], did: async (id) => { for (const who of [P.viewer, P.other]) for (const path of ['', '/versions', '/rules', '/comment-threads', '/checks']) await call(who, 'GET', `/documents/${id}${path}`) } },
       { name: 'opened', stays: [], did: (id) => call(P.other, 'POST', `/documents/${id}/collab-ticket`, {}, 201) },
+      // a note that an agent left there is nobody's word
+      { name: 'agent', stays: [], did: async (id) => {
+        const thread = Bun.randomUUIDv7()
+        await w.t.admin`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor) values (${thread}, ${A}, ${projectId}, ${id}, '{"type":"document"}')`
+        await w.t.admin`insert into spec_comments (id, org_id, thread_id, source, body) values (${Bun.randomUUIDv7()}, ${A}, ${thread}, 'agent', 'Who tells the customer?')`
+      } },
+      // whatever wrote it: other words than those of the press are not thrown away
+      { name: 'program', stays: ['text'], did: (id) => collab.applyServerChange(A, id, { kind: 'system', ref: 'rule_numbers' } as never, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind)}\nOne sentence more.\n`, kind, 'server')) },
       { name: 'nothing', stays: [], did: async () => undefined },
     ]
     const answer = await proposed(projectId, cases.map((k) => page(k.name)))
@@ -423,7 +475,69 @@ describe('Undo', () => {
     // the cards of those that went wait again, those of the others say what they made
     const list = await call(P.editor, 'GET', `/agent-chats/${answer.chatId}/pages`)
     const waits = (list.items as Array<{ title: string; state: string }>).filter((p) => p.state === 'waits').map((p) => p.title).sort()
-    expect(waits).toEqual(['Page nothing', 'Page opened', 'Page read'])
+    expect(waits).toEqual(['Page agent', 'Page nothing', 'Page opened', 'Page read'])
+  })
+
+  test('the numbers that the platform gives to requirements after the press are nobody\'s work: the pages go, those that name each other too', async () => {
+    const projectId = await aProject()
+    const own = (name: string, more = '') => page(name, { markdown: `## Overview\n\nAbout ${name}.${more}\n\n## Requirements\n\n### Keep ${name}\n\nAs a customer, I want ${name} kept, so that I find it again.\n\n#### Acceptance Criteria\n\n1. WHEN somebody saves ${name} THE SYSTEM SHALL keep it for 30 days.\n1. IF it is empty THEN THE SYSTEM SHALL say so.\n` })
+    const answer = await proposed(projectId, [own('first', ' See [the second](./second.md).'), own('second', ' See [the first](./first.md).'), own('third')])
+    const before = await everything()
+    const take = await taken(projectId, answer, 3)
+    expect(take.counts.taken).toBe(3)
+    await numbered(take.pages.map((p) => p.created!.id))
+    expect(states(await undone(projectId, take.id))).toEqual([['first', 'back'], ['second', 'back'], ['third', 'back']])
+    expect(differences(before, await everything())).toEqual([])
+
+    // somebody writes into one of them, after its number and in the same place: that one stays
+    const again = await taken(projectId, answer, 3)
+    const ids = again.pages.map((p) => p.created!.id)
+    await numbered(ids)
+    await collab.applyServerChange(A, ids[2]!, { kind: 'edit', actorUserId: P.other.userId } as never, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, adapter.toMarkdown(doc, kind).replace('Keep third', 'Keep the third'), kind, 'server'))
+    expect(states(await undone(projectId, again.id))).toEqual([['first', 'back'], ['second', 'back'], ['third', 'stays', 'text']])
+  })
+
+  test('a program found on them what another page says differently, or the code: that keeps no page, until somebody said something about it', async () => {
+    const projectId = await aProject()
+    const { id: origin } = await inA((tx) => createProjectDoc(tx, ctx, by(P.owner), projectId, { kind: 'product', title: 'Its values', name: 'its-values' } as never))
+    const names = ['value', 'value-decided', 'value-asked-for', 'differs', 'differs-decided']
+    const take = await taken(projectId, await proposed(projectId, names.map((n) => page(n))), names.length)
+    const idOf = new Map(take.pages.map((p) => [p.title.replace('Page ', ''), p.created!.id]))
+    const change = Bun.randomUUIDv7()
+    await w.t.admin`insert into value_changes (id, org_id, project_id, kind, was, now, change_key, facts, document_id, origins, how, decided_at, state, meaning)
+      values (${change}, ${A}, ${projectId}, 'value', '2 seconds', '1 second', 'a', '{}', ${origin}, '[]', 'typed', now(), 'open', 'said')`
+    for (const [i, [name, state, by_]] of ([['value', 'open', 'agent'], ['value-decided', 'open', 'person'], ['value-asked-for', 'flagged', 'agent']] as const).entries())
+      await w.t.admin`insert into value_change_places (id, org_id, project_id, change_id, place, found_on, document_id, name, sentence, at, written, mark, fit, means, judged_by, state)
+        values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${change}, ${i + 1}, 'page', ${idOf.get(name)!}, ${name}, 'It answers within 2 seconds.', 0, '2 seconds', '{}', 'same', 'same', ${by_}, ${state})`
+    for (const [i, name] of ['differs', 'differs-decided'].entries()) {
+      const difference = Bun.randomUUIDv7()
+      const decided = name === 'differs' ? null : new Date()
+      await w.t.admin`insert into drift_differences (id, org_id, project_id, number, question, state, sides, since, decided_at, created_at, updated_at)
+        values (${difference}, ${A}, ${projectId}, ${i + 1}, 'Which one holds?', ${decided ? 'code_wrong' : 'open'}, '{requirement,code}', now(), ${decided}, now(), now())`
+      await w.t.admin`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor) values (${A}, ${projectId}, ${difference}, 1, 'requirement', ${idOf.get(name)!}, 'REQ-1')`
+    }
+    expect(states(await undone(projectId, take.id))).toEqual([['value', 'back'], ['value-decided', 'stays', 'used'], ['value-asked-for', 'stays', 'used'], ['differs', 'back'], ['differs-decided', 'stays', 'used']])
+  })
+
+  test('a project in which much happened since: whether somebody works with a page is asked quickly all the same', async () => {
+    const projectId = await aProject()
+    const take = await taken(projectId, await proposed(projectId, [page('a'), page('b'), page('c')]), 3)
+    await w.t.admin`insert into spec_activity (org_id, project_id, actor_user_id, verb, object_type, object_id, source)
+      select ${A}, ${projectId}, ${P.other.userId}, 'specs.project.updated', 'spec_project', ${projectId}, 'person' from generate_series(1, 6000)`
+    const from = Date.now()
+    expect(states(await undone(projectId, take.id))).toEqual([['a', 'back'], ['b', 'back'], ['c', 'back']])
+    // where the activity since begins was looked for once for each of its rows: 6,000 of them took more than 10 seconds
+    expect(Date.now() - from).toBeLessThan(5_000)
+  })
+
+  test('what somebody was told about a page goes with it, for its address is no longer there', async () => {
+    const projectId = await aProject()
+    const take = await taken(projectId, await proposed(projectId, [page('a')]), 1)
+    const documentId = take.pages[0]!.created!.id
+    const note = Bun.randomUUIDv7()
+    await w.t.admin`insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, created_at) values (${note}, ${A}, ${P.other.userId}, 'specs.document_changed', ${{ projectId, documentId } as never}, 'spec_document', ${documentId}, now())`
+    await undone(projectId, take.id)
+    expect(await w.t.admin`select 1 from notifications where id = ${note}`).toHaveLength(0)
   })
 
   test('for a day, and not longer; not while pages are still made; pressed twice it is done once', async () => {
@@ -540,6 +654,20 @@ describe('a change of a page that exists', () => {
     expect((await taken(projectId, answer, 4)).counts.taken).toBe(4)
   })
 
+  test('a requirement in it got its number from the platform since: Undo takes it out with its number', async () => {
+    const projectId = await aProject()
+    const basket = await aPage(projectId, 'numbers', '## Requirements\n\n### REQ-NUM-001: Keep a basket\n\n#### Acceptance Criteria\n\n1. WHEN somebody leaves THE SYSTEM SHALL keep the basket.\n\n## Limits\n\n30 days.\n')
+    const was = await textOf(basket)
+    const answer = await answered(projectId, [change(basket.id, '## Limits', '### Share a basket\n\n#### Acceptance Criteria\n\n1. WHEN somebody shares it THE SYSTEM SHALL send a link.\n1. IF the link is old THEN THE SYSTEM SHALL say so.\n\n## Limits')])
+    const take = await taken(projectId, answer, 1)
+    expect(states(take)).toEqual([['numbers', 'taken']])
+    for (let i = 0; i < 100 && !(await textOf(basket)).includes('### REQ-NUM-002: Share a basket'); i++) await Bun.sleep(50)
+    expect(await textOf(basket)).toContain('### REQ-NUM-002: Share a basket')
+    expect(states(await undone(projectId, take.id))).toEqual([['numbers', 'back']])
+    expect(await textOf(basket)).toBe(was)
+    expect((await list(answer)).map((x) => x[1])).toEqual(['waits'])
+  })
+
   test('suggestions that wait on the page already are accepted, and wait there again after Undo', async () => {
     const projectId = await aProject()
     const basket = await aPage(projectId)
@@ -553,6 +681,18 @@ describe('a change of a page that exists', () => {
     expect(await suggestions(basket)).toEqual(['accepted'])
     await undone(projectId, take.id)
     expect([await suggestions(basket), await textOf(basket), await list(answer)]).toEqual([['pending'], was, [['basket', 'text_waits', true, null]]])
+  })
+
+  test('whoever may only read meanwhile accepts no suggestion that waits there, neither with the press', async () => {
+    const projectId = await aProject()
+    const basket = await aPage(projectId)
+    const answer = await answered(projectId, [change(basket.id, 'for 30 days', 'for 60 days')])
+    expect((await api.call(P.editor, 'POST', `/api/v1/orgs/${A}/agent-chats/${answer.chatId}/messages/${answer.messageId}/apply`, { proposalId: 'p1' })).status).toBe(200)
+    const { id } = await ok(press(projectId, answer, 1))
+    await inA((tx) => putMember(tx, ctx, by(P.owner), projectId, P.editor.userId, 'viewer'))
+    await work(id)
+    expect(states(await get(projectId, id))).toEqual([['basket', 'failed', 'forbidden']])
+    expect([await suggestions(basket), (await textOf(basket)).includes('for 60 days')]).toEqual([['pending'], false])
   })
 
   test('somebody else wrote on the page in the last day: it has a flag with their name, and the press leaves it out', async () => {
@@ -570,6 +710,8 @@ describe('a change of a page that exists', () => {
     expect(await suggestions(basket)).toEqual([])
     const start = w.clock.now
     try {
+      w.clock.now = start + 23 * 3_600_000
+      expect((await list(answer))[0]).toEqual(['basket', 'waits', true, 'edited'])
       w.clock.now = start + 25 * 3_600_000
       expect((await list(answer))[0]).toEqual(['basket', 'waits', true, null])
     } finally {
@@ -666,6 +808,14 @@ describe('who may', () => {
     const answer = await proposed(projectId, [page('a')])
     const body = { of: { chatId: answer.chatId }, pages: pagesOf(answer, 1) }
     for (const who of [P.owner, P.other]) expect(await code(api.call(who, 'POST', at(projectId), body))).toEqual([404, 'not_found', null])
+    // nor by way of what was sent to them, or of a run of the project that wrote it for somebody else
+    const run = Bun.randomUUIDv7()
+    const area = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, kind, state, files_per_area, created_by, started_by, created_at, planned_at, started_at, updated_at) values (${run}, ${A}, ${projectId}, 'write', 'running', 20, ${P.editor.userId}, ${P.editor.userId}, now(), now(), now(), now())`
+    await w.t.admin`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files, state) values (${area}, ${A}, ${projectId}, ${run}, 1, 'shop/shop', 'src', '["src/a.ts"]', 1, 'done')`
+    await w.t.admin`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values (${Bun.randomUUIDv7()}, ${A}, ${run}, ${area}, 'feature', 'a', 'Page a', 'page a', ${answer.messageId}, 'p1')`
+    for (const of of [{ sent: true }, { runId: run }]) expect(await code(api.call(P.other, 'POST', at(projectId), { ...body, of }))).toEqual([404, 'not_found', null])
+    expect((await w.t.admin`select 1 from page_takes where project_id = ${projectId}`)).toHaveLength(0)
     expect((await code(api.call(P.viewer, 'POST', at(projectId), body)))[0]).toBe(403)
     expect((await code(api.call(P.outsider, 'POST', at(projectId), body)))[0]).toBe(404)
     const take = await taken(projectId, answer, 1)
@@ -692,6 +842,10 @@ describe('who may', () => {
     expect((await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/again`)))).state).toBe('working')
     await work(id)
     expect((await get(projectId, id)).counts.taken).toBe(2)
+    await role('viewer')
+    expect((await code(api.call(P.editor, 'POST', at(projectId, `/${id}/undo`))))[0]).toBe(403)
+    expect((await get(projectId, id)).state).toBe('done')
+    await role('editor')
     await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/undo`)))
     await role('viewer')
     await work(id)
@@ -765,6 +919,45 @@ describe('who may', () => {
     } finally {
       await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100 }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'BIG-3 test' })
       await w.deps.flags.refresh()
+    }
+  })
+
+  test('switched off in the middle of 60 pages (WLK-5): the rest is named with the reason and made when it is on again; Undo comes to its end; each page is there once', async () => {
+    const setting = async (rules: Record<string, unknown>) => {
+      await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...rules }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WLK-5 test' })
+      await w.deps.flags.refresh()
+    }
+    const projectId = await aProject()
+    const { chatId, pages: asked } = await manyProposed(projectId, Array.from({ length: 60 }, (_, i) => page(`many-${i}`)))
+    const pages = async () => ((await w.t.admin`select count(*)::int as n, count(distinct name)::int as names from spec_documents where project_id = ${projectId} and kind = 'feature' and deleted_at is null`) as Array<{ n: number; names: number }>)[0]!
+    const { id } = await ok(api.call(P.editor, 'POST', at(projectId), { of: { chatId }, pages: asked }))
+    try {
+      const taking = work(id)
+      while ((await pages()).n === 0) await Bun.sleep(10)
+      await setting({ denyOrgs: [A] })
+      expect((await pages()).n).toBeLessThan(60)
+      await taking
+      const { n } = await pages()
+      expect(n).toBeLessThan(60)
+      await setting({})
+      const stopped = await get(projectId, id)
+      expect(stopped).toMatchObject({ state: 'done', counts: { waiting: 0, taken: n, failed: 60 - n } })
+      expect([...new Set(stopped.pages.flatMap((p) => p.problem?.code ?? []))]).toEqual(['feature_disabled'])
+      await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/again`)))
+      await work(id)
+      expect(await pages()).toEqual({ n: 60, names: 60 })
+      expect((await get(projectId, id)).counts).toMatchObject({ waiting: 0, taken: 60, failed: 0 })
+      await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/undo`)))
+      const back = work(id)
+      while ((await pages()).n === 60) await Bun.sleep(10)
+      await setting({ denyOrgs: [A] })
+      expect((await pages()).n).toBeGreaterThan(0)
+      await back
+      expect(await pages()).toEqual({ n: 0, names: 0 })
+      await setting({})
+      expect(await get(projectId, id)).toMatchObject({ state: 'undone', counts: { back: 60, stays: 0 } })
+    } finally {
+      await setting({})
     }
   })
 })

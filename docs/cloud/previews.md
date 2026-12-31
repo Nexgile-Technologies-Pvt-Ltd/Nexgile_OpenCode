@@ -35,6 +35,9 @@ and to open.
   read there what the app writes. When it fails, the page says so, and the owner and the editors start it again with a button; nobody else can.
 - **When the workspace sleeps**, it wakes up for everybody who may open the address. A page that is only left open wakes nothing.
 - **A thread that finished** keeps its preview, as long as its folder is there. When the thread is closed for good, the page says that the work on this app is over.
+- **A thread that works on [a machine of its own](working-in-a-workspace.md#threads-on-machines-of-their-own)** is shared in the same way, in its workspace. Whoever opens the
+  address comes to the thread's machine. It wakes when it sleeps, and the workspace itself may go on sleeping. As long as somebody may open the app, the machine of a
+  finished thread only sleeps; it is deleted after that.
 
 At most twenty addresses of one workspace work at once. How much one address may use stands in [limits.md](limits.md#preview-addresses).
 
@@ -151,7 +154,8 @@ flowchart LR
    copy of platform-api at once (PostgreSQL's `NOTIFY`, channel `preview_changed`); where that is lost, those seconds count.
 4. **To the runner.** platform-api calls the workspace's runner over the connection that the gateway uses too, at `/preview/…`, with a token that only names this one app
    (`nexgile-preview-call+jwt`, five minutes). The runner checks the signature, asks its own port router for the app's port, and connects through the sandbox's socket.
-   It never opens a port of its own process, and no address of the runner is told to anybody.
+   It never opens a port of its own process, and no address of the runner is told to anybody. The app of a thread on a machine of its own runs on that machine, so its runner
+   is called and woken (`threadPlace` in `store.ts`); the comments go to the workspace, which hands them on.
 5. **The app that does not run.** platform-api names the app to the runner (`previews:start`) and never a command. The runner knows how each shared app was started
    (`preview-apps.json` in its own folder, `apps/cloud-runner/src/preview-apps.ts`) and starts it once for everybody who waits. An app that ended by itself is not started
    again and again.
@@ -161,7 +165,8 @@ flowchart LR
    somebody types, and cannot send in their name. The door asks again who it is and hands it to the runner (`previews:comment`), which puts it into the chat once, however
    often it is sent.
 8. **The pull request.** The runner writes both texts, because it knows the commit. platform-api tells it the address (`previews:link`), and tells it later when the workspace
-   slept (`link_due`, looked at by the sweep). For a workstream's threads the runner asks for the address itself (`POST /internal/v1/runner/previews`).
+   slept (`link_due`, looked at by the sweep). For a workstream's threads the runner asks for the address itself (`POST /internal/v1/runner/previews`). When the machine of a
+   thread asks, the address is the workspace's, which is told of it, and until when somebody may open it (`sharedUntil`).
 9. **The end.** A job (`previews.sweep`, every five minutes) ends what is over and deletes the rows 30 days later. A chat that is deleted ends its address at once.
 
 An address survives a restart of platform-api, of the runner and of the app: all that it is stands in the database, and the app is looked for again at each request. A

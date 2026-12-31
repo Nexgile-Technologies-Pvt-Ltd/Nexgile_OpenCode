@@ -14,7 +14,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Group | Pages |
 |---|---|
 | Organisation | Setup, General, Data |
-| People | Members, Guests, Single sign-on |
+| People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Git, AI, Automations, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Secrets, Network access, API tokens, Audit log |
@@ -31,6 +31,7 @@ A group without a page that your role can see is not shown.
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Roles | the built-in roles, and those that the organisation puts together itself: make, change, give, take away, delete; what one person may do ([roles.md](roles.md)) | as owner, for the rights that they have | not shown | not shown |
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Environments | add, change, build, stop, delete; the steps, the files and the log | as owner | read only: state, age, duration, size | read only |
@@ -53,7 +54,7 @@ A group without a page that your role can see is not shown.
 | Billing | the subscription, plans, billing email | not shown | not shown | not shown |
 | Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
 
-A [personal space](organisations-and-roles.md) has no Members, Guests or Single sign-on: it has one person.
+A [personal space](organisations-and-roles.md) has no Members, Guests, Roles or Single sign-on: it has one person.
 
 The server decides every action. If your role changes while a page is open, the page shows "You are not allowed to do
 this" for what you can no longer do. The address of a page your role cannot see says

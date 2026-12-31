@@ -8,7 +8,7 @@ import { DATA_DEFAULTS, DATA_LIMITS, type DataConnection, type DataHidden, type 
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal, isServiceToken, memberIdOf } from '../authz/authorize.ts'
-import { mayHere, standingIn } from '../authz/own-roles.ts'
+import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -68,7 +68,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
   const viewer = (ctx: RequestContext): Viewer => {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     const isPerson = !isServiceToken(ctx.principal)
-    return { userId: isPerson ? memberIdOf(ctx.principal) : null, manages: ctx.org !== undefined && mayHere(ctx.org, 'data.manage'), isPerson: ctx.principal.kind === 'user' }
+    return { userId: isPerson ? memberIdOf(ctx.principal) : null, manages: ctx.org !== undefined && memberAllows(ctx.org.standing, 'data.manage'), isPerson: ctx.principal.kind === 'user' }
   }
   const person = (ctx: RequestContext): string => {
     if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -255,7 +255,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
       authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: ({ params }) => ({ type: 'workspace', id: params.workspaceId, orgId: params.orgId }), transaction: 'authz-only' },
       rateLimit: READS, audit: null,
       async handle(ctx, { params, query }) {
-        if (!mayHere(ctx.org!, 'data.ask')) throw new AuthzRefusal('data.ask', 'role', 'forbidden', { target: { workspace_id: params.workspaceId } })
+        if (!memberAllows(ctx.org!.standing, 'data.ask')) throw new AuthzRefusal('data.ask', 'role', 'forbidden', { target: { workspace_id: params.workspaceId } })
         return inOrg(ctx, params.orgId, 'workspace_questions', async (tx) =>
           page(await store.pageOfQuestions(tx, { workspaceId: params.workspaceId, asker: viewer(ctx), limit: query.limit + 1, ...(query.sessionId ? { sessionId: query.sessionId } : {}), ...after(query.cursor) }), query.limit))
       },

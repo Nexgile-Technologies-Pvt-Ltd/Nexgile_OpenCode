@@ -18,7 +18,7 @@ import { setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
 import { COMMITS_FILE, WAITS_MS } from '../commits.ts'
 import { CHOICE_FILE, createPersonGitConnection } from '../connection.ts'
-import { createPersonGit, GRACE_MS, type PersonGitSessions } from '../index.ts'
+import { createPersonGit, GRACE_MS, type PersonGitOptions, type PersonGitSessions } from '../index.ts'
 
 const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
 const OLIVIA = '0193a000-0000-7000-8000-000000000001'
@@ -59,6 +59,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   let git: PersonGitSessions
   let asks: Array<[string, AccountAsk]>
   let told: RunnerEventEntry[]
+  let mayMerge: PersonGitOptions['mergeRefusal']
   /** Where the sessions work, and what their chats are called. */
   let places: Record<string, ReturnType<PersonGitSession['place']>>
 
@@ -104,6 +105,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       now: () => clock,
       lookMs: 20,
       pushLookMs,
+      mergeRefusal: (id, who) => mayMerge?.(id, who),
     })
     asks = []
     git.onAsk((ask, state) => asks.push([state, ask]))
@@ -181,6 +183,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     asked = []
     firsts = 0
     told = []
+    mayMerge = undefined
     places = {}
     for (const file of [COMMITS_FILE, CHOICE_FILE]) rmSync(join(dir, 'config', file), { force: true })
     start()
@@ -560,6 +563,18 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(readFileSync(join(folder, 'gh/config.yml'), 'utf8')).toContain(`http_unix_socket: ${folder}/github.sock`)
     expect(await fetch('http://api.github.com/repos/acme/shop/pulls', { unix: join(folder, 'github.sock'), method: 'POST', body: JSON.stringify({ title: 'T', head: 'acme:fix', base: 'main' }) }).then((r) => r.json())).toMatchObject({ number: 7, html_url: 'https://github.com/acme/shop/pull/7' })
     expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, userId: OLIVIA, repositoryId: SHOP }])
+  })
+
+  test('a merge through the socket of gh asks first whether whoever works now may merge; nothing is sent then (CTL-3)', async () => {
+    await session('s1', person(OLIVIA))
+    const socket = join(dir, 'git', sessionGitName('s1'), 'github.sock')
+    const askedFor: unknown[] = []
+    mayMerge = (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
+    const merge = () => fetch('http://api.github.com/repos/acme/shop/pulls/7/merge', { unix: socket, method: 'PUT', body: '{}' })
+    const refused = await merge()
+    expect(refused.ok).toBe(false)
+    expect(await refused.text()).toContain('You may not merge here.')
+    expect(askedFor).toEqual([['s1', person(OLIVIA)]])
   })
 
   describe('the platform hears of the commits of a chat, once they are at the Git server', () => {

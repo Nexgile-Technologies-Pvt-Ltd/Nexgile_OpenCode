@@ -4,7 +4,7 @@
  * Each answers after a fixed time, so a run measures the Runtime and not them. It keeps its own books: at the end they are compared with what
  * the Runtime says it did (`compare.ts`).
  *
- * `GET /_books` gives the books, and `POST /_set` changes how it answers from now on.
+ * `GET /_books` gives the books, `GET /_keys` the key of each booking and what it paid, and `POST /_set` changes how it answers from now on.
  */
 import { paymentOf } from './cases.ts'
 
@@ -39,6 +39,9 @@ export interface Company {
 const WORDS = 'The customer wants the money back, because the lamp came broken. We have known the customer for four years. We are sorry, and the money is on its way.'
 /** An agent of a workflow gives a summary, and the one that helps people in conversations an answer. */
 const SAID = { summary: JSON.stringify({ summary: WORDS }), answer: JSON.stringify({ answer: WORDS }), judged: JSON.stringify({ reason: 'It says what the customer asked for.', level: 4 }) }
+/** The lines that come on top in the summary of a long conversation: one for each new message. */
+const minutesOf = (asked: string): string =>
+  [...new Set([...asked.matchAll(/message (\d+) of the person/g)].map(([, number]) => number))].map((number) => `- The person asked what the handbook says. (message ${number})`).join('\n') || 'NOTHING'
 /** How long a vector of the made-up model is. */
 export const VECTOR_SIZE = 384
 /** Words of which one or two parts in a thousand of the handbook have one: what somebody asks for. */
@@ -64,6 +67,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
   const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, modelPieces: 1, modelAway: 'no', ...first }
   const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0, embeddings: 0 }, worked: {} }
   const known = new Map<string, string>()
+  const paidWith: Array<[key: string, invoiceId: string]> = []
   let modelCalls = 0
 
   const now = () => performance.timeOrigin + performance.now()
@@ -81,6 +85,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
       if (before) books.repeated++
       else {
         known.set(key, `rf-${known.size + 1}`)
+        paidWith.push([key, body.invoiceId])
         books.booked[body.invoiceId] = (books.booked[body.invoiceId] ?? 0) + 1
       }
       worked(body.invoiceId)
@@ -113,7 +118,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
 
   async function model(request: Request): Promise<Response> {
     const asked = await request.text()
-    const said = asked.includes('You help people') ? SAID.answer : /You (?:check the work of|judge what) another program/.test(asked) ? SAID.judged : SAID.summary
+    const said = asked.includes('You keep the minutes of a conversation') ? minutesOf(asked) : asked.includes('You help people') ? SAID.answer : /You (?:check the work of|judge what) another program/.test(asked) ? SAID.judged : SAID.summary
     books.calls.model++
     // spread evenly, so that a run has the same share in each minute
     const at = modelCalls++
@@ -167,6 +172,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
       if (path === '/model/v1/chat/completions') return (await awayAt(request)) ?? model(request)
       if (path === '/model/v1/embeddings') return (await awayAt(request)) ?? embeddings(request)
       if (path === '/_books') return Response.json(books)
+      if (path === '/_keys') return Response.json(paidWith)
       if (path === '/_set' && request.method === 'POST') return Response.json(Object.assign(behaviour, await request.json()))
       return Response.json({ message: 'There is nothing here.' }, { status: 404 })
     },

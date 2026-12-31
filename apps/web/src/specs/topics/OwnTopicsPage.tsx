@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, FolderOpen, Plus } from 'lucide-react'
-import { roleAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
+import { memberAllows, type OwnTopic, type OwnTopicList, type PlatformClient } from '@nexgile/platform-client'
 import { QUALITY_SYSTEMS, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate } from '../../format'
@@ -187,7 +187,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
           value={state.value}
           system={system}
           words={words}
-          mayManage={roleAllows(org.role, 'org.update')}
+          mayManage={memberAllows(org, 'org.update')}
           onSystem={(next) => setLook((now) => ({ ...now, system: next }))}
           onWords={(q) => setLook((now) => ({ ...now, q }))}
           onAdd={() => setDialog({ kind: 'add' })}

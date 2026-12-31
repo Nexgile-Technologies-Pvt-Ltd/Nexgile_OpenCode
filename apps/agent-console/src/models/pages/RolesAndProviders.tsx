@@ -4,7 +4,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
 import { type Connection, keyOf, type ModelsOfArea, savedDraft, type Tested, testOfOne } from '../draft.ts'
 import { knownModels } from '../levels.ts'
-import { AddProvider } from './AddProvider.tsx'
+import { type Added, broughtProvider } from '../kept.ts'
 import { ProviderCard } from './ProviderCard.tsx'
 import { RoleCard } from './RoleCard.tsx'
 import { areOpen } from '../used-by.ts'
@@ -14,7 +14,7 @@ import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Link } from '../../ui/Link.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -49,7 +49,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const [shown, setShown] = useState(FIRST_ROLES)
   const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
-  const [added, setAdded] = useState<{ name: string; model: string } | null>(null)
+  const [added, setAdded] = useState<Added | null>(() => broughtProvider(area.id))
   const { data } = known
   const isTesting = data?.roles.some(({ models }) => models.some((one) => one.isTesting)) ?? false
   const next = isTesting ? SOON_MS : data?.roles.some(({ usedBy }) => usedBy.some(areOpen)) ? TESTS_MS : EVERY_MS
@@ -75,7 +75,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   /** Below many providers nobody would find it. */
   const isFirst = providers.length > FEW_BESIDE
   return (
-    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <AddProvider area={area} me={me.id} known={known} onAdded={(name, model) => setAdded({ name, model })} />}>
+    <Page title={t('models.title')} known={known} actions={data?.canAdd && maySee({ needs: 'models.save_connection' }, area.roles) && <LinkButton look="main" to={areaPath(area.id, 'models', 'add')}>{`+ ${t('models.provider.add')}`}</LinkButton>}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">

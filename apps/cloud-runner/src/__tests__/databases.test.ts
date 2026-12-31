@@ -1,0 +1,183 @@
+/** The databases of an organisation, the runner's half (WIS-4): when it asks whether there are any, and what a question hears when a line breaks. Over real connections. */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
+import { createDatabases, DATABASES_FEATURE, DATABASES_KNOWN_MS, DATABASES_UNREACHABLE_MS, type RunnerDatabases } from '../databases.ts'
+import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
+import { setLogWriters } from '../log.ts'
+import { createPlatformApi } from '../platform-api.ts'
+
+const ANA = '01890000-0000-7000-8000-00000000000a'
+const BEN = '01890000-0000-7000-8000-00000000000b'
+const DATABASE = { name: 'sales', about: 'secret words', system: 'postgresql', state: 'ready', tables: 1, readAt: null, limits: { seconds: 60, rows: 10, bytes: 1e9, dayBytes: 2e9, usedToday: 0 } }
+const SEEN = { databases: [DATABASE], tables: null, named: null }
+const NONE = { databases: [], tables: null, named: null }
+const ANSWER = { line: 'answer', answer: { id: 'q', state: 'ok', reason: null, message: null, statedBytes: 1, readBytes: 1, usd: null, ms: 1, at: '2026-12-31T08:00:00.000Z', rows: { columns: [{ name: 'n', kind: 'integer' }], rows: [['42']], isCut: false, notes: [] } } }
+const QUESTION = { personId: ANA, sessionId: 'chat', id: '01890000-0000-7000-8000-0000000000ff', connection: 'sales', statement: 'select 42 as n', isEstimate: false }
+
+describe('the databases of a workspace', () => {
+  let clock: number
+  let asked: Array<{ path: string; body: Record<string, unknown>; authorization: string | null }>
+  let answer: (body: Record<string, unknown>, req: Request) => Response | Promise<Response>
+  let lines: string[]
+  let restoreLog: () => void
+  let server: ReturnType<typeof Bun.serve>
+  let databases: RunnerDatabases
+  const make = (more: { againMs?: number[]; silenceMs?: number; baseUrl?: string } = {}): RunnerDatabases => {
+    databases?.stop()
+    const { baseUrl = `http://127.0.0.1:${server.port}`, ...rest } = more
+    return databases = createDatabases({ api: createPlatformApi({ baseUrl, retries: 0, timeoutMs: 2_000 }), token: () => 'nrs_session', now: () => clock, againMs: [5, 5], ...rest })
+  }
+  /** Lines with a pause between them, and what happens after them. */
+  const streams = (parts: Array<string | number>, end: 'close' | 'break' | 'silent' = 'close', onGone?: () => void) => new Response(new ReadableStream({
+    async start(to) {
+      for (const part of parts) typeof part === 'number' ? await Bun.sleep(part) : to.enqueue(new TextEncoder().encode(part))
+      if (end === 'close') to.close()
+      if (end === 'break') to.error(new Error('gone'))
+    },
+    cancel() { onGone?.() },
+  }))
+  const json = (line: unknown) => `${JSON.stringify(line)}\n`
+
+  beforeEach(() => {
+    clock = Date.parse('2026-01-05T09:00:00Z')
+    asked = []
+    answer = () => Response.json(SEEN)
+    lines = []
+    restoreLog = setLogWriters({ info: line => lines.push(line), warn: line => lines.push(line), error: line => lines.push(line) })
+    server = Bun.serve({
+      port: 0, hostname: '127.0.0.1',
+      error: () => new Response(null, { status: 500 }),
+      async fetch(req) {
+        const body = await req.json() as Record<string, unknown>
+        asked.push({ path: new URL(req.url).pathname, body, authorization: req.headers.get('authorization') })
+        return answer(body, req)
+      },
+    })
+    make()
+  })
+  afterEach(async () => {
+    databases.stop()
+    await server.stop(true)
+    resetDisabledFeatures()
+    restoreLog()
+    expect(lines.join('\n')).not.toMatch(/secret words|select 42|nrs_session/)
+  })
+
+  it('are offered while somebody may ask one, and each person is looked up once a minute', async () => {
+    expect(areDatabasesOffered()).toBe(false)
+    answer = (body) => Response.json(body.personId === ANA ? SEEN : NONE)
+    await databases.look(BEN)
+    expect(areDatabasesOffered()).toBe(false)
+    await Promise.all([databases.look(ANA), databases.look(ANA), databases.look(ANA)])
+    expect(areDatabasesOffered()).toBe(true)
+    expect(asked).toEqual([BEN, ANA].map((personId) => ({ path: '/internal/v1/runner/data', body: { what: 'list', personId }, authorization: 'Bearer nrs_session' })))
+    clock += DATABASES_KNOWN_MS
+    answer = () => Response.json(NONE)
+    await databases.look(ANA)
+    expect(asked).toHaveLength(3)
+    expect(areDatabasesOffered()).toBe(false)
+  })
+
+  it('the switch closes them at once, and a platform of before or one that is away has none', async () => {
+    await databases.look(ANA)
+    expect(areDatabasesOffered()).toBe(true)
+    setDisabledFeatures([DATABASES_FEATURE])
+    expect(areDatabasesOffered()).toBe(false)
+    expect(await databases.see({ what: 'list', personId: ANA })).toBe('off')
+    expect(await databases.ask(QUESTION, new AbortController().signal)).toBe('off')
+    await databases.look(ANA)
+    expect(asked).toHaveLength(1)
+    setDisabledFeatures([])
+    expect(areDatabasesOffered()).toBe(true)
+
+    answer = () => Response.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 })
+    expect(await databases.see({ what: 'list', personId: ANA })).toEqual(NONE)
+    expect(await databases.ask(QUESTION, new AbortController().signal)).toBe('no_connection')
+    answer = () => new Response(null, { status: 503 })
+    expect(await databases.see({ what: 'list', personId: ANA })).toBe('unreachable')
+    const before = asked.length
+    await databases.look(BEN)
+    await databases.look(BEN)
+    expect(asked.length).toBe(before + 1)
+    clock += DATABASES_UNREACHABLE_MS
+    await databases.look(BEN)
+    expect(asked.length).toBe(before + 2)
+  })
+
+  it('an answer comes after lines that say wait, in pieces, also a long one', async () => {
+    const long = { ...ANSWER, answer: { ...ANSWER.answer, rows: { ...ANSWER.answer.rows, rows: Array.from({ length: 5_000 }, (_, n) => [`🦊 ${n} ${'x'.repeat(500)}`]) } } }
+    const text = json(long)
+    answer = () => streams([json({ line: 'wait' }), 10, '{"line":', '"wait"}\n', 10, text.slice(0, 700), 5, text.slice(700, 900_000), 5, text.slice(900_000)])
+    const said = await databases.ask(QUESTION, new AbortController().signal)
+    expect(said).toEqual({ answer: long.answer } as never)
+    expect(asked).toEqual([{ path: '/internal/v1/runner/data/ask', body: QUESTION, authorization: 'Bearer nrs_session' }])
+    answer = () => streams([json({ line: 'estimate', estimate: { reason: null, message: null, statedBytes: 5, usd: null, tables: [] } })])
+    expect(await databases.ask({ ...QUESTION, isEstimate: true }, new AbortController().signal)).toMatchObject({ estimate: { statedBytes: 5 } })
+    for (const why of ['no_connection', 'no_right', 'off', 'failed'] as const) {
+      answer = () => streams([json({ line: 'no', why })])
+      expect(await databases.ask(QUESTION, new AbortController().signal)).toBe(why)
+    }
+  })
+
+  it('a line that breaks, that ends early or that falls silent gives nothing, and is not asked again', async () => {
+    make({ silenceMs: 150 })
+    const half = json(ANSWER).slice(0, 80)
+    for (const parts of [[json({ line: 'wait' }), 20], [json({ line: 'wait' }), 20, half, 5]]) {
+      for (const end of ['close', 'break', 'silent'] as const) {
+        asked = []
+        answer = () => streams(parts, end)
+        expect([end, await databases.ask(QUESTION, new AbortController().signal)]).toEqual([end, 'lost'])
+        expect(asked).toHaveLength(1)
+      }
+    }
+    // a slow one that goes on talking is waited for
+    answer = () => streams([...Array.from({ length: 6 }, () => [json({ line: 'wait' }), 60]).flat(), json(ANSWER)])
+    expect(await databases.ask(QUESTION, new AbortController().signal)).toHaveProperty('answer')
+    // words that this runner does not know
+    for (const strange of ['not json\n', json({ line: 'other' }), json({ ...ANSWER, answer: { id: 1 } })]) {
+      answer = () => streams([strange])
+      expect(await databases.ask(QUESTION, new AbortController().signal)).toBe('failed')
+    }
+  })
+
+  it('a platform that is away when it begins is tried again with the same id, and then said', async () => {
+    let tries = 0
+    answer = () => (++tries < 3 ? new Response(null, { status: tries === 1 ? 502 : 429 }) : streams([json(ANSWER)]))
+    expect(await databases.ask(QUESTION, new AbortController().signal)).toHaveProperty('answer')
+    expect(asked.map(({ body }) => body.id)).toEqual([QUESTION.id, QUESTION.id, QUESTION.id])
+    tries = -10
+    asked = []
+    expect(await databases.ask(QUESTION, new AbortController().signal)).toBe('unreachable')
+    expect(asked).toHaveLength(3)
+    // nobody at the other end at all, and then somebody
+    const port = server.port!
+    await server.stop(true)
+    make({ againMs: [50, 100, 200, 400], baseUrl: `http://127.0.0.1:${port}` })
+    const said = databases.ask(QUESTION, new AbortController().signal)
+    await Bun.sleep(80)
+    server = Bun.serve({ port, hostname: '127.0.0.1', fetch: () => streams([json(ANSWER)]) })
+    expect(await said).toHaveProperty('answer')
+  })
+
+  it('a Stop ends it at both ends, while it runs and while it is tried again', async () => {
+    const stop = new AbortController()
+    let isGone = false
+    answer = () => streams([json({ line: 'wait' })], 'silent', () => { isGone = true })
+    const said = databases.ask(QUESTION, stop.signal)
+    while (asked.length === 0) await Bun.sleep(5)
+    await Bun.sleep(20)
+    stop.abort()
+    expect(await said).toBe('stopped')
+    for (let n = 0; n < 100 && !isGone; n++) await Bun.sleep(10)
+    expect(isGone).toBe(true)
+
+    make({ againMs: [60_000] })
+    const again = new AbortController()
+    answer = () => new Response(null, { status: 503 })
+    const other = databases.ask(QUESTION, again.signal)
+    await Bun.sleep(50)
+    again.abort()
+    expect(await other).toBe('stopped')
+    expect(await databases.ask(QUESTION, again.signal)).toBe('stopped')
+  })
+})

@@ -471,6 +471,8 @@ A key of the role `memory` begins with `nxm_` and names about which kinds of own
 
 A key of the role `guard` begins with `nxg_`. A program with a model of its own [has a text or a call of a tool looked at](checks-for-programs.md) with it, and does nothing else: `"guard": { "policies": ["shop"], "perMinute": 600 }`. `null` in the place of the list means every policy of the area, also later ones. It can only be made in an area with the part `organization_rules`.
 
+A key of the role `program` begins with `nxp_`. It is made [for one example](ready-code.md#a-key-for-one-example): `"program": { "package", "kind", "name", "may" }` names one workflow or one agent and what a program does with it. It can only be made in an area with the part `programs`.
+
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, the agents of the active packages with their workflows, and the kinds of owners that the memory of the area knows. `DELETE …/access-keys/<key>` ends a key at once.
 
 **A key that rested.** In an area with the part `changes_overview`, the use of a key that nobody has used for 60 days or more stands in the [record](record.md) of the area once (`key.used_again`, with the time of the use before), and under [Worth a look](audit-overview.md#in-the-runtime). It may be a key that people have forgotten.

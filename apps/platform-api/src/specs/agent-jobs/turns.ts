@@ -67,6 +67,8 @@ export interface OneQuestion {
   thinking?: SpecAgentThinking | undefined
   /** At most what is left of the job's time. */
   timeoutMs?: number | undefined
+  /** Nobody waits for this answer any more: it is stopped, and ends like one that took too long. */
+  signal?: AbortSignal | undefined
 }
 
 export interface OneReply {
@@ -125,18 +127,22 @@ export async function addJobUsage(env: Pick<AgentJobsEnv, 'db' | 'logger'>, job:
   }
 }
 
-/** Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was lost before. */
-export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { turns, lost }: { turns: string; lost: number }): () => void {
+/**
+ * Says at once and then every quarter of the time that this instance is still there, until it is told to end. `lost`: how often the job was
+ * lost before. `mark` tells this wait from the ones before and after it: the session of a job that asks several times, and the start of any
+ * other one, whose next instance joins the same session.
+ */
+export function signOfLife(env: Pick<AgentJobsEnv, 'db' | 'logger' | 'now' | 'stillThereMs'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, { mark, lost }: { mark: { turns: string } | { since: string }; lost: number }): () => void {
   const ms = env.stillThereMs ?? STILL_THERE_MS
   const queue = createJobQueue(env.db)
-  const dedupeKey = `agent-job-watchdog:${job.id}:${turns}`
+  const dedupeKey = `agent-job-watchdog:${job.id}:${'turns' in mark ? mark.turns : mark.since}`
   let isWatched = false
   let isOver = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const say = async () => {
     try {
       const runAt = new Date(env.now() + ms)
-      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, turns, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
+      await env.db.withOrg(job.orgId, async (tx) => void (isWatched ? await queue.putOff(dedupeKey, runAt, tx) : await queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId: job.id, ...mark, lost }, dedupeKey, maxAttempts: 3, runAt }, tx)), { name: 'specs.agent_jobs.sign_of_life' })
       isWatched = true
     } catch (err) {
       // the next one is soon; when the database stays away, another instance goes on, and this one hears of it (`jobWatch`)
@@ -199,12 +205,14 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     state.spentUsd += usage.costUsd
     await addJobUsage(env, job, usage)
   }
-  const askOne = async ({ prompt, model, thinking, timeoutMs: ownMs }: OneQuestion): Promise<OneReply> => {
+  const askOne = async ({ prompt, model, thinking, timeoutMs: ownMs, signal }: OneQuestion): Promise<OneReply> => {
     await place()
     let turnId: string | null = null
     let late: ReturnType<typeof setTimeout> | undefined
+    const giveUp = () => running.get(turnId ?? '')?.fail(new TurnNotAnswered('timeout', 'not_waited_for'))
     try {
       if (state.over) throw state.over
+      if (signal?.aborted) throw new TurnNotAnswered('timeout', 'not_waited_for')
       const mostUsd = shareUsd()
       if (mostUsd < LEAST_USD) throw new TurnNotAnswered('cost_limit')
       const leftMs = deadline - Date.now()
@@ -214,6 +222,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       turnId = id
       const answered = new Promise<SpecAgentJobResult>((answer, fail) => running.set(id, { answer, fail, mostUsd }))
       answered.catch(() => {})
+      signal?.addEventListener('abort', giveUp)
       if (ownMs !== undefined) late = setTimeout(() => running.get(id)?.fail(new TurnNotAnswered('timeout', 'no_answer')), timeoutMs + (env.waitPollMs ?? SILENT_MS))
       const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, timeoutMs, ...model, ...(thinking ? { thinking } : {}) }), answered])])
       turnId = null
@@ -225,6 +234,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       return { reply: result.reply, costUsd: usage.costUsd, model: usage.model ?? null }
     } finally {
       clearTimeout(late)
+      signal?.removeEventListener('abort', giveUp)
       if (turnId !== null) {
         running.delete(turnId)
         const stopped = await runner.stop(turnId).catch(() => null)

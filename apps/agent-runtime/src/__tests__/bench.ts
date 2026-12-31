@@ -28,12 +28,13 @@ import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/release
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
+import type { MakerId } from '@nexgile/agent-spec/model-makers'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -85,6 +86,7 @@ import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
+import { PROJECT_KEYS, projectLines } from '../package-tests/__tests__/project-connections.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
@@ -101,6 +103,8 @@ import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../../../../infra/dev/fake-web/searches.ts'
 import { startDocumentCompany } from '../../../../infra/dev/fake-document-company.ts'
 import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
+import { MODEL_MAKER_HOSTS } from '../../../../infra/dev/fake-model-makers/hosts.ts'
+import { startModelMakers } from '../../../../infra/dev/fake-model-makers.ts'
 import { drawnSite } from '../../../../infra/dev/fake-drawn-site.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { foundInText, JUDGED_RULE_AREAS, JUDGED_RULE_MODELS, JUDGED_RULE_PARTS, judgedRuleSettings, startRulesJudges } from './judged-bench.ts'
@@ -412,6 +416,11 @@ Object.assign(MODEL_AREAS, {
   crucible: { is: `${OWN_PROVIDERS}    twoPeople: [modelConnections]\n`, roles: '{}' },
   bloomery: { is: `${OWN_PROVIDERS}    locked: [modelConnections]\n`, roles: `{ ${MAIN_LIST} }` },
   trove: { is: OWN_PROVIDERS, roles: '{}' },
+  // the makers that are ready to choose (BLD-1): of the target picture and the way into a role, what goes wrong, what the buttons do, and one in which nobody has added anything
+  minting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  assaying: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  casting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  alloying: { is: OWN_PROVIDERS, roles: '{}' },
 })
 const THOUSAND_PROVIDERS = `  areaConnections:
     trove: { ${Array.from({ length: 1000 }, (_, i) => `provider-${String(i + 1).padStart(4, '0')}: { kind: openai-compatible, address: '${foundry.address}/v1/${i + 1}', key: none }`).join(', ')} }
@@ -508,7 +517,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -545,7 +554,7 @@ const toTryIn = (): string => [
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
-  if (area === 'visits') return visitLines(apps.url, () => true)
+  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true)
   if (area === 'newsroom') return socialLines(apps)
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
@@ -575,6 +584,9 @@ const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: 
 /** Its bases also read the made-up document systems (KBS-8), each test a library, a drive or a space of its own there. */
 const companyFolder = mkdtempSync(join(tmpdir(), 'bench-documents-'))
 const company = await startDocumentCompany({ folder: companyFolder })
+/** The makers of models that are ready to choose, under their real names (BLD-1). */
+const makersFolder = mkdtempSync(join(tmpdir(), 'made-up-makers-'))
+const modelMakers = await startModelMakers({ folder: makersFolder })
 const documentsIn = Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => `      ${name}: { kind: document_system, settings: ${JSON.stringify(settings)}, secret: { file: '${join(companyFolder, file)}' } }\n`).join('')
 // and those in which an administrator connects an account there on a page (KBS-8), one for each test
 const ACCOUNT_AREAS = ['gristmill', 'haystack', 'tileworks']
@@ -892,7 +904,7 @@ const installation = await createInstallation(
       .replace('https://sign-in.example.com', service.issuer)
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
       // the made-up document systems have their real names, and are reached through a proxy with an authority of its own
-      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}'] }\n`)
+      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }, { hosts: [${MODEL_MAKER_HOSTS.join(', ')}], proxy: '${modelMakers.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}', '${join(makersFolder, 'authority.pem')}'] }\n`)
       .replace(/^areas:\n/m, `${grpcPart(grpcPorts, certificates, { isMutual: true, programs: ['{ area: buoy, key: erp, certificate: "spiffe://acme.test/erp" }', '{ area: buoy, key: letters, certificate: letters.acme.test }'] })}telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
 await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
@@ -1323,6 +1335,27 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const wrong = facts && (await program!.runtime.store.inArea(area, (tx) => fillFacts(tx, base, map, facts, 'cora', new Date())))
     if (wrong) throw new Error(`These words do not stand in the document: ${wrong.words}`)
     if (isWaiting) await installation.owner`update knowledge_facts set state = 'draft', by_rule = false, decided_by = null, decided_at = null where area_id = ${area} and base_id = ${base}`
+    return {}
+  },
+  /** Very many facts more in a base that has its kinds and documents already: as many along each of its links, between things that nobody has named. `hub`: so many lead to one thing alone, along the first link. */
+  async manyFacts({ area, base, count, hub = 0 }: { area: string; base: string; count: number; hub?: number }) {
+    await installation.owner.begin(async (sql) => {
+      const [{ links }] = (await sql`select jsonb_array_length(links) as links from knowledge_fact_maps where area_id = ${area} and base_id = ${base}`) as [{ links: number }]
+      const things = Math.max(Math.ceil(count / links / 5), hub, 2)
+      await sql`create temp table many on commit drop as
+        select nextval(pg_get_serial_sequence('knowledge_things', 'id')) as id, k.kind->>'id' as kind, k.kind->>'title' || ' no. ' || n as name, n from knowledge_fact_maps m, jsonb_array_elements(m.kinds) k(kind), generate_series(1, ${things}::int) n where m.area_id = ${area} and m.base_id = ${base}`
+      await sql`insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value select ${area}, ${base}, id, kind, name, lower(name), replace(lower(name), ' ', ''), id, now() from many`
+      await sql`create index on many (kind, n)`
+      await sql`
+        insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
+        select ${area}, ${base}, d.ids[1 + (g.n + g.at) % cardinality(d.ids)], a.id, g.link, b.id, a.name || ' and ' || b.name || '.', 1, 'Page ' || g.n % 40, 'approved', 'cora', now(), now()
+        from (select l.link->>'id' as link, l.link->>'from' as one, l.link->>'to' as other, l.at, n, 1 + floor(random() * ${things}::int)::int as x, case when l.at = 1 and n <= ${hub}::int then null else 1 + floor(random() * ${things}::int)::int end as y
+          from knowledge_fact_maps m, jsonb_array_elements(m.links) with ordinality l(link, at), generate_series(1, ceil(${count}::numeric / ${links}::int)::int) n where m.area_id = ${area} and m.base_id = ${base}) g
+        join many a on a.kind = g.one and a.n = case when g.y is null then g.n else g.x end join many b on b.kind = g.other and b.n = coalesce(g.y, 1) and b.id <> a.id
+        cross join (select array_agg(d.id) as ids from search_documents d join knowledge_bases k on k.shelf_id = d.shelf_id where k.area_id = ${area} and k.id = ${base}) d
+        on conflict do nothing`
+    })
+    await installation.owner`analyze knowledge_facts, knowledge_things`
     return {}
   },
   /** A made-up website with so many guides beside its first page, its lists, its prices, its imprint and its contact. `isOdd`: with everything that goes wrong on real ones. */
@@ -2626,6 +2659,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { count: models.seen.length }
   },
   /** A made-up resource in Azure, another one each time, and what somebody gives to get in there with a key. `identity`: from now on the machine is somebody else there, or has other roles, until it is told nothing. */
+  /** A made-up maker of models (BLD-1): its key, its models, and why it refused requests. `what`: what its next requests get. `list`: `{ status }` in place of its list, `{ more }` models more, `{}` as before. */
+  async maker({ maker, what = [], list }: { maker: MakerId; what?: Parameters<MadeUpMakers['plan']>[1][]; list?: { status?: number; more?: number } }) {
+    const { makers, url } = modelMakers
+    makers.plan(maker, ...what)
+    if (list) await fetch(`${url}/_dev/list`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ maker, ...list }) })
+    return { key: makers.keyOf(maker), models: madeUpModelsOf(maker), address: makers.addressOf(maker), refused: makers.refused, refusedHosts: modelMakers.refused }
+  },
   async cloud({ identity }: { identity?: { name?: string; roles?: string[] } }) {
     const machine = cloud.identities[0]!
     // its name stands in the token. Its roles stand at the resource, so a token that it has already gets them too
@@ -2733,6 +2773,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Anything else that is done there: `{ command: "lock", input }`, as `do` of infra/dev/fake-apps.ts takes them. */
   async inSalesforce({ command, input = {} }: { command: string; input?: Record<string, unknown> }) {
     return (await apps.do('salesforce', command, input)) ?? {}
+  },
+  /** The same in the made-up Asana and Trello, as somebody who works there: `{ system: "trello", command: "card", input }`. */
+  async inProjects({ system, command, input = {} }: { system: 'asana' | 'trello'; command: string; input?: Record<string, unknown> }) {
+    return (await apps.do(system, command, input)) ?? {}
   },
   /** The package of a team that speaks for its company on X, YouTube, Instagram and with Instantly (#2147). `sponsor`: the person who answers for what it does there. */
   async speaksForUs({ area, sponsor }: { area: string; sponsor: string }) {
@@ -2999,6 +3043,8 @@ await embeddings.close()
 await drawing.close()
 await Promise.all([...websites.values()].map((site) => site.stop()))
 await company.close()
+await modelMakers.close()
+rmSync(makersFolder, { recursive: true, force: true })
 rmSync(companyFolder, { recursive: true, force: true })
 await collector.stop(true)
 await bookings.stop()

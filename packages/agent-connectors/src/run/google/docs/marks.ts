@@ -126,7 +126,6 @@ function chosen(same: readonly Found[], [before, after]: [string, string], was: 
   if (both.length === 1) return both[0]!
   // as many as before: nobody has put one in or taken one away
   if (was !== null && was.count === same.length && (both.length === 0 || both.includes(same[was.nth - 1]!))) return same[was.nth - 1]!
-  if (both.length > 1) return null
   const one = same.filter(({ near }) => near[0] === before || near[1] === after)
   return one.length === 1 ? one[0]! : null
 }

@@ -46,6 +46,8 @@ import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from 
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
+import { useRightsAllow } from '@/host'
+import { NoStartRight } from '@/components/NoStartRight'
 
 const NO_SKILLS: LoadedSkill[] = []
 
@@ -95,6 +97,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   isFirst?: boolean
 }) {
   const { t } = useTranslation()
+  const mayWrite = useRightsAllow('threads:sendMessage')
   const locked = !!paused || !!runningElsewhere
   const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
   const app = useOptionalAppShellContext()
@@ -375,6 +378,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
+  if (!mayWrite) return <NoStartRight />
   return (
     <form
       ref={formRef}

@@ -1463,6 +1463,7 @@ It follows these documents, read on 2026-12-31: [developers.asana.com/reference/
 | `POST /_dev/asana/jobs` | { "seconds"?: 60, "break"?: 1 }: so long a copy of a project or of a task takes, and so many of the next ones break in the middle |
 | `POST /_dev/asana/organization` | { "is": false }: the workspace is one without teams |
 | `POST /_dev/asana/team` | `{ "name": "…" }` makes a team in which nobody is yet |
+| `POST /_dev/asana/portfolios` | `{ "count": 120 }` makes so many more portfolios of Olivia |
 | `POST /_dev/asana/template` | `{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" }` makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away |
 | `POST /_dev/asana/state` | `{ "project"?: "Website", "state": "at_risk", "title": "…", "text"?: "…", "person"?: "adam" }` writes as a person how a project stands |
 | `POST /_dev/asana/project` | `{ "name": "…", "person"?: "mia", "sections"?: ["To do"], "private"?: true }` makes a project as a person |

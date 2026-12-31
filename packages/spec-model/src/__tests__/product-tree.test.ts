@@ -366,6 +366,8 @@ describe('every file counts once', () => {
 
 describe('what it will be', () => {
   const o = { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 4, model: 'strong' } as const
+  /** Until the last page is written; the rules are still compared with the code then. */
+  const written = { ...o, rates: { ...o.rates, checkMinutes: 0 } }
   test('pages, requirements, criteria, designs, time and cost follow each change', () => {
     const tree = shop()
     const all = treeEstimate(tree, o)
@@ -378,18 +380,27 @@ describe('what it will be', () => {
     expect(less.highUsd).toBeLessThan(all.highUsd)
     expect(treeEstimate(make(tree, { do: 'add', parentId: null, name: 'Gift cards', sentence: '' }), o).requirements).toBe(all.requirements + 3)
   })
-  test('the shop of the plan: 23 features of 778 files are about 160 requirements in about 50 minutes', () => {
+  test('the shop of the plan: 23 features of 778 files are about 160 requirements, written in about 50 minutes and checked in about 100', () => {
     const tree = shop(Array.from({ length: 23 }, (_, i) => ({ name: `Feature ${i}`, files: 34 })))
     const { requirements, criteria, minutes } = treeEstimate(tree, o)
     expect(requirements).toBe(161)
     expect(criteria).toBe(1_288)
-    expect(minutes).toBe(54)
+    expect(treeEstimate(tree, written).minutes).toBe(54)
+    expect(minutes).toBe(103)
   })
   test('one family takes its time, however many helpers there are; a large one is divided among them', () => {
     const parts = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Part ${i}`, requirements: 10 }))
-    const family = (n: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: parts(n - 1) }]), o).minutes
+    const family = (n: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: parts(n - 1) }]), written).minutes
     expect([family(3), family(6), family(12)]).toEqual([60, 120, 120])
-    expect(treeEstimate(shop(parts(10)), o).minutes).toBe(34)
+    expect(treeEstimate(shop(parts(10)), written).minutes).toBe(34)
+    // half of the writing goes on beside the checks, and what is left of them comes after it
+    expect(treeEstimate(shop(parts(10)), o).minutes).toBe(Math.ceil((100 / 6) * 2 + 100 * o.rates.checkMinutes - 100 / 6))
+    // without code a helper gets fewer of them, and more write at the same time (WHL-7)
+    const planned = (n: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: parts(n - 1) }]), { ...o, isNew: { pages: 0 } }).minutes
+    expect([planned(3), planned(6), planned(12)]).toEqual([60, 60, 60])
+    // a part of it never takes longer than all of it: small pages beside three large ones do not make them quicker
+    const uneven = (small: number) => treeEstimate(shop([{ name: 'All of it', requirements: 10, parts: [...parts(2), ...Array.from({ length: small }, (_, i) => ({ name: `Small ${i}`, requirements: 1 }))] }]), { ...o, isNew: { pages: 0 } }).minutes
+    expect([uneven(0), uneven(6)]).toEqual([60, 60])
   })
   test('a branch costs something however little it writes, and a page of the design too', () => {
     const { branchUsd, pageUsd } = o.factors.strong
@@ -426,9 +437,10 @@ describe('what it will be', () => {
     // what comes later has its purpose alone, and nobody thinks of how it is built
     expect(treeEstimate(tree.map((f) => (f.name === 'Returns' ? { ...f, later: true } : f)), { ...o, shared: 0, isNew: { pages: 4 } }).designs).toBe(9)
     expect(planned.highUsd).toBeGreaterThan(built.highUsd + 4 * o.rates.highUsd - 5 * o.factors.strong.pageUsd * 1.4)
-    // nobody begins before they are there
-    expect(planned.minutes).toBe(built.minutes + 4 * o.rates.minutes)
-    expect(treeEstimate(tree, { ...o, isNew: { pages: 0 } }).minutes).toBe(built.minutes)
+    // nobody begins before they are there; then more of them write at the same time than in code
+    const features = treeEstimate(tree, { ...o, isNew: { pages: 0 } }).minutes
+    expect(planned.minutes).toBe(features + 4 * o.rates.minutes)
+    expect(features).toBeLessThan(built.minutes)
     const all = familiesWithin(tree, 100, { ...o, isNew: { pages: 4 } })
     expect(all).toHaveLength(4)
     // a budget that holds a family alone does not hold it with them

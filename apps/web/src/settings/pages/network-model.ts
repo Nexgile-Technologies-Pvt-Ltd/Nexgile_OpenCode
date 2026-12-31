@@ -11,7 +11,7 @@
  * - Who may change the list: `org.update` (owners and admins); the server decides again (403 otherwise).
  * - A refused save (`validation_failed`) names each entry by `details[].path` (`body.allowedHosts.<n>`).
  */
-import { EGRESS_MAX_HOSTS, EgressHost, roleAllows, type OrgRole } from '@nexgile/platform-client'
+import { EGRESS_MAX_HOSTS, EgressHost, memberAllows, type MemberStanding } from '@nexgile/platform-client'
 import { PROVIDER_SIGN_IN_HOSTS } from '@/components/sources/provider-hosts'
 import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json'
 
@@ -166,8 +166,8 @@ export function presetListed(text: string, preset: Pick<NetworkPreset, 'hosts'>)
   return preset.hosts.every(host => listed.has(host))
 }
 
-export function networkControls(role: OrgRole): { canEdit: boolean } {
-  return { canEdit: roleAllows(role, 'org.update') }
+export function networkControls(who: MemberStanding): { canEdit: boolean } {
+  return { canEdit: memberAllows(who, 'org.update') }
 }
 
 /**

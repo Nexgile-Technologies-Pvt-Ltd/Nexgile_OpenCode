@@ -3,7 +3,7 @@
  * rights and for each thing that only people do, and the rights that the person has chosen, which stand in the address: they have to outlive the
  * sign-in that the platform may ask for before it makes a token.
  */
-import { API_TOKEN_SCOPES, STUDIO_SCOPES, type ApiTokenScopeInfo, type MemberStanding, type OrgRole, type StudioPeopleOnly, type StudioScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, STUDIO_SCOPES, type ApiTokenScopeInfo, type MemberStanding, type StudioPeopleOnly, type StudioScope } from '@nexgile/platform-client'
 import { scopeAllowed } from '../../account/tokens/token-form'
 
 export const RIGHTS: readonly (ApiTokenScopeInfo & { scope: StudioScope })[] = STUDIO_SCOPES.map((scope) => ({ ...API_TOKEN_SCOPES.find((info) => info.scope === scope)!, scope }))
@@ -35,7 +35,7 @@ const AT_FIRST: readonly StudioScope[] = ['studio:read', 'studio:write']
 const nameOf = (scope: StudioScope): string => scope.slice('studio:'.length)
 
 /** The rights that are chosen, as far as the role allows them: a token would not have the others. */
-export function chosenRights(search: string, who: OrgRole | MemberStanding): StudioScope[] {
+export function chosenRights(search: string, who: MemberStanding): StudioScope[] {
   const named = new URLSearchParams(search).get('rights')?.split(',')
   return RIGHTS.filter((right) => scopeAllowed(right, who) && (named ? named.includes(nameOf(right.scope)) : AT_FIRST.includes(right.scope))).map(({ scope }) => scope)
 }

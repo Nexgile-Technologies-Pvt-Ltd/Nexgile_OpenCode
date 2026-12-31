@@ -39,6 +39,7 @@ import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { quoteForms } from '../mcp/tools/quote-forms.ts'
+import { codeUrl, projectRepositories, type ConnectedRepository } from './agent-chat/citations.ts'
 import { documentAccess, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import type { readLiveDocument } from './collab/index.ts'
 import { checkNamedSources, SourceRefused, type CheckedSource, type NamedSource } from './requirement-sources.ts'
@@ -224,7 +225,9 @@ export async function placesOf(tx: OrgTx, userId: string, rows: readonly ThreadP
     ofProject = Boolean(project && (await effectiveRole(tx, { userId }, project)))
   }
 
-  for (const { id, other } of named) out.set(id, placeFor(other, documents, files, ofProject))
+  const repositories = ofProject && named.some((r) => r.other.type === 'code') ? await projectRepositories(tx, projectId) : new Map<string, ConnectedRepository>()
+
+  for (const { id, other } of named) out.set(id, placeFor(other, documents, files, ofProject, repositories))
   return out
 }
 
@@ -233,6 +236,7 @@ function placeFor(
   documents: ReadonlyMap<string, { name: string; projectKey: string; specSlug: string | null; kind: SpecDocumentKind; docName: string | null }>,
   files: ReadonlyMap<string, { name: string }>,
   ofProject: boolean,
+  repositories: ReadonlyMap<string, ConnectedRepository>,
 ): CommentPlace {
   const shown = { readable: true as const, type: other.type, document: null, anchor: null, fileId: null, code: null, quote: null, offer: null }
   if (other.type === 'document') {
@@ -246,7 +250,10 @@ function placeFor(
   } else if (ofProject && other.type === 'attachment') {
     return { ...shown, name: Array.from(other.name).slice(0, 400).join(''), quote: other.quote }
   } else if (ofProject && other.type === 'code') {
-    return { ...shown, name: other.path.split('/').pop()!.slice(0, 400), code: { repository: other.repository, path: other.path, line: other.line, endLine: other.endLine } }
+    // one that names no repository is in the only one that the project has
+    const repository = other.repository !== null ? repositories.get(other.repository.toLowerCase()) : repositories.size === 1 ? [...repositories.values()][0] : undefined
+    const url = repository ? codeUrl(repository, other.path, other.line, null) : null
+    return { ...shown, name: other.path.split('/').pop()!.slice(0, 400), code: { repository: other.repository, path: other.path, line: other.line, endLine: other.endLine, url } }
   }
   return { readable: false, type: other.type }
 }

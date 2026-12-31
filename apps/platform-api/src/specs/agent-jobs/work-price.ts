@@ -2,7 +2,8 @@
  * TIM-2: about what one piece of work costs by each word, said where a person chooses one.
  *
  * - What the organisation's last answers cost says it best: the middle one of those that did the same kind of work with the same model, once
- *   there are `ENOUGH`, since the connection was last changed (its price can have changed with it).
+ *   there are `ENOUGH`, since the connection was last changed (its price can have changed with it). Only the first answer of each chat: a further
+ *   one that comes soon after knows what was read, and costs a tenth of it or less.
  * - Before that: what such work takes in tokens (`SIZES`, measured with a real model on made-up projects), at the price of the model
  *   (`priceOfModel`: what somebody entered for it at the connection, or what its provider publishes).
  * - Without a price it is null for that word, and the web app says "no price known".
@@ -16,10 +17,10 @@ import { standing, type PricedOffer } from '../../modules/ai-settings/model-word
 
 /** What an answer takes: everything that it reads for the first time, what it still knows of the request before, and what it writes and thinks. */
 export const SIZES: Record<PricedWork, WorkSize> = {
-  read: { read: 45_000, cached: 150_000, written: 3_000 },
-  other: { read: 60_000, cached: 300_000, written: 6_000 },
-  check: { read: 110_000, cached: 700_000, written: 14_000 },
-  build: { read: 150_000, cached: 1_000_000, written: 25_000 },
+  read: { read: 72_000, cached: 260_000, written: 4_000 },
+  other: { read: 70_000, cached: 300_000, written: 6_500 },
+  check: { read: 100_000, cached: 650_000, written: 12_000 },
+  build: { read: 240_000, cached: 1_600_000, written: 40_000 },
 }
 /** With Recommended the helpers of long work read with the quick model: so much of the work is theirs. */
 const HELPED = 0.25
@@ -57,6 +58,7 @@ async function lastAnswers(tx: OrgTx): Promise<Map<string, number>> {
       select m.answer_model as said, m.cost_usd, m.finished_at from spec_agent_chat_messages m
       where m.org_id = ${tx.orgId} and m.role = 'agent' and m.finished_at > now() - interval '60 days'
         and m.status = 'done' and m.cost_usd > 0 and m.answer_model is not null
+        and not exists (select 1 from spec_agent_chat_messages b where b.org_id = m.org_id and b.chat_id = m.chat_id and (b.created_at, b.id) < (m.created_at, m.id) and b.role = 'agent' and b.cost_usd > 0)
       order by m.finished_at desc limit ${LAST}
     )
     select l.said ->> 'connection' as connection, l.said ->> 'model' as model, l.said ->> 'work' as work, coalesce(l.said ->> 'helpers', '') <> '' as helped,

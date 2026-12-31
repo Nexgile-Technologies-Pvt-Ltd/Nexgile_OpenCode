@@ -8,6 +8,7 @@ import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer } from '../../../authz/authorize.ts'
 import { A, log, P, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { clearGit, closeGitWorld, openGitWorld, workspaceWith } from '../../../relay/__tests__/git-world.ts'
+import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { app, call, flip, ok, switchboard } from '../../../relay/__tests__/relay-world.ts'
 import { type DeskPerson, TicketDesk } from '../../../../../../infra/dev/fake-oauth-mcp/tickets.ts'
 import { type CallRules, madeUpAt } from '../development.ts'
@@ -15,12 +16,14 @@ import { registerPersonSourceHooks } from '../hooks.ts'
 import { PersonSources, type PersonSourcesDeps } from '../service.ts'
 
 export { A, B, log, P, w } from '../../../knowledge/__tests__/sync-world.ts'
+export { bootstrapTokenOf } from '../../../relay/__tests__/git-world.ts'
 export { app, call, flip, ok } from '../../../relay/__tests__/relay-world.ts'
 
 export const FLAG = 'cloud.personal_sign_ins'
 export let desk: TicketDesk
 export let deskUrl = ''
 export let sources: PersonSources
+export let limits: MemoryRateLimitStore
 let server: import('node:http').Server
 /** Changed by a test: how addresses are called. */
 let unhook = () => {}
@@ -53,6 +56,7 @@ export async function openWorld(slug: string): Promise<void> {
   deskUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   await openGitWorld(slug, {}, () => ({
     personSources: (sources = new PersonSources(partsOf())),
+    rateLimitStore: (limits = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })),
     // the rights in a workspace are read from its rows, and not from the test's own list
     authorizer: dbAuthorizer(w.t.db),
   }))

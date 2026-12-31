@@ -8,10 +8,10 @@
  * company's directory asks there: a role given here would last until their next sign-in (modules/sso/group-roles.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { ROLE_REQUEST_AGAIN_DAYS, ROLE_REQUEST_DAYS, type OrgRole, type RoleAsk, type RoleAskResponse, type RoleRequest } from '@nexgile/platform-client'
+import { isViewOnly, type OrgRole, ROLE_REQUEST_AGAIN_DAYS, ROLE_REQUEST_DAYS, type RoleAsk, type RoleAskResponse, type RoleRequest } from '@nexgile/platform-client'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
-import type { Who } from '../../authz/own-roles.ts'
+import { isOwnerRow, isViewerRow, memberMay, type Who } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor, type Actor, type OrgStore } from '../orgs/store.ts'
 
@@ -43,7 +43,7 @@ export async function openRoleRequests(tx: OrgTx, now: Date): Promise<{ people: 
   const [row] = await tx.named('role_requests.open')<{ people: number; name: string | null; email: string | null; created_at: Date }>`
     select count(*) over ()::int as people, nullif(btrim(u.display_name), '') as name, u.primary_email::text as email, r.created_at
     from role_requests r
-    join memberships m on m.org_id = r.org_id and m.user_id = r.user_id and m.role = 'viewer' and m.role_group is null
+    join memberships m on m.org_id = r.org_id and m.user_id = r.user_id and ${isViewerRow(tx)} and m.role_group is null
     join users u on u.id = r.user_id
     where r.org_id = ${tx.orgId} and r.decided_at is null and r.expires_at > ${now}
     order by r.created_at, r.id limit 1`
@@ -77,7 +77,7 @@ export class RoleRequestStore {
   private async askOf(tx: OrgTx, userId: string): Promise<RoleAsk> {
     const [member] = await tx.named('role_requests.member')<{ role: OrgRole; role_group: string | null }>`
       select role, role_group from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-    if (member?.role !== 'viewer') return { state: 'none' }
+    if (!isViewOnly(member?.role)) return { state: 'none' }
     if (member.role_group !== null) return { state: 'group', group: member.role_group }
     const now = new Date(this.now())
     const [last] = await tx.named('role_requests.last')<{ created_at: Date; expires_at: Date; decided_at: Date | null; accepted: boolean | null }>`
@@ -95,8 +95,8 @@ export class RoleRequestStore {
   async get(tx: OrgTx, userId: string): Promise<RoleAskResponse> {
     const administrators = await tx.named('role_requests.administrators')<{ name: string }>`
       select left(btrim(u.display_name), 200) as name from memberships m join users u on u.id = m.user_id
-      where m.org_id = ${tx.orgId} and m.role in ('owner', 'admin') and btrim(coalesce(u.display_name, '')) <> ''
-      order by (m.role = 'owner') desc, m.created_at, m.user_id
+      where m.org_id = ${tx.orgId} and ${memberMay(tx, 'member.role.update')} and btrim(coalesce(u.display_name, '')) <> ''
+      order by ${isOwnerRow(tx)} desc, m.created_at, m.user_id
       limit ${ADMINISTRATORS}`
     return { ask: await this.askOf(tx, userId), administrators: administrators.map((r) => r.name) }
   }
@@ -126,7 +126,7 @@ export class RoleRequestStore {
       select r.id, r.user_id, u.primary_email::text as email, left(nullif(btrim(u.display_name), ''), 200) as name, r.note, r.created_at, r.expires_at,
         (extract(epoch from r.created_at) * 1000000)::bigint::text as us
       from role_requests r
-      join memberships m on m.org_id = r.org_id and m.user_id = r.user_id and m.role = 'viewer' and m.role_group is null
+      join memberships m on m.org_id = r.org_id and m.user_id = r.user_id and ${isViewerRow(tx)} and m.role_group is null
       join users u on u.id = r.user_id
       where r.org_id = ${tx.orgId} and r.decided_at is null and r.expires_at > ${new Date(this.now())}
         and (${after?.us ?? null}::bigint is null
@@ -158,7 +158,7 @@ export class RoleRequestStore {
     // the role is the one of now: somebody may have changed it since, or a group may give it
     const [member] = await tx.named('role_requests.member_hold')<{ role: OrgRole; role_group: string | null }>`
       select role, role_group from memberships where org_id = ${tx.orgId} and user_id = ${userId} for update`
-    if (member?.role !== 'viewer') throw new ApiError('not_found')
+    if (!isViewOnly(member?.role)) throw new ApiError('not_found')
     if (member.role_group !== null) throw new ApiError('conflict', 'Their role comes from a group of your company’s directory by now.', { details: { reason: 'role_from_group' } })
     await this.orgs.updateRole(tx, actor, caller, userId, 'editor')
     await this.decide(tx, actor, id, true)

@@ -126,7 +126,7 @@ const approvalTemplate: OwnedKind = {
   kind: 'approval_template',
   covers: [],
   // whoever only views the organisation counts for no approval: their step could never be done
-  needs: 'org_editor',
+  needs: { may: 'specs.work' },
   nobody: false,
   async owned(tx, { userId, scope, limit }) {
     if (scope.projectId) return { things: [], total: 0 }
@@ -190,7 +190,7 @@ const standardRule = columnKind({
 const studioTestSet = columnKind({
   kind: 'studio_test_set',
   covers: 'studio_test_sets.owner_id',
-  needs: 'org_admin',
+  needs: { may: 'studio.entry.approve' },
   orgWide: true,
   table: (tx) => tx.fragment`studio_test_sets`,
   owner: (tx) => tx.fragment`owner_id`,
@@ -214,7 +214,7 @@ const connection: OwnedKind = (() => {
   return {
     kind: 'connection',
     covers: ['knowledge_connections.created_by', 'org_ai_connections.created_by', 'git_installations.installed_by'],
-    needs: 'org_admin',
+    needs: ({ ref }) => ({ may: ref?.startsWith('git:') ? 'git.installation.manage' : ref === 'ai' ? 'secret.org.manage' : 'knowledge.connect' }),
     nobody: true,
     asks: 'here',
     kept: true,
@@ -245,7 +245,7 @@ const workspace: OwnedKind = (() => {
   return {
     kind: 'workspace',
     covers: ['workspaces.owner_user_id'],
-    needs: 'org_editor',
+    needs: 'workspace',
     nobody: false,
     async owned(tx, { userId, scope, limit }) {
       if (scope.projectId) return { things: [], total: 0 }
@@ -275,7 +275,7 @@ const workspace: OwnedKind = (() => {
 const codeFinding = columnKind({
   kind: 'code_finding',
   covers: 'security_findings.assignee_id',
-  needs: 'org_editor',
+  needs: { may: 'security.write' },
   orgWide: true,
   table: (tx) => tx.fragment`security_findings`,
   owner: (tx) => tx.fragment`assignee_id`,

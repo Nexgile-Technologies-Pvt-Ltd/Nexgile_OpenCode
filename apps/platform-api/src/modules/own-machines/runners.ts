@@ -3,6 +3,7 @@
  * may start on its machine, and what has to be removed on one that is away.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { memberMay } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { InOrg, LeftThere, MachineOf, MachinePresence, MachineRunners } from '../runners/machines.ts'
@@ -47,7 +48,7 @@ export class OwnMachineRunners implements MachineRunners {
     const use = (await useOf(tx, [ws.ownMachineId], ws.id)).get(ws.ownMachineId)!
     const [owner] = await tx.named('machines.owner_trusted')<{ trusted: boolean }>`
       select exists (select 1 from own_machine_people p where p.org_id = w.org_id and p.machine_id = w.own_machine_id and p.user_id = w.owner_user_id)
-        or exists (select 1 from memberships s where s.org_id = w.org_id and s.user_id = w.owner_user_id and s.role in ('owner', 'admin')) as trusted
+        or exists (select 1 from memberships s where s.org_id = w.org_id and s.user_id = w.owner_user_id and ${memberMay(tx, 'machine.manage', tx.fragment`s`)}) as trusted
       from workspaces w where w.org_id = ${tx.orgId} and w.id = ${ws.id}`
     const problem = m ? problemToRun(m, use, { size: ws.resourceClass, isTrusted: owner?.trusted === true, now: this.o.now() }) : 'removed'
     if (problem) throw this.cannot(problem)

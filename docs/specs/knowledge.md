@@ -797,7 +797,7 @@ agent are shown where they stand, marked with the reason ([below](#words-the-age
 - A file from a connected source offers **Open the original**.
 
 **Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
-answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+answers, the sources of requirements, the other place of a [flag](comments.md#flags), **Sources to check** and the results of the search lead there. The page opens
 with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
 line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
 there; in the text, the start and the end of the mark are said too.

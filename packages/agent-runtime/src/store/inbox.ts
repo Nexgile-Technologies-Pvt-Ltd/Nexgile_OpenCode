@@ -5,6 +5,7 @@
  *
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
+import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
@@ -516,19 +517,21 @@ export interface QuestionFile {
   size: number
   /** As of `FileRow`. */
   told: ToldFile | null
+  /** As of `FileRow`. */
+  reading: ReadingLevel | null
   addedAt: Date
 }
 
-export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told'> & Partial<Pick<QuestionFile, 'told'>>): Promise<void> {
+export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told' | 'reading'> & Partial<Pick<QuestionFile, 'told' | 'reading'>>): Promise<void> {
   const outsideId = outsideIdOf(f.personId)
   await sqlOf(tx)`
-    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, told, added_at)
-    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.addedAt})`
+    insert into question_files (area_id, id, question_id, person_id, outside_id, field, name, type, digest, size, told, reading, added_at)
+    values (${tx.area}, ${f.id}, ${f.questionId}, ${outsideId === null ? f.personId : OUTSIDE}, ${outsideId}, ${f.field}, ${f.name}, ${f.type}, ${f.digest}, ${f.size}, ${f.told ?? null}, ${f.reading ?? null}, ${f.addedAt})`
 }
 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
-    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, added_at as "addedAt"
+    select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, reading, added_at as "addedAt"
     from question_files where area_id = ${tx.area} and question_id = ${questionId} and state <> 'gone' order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
@@ -545,7 +548,7 @@ export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<Ans
 
 async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
   return all(await sqlOf(tx)<AnswerFile>`
-    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
+    select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.reading, f.added_at as "addedAt",
       q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and f.state <> 'gone' and ${which} order by f.added_at, f.id`)

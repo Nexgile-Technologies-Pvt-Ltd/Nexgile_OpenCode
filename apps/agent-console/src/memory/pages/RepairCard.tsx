@@ -7,7 +7,7 @@ import { useAnswer, useTexts } from '../../state/console.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import { FINDINGS, openIn, type What } from '../findings.ts'
-import { lookText } from '../health.ts'
+import { lookText, notReadText } from '../health.ts'
 import { CARD } from './AroundMemory.tsx'
 
 /** What somebody does about it. */
@@ -19,6 +19,7 @@ export function RepairCard({ area }: { area: AreaOfMe }) {
   const id = useId()
   const known = useAnswer('memory.health', { params: { area: area.id } })
   const { data } = known
+  const notRead = data && notReadText(texts, data, Date.now())
   const mayRepair = maySee({ needs: 'memory.repair' }, area.roles)
   return (
     <section aria-labelledby={id} className={CARD}>
@@ -46,6 +47,7 @@ export function RepairCard({ area }: { area: AreaOfMe }) {
               </ul>
             )}
             <p className="mt-2 text-label text-secondary">{lookText(texts, data, Date.now())}</p>
+            {notRead && <p className="mt-2 text-label text-secondary">{notRead}</p>}
           </>
         )}
       </KnownPart>

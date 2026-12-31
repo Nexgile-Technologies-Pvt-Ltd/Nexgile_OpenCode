@@ -29,6 +29,7 @@ import { handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, reset
 import { agentJobsEnv, configureAgentJobs, registerAgentJobKind, WATCHDOG_JOB } from '../../agent-jobs/service.ts'
 import { STILL_THERE_MS } from '../../agent-jobs/turns.ts'
 import { createProjectDoc } from '../../project-docs.ts'
+import { indexDocument } from '../../search/indexer.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { severalEnvOf } from '../env.ts'
 import { registerSeveralAnswersJobs, severalAnswersKind } from '../kind.ts'
@@ -240,7 +241,6 @@ describe('three models', () => {
     for (const r of [...asked('judge'), ...asked('result')]) {
       for (const name of [...MODELS, slug, 'Agent AI', 'claude', 'gpt', 'gemini']) expect(r.prompt.toLowerCase()).not.toContain(name.toLowerCase())
       expect(r.prompt).toContain('Opinion 2.')
-      expect(r.thinking).toBe('low')
     }
     // not all of them read the answers in the same order
     expect(new Set(asked('judge').map((r) => r.prompt)).size).toBeGreaterThan(1)
@@ -296,6 +296,17 @@ describe('three models', () => {
     expect(prompt).toContain('A gift card is no voucher.')
     expect(prompt).toContain('And a gift card?')
     expect(prompt).not.toContain(' open.\n')
+  })
+
+  test('a key of a source that a model wrote as a word of its sentence is no riddle for the reader: it is the link, or the name of the page', async () => {
+    const p = await newProject()
+    play((step) => (step === 'result' ? block('several-result', { ...RESULT, recommendation: 'S1 says that it stays a voucher (S1).', differ: [{ ...RESULT.differ[0]!, why: 'A never uses S1.' }], lines: { A: 'does not name S1', B: 'names S1' } }) : null))
+    const { answer, detail } = await whole(p)
+    expect(JSON.stringify(detail)).not.toMatch(/[^A-Za-z0-9]S1[^A-Za-z0-9]/)
+    expect(detail.result!.recommendation).toMatch(/^\[doc:[0-9a-f-]+\] says that it stays a voucher \[doc:[0-9a-f-]+\]\.$/)
+    expect(detail.result!.differ[0]!.why).toMatch(/^A never uses \[doc:[0-9a-f-]+\]\.$/)
+    expect(detail.answers.map((a) => a.line)).toEqual(expect.arrayContaining([`does not name “${detail.sources[0]}”`]))
+    expect(answer.text).not.toContain('S1')
   })
 
   test('the next answer of the chat knows what the models said, and the risks', async () => {
@@ -396,19 +407,67 @@ describe('when something fails', () => {
     expect((await whole(p)).answer).toMatchObject({ status: 'failed', errorCode: 'cost_limit', several: { state: 'failed', reason: 'cost_limit' } })
   })
 
-  test('a model that never answers is given up after its time, and the others do not wait for it', async () => {
+  test('two have answered: the slowest is waited for until the time of the answers is over, and is then stopped', async () => {
     const p = await newProject()
     const silent = Promise.withResolvers<void>()
-    play(async (step, model) => (step === 'answer' && model === ONE ? (await silent.promise, null) : null))
-    answerMs = 1_500
+    play(async (step, model) => {
+      if (step === 'judge') judged ||= Date.now() - began
+      return step === 'answer' && model === ONE ? (await silent.promise, null) : null
+    })
+    answerMs = 6_000
+    const began = Date.now()
+    let judged = 0
+    const stopped = () => agent.runner.calls.filter((call) => call.channel === 'specs:cancelAgentJob').length
+    const before = stopped()
     try {
       const { answer, detail } = await whole(p)
       expect(answer).toMatchObject({ status: 'done', several: { state: 'done', answered: 2, failed: 1 } })
       expect(detail.answers.find((a) => a.model === ONE)).toMatchObject({ state: 'failed', reason: 'timeout' })
+      expect(stopped() - before).toBe(1)
+      expect(asked('judge')).toHaveLength(2)
+      // not before that time, and not only when the longer one of a single answer is over (7.5 s)
+      expect(judged).toBeGreaterThanOrEqual(6_000)
+      expect(judged).toBeLessThan(7_400)
     } finally {
       silent.resolve()
       answerMs = undefined
     }
+  })
+
+  test('only one has answered: a second one is waited for a while longer, and then no more', async () => {
+    const p = await newProject()
+    const wait = Promise.withResolvers<void>()
+    // TWO comes after the time of the answers and before the end of the longer one; THREE never
+    play(async (step, model) => {
+      if (step !== 'answer' || model === ONE) return null
+      if (model === TWO) await Bun.sleep(4_400)
+      else await wait.promise
+      return null
+    })
+    answerMs = 4_000
+    try {
+      const { answer, detail } = await whole(p)
+      expect(answer).toMatchObject({ status: 'done', several: { state: 'done', answered: 2, failed: 1 } })
+      expect(Object.fromEntries(detail.answers.map((a) => [a.model, a.reason]))).toEqual({ [ONE]: null, [TWO]: null, [THREE]: 'timeout' })
+    } finally {
+      wait.resolve()
+      answerMs = undefined
+    }
+  })
+
+  test('the steps after the answers have little time: a judge thinks in its answer, the first that writes what is left before it, the next one in its answer', async () => {
+    const p = await newProject()
+    play((step, model) => (step === 'result' && model === ONE ? FAILS : null))
+    const { answer } = await whole(p)
+    expect(answer.several!.state).toBe('done')
+    const how = (step: Step) => asked(step).map((r) => [r.thinking ?? null, r.prompt.includes('`looked` is where you think before you decide')])
+    expect(how('answer')).toEqual([[null, false], [null, false], [null, false]])
+    expect(how('judge')).toEqual([['off', true], ['off', true], ['off', true]])
+    expect(how('result')).toEqual([['low', false], ['off', true]])
+    // what one step leaves of its time, the next one gets
+    expect(asked('answer')[0]!.timeoutMs).toBeGreaterThan(149_000)
+    expect(asked('judge')[0]!.timeoutMs).toBeGreaterThan(150_000)
+    expect(asked('result')[1]!.timeoutMs).toBeGreaterThan(200_000)
   })
 })
 
@@ -752,17 +811,26 @@ describe('what is said before', () => {
   test('the price learns from what the last ones cost', async () => {
     const p = await newProject()
     const { detail } = await whole(p)
-    const before = good(SeveralAnswersOffer, await offer(p, { text: QUESTION }))
+    const question = (await w.t.admin`select question_id as id from several_answers where id = ${detail.line.id}`)[0].id
+    const [server] = (await w.t.admin`select preset_id as preset from org_ai_connections where org_id = ${A} and slug = ${slug}`) as Array<{ preset: string }>
+    // each has an answer of its own: the rows of the last ones stand beside those
+    const others = await Promise.all(Array.from({ length: 6 }, async () => (await ask(await newChat(p), { several: undefined })).answer.id))
     try {
-      await w.t.admin`
-        insert into several_answers (id, org_id, project_id, message_id, question_id, state, models, max_cost_usd, counted_usd, cost_usd, ended_at)
-        select gen_random_uuid(), ${A}, ${p.id}, m.id, ${(await w.t.admin`select question_id as id from several_answers where id = ${detail.line.id}`)[0].id}, 'done', ${JSON.stringify(detail.answers.map((a) => ({ key: a.key })))}::text::jsonb, 1, 0.1, 0.2, now()
-        from (select * from spec_agent_chat_messages where org_id = ${A} and not exists (select 1 from several_answers s where s.message_id = spec_agent_chat_messages.id) limit 6) m`
-      const after = good(SeveralAnswersOffer, await offer(p, { text: QUESTION }))
-      if (before.costUsd !== null) expect(after.costUsd!).toBeGreaterThan(before.costUsd)
-      else expect(after.costUsd).toBeNull()
+      await w.t.admin`update org_ai_connections set preset_id = 'anthropic' where org_id = ${A} and slug = ${slug}`
+      await offerModels(w.t.admin, A, slug, ['claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5'], null)
+      const costs = async () => good(SeveralAnswersOffer, await offer(p, { text: QUESTION })).costUsd!
+      const before = await costs()
+      for (const [i, id] of others.entries()) {
+        await w.t.admin`
+          insert into several_answers (id, org_id, project_id, message_id, question_id, state, models, max_cost_usd, counted_usd, cost_usd, ended_at)
+          values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${id}, ${question}, 'done', ${JSON.stringify(detail.answers.map((a) => ({ key: a.key })))}::text::jsonb, 1, 0.1, 0.2, now())`
+        // one alone teaches nothing yet
+        if (i === 0) expect(await costs()).toBeCloseTo(before, 6)
+      }
+      expect((await costs()) / before).toBeCloseTo(2, 1)
     } finally {
       await w.t.admin`delete from several_answers where org_id = ${A} and counted_usd = 0.1 and cost_usd = 0.2`
+      await w.t.admin`update org_ai_connections set preset_id = ${server!.preset} where org_id = ${A} and slug = ${slug}`
     }
   })
 })
@@ -817,6 +885,33 @@ describe('who may', () => {
     await agent.settle()
     expect(asked('answer')[0]!.prompt).toContain('3 percent')
   })
+
+  test('a project with more than fits: what holds the words of the question comes first, then its own pages; the skills take no place', async () => {
+    const p = await newProject()
+    const page = (name: string, title: string, markdown: string, kind: 'product' | 'skill' = 'product') => ({ name, title, markdown: `# ${title}\n\n${markdown}`, kind })
+    const pages = [
+      // what many skills say has all words of the question
+      ...Array.from({ length: 60 }, (_, i) => page(`skill-${i}`, `Skill ${i}`, `${QUESTION} `.repeat(3), 'skill')),
+      page('long', 'Handbook of the desks', Array.from({ length: 200 }, (_, i) => `## Desk ${i + 1}\n\n${'It opens at nine and closes at five. '.repeat(10)}${i === 143 ? 'A voucher of desk 144 is paid out as a refund only by its head.' : ''}`).join('\n\n')),
+      page('deutsch', 'Regeln der Kasse', 'Gutscheine werden nie bar ausgezahlt.'),
+      page('empty', 'Nothing yet', ''),
+    ]
+    await w.t.db.withOrg(A, async (tx) => {
+      for (const { kind, name, title, markdown } of pages) {
+        const doc = await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { kind, name, title, markdown })
+        await indexDocument(tx, doc.id)
+      }
+    })
+    const { detail } = await whole(p)
+    const [prompt] = asked('answer').map((r) => r.prompt)
+    expect(prompt).toContain('A voucher of desk 144 is paid out as a refund only by its head.')
+    expect(prompt).toContain('Gutscheine werden nie bar ausgezahlt.')
+    expect(detail.sources).toEqual(expect.arrayContaining(['Handbook of the desks', 'Regeln der Kasse']))
+    expect(detail.sources.some((name: string) => name.startsWith('Skill'))).toBe(false)
+    // the page that says nothing was not left out
+    expect(detail.sources).not.toContain('Nothing yet')
+    expect(detail.sourcesLeftOut).toBe(0)
+  }, 60_000)
 
   test('the person takes all of it along, and it goes with the chat', async () => {
     const p = await newProject()

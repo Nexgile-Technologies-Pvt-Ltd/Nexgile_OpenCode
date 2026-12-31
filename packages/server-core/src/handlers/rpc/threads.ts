@@ -12,12 +12,14 @@ import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
+import { threadWorksOnSchema } from '@nexgile/shared/threads/machines'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
 import { THREAD_ASK_ANSWERS, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { HandlerDeps } from '../handler-deps'
 import { authorOf, personBehind } from '../message-author'
 import { readCardJob, readCardPr } from '../../threads/failed-checks'
@@ -60,6 +62,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_THREAD_STEP,
   RPC_CHANNELS.threads.SEND_TO_THREAD,
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
+  RPC_CHANNELS.threads.SET_THREAD_MACHINE,
+  RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -282,6 +286,9 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
     // CWK-4: only a host whose browser keeps such a session to the application
     ...(deps.threads?.triesOut ? { tryOutBrowser: () => deps.browserPaneManager ?? null } : {}),
+    // MCH-2: threads on machines of their own, or the machine of one
+    ...(deps.threads?.far ? { far: deps.threads.far } : {}),
+    ...(deps.threads?.guest ? { guest: deps.threads.guest } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 
@@ -351,7 +358,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const service = getThreadsService()
-    const state = service.getProjectState(workspace.id, projectIdOrSlug)
+    const machines = await service.machinesOffer()
+    const state = { ...service.getProjectState(workspace.id, projectIdOrSlug), ...(machines ? { machines } : {}) }
     return service.claimProject(workspace.id, state.projectId, ctx.clientId) ? state : { ...state, runningElsewhere: true }
   })
 
@@ -517,6 +525,19 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, threads } = service(workspaceId)
     return threads.setThreadProfile(id, projectIdOrSlug, threadId, profile as never)
   })
+  // MCH-2: **Works on** of a thread that did not start; null: as its workstream says
+  server.handle(RPC_CHANNELS.threads.SET_THREAD_MACHINE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, worksOn: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    const choice = worksOn == null ? null : threadWorksOnSchema.safeParse(worksOn)
+    if (choice && !choice.success) throw new Error('Unknown machine')
+    return threads.setThreadMachine(id, projectIdOrSlug, threadId, choice?.data ?? null)
+  })
+  server.handle(RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, noteId: string, isKept: unknown) => {
+    const { id, threads } = service(workspaceId)
+    threads.refuseElsewhere(id, projectIdOrSlug, ctx.clientId)
+    return threads.answerMemoryNote(id, projectIdOrSlug, threadId, noteId, isKept === true)
+  })
   server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)
     return threads.runInsights(id, projectIdOrSlug, threadId)
@@ -567,14 +588,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   })
 
   // THR-16: a PR card's switch. Only the page sends these: Merge when ready is the person's choice.
-  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
+  server.handle(RPC_CHANNELS.threads.SET_PR_SWITCH, async (ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, name: unknown, on: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     if (typeof on !== 'boolean') throw new Error('A switch is on or off')
     const watcher = getThreadsService().prWatcher
     if (name === 'watch') return watcher.setWatching(workspace.id, projectIdOrSlug, threadId, on)
-    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on)
+    if (name === 'mergeWhenReady') return watcher.setMergeWhenReady(workspace.id, projectIdOrSlug, threadId, on, personBehind(ctx.principal))
     throw new Error(`Not a pull request switch: ${String(name)}`)
   })
 
@@ -736,7 +757,8 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
       folder = { path, isGit, ...(branches ? { branches } : {}) }
     }
     const issueThreadsProblem = getThreadsService().issues.problem(project)
-    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
+    const machines = await getThreadsService().machinesOffer()
+    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.
@@ -771,7 +793,7 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
   server.handle(RPC_CHANNELS.threads.DELETE_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, entryId: string) => {
     const workspace = workspaceOf(workspaceId)
     // The workspace's owner may take out anybody's message (a password somebody pasted, say)
-    const by = ctx.principal?.role === 'owner' ? undefined : authorOf(ctx.principal)?.id
+    const by = ctx.principal && isTheirWorkspace(ctx.principal) ? undefined : authorOf(ctx.principal)?.id
     getThreadsService().coordinator.deleteMessage(workspace.id, projectIdOrSlug, entryId, by)
   })
   // Emoji reactions in the project chat: the person's own, added or taken back.

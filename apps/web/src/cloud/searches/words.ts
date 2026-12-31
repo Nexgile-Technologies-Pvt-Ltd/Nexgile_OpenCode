@@ -57,7 +57,7 @@ export function plannedWords(t: TFunction, settings: Pick<CodeSearchSettings, 'a
 }
 
 const NOT_READ_KEYS: Readonly<Record<CodeSearchNotRead, string>> = {
-  limit: 'web.searches.notRead.limit', part_limit: 'web.searches.notRead.partLimit', no_answer: 'web.searches.notRead.noAnswer', timeout: 'web.searches.notRead.timeout', too_much: 'web.searches.notRead.tooMuch',
+  limit: 'web.searches.notRead.limit', part_limit: 'web.searches.notRead.partLimit', no_answer: 'web.searches.notRead.noAnswer', timeout: 'web.searches.notRead.timeout', too_much: 'web.searches.notRead.tooMuch', too_many_files: 'web.searches.notRead.tooManyFiles', not_finished: 'web.searches.notRead.notFinished',
 }
 export const notReadKey = ({ why }: Pick<CodeSearch['notReadParts'][number], 'why'>): string => NOT_READ_KEYS[why]
 const LEFT_OUT_KEYS: Readonly<Record<CodeSearch['leftOut'][number]['why'], string>> = {

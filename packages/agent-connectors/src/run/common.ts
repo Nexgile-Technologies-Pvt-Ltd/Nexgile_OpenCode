@@ -1,6 +1,6 @@
 /** What the functions of more than one system need. */
 import { BadInput } from '../calls/fill.ts'
-import type { Json } from '../json.ts'
+import type { Json, JsonObject } from '../json.ts'
 import type { FieldType } from './fields.ts'
 
 export const isText = (value: Json | undefined): value is string => typeof value === 'string' && value.trim() !== ''
@@ -45,3 +45,6 @@ export async function versionOf(what: Json): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(what)))
   return [...new Uint8Array(digest)].slice(0, 16).map((one) => one.toString(16).padStart(2, '0')).join('')
 }
+
+/** What a look says when the function has written nothing down before its first change: nothing was sent, so the call can go out at once. */
+export const NOTHING_BEGUN = { found: [], goesOn: true } satisfies JsonObject

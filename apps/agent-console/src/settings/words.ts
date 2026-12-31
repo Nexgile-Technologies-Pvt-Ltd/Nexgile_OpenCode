@@ -1,5 +1,6 @@
 /** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
 import type { Answer } from '../api/client.ts'
+import { pageServiceTitle } from '../files/page-services.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { sizeOf } from '../ui/size.ts'
 import { visible } from '../ui/outside.ts'
@@ -29,6 +30,8 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   models: 'setting.models',
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
+  pageReading: 'setting.pageReading',
+  pageServices: 'setting.pageServices',
   parts: 'setting.parts',
   quality: 'setting.quality',
   qualityRounds: 'setting.qualityRounds',
@@ -51,7 +54,7 @@ const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[
 /** `Model “main”`. One of a newer Runtime stands there as the settings file writes it. */
 export function settingName({ t }: Pick<Texts, 't'>, name: string): string {
   const [id, ...key] = name.split('.')
-  return isNamed(name) ? t(NAMES[id!]!, { key: visible(key.join('.')) }) : visible(name)
+  return isNamed(name) ? t(NAMES[id!]!, { key: visible(id === 'pageServices' ? pageServiceTitle(key.join('.')) : key.join('.')) }) : visible(name)
 }
 
 /** For a sentence that has quotation marks around the name: `Change “Model ‘main’”`. */
@@ -93,6 +96,11 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   if (name.startsWith('memoryServices.')) {
     const { address } = value as { address?: unknown }
     if (typeof address === 'string') return visible(address)
+  }
+  if (name.startsWith('pageServices.')) {
+    const { address, place } = value as { address?: unknown; place?: Record<string, unknown> }
+    const said = typeof address === 'string' ? [address] : [place?.region ?? place?.project, place?.location].filter((part) => typeof part === 'string')
+    if (said.length > 0) return said.map((part) => visible(part as string)).join(', ')
   }
   if (name.startsWith('modelConnections.')) {
     const { address, region, project, location } = value as Partial<Record<string, unknown>>

@@ -34,12 +34,20 @@ import { actorOf, documentResource, OWN_AUDIT, traceProject, WRITES } from './ht
 import { prefixesOfOthers, type NumberedDocument } from './rule-prefixes.ts'
 import { createWrittenSuggestion, suggestionJson, suggestionsEnv, type SuggestionActor, type SuggestionRow, type SuggestionsEnv } from './suggestions.ts'
 
-/** The highest number of a prefix that a document of the project or a rule that was there once has. */
-async function highestWritten(tx: OrgTx, projectId: string, prefix: string): Promise<number> {
+/** The heading that a template shows as an example, `### REQ-BIL-001: <requirement title>`: no rule has its number yet. */
+const EXAMPLE_HEADING = '(?:^|\n)#{1,6}[ \t]+REQ-[A-Z0-9-]+[ \t]*:[ \t]*\\\\?<[^<>\n]{1,100}>[ \t]*(?=\n|$)'
+
+/**
+ * The highest number of a prefix that a document of the project or a rule that was there once has. `documentId`: the number of the example in this
+ * document's own template is still to give, to a rule of this document. In another one it waits for a rule of that one.
+ */
+async function highestWritten(tx: OrgTx, projectId: string, prefix: string, documentId: string | null = null): Promise<number> {
   const start = `REQ-${prefix}-`
   const rows = await tx.named('specs.rule_ids.highest')<{ number: number }>`
     select greatest(
-      coalesce((select max(m[1]::int) from spec_documents d cross join lateral regexp_matches(upper(d.markdown), ${`(?:^|[^A-Z0-9-])${start}([0-9]{1,6})(?![A-Z0-9-])`}::text, 'g') as m
+      coalesce((select max(m[1]::int) from spec_documents d
+                cross join lateral (select case when d.id = ${documentId}::uuid then regexp_replace(upper(d.markdown), ${EXAMPLE_HEADING}::text, '', 'g') else upper(d.markdown) end as text) t
+                cross join lateral regexp_matches(t.text, ${`(?:^|[^A-Z0-9-])${start}([0-9]{1,6})(?![A-Z0-9-])`}::text, 'g') as m
                 where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('feature', 'requirements', 'bugfix') and strpos(upper(d.markdown), ${start}::text) > 0), 0),
       coalesce((select max(substring(r.ref from '([0-9]{1,6})$')::int) from feature_rules r
                 where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and upper(r.ref) ~ ${`^${start}[0-9]{1,6}$`}::text), 0)) as number`
@@ -138,7 +146,7 @@ async function lockPrefix(tx: OrgTx, doc: Pick<NumberedDocument, 'projectId' | '
   const rows = await tx.named('specs.rule_ids.lock')<{ last: number }>`
     insert into feature_rule_prefixes as p (org_id, project_id, prefix, last_number, document_id) values (${tx.orgId}, ${doc.projectId}, ${prefix}, 0, ${doc.documentId})
     on conflict (org_id, project_id, prefix) do update set updated_at = p.updated_at returning last_number as last`
-  return Math.max(rows[0]!.last, await highestWritten(tx, doc.projectId, prefix))
+  return Math.max(rows[0]!.last, await highestWritten(tx, doc.projectId, prefix, doc.documentId))
 }
 
 /** Ids that were claimed for a text nobody ever saw (its suggestion was refused) are free again, unless later ones were given since. */

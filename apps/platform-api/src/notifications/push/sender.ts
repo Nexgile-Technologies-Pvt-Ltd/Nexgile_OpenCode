@@ -16,7 +16,7 @@
 import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { PushKind, PushPayload, PushShows } from '@nexgile/platform-client'
 import type { Authorizer } from '../../authz/authorize.ts'
-import { workspaceWriters } from '../../modules/runners/access.ts'
+import { workspacePeopleWho } from '../../modules/runners/access.ts'
 import { sessionState } from '../../modules/identity/session-expiry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
@@ -264,7 +264,7 @@ export class PushSender {
         const { workspaceId, projectSlug, threadId } = m.payload
         if (typeof workspaceId !== 'string' || typeof projectSlug !== 'string' || typeof threadId !== 'string') return null
         // the right may be gone since the press
-        const may = (await workspaceWriters(tx, workspaceId)).includes(m.userId)
+        const may = (await workspacePeopleWho(tx, workspaceId, 'cowork.approve')).includes(m.userId)
         return { ...m, waitId: m.waitId, answered: m.answered, may, thread: { orgId, workspaceId, projectSlug, threadId, userId: m.userId } }
       },
       { name: 'push.answer' },

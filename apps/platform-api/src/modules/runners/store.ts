@@ -6,9 +6,11 @@
  * clock see transitions, backoff and timeouts at the times they set.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
-import { isAgentWorkspace, type MachineKind, type OrgRole, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
+import { type CoworkRight, isAgentWorkspace, type MachineKind, type OrgRole, placeIn, type ResourceClassName, type WorkspaceAccessLevel, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceRole, type WorkspaceState } from '@nexgile/platform-client'
+import type { Who } from '../../authz/own-roles.ts'
+import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
-import { effectiveRole } from './access.ts'
+import { isOwnerPlace } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
 import { revokeInstanceCredentials } from './credentials.ts'
 
@@ -456,26 +458,23 @@ export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
   ownerDisplayName: string | null
   /** The owner left the organisation (the workspace waits for an admin's transfer). */
   ownerLeft: boolean
-  /** The caller is an organisation owner or admin (`workspace.manage`), whatever their workspace role. */
-  orgAdmin: boolean
+  /** The caller may manage every workspace (`workspace.manage`), whatever their place in this one. */
+  managesAll: boolean
   repositories: Array<{ id: string; fullName: string; removed: boolean }>
   myAccess: WorkspaceAccessLevel | null
+  /** What the caller may do in it, by their place there and their rights in the organisation (CTL-3). */
+  myRights: readonly CoworkRight[]
   /** The spec project of an agent's workspace; null when it is gone. */
   project: { id: string; key: string; name: string } | null
   /** MCH-9: the machine of the organisation on which it lies; null: our cloud. */
   machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null } | null
 }
 
-const ADMIN_ROLES: readonly OrgRole[] = ['owner', 'admin']
+const managesAll = (who: Who): boolean => memberAllows(who, 'workspace.manage')
 
-/**
- * The caller's access to a workspace: their workspace role (an `editor` who is an organisation `viewer` counts as
- * `viewer`, access.ts), else `manage` for an organisation owner or admin.
- */
-export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole: OrgRole): WorkspaceAccessLevel | null {
-  const own = effectiveRole(role, orgRole)
-  if (own) return own
-  return ADMIN_ROLES.includes(orgRole) ? 'manage' : null
+/** The caller's access to a workspace: their place in it (`placeIn`), else `manage` for whoever may manage every workspace. */
+export function accessLevel(role: WorkspaceRole | null, who: Standing): WorkspaceAccessLevel | null {
+  return placeIn(role, who)?.role ?? (managesAll(who) ? 'manage' : null)
 }
 
 type RawView = Omit<RawWorkspace, 'kind'> & {
@@ -484,22 +483,24 @@ type RawView = Omit<RawWorkspace, 'kind'> & {
   owner_display_name: string | null
   owner_member: boolean
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
-  my_role: 'owner' | 'editor' | 'viewer' | null
+  my_role: WorkspaceRole | null
   project: { id: string; key: string; name: string } | null
   machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null } | null
   us: string
 }
 
-function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
+function viewOf(r: RawView, who: Standing): WorkspaceView {
+  const isAgents = isAgentWorkspace(r.kind)
   return {
     ...workspaceOf(r),
     kind: r.kind,
     personal: r.personal,
     ownerDisplayName: r.owner_display_name,
     ownerLeft: !r.owner_member,
-    orgAdmin: ADMIN_ROLES.includes(orgRole),
+    managesAll: managesAll(who),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
-    myAccess: isAgentWorkspace(r.kind) ? (ADMIN_ROLES.includes(orgRole) ? 'manage' : null) : accessLevel(r.my_role, orgRole),
+    myAccess: accessLevel(isAgents ? null : r.my_role, who),
+    myRights: isAgents ? [] : (placeIn(r.my_role, who)?.rights ?? []),
     project: r.project,
     machine: r.machine && {
       id: r.machine.id, name: r.machine.name, isLinked: r.machine.linked, seenAt: r.machine.seen === null ? null : new Date(r.machine.seen), removedAt: r.machine.removed === null ? null : new Date(r.machine.removed),
@@ -534,14 +535,14 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
   const rows = await tx.named('runners.personal_workspace')<{ id: string }>`
     select w.id from workspaces w
     where w.org_id = ${tx.orgId} and w.owner_user_id = ${userId} and w.kind = 'interactive'
-      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and a.role = 'owner')
+      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
       and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and ${personalOf(tx)}
     order by w.created_at, w.id limit 1`
   return rows[0]?.id ?? null
 }
 
 /** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, it is deleted, or it is the machine of a build or of a thread, which is no workspace for anybody). */
-export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
+export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, who: Standing): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, '0' as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
@@ -551,13 +552,13 @@ export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: st
       ${projectOf(tx)} as project, ${machineOf(tx)} as machine
     from workspaces w left join users u on u.id = w.owner_user_id
     where w.id = ${workspaceId} and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')`
-  return rows[0] ? viewOf(rows[0], orgRole) : null
+  return rows[0] ? viewOf(rows[0], who) : null
 }
 
-/** Which of these workspaces this person can open: their own, one they were added to, or any for the organisation's owners and admins. */
-export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], viewerId: string, orgRole: OrgRole): Promise<Set<string>> {
+/** Which of these workspaces this person can open: their own, one they were added to, or any for whoever may manage them all. */
+export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], viewerId: string, who: Standing): Promise<Set<string>> {
   if (ids.length === 0) return new Set()
-  const all = ADMIN_ROLES.includes(orgRole)
+  const all = managesAll(who)
   const rows = await tx.named('runners.workspaces_openable')<{ id: string }>`
     select w.id from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...new Set(ids)]}::uuid[]) and w.state <> 'deleted' and w.kind not in ('environment_build', 'thread')
       and (${all} or (w.kind = 'interactive' and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId})))`
@@ -565,14 +566,14 @@ export async function openableWorkspaces(tx: OrgTx, ids: readonly string[], view
 }
 
 /**
- * One page of workspaces of a kind, newest first. Organisation owners and admins see every workspace; others see
+ * One page of workspaces of a kind, newest first. Whoever may manage them all sees every workspace; others see
  * those they own or were added to.
  */
 export async function listWorkspaceViews(
   tx: OrgTx,
-  q: { kind: WorkspaceKind; viewerId: string; orgRole: OrgRole; limit: number; cursor: Cursor | null },
+  q: { kind: WorkspaceKind; viewerId: string; who: Standing; limit: number; cursor: Cursor | null },
 ): Promise<{ items: WorkspaceView[]; nextCursor: string | null }> {
-  const all = ADMIN_ROLES.includes(q.orgRole)
+  const all = managesAll(q.who)
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
@@ -592,7 +593,7 @@ export async function listWorkspaceViews(
   const more = rows.length > q.limit
   const items = rows.slice(0, q.limit)
   const last = items[items.length - 1]
-  return { items: items.map((r) => viewOf(r, q.orgRole)), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
+  return { items: items.map((r) => viewOf(r, q.who)), nextCursor: more && last ? encodeCursor(last.us, last.id) : null }
 }
 
 /** The organisation's repositories among `ids` (removed ones too): what a create may attach. */

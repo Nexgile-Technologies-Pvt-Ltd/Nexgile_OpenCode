@@ -133,11 +133,16 @@ export interface NearRule {
   weigh(text: string): number;
   /** Whether a text says already what was decided. */
   saysNew(text: string): boolean;
+  /** The words of a near text that only the rule of before has, as they stand there: it may still tell it. To be asked once everything was read. */
+  oldWords(text: string): string[];
 }
 
 /** A word of the rule tells enough by itself while at most so many sentences have it, or one of so many. */
 const FEW_SENTENCES = 12;
 const FEW_OF = 200;
+/** An old word that so many sentences have, or one of so many, is said of anything: "next", "only". One page can be full of a word that matters. */
+const OLD_SENTENCES = 40;
+const OLD_OF = 40;
 
 /** Whether a quotation begins in it and does not end. */
 function isOpenQuote(text: string): boolean {
@@ -148,11 +153,15 @@ function isOpenQuote(text: string): boolean {
   return count('"') % 2 === 1 || opens > closes || count('«') > count('»');
 }
 
-export function nearRule(rule: { text: string; now?: string | undefined }): NearRule {
+/** `also`: what else was decided. A word that it brings is no old one. */
+export function nearRule(rule: { text: string; now?: string | undefined }, { also = [] }: { also?: readonly string[] } = {}): NearRule {
   const words = wordsOfRule(rule.text);
   const kept = rule.now === undefined || rule.now === rule.text ? words : wordsOfRule(rule.now);
   const count = words.map(() => 0);
   const now = rule.now === undefined ? null : stemsIn(rule.now);
+  const alsoSaid = wordsOfRule(also.join('\n'));
+  // of a rule that is gone every word would be an old one
+  const isOld = words.map((w) => rule.now !== undefined && !has(kept, w) && !has(alsoSaid, w));
   let sentences = 0;
   const sharedBy = (text: string): number[] => {
     const own = wordsOfRule(text);
@@ -191,7 +200,19 @@ export function nearRule(rule: { text: string; now?: string | undefined }): Near
     },
     weigh: (text) => sharedBy(text).reduce((sum, i) => sum + Math.log((sentences + 1) / (count[i]! + 0.5) + 1) * (has(kept, words[i]!) ? 1 : 2), 0),
     saysNew: (text) => now !== null && likeness(now, stemsIn(splitRuleRef(text).rest)) >= 0.95,
+    oldWords(text) {
+      if (!isEnough(sharedBy(text))) return [];
+      const old = words.filter((_, i) => isOld[i] && count[i]! <= Math.max(OLD_SENTENCES, sentences / OLD_OF));
+      return old.length === 0 ? [] : saidIn(text, old);
+    },
   };
+}
+
+/** The words of a text that are one of these stems, as they stand there, each once. */
+function saidIn(text: string, stems: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(/\p{L}[\p{L}\p{M}]*/gu)) for (const word of CJK.test(run) ? wordsOfRule(run) : [run]) if (has(stems, CJK.test(run) ? word : stemOf(run))) out.add(word);
+  return [...out];
 }
 
 /** What each of several rules has nearest, in turn: a rule with many sentences leaves room for the others. Each thing once. */

@@ -22,6 +22,7 @@
 import type { Db } from '@nexgile/db'
 import { SSO_SAML_CERTIFICATE_MIN_DAYS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { orgOwners } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -30,7 +31,7 @@ import { checkDomain, decryptDomainToken, type SsoServices } from './service.ts'
 import { clearExpiredTests, getProvider, orgsWithExpiredTests } from './providers-store.ts'
 import { lastCertificate } from './saml.ts'
 import { deleteExpiredAssertions, samlProvidersToCheck } from './saml-store.ts'
-import { getDomain, markLapsed, ownersOf, recordFound, recordMissing } from './store.ts'
+import { getDomain, markLapsed, recordFound, recordMissing } from './store.ts'
 
 export const CLEANUP_JOB = 'sso.cleanup'
 export const DOMAINS_RECHECK_JOB = 'sso.domains.recheck'
@@ -104,7 +105,7 @@ export async function recheckDomain(deps: SsoJobDeps & { db: Db; now: () => Date
         },
         tx,
       )
-      const owners = await ownersOf(tx)
+      const owners = await orgOwners(tx, tx.orgId)
       if (owners.length > 0 && deps.notifier) {
         await deps.notifier.notify(tx, {
           type: 'sso.domain_lapsed',
@@ -147,7 +148,7 @@ export async function checkCertificates(deps: SsoJobDeps & { db: Db; now: () => 
         if (!cert || days === null) return 0
         const warnings = { ...row.samlCertificateWarnings, [cert.fingerprint]: days }
         await tx.named('sso.certificates.warned')`update org_identity_providers set saml_certificate_warnings = ${warnings}::jsonb where org_id = ${tx.orgId} and id = ${row.id}`
-        const owners = await ownersOf(tx)
+        const owners = await orgOwners(tx, tx.orgId)
         if (owners.length > 0 && deps.notifier) {
           await deps.notifier.notify(tx, {
             type: 'sso.certificate_expiring',

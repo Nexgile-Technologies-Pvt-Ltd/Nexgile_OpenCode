@@ -9,7 +9,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
+import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
+import { isStrictEars } from '@nexgile/spec-model/ears'
+import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { changedRuleId, replaceRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { commentPlaceOf, flagQuoteOf, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
@@ -77,6 +79,15 @@ const quoteOf = (flag: NamedFlag, now: (text: string) => string): string | null 
   return quote === undefined ? null : now(quote)
 }
 
+/** DPH-4: the text of an answer that adds a whole criterion after another one begins a line of its own: in the line of the other it would be one criterion with two rules. */
+function addedText(answer: { side?: string | undefined; change: string; text?: string | undefined }, at: Pick<SourceAnchor, 'kind'>): string {
+  const text = answer.text ?? ''
+  const line = text.trim().replace(/^(?:\d{1,3}[.)]|[-*])\s+/, '')
+  if (answer.change !== 'insert' || answer.side === 'there' || at.kind !== 'criterion' || line.includes('\n')) return text
+  const language = criterionLanguage(line)
+  return language !== null && isStrictEars(line, language) ? `\n${line}` : text
+}
+
 /** Whether lines that a rule of the same call rests on hold these: they were compared with the file for it. */
 const isCovered = (other: { repository?: string | undefined; path?: string | undefined; line?: number | undefined; endLine?: number | undefined }, evidence: readonly NamedEvidence[]) =>
   evidence.some((e) => e.path === other.path && (!other.repository || !e.repository || e.repository === other.repository) && other.line !== undefined && e.lineFrom <= other.line && (e.lineTo ?? e.lineFrom) >= (other.endLine ?? other.line))
@@ -134,7 +145,13 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
         return null
       }
       const quote = flagQuoteOf(flag)
-      if (quote === undefined) return found
+      if (quote === undefined) {
+        // DPH-4: what an answer adds follows the line of the flag then, and that of a requirement its last criterion
+        if (found.kind === 'criterion' || found.isLine || !flag.answers?.some((a) => a.side !== 'there' && a.change === 'insert')) return found
+        const last = found.kind === 'requirement' ? anchors.findLast((a) => a.kind === 'criterion' && a.line > found.line && a.line <= found.endLine) : undefined
+        if (!last) wrong.push({ index, problem: `its answers add words, and ${found.id} is a heading: name in at the criterion that they follow, or words of the text in quote.` })
+        return last ?? found
+      }
       if (!holdsQuote(textUnder(markdown, found), now(quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
       else if (found.kind === 'heading' && !holdsQuote(found.text, now(quote))) {
         // words that a rule says are flagged at the rule: over a whole section nobody sees which "50" is meant
@@ -159,7 +176,7 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
       flags: flags
         .flatMap((flag, index): ProposalFlag[] => isWrong.has(index) ? [] : [{
           anchor: stands[index]!.id, anchorText: stands[index]!.text, quote: quoteOf(flag, now), kind: flag.kind, says: now(flag.says), wrote: now(flag.wrote ?? ''), question: now(flag.question),
-          answers: (flag.answers ?? []).map((a) => ({ title: now(a.title), pro: now(a.pro ?? ''), con: now(a.con ?? ''), side: a.side ?? 'here', change: a.change, text: now(a.text ?? '') })),
+          answers: (flag.answers ?? []).map((a) => ({ title: now(a.title), pro: now(a.pro ?? ''), con: now(a.con ?? ''), side: a.side ?? 'here', change: a.change, text: now(addedText(a, stands[index]!)) })),
           recommended: flag.recommended ?? null, other: kept[index]!,
         }])
         .toSorted((a, b) => (order.get(a.anchor) ?? 0) - (order.get(b.anchor) ?? 0)),

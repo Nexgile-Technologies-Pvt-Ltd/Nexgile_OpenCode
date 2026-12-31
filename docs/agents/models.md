@@ -402,6 +402,22 @@ With the parts `models` and [`settings`](area-settings.md) an administrator of t
 | Amazon Bedrock | A Bedrock key, the role of the machine, or an access key |
 | Google Vertex AI | The identity of the machine, or a service account |
 | OpenAI, or a server that answers in the same way | A key, or none |
+| [Eleven makers](#makers-that-are-ready-to-choose), such as Google Gemini, Groq or Mistral | A key. A server of your own can ask for none |
+
+#### Add a provider
+
+The link **+ Add a provider** opens a page of its own (`areas/<area>/models/add`). Choose who makes the model, and the rest is filled in: the address, the way to sign in, and where you find the key.
+
+1. **Choose a maker.** Each of the [makers that are ready to choose](#makers-that-are-ready-to-choose) has its place there. The page says what its interface can and cannot do, which limits it has, where your texts go, how long the maker keeps them and whether it learns from them. Each of these has a link to the page of the maker and the day on which we read it. A maker that the [rules of the organization](content-rules.md#makers-and-places-that-get-no-text) forbid says so on its card, and there is no field for a key.
+2. **Choose where it runs,** when there is more than one place: only in the EU, only in the USA, an endpoint or a server of your own.
+3. **Enter the key and press Test.** The Runtime asks the maker which models it has. For each one the page shows how much it reads at once, its price for a million tokens in and out, and marks such as "for tries only", "calls no tools" or "ends on 12 Jan 2027". Then the cheapest model that calls tools gets the five questions of [the test](#the-test-of-a-model). Test others in the same way.
+4. **Press Add this provider,** with a name and a reason. Until then nothing is saved. The key is in no address, and it is gone when you leave the page.
+
+Sizes and prices come from our own list, and the page says from which day. A price that is older than 90 days is marked, and one that we do not have says "price not known". Where the maker itself names another price today, both stand there. A maker that gives no list, such as many servers of one's own, leads to the models that our list has for it, and you type the name of another one.
+
+After that the page **Its models** (`areas/<area>/models/of/<provider>`) has the same list, with the key that is stored. The link stands on the card of each provider. There you test a model and take it into a role with its size and its price.
+
+Azure, Google Vertex AI, Amazon Bedrock, Anthropic and any other server that answers like OpenAI need more than a key. **Fill it in by hand** has a form for them.
 
 **A key is typed once.** Before anything is saved, the Runtime looks whether it can be one: whole, for this kind of provider, a certificate with its own private key that has not ended. Then it is stored [encrypted](secrets.md), under `model:<name>` of the area. No page, no route, no log and no message shows it again. A new key takes the place of the old one, which is deleted, and what was tested with the old one counts no more. A key goes to the address for which somebody gave it and to no other: when the address or the way to sign in changes, the key is deleted, and somebody gives the new one.
 
@@ -442,7 +458,7 @@ models:
       main: { connection: azure-eu, model: large, prices: { input: "3.00", output: "15.00" } }
 ```
 
-A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away.
+A program of an administrator that is signed in as a person has the same steps: `GET` and `PUT /api/v1/areas/{area}/models/connections/{connection}`, `PUT …/key` for a key alone, and `POST …/settings/modelConnections.{connection}/back` with `"to": 0` to take it away. `POST …/models/look` asks a maker for its models before anything is saved, `POST …/models/try-unsaved` tests one of them, and `POST …/models/connections/{connection}/look` asks one that is there. These three save nothing and answer nobody but an administrator.
 
 ### What the area knows about a model
 

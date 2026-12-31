@@ -10,7 +10,7 @@
  * Payloads are ids; logs never hold a text or a login.
  */
 import { createJobQueue, type Db } from '@nexgile/db'
-import { roleAllows } from '@nexgile/platform-client'
+import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
@@ -93,7 +93,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'jobId'>, orgId: str
     return 'not_linked'
   }
   // the same right as the button needs (reviews.findings.fix)
-  if (!roleAllows(person.role, 'workspace.create')) {
+  if (!memberAllows(person.who, 'workspace.create')) {
     await refuse('You may only read in this organisation of Nexgile: ask somebody who may work there')
     return 'refused'
   }

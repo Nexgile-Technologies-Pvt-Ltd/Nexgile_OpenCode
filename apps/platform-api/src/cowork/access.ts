@@ -17,10 +17,11 @@
  * docs/security/cowork-specs-access.md says what this protects against.
  */
 import { asReader, type Db, type OrgTx } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { ownsIt } from '@nexgile/platform-client'
 import { SPECS_ACCESS_PROJECTS_MAX, type RunnerSpecsProject } from '@nexgile/platform-client/internal'
+import { standingIn, type Who } from '../authz/own-roles.ts'
 import type { FlagService } from '../flags/flags.ts'
-import { memberRoleOf, workspaceRoleFor } from '../modules/runners/access.ts'
+import { placeFor } from '../modules/runners/access.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 
 export const COWORK_SPECS_FLAG = 'specs.cowork_connected' as const
@@ -47,9 +48,9 @@ export async function offBy(flags: CoworkDeps['flags'], tx: OrgTx, userId: strin
 
 /** Whether a runner may ask for something as this person: see the head of this file. */
 export async function worksHere(tx: OrgTx, workspaceId: string, userId: string, now: Date): Promise<boolean> {
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
-  if (role === null) return false
-  if (role === 'owner') return true
+  const place = await placeFor(tx, workspaceId, userId)
+  if (place === null) return false
+  if (ownsIt(place)) return true
   const since = new Date(now.getTime() - COWORK_PRESENCE_HOURS * 3_600_000)
   const [row] = await tx.named('cowork.present')<{ present: boolean }>`
     select exists (
@@ -65,7 +66,7 @@ export async function worksHere(tx: OrgTx, workspaceId: string, userId: string, 
 }
 
 /** The live projects that a repository of the workspace is connected to and that the person can open, in the order of its repositories. */
-export async function projectsOfWorkspace(tx: OrgTx, workspaceId: string, userId: string, orgRole: OrgRole, orgSlug: string): Promise<RunnerSpecsProject[]> {
+export async function projectsOfWorkspace(tx: OrgTx, workspaceId: string, userId: string, who: Who, orgSlug: string): Promise<RunnerSpecsProject[]> {
   const rows = await tx.named('cowork.projects')<{ id: string; key: string; name: string; repositories: string[] }>`
     select p.id, p.key, p.name, array_agg(r.full_name order by wr.position) as repositories
     from workspace_repositories wr
@@ -73,7 +74,7 @@ export async function projectsOfWorkspace(tx: OrgTx, workspaceId: string, userId
       join spec_project_repositories c on c.org_id = wr.org_id and c.git_repository_id = wr.repository_id
       join spec_projects p on p.id = c.project_id and p.org_id = c.org_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and ${viewableProjectCondition(tx, orgRole)}
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and ${viewableProjectCondition(tx, who)}
     group by p.id, p.key, p.name, p.created_at
     order by min(wr.position), p.created_at, p.id
     limit ${SPECS_ACCESS_PROJECTS_MAX}`
@@ -100,10 +101,10 @@ export async function specsOfWorkspace(deps: CoworkDeps, who: { orgId: string; w
       who.orgId,
       async (tx) => {
         if (!(await worksHere(tx, who.workspaceId, who.userId, now))) return NOTHING
-        const orgRole = await memberRoleOf(tx, who.userId)
+        const member = await standingIn(tx, who.userId)
         const [org] = await tx.named('cowork.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId} and deleted_at is null and suspended_at is null`
-        if (!orgRole || !org) return NOTHING
-        const projects = await projectsOfWorkspace(tx, who.workspaceId, who.userId, orgRole, org.slug)
+        if (!member || !org) return NOTHING
+        const projects = await projectsOfWorkspace(tx, who.workspaceId, who.userId, member, org.slug)
         if (projects.length === 0) return NOTHING
         const off = await offBy(deps.flags, tx, who.userId)
         return off ? { state: 'off' as const, offBy: off, projects: [] } : { state: 'on' as const, offBy: null, projects }
@@ -132,7 +133,7 @@ export async function coworkCall(deps: CoworkDeps, bound: { orgId: string; works
     async (tx) => {
       const off = await offBy(deps.flags, tx, userId)
       if (off) return SWITCHED_OFF[off]
-      return (await workspaceRoleFor(tx, bound.workspaceId, userId)) === null ? 'The person of this session is no longer in this workspace, so nothing of their projects can be read from it.' : null
+      return (await placeFor(tx, bound.workspaceId, userId)) === null ? 'The person of this session is no longer in this workspace, so nothing of their projects can be read from it.' : null
     },
     { userId, name: 'cowork.call' },
   )

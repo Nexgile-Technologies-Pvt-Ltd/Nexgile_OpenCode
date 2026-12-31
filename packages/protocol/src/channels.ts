@@ -1029,6 +1029,18 @@ export const RPC_CHANNELS = {
     // (PreviewLinkArgs) → PreviewLinkResult: the address in the text of the thread's pull request
     LINK: 'previews:link',
   },
+  /**
+   * Chats that move here from a person's computer (CLI-5); answered only by a cloud runner and called only by platform-api's
+   * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
+   */
+  chatMoves: {
+    // (ChatMovesPrepareArgs) → ChatMovesPrepareResult: which commits of the chat's folders the workspace has
+    PREPARE: 'chatMoves:prepare',
+    // (ChatMovesTakeArgs) → ChatMovesTakeResult: makes the chat, once for each move
+    TAKE: 'chatMoves:take',
+    // (ChatMovesDropArgs) → ChatMovesDropResult: takes away what a move that did not end has made
+    DROP: 'chatMoves:drop',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',
@@ -1160,6 +1172,7 @@ export const RPC_CHANNELS = {
     RESET: 'containers:reset',
     ADD_PACKAGES: 'containers:add-packages',
     REMOVE_PACKAGES: 'containers:remove-packages',
+    RESET_PACKAGES: 'containers:reset-packages',
     STATE_CHANGED: 'containers:state-changed',
   },
   /** Cookie import into the built-in browser (issue #74) */
@@ -1418,6 +1431,9 @@ export const RPC_CHANNELS = {
     GET_THREAD_STEP: 'threads:getThreadStep',
     SEND_TO_THREAD: 'threads:sendToThread',
     SET_THREAD_PROFILE: 'threads:setThreadProfile',
+    /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
+    SET_THREAD_MACHINE: 'threads:setThreadMachine',
+    ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1662,6 +1678,26 @@ export const RPC_CHANNELS = {
     GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
   },
   /**
+   * A chat of this computer goes on in a cloud workspace (CLI-5: shared `chat-moves/to-cloud.ts`). Local only: the folder,
+   * its Git and the cloud account are on this computer.
+   */
+  chatToCloud: {
+    /** () → MoveOverview: whether it is offered, and the moves that are under way */
+    GET_OVERVIEW: 'chatToCloud:getOverview',
+    /** (workspaceId, sessionId) → MoveLook | { problem }: what goes along, without sending anything */
+    LOOK: 'chatToCloud:look',
+    /** (workspaceId, sessionId) → MoveTargets: the workspaces it can go to */
+    GET_TARGETS: 'chatToCloud:getTargets',
+    /** (MoveRequest) → MoveUnderWay */
+    SEND: 'chatToCloud:send',
+    /** (id) → MoveUnderWay | null: tries again where it stopped */
+    GO_ON: 'chatToCloud:goOn',
+    /** (id) → MoveUnderWay | null: null when nothing of it is left; otherwise the chat is there already */
+    STOP: 'chatToCloud:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToCloud:changed',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */
@@ -1749,6 +1785,9 @@ const MODEL_ANSWER_TIMEOUT_MS = 130_000
 /** How long a request may wait for a worktree of a large repository. */
 const WORKTREE_TIMEOUT_MS = 390_000
 
+/** What a workspace and the machine of a thread ask each other (MCH-2): longer than the longest wait that the platform lets them name. */
+const THREAD_LINE_TIMEOUT_MS = 6 * 60_000
+
 /**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
@@ -1756,6 +1795,9 @@ const WORKTREE_TIMEOUT_MS = 390_000
  * the person ({@link USER_DIALOG_TIMEOUT_MS}).
  */
 export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  // MCH-2: whoever asks says how long they wait for the answer
+  [RPC_CHANNELS.machine.THREAD]: THREAD_LINE_TIMEOUT_MS,
+  [RPC_CHANNELS.machine.HOME]: THREAD_LINE_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.OPEN_FOLDER]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_TEXT_FILE]: USER_DIALOG_TIMEOUT_MS,
   [RPC_CHANNELS.dialog.SAVE_PDF_FILE]: USER_DIALOG_TIMEOUT_MS,

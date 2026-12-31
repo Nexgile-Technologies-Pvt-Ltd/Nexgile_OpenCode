@@ -29,6 +29,22 @@ const TIDY_UP = 'workflows/tidy-up.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
+/** The rule with a variant for Austria: its own border, and what the basis said there before. */
+const byCountry = (small: string, large: string, before: string): Example['changes'] => [
+  swap(REFUND_RULE, '    status: { type: string, enum: [open, paid, refunded] }', '    status: { type: string, enum: [open, paid, refunded] }\n    country: { type: string }'),
+  swap(REFUND_RULE, 'state: approved\nsource: { kind: document, ref: refund-policy.pdf, place: page 2', `  variants:
+    by: country
+    of:
+      - id: austria
+        title: Austria
+        values: [AT]
+        cells:
+          paid: { when: { amount: { ${small} } }, basis: { when: { amount: { at_most: "${before}" } } } }
+          too-much: { when: { amount: { ${large} } } }
+        state: approved
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2`),
+]
 const LEAD = 'agents/lead.yaml'
 const CLERK = 'agents/clerk.yaml'
 const WRITE_NOTE = 'ontology/actions/write-note.yaml'
@@ -653,6 +669,16 @@ deadline`)),
     repair: [swap(REFUND_RULE, `    - id: paid
       when: { status: paid }`, `    - id: paid
       when: { status: paid, amount: { at_most: "5000.00" } }`)],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'only-in-one-variant', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.too-much' },
+    changes: byCountry('at_most: "300.00"', 'more: "200.00"', '5000.00'),
+    repair: [swap(REFUND_RULE, 'more: "200.00"', 'more: "300.00"')],
+  },
+  {
+    code: 'VARIANT_HOLDS_AGAINST_CHANGE', name: 'the-basis-has-another-border-now', base: 'refund', at: { file: REFUND_RULE, path: 'table.variants.of[0].cells.paid.when.amount' },
+    changes: byCountry('at_most: "300.00"', 'more: "300.00"', '4000.00'),
+    repair: [swap(REFUND_RULE, 'basis: { when: { amount: { at_most: "4000.00" } } }', 'basis: { when: { amount: { at_most: "5000.00" } } }')],
   },
   // --- rights ---
   {

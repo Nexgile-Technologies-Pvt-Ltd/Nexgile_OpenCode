@@ -15,6 +15,7 @@ Everything here was tried with made-up programs on one machine, among them one w
 | Do something when a run is over, and your program does not run all the time | [A webhook](#a-call-when-something-happens) |
 | Hear of one run alone, at an address that only this start knows | [A webhook in the start](#an-address-in-the-start-of-a-run) |
 | Have a text or a call of a tool looked at, for a program with a model of its own | [Checks for programs](checks-for-programs.md) |
+| Call one agent or one workflow, with a key that can do this one thing, or use it as a tool over MCP | [Ready code](ready-code.md) |
 | Speak gRPC, with a certificate on both sides | [The gRPC interface](grpc.md): the same calls, rights and record |
 | Follow a task that your agent has given to one of ours over A2A | [The ways of that protocol](asked-by-others.md#waiting-for-the-end) |
 

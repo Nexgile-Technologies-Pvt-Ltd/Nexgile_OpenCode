@@ -28,6 +28,7 @@ import { conversationRoutes } from './conversations.ts'
 import { sheetRoutes } from './sheets.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
+import { readyCodeRoutes } from './ready-code.ts'
 import { filePageRoutes } from './file-pages.ts'
 import { fileVersionRoutes } from './file-versions.ts'
 import { areaFileRoutes } from './area-files.ts'
@@ -58,6 +59,7 @@ import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
+import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
 import { myConnectionRoutes } from './my-connections.ts'
@@ -182,6 +184,7 @@ export const ROUTES: readonly Route[] = [
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
+  ...modelMakerRoutes,
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
@@ -213,4 +216,5 @@ export const ROUTES: readonly Route[] = [
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,
+  ...readyCodeRoutes,
 ]

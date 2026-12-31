@@ -165,6 +165,8 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
   hrefOf(key: StudioMapKey): string
   /** Where the table of a rule can be tried and changed. */
   tableHref?: string
+  /** Better texts for this call of a service (TOL-3). */
+  textsHref?: string
   /** The tables and numbers beside it. Missing while that part of Studio is off: then an entry looks as any other. */
   asked?: StudioAsked | null
   /** What people said about answers with it that were not right. */
@@ -179,7 +181,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
   const { t } = useTranslation()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
@@ -325,6 +327,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {!hasFailed && checks}
         {isDrawn && checkNow}
         <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
+        {textsHref && <p><ShellLink href={textsHref} className={LINK} data-entry-texts="">{t('studio.map.texts.openOne')}</ShellLink></p>}
         <EntryHistory key={keyText(entry)} client={client} params={params} entry={entry} />
         <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="rounded-md bg-sunken px-1.5 py-0.5 font-mono">{entry.file}</span></p>
         {!mayDecide && <p className="text-secondary" data-entry-read-only="">{t('studio.map.refused.no_right')}</p>}

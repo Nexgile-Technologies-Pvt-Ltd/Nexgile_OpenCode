@@ -12,7 +12,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, runsProject, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
 import { catchUpDocumentFacts } from '../document-facts.ts'
 import { documentLink } from '../document-link.ts'
 import { fullDepthOn } from '../full-depth.ts'
@@ -173,7 +173,7 @@ export async function tellKeeper(env: PageAlertsEnv, asked: AlertsAsked, kind: P
       if (before) return answer(before.name, true)
       const people = new Map([...(await projectPeople(tx, page.project))].filter(([id, person]) => id !== actor.userId && RIGHTS[kind].some((action) => person.actions.has(action))))
       const keeper = await keeperOf(tx, documentId, people)
-      const recipients = keeper ? [keeper] : [...people.values()].filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.id)
+      const recipients = keeper ? [keeper] : [...people.values()].filter((p) => runsProject(p.role)).map((p) => p.id)
       const link = await documentLink(tx, documentId)
       if (recipients.length === 0 || !link) throw new ApiError('conflict', 'Nobody else can do something about it.', { details: { reason: 'nobody_to_tell' } })
       const [me] = await tx.named('specs.alerts.who')<{ name: string | null }>`select left(display_name, 200) as name from users where id = ${actor.userId}`

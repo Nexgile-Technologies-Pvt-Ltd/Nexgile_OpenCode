@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 13
+version: 14
 points: 20
 pass: 15
 ---
@@ -52,6 +52,9 @@ Version 13 (DPH-7, #2242) writes the requirements of a feature into its page, an
 **One page for each feature** (the switch `specs.full_depth`). The scenario runs in both ways. In the new way criterion 7
 asks for one page and no spec, criterion 8 for the rules and the EARS form of that page, and criterion 9 for a state
 without a spec; the others are the same.
+
+Version 14 (WHL-6, #2249) names the link to that page **Write down what the product does**, and gives it for an existing product too
+instead of leading to Reverse engineering. In this scenario the product is new and the tools name no page, so its criteria are the same.
 
 ## Scenario
 

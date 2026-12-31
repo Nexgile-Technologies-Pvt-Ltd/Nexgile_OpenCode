@@ -29,6 +29,7 @@ import {
   Code2,
   RefreshCw,
   Tag,
+  ArrowUpToLine,
   Send,
   FolderKanban,
   Check,
@@ -38,6 +39,7 @@ import {
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/session-status-config'
@@ -119,6 +121,8 @@ export function SessionMenu({
   const threadsEnabled = useThreadsEnabled()
   const requestMove = useSetAtom(moveChatToThreadRequestAtom)
   const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
+  const canGoToCloud = useCanGoToCloud(item)
+  const openToCloud = useOpenChatToCloud()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -130,6 +134,14 @@ export function SessionMenu({
         <MenuItem onClick={onSendToWorkspace}>
           <Send className="h-3.5 w-3.5" />
           <span className="flex-1">{t("sessionMenu.sendToWorkspace")}</span>
+        </MenuItem>
+      )}
+
+      {/* Going on in the cloud, with the chat's folder and its changes (CLI-5): the desktop app only */}
+      {canGoToCloud && (
+        <MenuItem onClick={() => openToCloud(sessionId)} data-testid="session-menu-to-cloud">
+          <ArrowUpToLine className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('chat.toCloud.title')}</span>
         </MenuItem>
       )}
 

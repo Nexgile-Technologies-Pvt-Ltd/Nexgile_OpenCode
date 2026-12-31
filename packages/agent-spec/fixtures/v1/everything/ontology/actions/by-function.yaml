@@ -18,7 +18,7 @@ input:
     open: { type: boolean, title: Open, description: Still open., nullable: false },
     asked: { type: string, format: sql, database: postgres },
     tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5 },
-    scan: { type: string, format: file, types: [application/pdf], max_bytes: 5000000 },
+    scan: { type: string, format: file, types: [application/pdf], max_bytes: 5000000, reading: everything },
     buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name] } }
   required: [amount]
 effect: final

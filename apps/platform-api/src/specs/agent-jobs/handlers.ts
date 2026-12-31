@@ -130,7 +130,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
         if (guest?.allowed === 0) return { ready: false, reason: 'guests_off' as const, canFix: false, connection: null }
         const answer = await agentReadiness(scope.tx, params.projectId, {
           flagOn: envOf().flagEnabled('specs.agent_drafting', { orgId: params.orgId, userId: actor.userId }),
-          canFix: mayManageOrgAi(scope.role),
+          canFix: mayManageOrgAi(scope.standing),
           // ACC-5: Nexgile's own model counts when the platform offers it
           hosted: envOf().hostedModel ?? null,
         })

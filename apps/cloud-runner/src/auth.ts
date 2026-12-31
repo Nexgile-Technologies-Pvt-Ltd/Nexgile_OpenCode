@@ -19,7 +19,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { decodeJwt, decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import type { Principal } from '@nexgile/server-core/transport'
-import { platformServiceEntry } from '@nexgile/platform-client/internal'
+import { platformServiceEntry, readRunnerTokenRights } from '@nexgile/platform-client/internal'
 import type { RunnerConfig } from './config.ts'
 import { JwksCache } from './jwks.ts'
 import { logEvent } from './log.ts'
@@ -128,7 +128,7 @@ export function createTokenVerifierHandle(cfg: RunnerConfig, deps: TokenVerifier
     }
     if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_CHARS) return refuse('malformed')
 
-    let header: { alg?: string; typ?: string }
+    let header: ReturnType<typeof decodeProtectedHeader>
     try {
       header = decodeProtectedHeader(token)
       // The jti is logged only when it is a uuid (it is not verified yet, so never echo other text).
@@ -177,17 +177,21 @@ export function createTokenVerifierHandle(cfg: RunnerConfig, deps: TokenVerifier
       const c = parsed.data
       const check = commonChecks(c)
       if (check) return refuse(check)
+      // the header was read before; the signature that was checked since covers it too
+      const rights = readRunnerTokenRights(header)
+      if (rights === null) return refuse('malformed', { fields: 'rights' })
       if (!replay.firstUse(c.jti.toLowerCase())) return refuse('replay')
       const principal: Principal = {
         sub: c.sub,
         orgId: c.org,
         workspaceId: c.ws,
         role: c.role,
+        ...(rights ? { rights } : {}),
         name: c.name,
         kind: 'person',
         tokenId: c.jti,
       }
-      logEvent('runner.handshake', { result: 'accepted', kind: 'person', sub: c.sub, role: c.role, jti: c.jti, cid: c.cid, ms: round(performance.now() - started) })
+      logEvent('runner.handshake', { result: 'accepted', kind: 'person', sub: c.sub, role: c.role, ...(rights ? { rights: rights.length } : {}), jti: c.jti, cid: c.cid, ms: round(performance.now() - started) })
       return principal
     }
 

@@ -13,7 +13,7 @@ import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'answer-comments', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'repair-mistake', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'answer-comments', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'repair-mistake', 'set-up-project', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -125,6 +125,13 @@ export const READY: readonly Ready[] = [
     description: 'Somebody writes an issue. An agent reads it, and a small mistake is repaired on a branch of its own, with a test that shows it. A person sees every changed line before a pull request is opened, and nothing is ever merged by itself. What is larger than a small mistake, or what nobody can find out, goes to the team.',
   },
   {
+    id: 'set-up-project',
+    area: 'operations',
+    title: 'Set up a project',
+    needs: ['cnx', 'fil', 'flw', 'lib', 'qua'],
+    description: 'An order has come in. In Asana the project begins with your template, with all its days moved to the new beginning. In Trello it gets a board with lists and labels. An agent reads the order and adds what this one needs beside the usual work, a person sees who gets in before they do, and in the end there is a page with the link to everything that was made.',
+  },
+  {
     id: 'late-delivery',
     area: 'operations',
     title: 'A delivery comes late',
@@ -152,6 +159,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   enquiries: () => import('./files/enquiries.ts'),
   offer: () => import('./files/offer.ts'),
   'prepare-visit': () => import('./files/prepare-visit.ts'),
+  'set-up-project': () => import('./files/set-up-project.ts'),
   'leave-request': () => import('./files/leave-request.ts'),
   expenses: () => import('./files/expenses.ts'),
   'help-desk': () => import('./files/help-desk.ts'),

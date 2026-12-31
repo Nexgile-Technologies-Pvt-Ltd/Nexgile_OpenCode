@@ -584,10 +584,13 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         await tx.named('specs.agent_chat.model_fallback')`
           update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
+      // LIV-3: they read for the person who asks; an automation's run works alone
+      const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
       // TIM-2: what the chat's word stood for; a later part of a longer answer has the model of its own time
       if (connection.byWord) {
+        const { helpers, ...stored } = connection.byWord.stored
         await tx.named('specs.agent_chat.answer_model')`
-          update spec_agent_chat_messages set answer_model = ${JSON.stringify(connection.byWord.stored)}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`
+          update spec_agent_chat_messages set answer_model = ${JSON.stringify(helpers !== undefined && atOnce > 0 ? { ...stored, helpers } : stored)}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
       // AGT-9: a message that waits or could not start is not part of the conversation (yet)
       const everything = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
@@ -873,8 +876,6 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const isFresh = !(turn.work && turn.work.part > 1) && ((last !== undefined && last.agentModel !== connection.model) || isAfterSummary || everything.some(labels.isKeptAnswer))
       await tx.named('specs.agent_chat.agent_model')`update spec_agent_chat_messages set agent_model = ${connection.model} where id = ${answer.id} and org_id = ${tx.orgId}`
       await noteFiles(tx, { messageId: answer.id }, labels.ofQuestion(question, asked))
-      // LIV-3: they read for the person who asks; an automation's run works alone
-      const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
       const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS), ...connection.byWord?.helpers } : null
       const request: Omit<SpecAgentChatRequest, 'mcp' | 'helpers'> = {
         chatId: turn.chatId,

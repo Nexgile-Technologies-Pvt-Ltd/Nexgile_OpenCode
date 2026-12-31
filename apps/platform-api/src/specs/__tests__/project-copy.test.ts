@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { ProjectCopy } from '@nexgile/platform-client'
 import { addressInCopy, linksInCopy, type PagesInCopy } from '../project-copy-links.ts'
-import { copyJson, portions, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
+import { NEW_PROJECT_SETTINGS, portions, settingsInCopy, shiftedPhaseDates } from '../project-copy.ts'
+import { asItStands, COPY_SILENT_MS, copyJson, partsLeft, type ProjectCopyRow } from '../project-copy-record.ts'
 
 describe('phase dates of a copy', () => {
   test('the earliest date becomes today and the gaps stay; a phase without dates keeps none', () => {
@@ -125,6 +126,8 @@ describe('the record of a copy', () => {
     failedPart: 'automations',
     error: 'internal',
     counts: { skills: { copied: 8, skipped: 0 }, product: { copied: 4, skipped: 0 } },
+    features: null,
+    attempt: 1,
     createdBy: null,
     createdAt: new Date('2026-12-19T10:00:00.000Z'),
     updatedAt: new Date('2026-12-19T10:00:01.000Z'),
@@ -132,7 +135,7 @@ describe('the record of a copy', () => {
   })
 
   test('the counts follow the order of the parts, only for parts done; the answer fits its schema', () => {
-    const json = copyJson(row())
+    const json = copyJson(row(), 0)
     expect(json.counts).toEqual([
       { part: 'product', copied: 4, skipped: 0 },
       { part: 'skills', copied: 8, skipped: 0 },
@@ -141,8 +144,39 @@ describe('the record of a copy', () => {
   })
 
   test('a part name a newer release wrote is left out rather than refused', () => {
-    const json = copyJson(row({ parts: ['product', 'boards'], done: ['product', 'boards'], failedPart: 'boards', counts: { boards: { copied: 1, skipped: 0 } } }))
+    const json = copyJson(row({ parts: ['product', 'boards'], done: ['product', 'boards'], failedPart: 'boards', counts: { boards: { copied: 1, skipped: 0 } } }), 0)
     expect(json).toMatchObject({ parts: ['product'], done: ['product'], failedPart: null, counts: [] })
     expect(ProjectCopy.safeParse(json).success).toBe(true)
+  })
+
+  test('#2408: a copy that said nothing for three minutes stopped at the first part that is not there; one that says something goes on', () => {
+    const running = row({ status: 'running', failedPart: null, error: null, parts: ['automations', 'labels', 'product', 'skills'] })
+    const at = running.updatedAt.getTime()
+    expect(asItStands(running, at + COPY_SILENT_MS - 1)).toBe(running)
+    expect(asItStands(running, at + COPY_SILENT_MS)).toMatchObject({ status: 'failed', failedPart: 'labels', error: 'interrupted', done: ['product', 'skills'] })
+    expect(partsLeft(running)).toEqual(['labels', 'automations'])
+    // stopped between its last part and its last word: nothing is missing
+    expect(asItStands({ ...running, done: running.parts }, at + COPY_SILENT_MS)).toMatchObject({ status: 'done', failedPart: null, error: null })
+    // the clock of another server may be behind
+    expect(asItStands(running, at - 60_000)).toBe(running)
+    // what stopped or is done stays so, however old it is
+    for (const stored of [row(), row({ status: 'done', failedPart: null, error: null })]) expect(asItStands(stored, at + 1_000 * COPY_SILENT_MS)).toBe(stored)
+    expect(ProjectCopy.parse(copyJson(running, at + COPY_SILENT_MS))).toMatchObject({ status: 'failed', failedPart: 'labels', error: 'interrupted' })
+  })
+})
+
+describe('#2408: the settings of a copy whose rest comes later', () => {
+  const source = { ...NEW_PROJECT_SETTINGS, settings: { prSync: { moveItems: false, doneOnMerge: true, commentOnPr: true }, runVideos: { days: 9 } }, time_zone: 'Asia/Kolkata', drift_checks: 'off', standards_kinds: ['payments'] }
+
+  test('a project in which nobody chose anything gets all of the old one', () => {
+    expect(settingsInCopy(source, NEW_PROJECT_SETTINGS)).toEqual({ settings: source, kept: 0 })
+  })
+
+  test('what somebody chose there stays, also when it is what the old project does not say; the rest comes', () => {
+    const there = { ...NEW_PROJECT_SETTINGS, settings: { ...NEW_PROJECT_SETTINGS.settings, runVideos: { days: 30 }, urgentFixes: { workingDays: 3 } }, time_zone: 'Europe/Berlin', speaker_names: false }
+    expect(settingsInCopy(source, there)).toEqual({
+      settings: { ...source, settings: { prSync: source.settings.prSync, runVideos: { days: 30 }, urgentFixes: { workingDays: 3 } }, time_zone: 'Europe/Berlin', speaker_names: false },
+      kept: 4,
+    })
   })
 })

@@ -942,6 +942,13 @@ export function createAsana(around: Around): AppService {
       },
       organization: { takes: '{ "is": false }: the workspace is one without teams', run: (input) => { onlyFields(input, 'is'); here().isOrganization = input.is !== false } },
       team: { takes: '{ "name": "…" } makes a team in which nobody is yet', run: (input) => { onlyFields(input, 'name'); here().more.teams.push({ gid: here().id(), name: textIn(input, 'name'), about: '', people: new Map() }) } },
+      portfolios: {
+        takes: '{ "count": 120 } makes so many more portfolios of Olivia',
+        run(input) {
+          onlyFields(input, 'count')
+          for (let count = 1; count <= Number(input.count); count++) here().more.portfolios.push({ gid: here().id(), name: `Portfolio ${count}`, owner: 'olivia', due: null, people: new Set(['olivia']), items: [] })
+        },
+      },
       template: {
         takes: '{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" } makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away',
         run(input) {

@@ -248,9 +248,12 @@ export class ThreadReviewGit {
   async changes(input: { thread: ThreadRecord; folder: string; show: ThreadChangesShow; compareWith?: string }): Promise<ThreadChanges> {
     const { thread, show } = input
     const readAt = new Date().toISOString()
-    const ownWorktree = !!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)
+    // MCH-2: the work of a thread on a machine of its own, as it was handed over to the project's repository
+    const handed = thread.machine?.handedOver
+    const ownWorktree = !!handed || (!!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree))
     const kind: ThreadChanges['kind'] = ownWorktree ? 'worktree' : 'folder'
-    const top = ownWorktree ? await this.topOf(thread.worktree!) : await this.topOf(input.folder)
+    const top = ownWorktree && !handed ? await this.topOf(thread.worktree!) : await this.topOf(input.folder)
+    const head = handed?.commit ?? 'HEAD'
     const turn = thread.turnStart
     const lastTurn = turn?.commit
       ? { lastTurnAt: turn.at }
@@ -279,14 +282,15 @@ export class ThreadReviewGit {
         }
       }
       result.comparedWith = target
-      const met = await git(top, ['merge-base', 'HEAD', target])
-      if (!met.ok || !met.stdout.trim()) return { ...result, noCommonHistory: true }
-      from = met.stdout.trim()
+      const left = handed && target === thread.base ? handed.base : undefined
+      const met = left ? undefined : await git(top, ['merge-base', head, target])
+      if (met && (!met.ok || !met.stdout.trim())) return { ...result, noCommonHistory: true }
+      from = left ?? met!.stdout.trim()
     } else {
-      from = 'HEAD'
+      from = head
     }
 
-    const now = await this.stateTree(top, `review-${threadIdKey(thread.id)}`)
+    const now = handed ? await gitText(top, ['rev-parse', `${handed.changes ?? handed.commit}^{tree}`]) : await this.stateTree(top, `review-${threadIdKey(thread.id)}`)
     const changed = await this.changedFiles(top, from, now)
     result.more = changed.length > REVIEW_MAX_FILES
     const listed = changed.slice(0, REVIEW_MAX_FILES)
@@ -323,6 +327,12 @@ export class ThreadReviewGit {
   async changedSinceBase(thread: ThreadRecord, folder: string): Promise<{ files: Awaited<ReturnType<ThreadReviewGit['changedFiles']>>; base: string } | 'gone' | null> {
     const { base, branch } = thread
     if (!base) return null
+    // MCH-2: of one on a machine of its own, what it handed over
+    const handed = thread.machine?.handedOver
+    if (thread.machine) {
+      const repository = handed && await this.topOf(folder)
+      return repository ? { files: await this.changedFiles(repository, handed.base ?? handed.commit, handed.changes ?? handed.commit), base } : null
+    }
     const inWorktree = !!thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)
     const top = await this.topOf(inWorktree ? thread.worktree! : folder)
     if (!top || (!inWorktree && !branch)) return 'gone'
@@ -376,17 +386,18 @@ export class ThreadReviewGit {
   async applyToFolder(input: { thread: ThreadRecord; folder: string; unsavedPaths?: readonly string[] }): Promise<ApplyResult> {
     const { thread } = input
     if (thread.running) return { outcome: 'refused', reason: 'working' }
-    if (!thread.worktree || thread.worktreeRemovedAt || !existsSync(thread.worktree)) return { outcome: 'refused', reason: 'no_worktree' }
-    const worktree = (await this.topOf(thread.worktree)) ?? thread.worktree
+    const handed = thread.machine?.handedOver
+    if (!handed && (!thread.worktree || thread.worktreeRemovedAt || !existsSync(thread.worktree))) return { outcome: 'refused', reason: 'no_worktree' }
     const top = await this.topOf(input.folder)
     if (!top) return { outcome: 'refused', reason: 'failed', detail: `${input.folder} is not a git repository` }
-    if (normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
-    let from = await gitText(worktree, ['rev-parse', 'HEAD'])
-    if (thread.base) {
-      const met = await git(worktree, ['merge-base', 'HEAD', thread.base])
+    const worktree = handed ? top : (await this.topOf(thread.worktree!)) ?? thread.worktree!
+    if (!handed && normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
+    let from = handed?.base ?? handed?.commit ?? await gitText(worktree, ['rev-parse', 'HEAD'])
+    if (thread.base && !handed?.base) {
+      const met = await git(worktree, ['merge-base', from, thread.base])
       if (met.ok && met.stdout.trim()) from = met.stdout.trim()
     }
-    const now = await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
+    const now = handed ? await gitText(top, ['rev-parse', `${handed.changes ?? handed.commit}^{tree}`]) : await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
     const work = (await this.changedFiles(worktree, from, now)).map(f => f.path)
     const dirty = await this.dirtyPaths(top)
     const last = await this.lastApplied(top, thread.id)

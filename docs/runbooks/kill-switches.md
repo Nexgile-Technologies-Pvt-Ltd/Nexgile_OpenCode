@@ -169,6 +169,20 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   at most.
 - **Back on**: `bun run admin flags set cloud.task_starts --enabled true --allow-org <slug> …`; the same addresses work again.
 
+### cloud.ticket_agents
+
+- **For one organisation**: `set cloud.ticket_agents --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai`, `specs.trackers`, `specs.tracker_sync` or `specs.tracker_sending` is.
+- **When to take it away**: agents write into tickets what nobody wants there, tickets start more work than they should, or a tracker
+  is harmed by the comments. For one project it is enough that an owner or admin of the organisation switches **Assigned** and
+  **Mentioned** off ([Agents in tickets](../cloud/agents-in-tickets.md)).
+- **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
+- **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
+  assigned to the agent, and nobody is told so there.
+- **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
+  their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.
@@ -3220,7 +3234,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while you have it off, because
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
+  members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because
   nobody could unlock, and hold again when it is on and their time is not over. When the organisation turned the part off itself, its locks still hold: whoever wants to end one turns it on again.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
@@ -3314,6 +3329,22 @@ Off by default until the owner turns it on (`set cloud.weakness_search --enabled
 - **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners.
 - **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
 
+### cloud.containers
+
+Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-in-a-workspace.md](../cloud/docker-in-a-workspace.md)): for everybody with
+`set cloud.containers --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: a container got out of its engine or past the workspace's network list (then at once, for everybody), or Docker takes the memory or the disk
+  that the rest of the workspaces need.
+- **Command**: `bun run admin flags set cloud.containers --enabled false …`, or `--deny-org <slug>` for one organisation. An owner or admin turns only
+  Docker off for their organisation under Settings, Workspaces.
+- **What people see**: with the next heartbeat (30 seconds) Docker ends in every workspace with its containers, `docker` is not found any more, and
+  `apt-get install` is refused as before. The settings and their addresses go (403 `feature_disabled`), and so does the card Docker of a project.
+- **What keeps working**: every workspace with its terminals, dev servers and agents. System packages that were added are not seen by commands while it is off.
+- **What stays**: images, containers and volumes, and the system packages, on the disks of the workspaces. They count to the disk.
+- **Back on**: `bun run admin flags set cloud.containers --enabled true …`. The next `docker` command starts Docker with what was there, and the
+  system packages are seen again.
+
 ### cloud.environments
 
 Not a kill switch but one that is off until the owner opens it (MCH-3, [environments.md](../cloud/environments.md)): for everybody with
@@ -3344,6 +3375,21 @@ turned off as a kill switch is.
   recorded stay.
 - **Back on**: `bun run admin flags set cloud.desktop_screen --enabled true …`; the next program that opens a window
   starts the screen again.
+
+### cloud.handoff
+
+Off by default until the owner turns it on (`set cloud.handoff --enabled true`, or `--allow-org <slug>` for some organisations). It is the switch of
+[chats that go on in the cloud](../cloud/move-a-chat.md).
+
+- **When**: a workspace takes chats that it should not take, a move fills the disks of workspaces or the storage, or a chat arrives in another state than it left.
+- **Command and back on**: `set cloud.handoff --enabled false`, or `set cloud.handoff --deny-org <slug>` for one organisation, then
+  `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
+- **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
+  now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
+- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
+  what was sent can be thrown away. The rest is deleted after a day.
+- **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
+  ended; the log lines are `chat_moved` and `chat_move_failed` (platform-api) and `runner.chat_moved` (the runner).
 
 ### cloud.previews
 
@@ -3393,11 +3439,23 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 - **When**: the [databases that a chat can ask](../cloud/data-connections.md) give what nobody may see, their questions cost a customer more than the limits
   say, or their jobs (`data.check`, `data.due`) make the database slow.
 - **Command and back on**: `set cloud.data_agent --enabled false`, or `set cloud.data_agent --deny-org <slug>` for one organisation, then
-  `set cloud.data_agent --enabled true`. It counts at the next flag read (10 seconds). To stop one connection only, pause it under Settings, Data.
+  `set cloud.data_agent --enabled true`. It counts at the next flag read (10 seconds). To stop one connection only, pause it under Settings, Databases.
 - **What people see**: Data is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, and a chat is not
   offered the tools that ask a database.
 - **What keeps working**: everything else. A question that runs at that moment ends by itself, within a minute and a half. Connections, their secrets and their
   record stay, and nothing is checked until the switch is on again.
+
+### cloud.pull_request_page
+
+Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a Git host limits us because of
+  it, or one of its jobs (`pull_requests.look`, `pull_requests.explain`) makes the database slow or costs more for the model than it should.
+- **Command and back on**: `set cloud.pull_request_page --enabled false`, or `set cloud.pull_request_page --deny-org <slug>` for one organisation, then
+  `set cloud.pull_request_page --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: Pull requests is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else: the pull requests themselves at their Git host, the automatic review, and the pull requests of threads and work items. Nothing
+  is asked of a Git host for the list. What was kept stays until `pull_requests.sweep` takes it, and the files that people have read are still read when it is on again.
 
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 

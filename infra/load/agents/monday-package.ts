@@ -58,7 +58,9 @@ export function mondayFiles(): Map<string, Uint8Array> {
   const files = everythingFiles()
   for (const [path, text] of Object.entries(FILES)) files.set(path, new TextEncoder().encode(text))
   const helper = new TextDecoder().decode(files.get('agents/helper.yaml')!)
-  files.set('agents/helper.yaml', new TextEncoder().encode(helper.replace('tools: [read:get-invoice]', 'tools: [read:find-rules, read:get-invoice]')))
+  const changed = helper.replace('tools: [read:get-invoice]', 'tools: [read:find-rules, read:get-invoice]').replace('max_turns: 100, budget: { money: { amount: "5.00"', 'max_turns: 1000, budget: { money: { amount: "100.00"')
+  if (!changed.includes('find-rules') || !changed.includes('max_turns: 1000')) throw new Error('The helper of the load test has another form.')
+  files.set('agents/helper.yaml', new TextEncoder().encode(changed))
   return files
 }
 

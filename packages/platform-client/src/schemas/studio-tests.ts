@@ -208,8 +208,10 @@ export type StudioPastUnusable = z.infer<typeof StudioPastUnusable>
 /** What the rule of the newest version decides, when that is not what was decided then. */
 /** Of a table in which each row that fits has a part in the result: the first of those that did. */
 const Rows = z.array(z.string()).max(20).optional()
+/** Of a table with variants: what the one is called that decided, or null for the basis. */
+const Variant = z.string().nullable().optional()
 
-export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, message: z.string().nullable() })
+export const StudioRuleDiffers = z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, variant: Variant, message: z.string().nullable() })
 export type StudioRuleDiffers = z.infer<typeof StudioRuleDiffers>
 
 export const StudioPastSample = z.strictObject({
@@ -326,7 +328,7 @@ export const StudioTestCase = z.strictObject({
   note: z.string(),
   addedAt: Timestamp,
   /** Of a rule, in the newest version: what it decides, and whether this is what the test expects (null for an open case). */
-  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
+  now: z.strictObject({ decision: Fields.nullable(), row: z.string().nullable(), rows: Rows, variant: Variant, result: z.enum(['passed', 'failed', 'could_not_run']).nullable(), message: z.string().nullable() }).nullable(),
   /** Of a real run. `said` then has one entry, how the run ended, and `right` has the same form: `result` or `state`, `actions`, and `text` in a person's words. */
   run: StudioCaseRun.nullable(),
 })

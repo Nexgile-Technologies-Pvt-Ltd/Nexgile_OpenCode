@@ -31,6 +31,7 @@ const signIns = new SignIns({
   noteStep: () => {},
   showsPasswordField: async () => false,
   context: b => contexts.get(b.id) ?? null,
+  refusal: () => undefined,
 })
 const at = (id: string, url: string) => ({ id, browserSession: 'main', url })
 contexts.set('b1', fake([{ name: 'sid', value: 'stg-session', domain: 'staging.example.com', path: '/', expires: -1, httpOnly: true, secure: true, sameSite: 'Lax' }]).context)

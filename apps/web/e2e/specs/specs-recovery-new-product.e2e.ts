@@ -42,6 +42,44 @@ async function fits(page: Page, what: string): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `${what} fits 320 px` }).toBeLessThanOrEqual(320)
   await page.setViewportSize(was)
 }
+const WIDTHS = [390, 768, 1024, 1280, 1440, 1920]
+/** Names of documents and what they say are long when an agent writes them. The name of a feature has its room first, and nothing stands outside of its row. */
+async function rowsHold(page: Page): Promise<void> {
+  const was = page.viewportSize()!
+  const beside = () =>
+    page.locator('[data-tree-question] label').evaluateAll((all) => all.filter((one) => one.querySelector('input')!.getBoundingClientRect().bottom <= one.querySelector('span[dir]')!.getBoundingClientRect().top).length)
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 })
+    const wrong = await tree(page).evaluate((all) => {
+      const long = (marks: string, words: string) => all.querySelectorAll(`${marks} .truncate`).forEach((x) => (x.textContent = words))
+      long('[data-tree-asked-by]', 'meeting-10-december.vtt')
+      long('[data-tree-differs]', 'brief: a batch each night, minutes: at once')
+      return [...all.querySelectorAll('[data-tree-code]')].flatMap((row) => {
+        const name = row.querySelector<HTMLElement>('[data-tree-name]')!
+        // the name and its sentence stand in one piece, which has no box of its own where they wrap
+        const words = name.parentElement!.parentElement!
+        const line = words.getBoundingClientRect()
+        const isCut = name.scrollWidth > name.clientWidth + 1 && name.clientWidth < line.width * 0.4
+        const isOut = [...words.querySelectorAll('span')].some((x) => x.getBoundingClientRect().right > line.right + 1)
+        return isCut || isOut ? [`${row.getAttribute('data-tree-code')} ${isCut ? 'cut' : 'out'}`] : []
+      })
+    })
+    expect([width, wrong]).toEqual([width, []])
+    // the round button stands beside the first line of its answer
+    expect([width, await beside()]).toEqual([width, 0])
+  }
+  await page.setViewportSize(was)
+}
+/** The last number takes what is left of its row, however many stand in one. */
+async function numbersFill(page: Page): Promise<void> {
+  const was = page.viewportSize()!
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 })
+    const [all, last] = await page.evaluate(() => ['[data-work-numbers] dl', '[data-work-number]:last-child'].map((one) => document.querySelector(one)!.getBoundingClientRect().right))
+    expect([width, Math.abs(all! - last!) <= 1.5]).toEqual([width, true])
+  }
+  await page.setViewportSize(was)
+}
 async function inBothThemes(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
@@ -68,6 +106,19 @@ test('WHL-7: from the brief through one approval to every page of a product that
   const [owner, eddie, victor] = [team.owner.page, team.people[EDDIE]!.page, team.people[VICTOR]!.page]
   const home = `${specsPaths.project(team.orgSlug, KEY)}/recovery`
 
+  await test.step('the empty page of the features offers it to who may plan it', async () => {
+    const features = `${specsPaths.project(team.orgSlug, KEY)}/features`
+    await openShown(owner, team, features, owner.locator('[data-whole-product="write"]'))
+    await owner.locator('[data-whole-product]').click()
+    await expect(owner.locator('[data-start-form] [data-start-read]')).toHaveCount(3, { timeout: 30_000 })
+    // whoever wrote the brief in another language sees in time in which one the pages come
+    await expect(owner.locator('[data-start-language="en"]')).toContainText('English')
+    // an editor plans it too, and a reader has no such way
+    await openShown(eddie, team, features, eddie.locator('[data-whole-product="write"]'))
+    await openShown(victor, team, features, victor.locator('[data-features-empty]'))
+    await expect(victor.locator('[data-whole-product], [data-new-feature]')).toHaveCount(0)
+  })
+
   await test.step('Get started offers it first and leads to its page', async () => {
     await openShown(owner, team, specsPaths.project(team.orgSlug, KEY), owner.locator('[data-get-started]'))
     await owner.locator('[data-get-started]').click()
@@ -76,19 +127,22 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await expect(first).toContainText(IN_ONE_GO)
     await first.locator('input').check()
     await card(owner).locator('[data-questions-submit]').click()
-    const link = answer(owner).getByRole('link', { name: 'Make the tree of the product' })
+    const link = answer(owner).getByRole('link', { name: 'Write down what the product does' })
     await expect(link).toBeVisible({ timeout: 120_000 })
     await link.click()
     // the description, both files, and what was just answered
-    await expect(owner.locator('[data-new-product-read="4"]')).toBeVisible({ timeout: 30_000 })
+    await expect(owner.locator('[data-start-form] [data-start-read]')).toHaveCount(4, { timeout: 30_000 })
   })
 
   await test.step('what will be read, and the tree', async () => {
-    await expect(owner.locator('[data-new-product-read]')).toContainText('Minutes.md')
-    await expectNoSeriousViolations(owner, { include: 'dialog[open]' })
-    await owner.locator('dialog[open] input[id]').first().fill('20')
+    await expect(owner.locator('[data-start-form]')).toContainText('Minutes.md')
+    await expectNoSeriousViolations(owner, { include: '[data-start-form]' })
+    await owner.locator('[data-start-form] [data-recovery-amount]').fill('20')
     await owner.keyboard.press('Enter')
     await expect(tree(owner)).toBeVisible({ timeout: 180_000 })
+    // the menu marks where the features will stand, and names no old system
+    await expect(owner.locator('[data-project-menu] [data-place="specs"]')).toHaveAttribute('aria-current', 'page')
+    await expect(owner.locator('[data-project-menu] [data-place="recovery"]')).toHaveCount(0)
     await openShown(eddie, team, home, tree(eddie))
     await openShown(victor, team, home, tree(victor))
     await expect(row(owner, 'EXP')).toContainText('Later')
@@ -107,6 +161,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await owner.setViewportSize(was)
     await inBothThemes(owner)
     await fits(owner, 'the tree')
+    await rowsHold(owner)
     // nobody asked for it: one step leaves it out, and the others see that at once
     await owner.locator('[data-tree-leave-ideas]').press('Enter')
     for (const page of [owner, eddie, victor]) await expect(row(page, 'LOG')).toHaveCount(0)
@@ -124,7 +179,12 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await expect(victor.locator('[data-work-press], [data-recovery-press]')).toHaveCount(0)
     await inBothThemes(owner)
     await fits(owner, 'the page of the run')
+    await numbersFill(owner)
     await expect.poll(() => script.asked.length, { timeout: 60_000 }).toBe(1)
+    // whoever looks for the features meanwhile finds the way back
+    await openShown(owner, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, owner.locator('[data-whole-product="see"]'))
+    await owner.locator('[data-whole-product]').click()
+    await expect(board(owner)).toBeVisible({ timeout: 30_000 })
     open()
     await expect(owner.locator('[data-recovery-run-state="done"]').or(owner.locator('[data-report-lines], [data-recovery-report]')).first()).toBeVisible({ timeout: 480_000 })
   })
@@ -171,5 +231,7 @@ test('WHL-7: without the switch a project without a repository has no such way',
   await createProject(team, { name: 'Invoices', key: KEY, description: 'A list of suppliers, and invoices that need an approval.' })
   const page = team.owner.page
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/recovery?plan=new`, page.locator('main h1, main h2').first())
-  await expect(page.locator('[data-new-product-read], [data-settings-dialog="recovery-new-product"]')).toHaveCount(0)
+  await expect(page.locator('[data-start-form]')).toHaveCount(0)
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/features`, page.locator('[data-features-empty] [data-new-feature]'))
+  await expect(page.locator('[data-whole-product]')).toHaveCount(0)
 })

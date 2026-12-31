@@ -924,6 +924,9 @@
   "preview_people": {
     "optional": true
   },
+  "chat_moves": {
+    "optional": true
+  },
   "preview_rules": {
     "optional": true
   },
@@ -991,6 +994,18 @@
   "publish_targets": {
     "optional": true
   },
+  "pull_request_explanations": {
+    "optional": true
+  },
+  "pull_request_pages": {
+    "optional": true
+  },
+  "pull_request_read_files": {
+    "optional": true
+  },
+  "pull_request_repositories": {
+    "optional": true
+  },
   "pull_request_review_findings": {
     "optional": true
   },
@@ -1001,6 +1016,9 @@
     "optional": true
   },
   "published_pages": {
+    "optional": true
+  },
+  "pull_requests": {
     "optional": true
   },
   "push_deliveries": {
@@ -1184,6 +1202,12 @@
   "rule_sample_grades": {
     "optional": true
   },
+  "rule_sample_files": {
+    "optional": true
+  },
+  "rule_sample_file_rows": {
+    "optional": true
+  },
   "rule_sample_layers": {
     "optional": true
   },
@@ -1275,6 +1299,9 @@
     "optional": true
   },
   "role_requests": {
+    "optional": true
+  },
+  "org_containers": {
     "optional": true
   },
   "org_directory_groups": {
@@ -2065,6 +2092,12 @@
   "thread_machines": {
     "optional": true
   },
+  "workspace_container_days": {
+    "optional": true
+  },
+  "workspace_containers": {
+    "optional": true
+  },
   "workspace_copies": {
     "optional": true
   },
@@ -2336,6 +2369,21 @@
     "optional": true
   },
   "environment_build_log": {
+    "optional": true
+  },
+  "ticket_agent_comments": {
+    "optional": true
+  },
+  "ticket_agent_news": {
+    "optional": true
+  },
+  "ticket_agent_projects": {
+    "optional": true
+  },
+  "ticket_agent_runs": {
+    "optional": true
+  },
+  "ticket_agent_settings": {
     "optional": true
   }
 }

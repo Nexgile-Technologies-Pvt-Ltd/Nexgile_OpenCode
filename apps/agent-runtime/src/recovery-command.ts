@@ -103,7 +103,7 @@ const NOT_ASKED = {
   still_runs: 'The Runtime of that database still works, or worked half a minute ago. Stop it first: what it does from now on would be missing.',
 } as const
 
-const LIST = ['area', 'at', 'action', 'key', 'run', 'sure']
+const LIST = ['area', 'at', 'action', 'about', 'key', 'run', 'sure']
 
 /** Asks the database of before, so that the operators find the list in the Console. With `list`, all of it goes to the output as CSV, and the words to the one for errors. */
 async function since(store: Store, { encryptionKeys: keys }: Settings, { before: variable, list }: Extract<RecoveryCommand, { what: 'since' }>, { out, err }: Output, env: Environment): Promise<number> {
@@ -116,7 +116,7 @@ async function since(store: Store, { encryptionKeys: keys }: Settings, { before:
   const lines = [LIST]
   let asked: AskedBefore
   try {
-    asked = await askDatabaseBefore({ store, keys, now: systemClock.now(), url, ...(list && { tell: (area, { at, action, key, runId, isSure }) => void lines.push([area, at, action, key, runId, isSure ? 'yes' : 'no']) }) })
+    asked = await askDatabaseBefore({ store, keys, now: systemClock.now(), url, ...(list && { tell: (area, { at, action, about, key, runId, isSure }) => void lines.push([area, at, action, about.join(', '), key ?? '', runId, isSure ? 'yes' : 'no']) }) })
   } catch (error) {
     // never its words: they may name the address with its password
     err(`The database at ${variable} does not answer as one of the Runtime: ${(error as { code?: string }).code ?? 'no answer'}.`)

@@ -259,6 +259,13 @@ test('where nobody looks, the page says how to have it; and what a model has not
     await expect(main(page)).toContainText(`3 more pairs of entries look alike, and nobody has said yet whether they say the same. ${says}`)
     await page.unroute('**/memory-health')
   }
+  // what the look could not compare yet stands on both pages, so nobody takes "nothing" for the whole truth
+  await page.route('**/memory-health', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), notRead: 1240, isLooking: false, lookedAt: new Date(Date.now() - 60_000).toISOString() } }))
+  for (const path of ['memory/repair', 'memory']) {
+    await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await expect(main(page)).toContainText('1,240 entries were not compared yet, because the model that compares meanings has not read them so far. The next look goes on with them.')
+    await expectAccessible(page)
+  }
 })
 
 test('long texts, other scripts and code are shown as they are, in German, on a phone and at 200 %', async ({ context, bench }) => {

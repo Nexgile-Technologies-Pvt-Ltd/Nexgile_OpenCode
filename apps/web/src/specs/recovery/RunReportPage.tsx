@@ -15,6 +15,7 @@ import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -106,6 +107,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const { asking, problems, onAsk } = useAskLine(store, onSaid)
   const sheet = useSheet()
   const filesOn = useFlag(DOCUMENT_FILES_FLAG, orgId)
+  const userId = useSession().session?.user.id ?? null
 
   // while the run works its own page has the lines that wait for people (WritingBoard)
   if (report?.state === 'running' || (!report && problem?.key === `${K}.refused.notReady`)) return <NoReport place={place} runId={runId} isPart={isPart} />
@@ -122,7 +124,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
     <div className="@container flex min-w-0 flex-col gap-4" data-run-report={report.runId} data-report-early={report.early ?? undefined}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-96 flex-col gap-1">
-          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values))}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none wrap-anywhere" data-report-title="">{headline(report, (key, values) => t(key, values), userId)}</h2>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-head="">{reportHead({ ...report, early: null }, say).join(' ')}</p>
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-report-of="">
             {report.isPart ? ended : <ShellLink href={recoveryPath(org.slug, project.key, runId)} className={SPECS_LINK}>{ended}</ShellLink>}
@@ -140,7 +142,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ReportLines report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
+        <ReportLines userId={userId} report={report} place={place} asking={asking} problems={problems} onAsk={onAsk} orderState={<OrderState report={report} store={store} />} />
         <div className="flex min-w-0 flex-col gap-4">
           <WhatWasWritten report={report} place={place} />
           {!report.early && <WhatIsMissing report={report} place={place} />}

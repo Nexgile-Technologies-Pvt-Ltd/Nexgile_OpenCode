@@ -60,6 +60,7 @@ function* textsIn(value: unknown, path: string): Generator<[path: string, text: 
 export function newVersionOf(name: string, version: number, sent: Fields): { judge: PackageJudge; file: string; title: string; about: string; looksAt: string[] } & { counts: StudioJudgeCounts } {
   const { id: _, version: __, for: ___, of: ____, ...said } = sent
   if (said.ready !== undefined) throw wrong('file.ready', 'A judge that comes with the program is in the library already. Write a question of your own, or what a program looks at.')
+  if (said.code !== undefined) throw wrong('file.code', 'The library does not take a judge with a program of its own yet. It stays in its project.')
   const { data: judge, error } = JudgeSchema.safeParse({ id: name, version, ...said })
   if (error) {
     const details = error.issues.slice(0, 20).map(({ path, message }) => ({ path: ['file', ...path].join('.'), message }))

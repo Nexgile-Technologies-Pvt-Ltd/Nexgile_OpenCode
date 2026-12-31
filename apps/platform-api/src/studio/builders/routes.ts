@@ -22,19 +22,19 @@ export function studioBuildersHandlers(deps: AppDeps): Handlers<typeof STUDIO_BU
     'studio.builders.get': {
       authz: VIEW, rateLimit: READS, audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        return readBuilders(tx, { query, role, userId: actorOf(ctx).userId, now: deps.now(), most: STUDIO_BUILDERS_LIMITS })
+        const { tx, standing } = orgScope(ctx)
+        return readBuilders(tx, { query, who: standing, userId: actorOf(ctx).userId, now: deps.now(), most: STUDIO_BUILDERS_LIMITS })
       },
     },
     'studio.builders.file': {
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.builders.exported is recorded with the days, what the file is by and the number of its lines' },
       async handle(ctx, { params, query: { as, separator, columns, ...query } }) {
-        const [by, { role }, now] = [actorOf(ctx), ctx.org!, deps.now()]
+        const [by, who, now] = [actorOf(ctx), ctx.org!.standing, deps.now()]
         const chosen = buildersColumnsAsked(columns)
         if (!chosen) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.columns', message: 'names a column that there is not' }] })
         const most = STUDIO_BUILDERS_LIMITS.fileLines
         const report = await deps.db.withOrg(params.orgId, async (tx) => {
-          const read = await readBuilders(tx, { query, role, userId: by.userId, now, most: { lines: most, inner: most } })
+          const read = await readBuilders(tx, { query, who, userId: by.userId, now, most: { lines: most, inner: most } })
           if (read.moreLines > 0 || read.lines.some(({ moreLines }) => moreLines > 0)) {
             throw new ApiError('validation_failed', `A file has at most ${most} lines. Take fewer days, or one grouping.`, { details: [{ path: 'query.then', message: `makes more than ${most} lines` }] })
           }

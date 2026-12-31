@@ -8,14 +8,18 @@
  *    platform services call (`callers: 'platform'`, PLT-15's `callRunner`), or a runner invoke with no `minRole`
  *    (refused rather than guessed) → `NOT_OFFERED_IN_CLOUD`;
  * 3. a workspace role below the entry's `minRole` (viewer < editor < owner) → `FORBIDDEN_ROLE`;
- * 4. otherwise the request goes to the runner.
+ * 4. a right of the organisation's own roles that the call needs and the person does not have (CTL-3, `callNeeds`: what the
+ *    entry says, and the arguments where these decide) → `FORBIDDEN_ROLE` too;
+ * 5. otherwise the request goes to the runner.
  *
- * The runner's own guard (apps/cloud-runner/src/channel-guard.ts) checks the same table again with the token's role;
+ * The runner's own guard (apps/cloud-runner/src/channel-guard.ts) checks the same table again with the token's role and rights;
  * refusing here keeps refused calls from ever reaching a runner. The same rule filters `registeredChannels` in the
  * runner's `handshake_ack`, and `CLOUD_CLIENT_CAPABILITIES` decides which client capabilities a tab may advertise.
  */
+import type { PersonPlace } from '@nexgile/platform-client'
 import type { ErrorCode } from '@nexgile/shared/protocol'
-import { CLOUD_CHANNELS, CLOUD_CLIENT_CAPABILITIES, cloudChannel, roleAtLeast, type CloudChannelEntry, type CloudRole } from '@nexgile/shared/protocol/cloud-availability'
+import { CLOUD_CHANNELS, CLOUD_CLIENT_CAPABILITIES, cloudChannel, roleAtLeast, type CloudChannelEntry } from '@nexgile/shared/protocol/cloud-availability'
+import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 
 export type ChannelTable = Readonly<Record<string, CloudChannelEntry>>
 export type CapabilityTable = Readonly<Record<string, { providedBy: 'web' | 'none' }>>
@@ -26,8 +30,15 @@ export type ChannelDecision = { allow: true } | { allow: false; code: ChannelRef
 
 const ALLOW: ChannelDecision = { allow: true }
 
-/** What the gateway does with a browser's request on `channel` from a connection whose workspace role is `role`. */
-export function decideRequest(channel: string, role: CloudRole, table: ChannelTable = CLOUD_CHANNELS): ChannelDecision {
+/** What the gateway does with a browser's request on `channel` from a connection of somebody with this place in the workspace. */
+export function decideRequest(channel: string, place: PersonPlace, args: readonly unknown[], table: ChannelTable = CLOUD_CHANNELS): ChannelDecision {
+  const refusal = refusalOf(channel, place, table)
+  if (refusal) return refusal
+  const missing = missingRights(callNeeds(channel, args, table), place.rights)[0]
+  return missing === undefined ? ALLOW : { allow: false, code: 'FORBIDDEN_ROLE', message: `Your roles in the organisation do not have a right that this needs (${typeof missing === 'string' ? missing : missing.join(' or ')}).` }
+}
+
+function refusalOf(channel: string, { role }: PersonPlace, table: ChannelTable): Extract<ChannelDecision, { allow: false }> | null {
   const entry = cloudChannel(channel, table)
   if (!entry) return { allow: false, code: 'CHANNEL_NOT_FOUND', message: 'No such channel.' }
   if (entry.host !== 'runner' || entry.status !== 'available' || entry.kind !== 'invoke' || entry.callers === 'platform' || !entry.minRole) {
@@ -36,13 +47,13 @@ export function decideRequest(channel: string, role: CloudRole, table: ChannelTa
   if (!roleAtLeast(role, entry.minRole)) {
     return { allow: false, code: 'FORBIDDEN_ROLE', message: `Your workspace role cannot use this channel (it needs ${entry.minRole}).` }
   }
-  return ALLOW
+  return null
 }
 
 /** The runner's `registeredChannels` cut to the channels this connection may call (non-strings dropped). */
-export function filterRegisteredChannels(channels: unknown, role: CloudRole, table: ChannelTable = CLOUD_CHANNELS): string[] {
+export function filterRegisteredChannels(channels: unknown, place: PersonPlace, table: ChannelTable = CLOUD_CHANNELS): string[] {
   if (!Array.isArray(channels)) return []
-  return channels.filter((c): c is string => typeof c === 'string' && decideRequest(c, role, table).allow)
+  return channels.filter((c): c is string => typeof c === 'string' && refusalOf(c, place, table) === null && mayUseChannel(c, place.rights, table))
 }
 
 /** The capabilities RUN-10 says the web app provides (`providedBy: 'web'`). */

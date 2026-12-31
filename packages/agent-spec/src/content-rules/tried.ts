@@ -45,8 +45,8 @@ export const TriedFindSchema = z.discriminatedUnion('what', [
 ])
 export type TriedFind = z.infer<typeof TriedFindSchema>
 
-/** What nobody could look at here. `rule`: this program is too old to know it. `name`: the rule, the subject or the server. */
-export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule'] as const
+/** What nobody could look at here. `rule`: this program is too old to know it. `judged`: the rules in words, which only the model of an area can judge. `name`: the rule, the subject or the server. */
+export const TRIED_GAPS = ['names', 'harm', 'pattern', 'topic', 'server', 'picture', 'rule', 'judged'] as const
 export const TriedGapSchema = z.object({ gap: z.enum(TRIED_GAPS), name: Name.optional(), why: Word.optional() })
 export type TriedGap = z.infer<typeof TriedGapSchema>
 

@@ -25,6 +25,7 @@ import { projectAdmins } from '../../automations/store.ts'
 import { enqueuePullRequestJob } from '../../drift/pull-request-job.ts'
 import { readDriftSettings, responsibleOf } from '../../drift/settings.ts'
 import { projectPeople } from '../approvals.ts'
+import { runsProject } from '../authz.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
 import { mayOwn } from './access.ts'
 import { queueDraft, type UrgentFixesEnv } from './draft.ts'
@@ -97,7 +98,7 @@ async function personOfAccount(env: UrgentFixesEnv, account: HostPullRequest['au
 /** The project's Owners and Admins; the organisation's, when the project names none of its own. */
 export async function adminsOf(tx: OrgTx, projectId: string): Promise<string[]> {
   const people = await projectPeople(tx, projectId)
-  const admins = people.filter((p) => p.role === 'owner' || p.role === 'admin').map((p) => p.userId)
+  const admins = people.filter((p) => runsProject(p.role)).map((p) => p.userId)
   const own = (await projectAdmins(tx, projectId)).filter((id) => admins.includes(id))
   return own.length > 0 ? own : admins
 }

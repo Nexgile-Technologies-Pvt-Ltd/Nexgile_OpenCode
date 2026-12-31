@@ -34,6 +34,10 @@ PostgreSQL has two, and the people stay away from the core of the API.
 | Every page asked for the first steps of the project again after each change, also with the list closed | Only while it is open |
 | What somebody typed in the seconds before the API was killed was stored, but stayed out of the readable copy that search, export and the agents use, until somebody opened the page again | The worker looks every minute for such pages and writes the copy (`specs.collab.copies`) |
 | Two tests failed on a busy computer | They no longer rest on how fast it is |
+| One long run wrote 80 pages, and a person could take over only 60 of them in an hour, one by one | 300 an hour ([limits.md](../../../cloud/limits.md)). The walk presses the one button that takes over every page nobody marked, as a person would: 160 pages in 0.3 s |
+| The home of the product looked up for each of its criteria whether its requirement was put off: 138,000 blocks of the database for one number, 236 ms with everybody at work | It asks once which are put off, and leaves them out: 2,900 blocks |
+| Once a run stood still for minutes after the worker was killed: its agent had written the last design and could not say so any more. The run asked again, with a list of nothing, paid for the answer, took it for a failure and waited | It looks whether all is there, and goes on at once |
+| A line that somebody typed was missing once: the server was killed after it took the last letters and before it stored them, a fraction of a second later, and the played person closed the page in that moment | Nothing to repair in the product: an open page sends them again, and a closed one keeps them in the browser for the next time. The program has no such store, so its people now look at what they wrote for three seconds before they go on |
 
 And by hand, page by page as each of the four roles, with the same product:
 

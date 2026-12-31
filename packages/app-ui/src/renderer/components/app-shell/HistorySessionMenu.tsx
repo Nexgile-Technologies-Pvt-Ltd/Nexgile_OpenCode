@@ -4,7 +4,7 @@
  * Text-only rows grouped by intent, with single-letter shortcuts that work while the menu is
  * open (P pin · U read/unread · R rename · A archive · D delete):
  *   Open in › · Pin · Mark as read · Rename │ Export as Markdown · HTML · PDF │ Status › · Labels › · Projects ›
- *   · Move to a Thread… · Continue as project… (Threads on) · Memory
+ *   · Move to a Thread… · Continue as project… (Threads on) · Go on in the cloud (CLI-5) · Memory
  *   │ Archive · Delete
  *
  * Renders items only — the caller wraps it in a DropdownMenu or ContextMenu (useMenuComponents).
@@ -20,6 +20,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
+import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { openChatInWorkbench } from '@/atoms/workbench'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
@@ -98,6 +99,8 @@ export function HistorySessionMenu({
   const threadsEnabled = useThreadsEnabled()
   const requestMove = useSetAtom(moveChatToThreadRequestAtom)
   const requestContinue = useSetAtom(continueChatAsProjectRequestAtom)
+  const canGoToCloud = useCanGoToCloud(item)
+  const openToCloud = useOpenChatToCloud()
   useMenuLetterShortcuts()
 
   const isFlagged = item.isFlagged ?? false
@@ -221,6 +224,13 @@ export function HistorySessionMenu({
             <span className="flex-1">{t('threads.continueChat.menu')}</span>
           </MenuItem>
         </>
+      )}
+
+      {/* Going on in the cloud, with the chat's folder and its changes (CLI-5): the desktop app only */}
+      {canGoToCloud && (
+        <MenuItem onClick={() => openToCloud(item.id)} data-testid="history-menu-to-cloud">
+          <span className="flex-1">{t('chat.toCloud.title')}</span>
+        </MenuItem>
       )}
 
       {/* Memory on/off for this session (CW-44) */}

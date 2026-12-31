@@ -151,12 +151,68 @@ check: grep hello node_modules/lib/said
     expect(existsSync(join(m.data, ENVIRONMENT_MARKER))).toBe(false)
   })
 
-  test('packages of the system and features that the image does not have say who can help', async () => {
-    const m = machine([yaml('packages: [ffmpeg]\nsteps:\n  - run: touch ran\n')])
+  /** A machine with an `apt-get` that notes what it is asked and that the steps come after it (MCH-5). */
+  const withPackages = (repo: Repo, over: { why?: string | null; apt?: string; disk?: string | null } = {}) => {
+    const m = machine([repo])
+    writeFileSync(join(m.data, 'home/.local/bin/apt-get'), `#!/bin/bash\necho "$*" >> ${join(m.data, 'home/.cache/asked')}\n${over.apt ?? ''}`, { mode: 0o755 })
+    const env = m.host.env()
+    m.host.env = () => ({ ...env, PATH: `${join(m.data, 'home/.local/bin')}:${env.PATH}` })
+    let ends = 0
+    m.host.machine = { whyNoPackages: async () => over.why ?? null, endDocker: async () => { ends++; return over.disk ?? null } }
+    return { ...m, asked: () => readFileSync(join(m.data, 'home/.cache/asked'), 'utf8'), ends: () => ends }
+  }
+
+  test('packages of the system are installed before the first step, by the names of all descriptions', async () => {
+    const m = withPackages(yaml('packages: [libvips42, ffmpeg=7:7.1-1, ffmpeg=7:7.1-1]\nsteps:\n  - run: cp ~/.cache/asked ./there\n'))
+    const s = await build(m)
+    expect(s.error).toBeNull()
+    expect(s.steps.map((x) => [x.kind, x.label, x.state])).toEqual([['step', 'System packages', 'done'], ['step', 'cp ~/.cache/asked ./there', 'done']])
+    expect(m.asked()).toBe('install -y libvips42 ffmpeg=7:7.1-1\n')
+    expect(readFileSync(join(m.checkouts[0]!.path, 'there'), 'utf8')).toBe(m.asked())
+    expect(text(s)).toContain('Step 1: System packages: apt-get install -y libvips42 ffmpeg=7:7.1-1')
+  })
+
+  test('a package that is not there ends the build with the words of apt', async () => {
+    const m = withPackages(yaml('packages: [ffmpg]\nsteps:\n  - run: touch ran\n'), { apt: 'echo "E: Unable to locate package ffmpg" >&2; exit 100\n' })
+    const s = await build(m)
+    expect(s.error).toEqual({ code: 'step_failed', step: 0, message: 'The step "System packages" could not install what it asked for: Unable to locate package ffmpg.' })
+    expect(existsSync(join(m.checkouts[0]!.path, 'ran'))).toBe(false)
+  })
+
+  test('packages without the switch, and features that the image does not have, end it before anything runs', async () => {
+    for (const [body, why, says] of [
+      ['packages: [ffmpeg]', 'Your organisation has not turned it on.', 'ffmpeg cannot be installed: Your organisation has not turned it on.'],
+      ['packages: [ffmpeg]', undefined, 'ffmpeg cannot be installed: This runner has no system packages.'],
+    ] as const) {
+      const m = why ? withPackages(yaml(`${body}\nsteps:\n  - run: touch ran\n`), { why }) : machine([yaml(`${body}\nsteps:\n  - run: touch ran\n`)])
+      const s = await build(m)
+      expect(s.error).toEqual({ code: 'needs_admin', message: says })
+      expect([s.steps, existsSync(join(m.checkouts[0]!.path, 'ran'))]).toEqual([[], false])
+    }
+    const m = withPackages({ fullName: 'acme-dev/shop', files: { '.devcontainer/devcontainer.json': '{"features":{"ghcr.io/acme/features/own:1":{}},"postCreateCommand":"touch ran"}' } })
     const s = await build(m)
     expect(s.error).toMatchObject({ code: 'needs_admin' })
-    expect(s.error!.message).toContain('ffmpeg')
-    expect(existsSync(join(m.checkouts[0]!.path, 'ran'))).toBe(false)
+    expect(s.error!.message).toContain('ghcr.io/acme/features/own:1')
+  })
+
+  test('Docker ends before the search, which looks at its disk too', async () => {
+    const disk = join(root, `docker-${n}.img`)
+    for (const [content, phase] of [['only layers', 'good'], [`ARG TOKEN=${SECRET}`, 'failed']] as const) {
+      // More than one piece of the search before it
+      writeFileSync(disk, Buffer.concat([Buffer.alloc(9 * 1024 * 1024), Buffer.from(content)]))
+      const m = withPackages(yaml('secrets: [NPM_TOKEN]\nsteps:\n  - run: "true"\n'), { disk })
+      const s = await withSecrets(m)
+      expect([s.phase, m.ends()]).toEqual([phase, 1])
+      // Its size counts, although no command sees it
+      expect(s.bytes).toBeGreaterThan(9 * 1024 * 1024)
+      if (phase === 'good') continue
+      expect(s.error).toMatchObject({ code: 'secret_on_disk' })
+      expect(s.error!.message).toStartWith('The secret NPM_TOKEN stayed on the disk of Docker')
+      expect(text(s)).not.toContain(SECRET)
+    }
+    rmSync(disk)
+    const m = withPackages(yaml('steps:\n  - run: "true"\n'), { disk })
+    expect((await build(m)).error?.code).toBe('internal')
   })
 
   test('a step that fails stops the build: its last lines are in the log, the rest is skipped', async () => {

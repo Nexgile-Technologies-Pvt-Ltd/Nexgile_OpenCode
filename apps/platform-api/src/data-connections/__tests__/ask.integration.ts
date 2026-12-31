@@ -198,7 +198,8 @@ describe('the limits', () => {
     const made = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] }, limits: { ...sales.limits, seconds: 5, bytes: 1e14, personDayBytes: 1e14 } })
     const slow = 'select count(*) as n from orders a cross join orders b cross join orders c'
     const three = [1, 2, 3].map(() => x.ask(made.id, slow))
-    await until(async () => (await running()) === 3)
+    // in the record: at the database an estimate counts too, before its question is taken in
+    await until(async () => Number((await x.w.t.admin`select count(*) as n from data_questions where connection_id = ${made.id} and state = 'running'`)[0].n) === 3)
     expect(await x.ask(made.id, 'select 1 as one')).toMatchObject({ state: 'refused', reason: 'too_many_at_once' })
     expect((await x.ask(made.id, 'select 1 as one', x.P.owner)).state).toBe('ok')
     expect((await Promise.all(three)).map(({ reason }) => reason)).toEqual(['time', 'time', 'time'])

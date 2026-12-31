@@ -74,7 +74,7 @@ const wrong: string[] = []
 
 const flip = async (value: boolean) => {
   on = value
-  await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: value ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-4 test' })
+  await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: value ? [A] : [], denyOrgs: value ? [] : [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-4 test' })
   await w.deps.flags.refresh()
 }
 const enabled = (key: string) => key !== FULL_DEPTH_FLAG || on

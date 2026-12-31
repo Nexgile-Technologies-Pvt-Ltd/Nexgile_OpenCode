@@ -80,7 +80,7 @@ async function madeUpModel(page: Page): Promise<string[]> {
         if (type === 'load') {
           port.postMessage({ id, type: 'progress', loaded: 40, total: 80 })
           const kept = await caches.open('nexgile-dictation-models')
-          await Promise.all(Object.keys(request.addresses).map((sum) => kept.put('/dictation-model/' + sum, new Response('made up'))))
+          await Promise.all(Object.keys(request.addresses).map((sum) => kept.put('https://dictation-model.invalid/' + sum, new Response('made up'))))
           return port.postMessage({ id, type: 'done' })
         }
         const bytes = new Uint8Array(request.samples.buffer, request.samples.byteOffset, request.samples.byteLength)
@@ -446,6 +446,16 @@ test.describe('in a workspace', () => {
     await speak(page, CHANGE, START)
     await expect(composer).toHaveText('Bitte ändere die Rundung in total.ts und starte danach Tests')
     await expect.poll(() => page.evaluate(() => [...(CSS.highlights.get('dictated-names') ?? [])].map(String))).toEqual(['total.ts'])
+    // It is seen, too: without the mark the box looks different
+    const marked = await composer.screenshot({ caret: 'hide' })
+    await page.evaluate(() => {
+      const names = CSS.highlights.get('dictated-names')!
+      CSS.highlights.delete('dictated-names')
+      Object.assign(window, { names })
+    })
+    expect((await composer.screenshot({ caret: 'hide' })).equals(marked)).toBe(false)
+    await page.evaluate(() => { CSS.highlights.set('dictated-names', (window as unknown as { names: Highlight }).names) })
+    expect((await composer.screenshot({ caret: 'hide' })).equals(marked)).toBe(true)
     await shot(page, 'names')
 
     // Another chat is opened while the last words are on their way

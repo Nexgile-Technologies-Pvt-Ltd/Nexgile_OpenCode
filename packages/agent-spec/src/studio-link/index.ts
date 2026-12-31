@@ -55,6 +55,7 @@ import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
 import { KeptBackOfDay, StudioLinkQuality, Usd } from './numbers.ts'
 import { TryPins } from './pins.ts'
+import { StudioLinkJudgedRuns } from './judged-runs.ts'
 import { known } from './known.ts'
 import { StudioLinkMailDesigns, StudioLinkMailDesignsHeard } from './mail-designs.ts'
 import { STUDIO_LINK_RULE_LIMITS, StudioLinkLimitNow, StudioLinkRules, StudioLinkShare } from './rules.ts'
@@ -64,6 +65,7 @@ import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from '../file-places/index.ts'
 export * from './fields.ts'
+export * from './judged-runs.ts'
 export * from './mail-designs.ts'
 export * from './numbers.ts'
 export * from './proofs.ts'
@@ -536,6 +538,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     before: StudioLinkRelease.pick({ version: true, digest: true, file: true }).optional(),
     /** Only with the first model of each role (BLD-2): not once more with those that step in, with the levels of a role, or with one agent in the place of a team. A program that does not know it does these too. */
     alone: z.boolean().optional(),
+    /** What judges could look at in these runs comes with the report. A program that does not know it sends the report alone. */
+    judged: z.boolean().optional(),
   }),
   /**
    * What a judge says about answers that people have marked (QUA-1). `judge` is a file of `judges/`. Nobody runs a package for it, so there is
@@ -664,7 +668,7 @@ export const StudioLinkAnswer = z.union([
 export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>
 
 /** What `tests` brings: the text of the report (docs/agents/test-report.md), also when the tests failed. */
-export const StudioLinkTested = z.object({ report: z.string().min(1) })
+export const StudioLinkTested = z.object({ report: z.string().min(1), /** When the order asks for it. */ judged: StudioLinkJudgedRuns.optional() })
 export type StudioLinkTested = z.infer<typeof StudioLinkTested>
 
 /** What `text` brings: a `TriedText` (`../content-rules/tried.ts`), locked for the request that waits for it. */

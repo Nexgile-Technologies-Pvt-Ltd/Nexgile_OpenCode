@@ -26,7 +26,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
-import { specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
+import { SPEC_AGENT_LAST_WORDS_HEADING, specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_JOB_REF_PREFIX, agentJobCheckoutPath, spawnCodeIndexGit, type CodeIndexGit } from '../../services/code-index'
@@ -513,6 +513,64 @@ describe('specs:runAgentJob', () => {
       const dear = harness(saying('Nothing.', () => {}))
       await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 0.15 }))
       expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+    })
+  })
+
+  describe('the last words of a job whose prompt says what to answer when the time is over (SCN-2)', () => {
+    const ANSWER = '```json\n{"suspicions": [], "notRead": [{"file": "a.ts"}]}\n```\n'
+    const ASKS = `${PROMPT}\n\n${SPEC_AGENT_LAST_WORDS_HEADING}\n\nName what you did not read.\n\n## Answer\n\nAnswer with one fenced code block tagged \`json\`, and nothing after it, in exactly this shape:\n`
+    /** Reads on and on, a file each 10 ms for so many dollars, until it is asked for its answer. */
+    const reading = (step: number, last: (t: FakeTurn) => void) => {
+      let n = 0
+      let cost = 0
+      return (t: FakeTurn) => {
+        if (++n > 1) return last(t)
+        const timer = setInterval(() => { t.setUsage({ costUsd: (cost += step) }); t.activity({ type: 'tool_start', toolName: 'Read' }) }, 10)
+        setTimeout(() => clearInterval(timer), 1500)
+      }
+    }
+    const answers = (t: FakeTurn) => t.finish(ANSWER)
+
+    it('are asked for at 70 % of the money, once, in the same session', async () => {
+      const h = harness(reading(0.05, answers), 5)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 1 }))
+      const result = await h.finished()
+      expect(result).toMatchObject({ ok: true, reply: ANSWER })
+      expect(result.usage.costUsd).toBeGreaterThanOrEqual(0.7)
+      expect(result.usage.costUsd).toBeLessThan(0.95)
+      expect([h.sent.length, h.canceled, h.created.length]).toEqual([2, ['s1'], 1])
+      expect(h.sent[1]!.message).toContain('Do not open, search or list anything any more')
+      expect(h.sent[1]!.message).toContain('`json`')
+    })
+
+    it('are asked for at 70 % of the time as well', async () => {
+      const h = harness(reading(0, answers), 5)
+      await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, timeoutMs: 1000 }))
+      expect(await h.finished()).toMatchObject({ ok: true, reply: ANSWER })
+      expect(h.sent).toHaveLength(2)
+    })
+
+    it('leave an answer alone that is being written, and a job whose prompt does not say so', async () => {
+      const writes = harness(t => { t.setUsage({ costUsd: 0.9 }); t.activity({ type: 'text_delta', text: 'x' }); setTimeout(() => t.finish(ANSWER), 60) }, 5)
+      await writes.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      expect(await writes.finished()).toMatchObject({ ok: true, reply: ANSWER })
+      expect(writes.sent).toHaveLength(1)
+      const other = harness(reading(0.05, answers), 5)
+      await other.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS.replace(SPEC_AGENT_LAST_WORDS_HEADING, '## Rules') }))
+      expect(await other.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+      expect(other.sent).toHaveLength(1)
+    })
+
+    it('do not lift the cap, and nobody is asked after a stop', async () => {
+      const dear = harness(reading(0.05, (t) => t.setUsage({ costUsd: 1.2 })), 5)
+      await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      expect(await dear.finished()).toMatchObject({ ok: false, error: 'cost_limit' })
+      const stopped = harness(reading(0.01, answers), 5)
+      await stopped.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
+      await Bun.sleep(30)
+      await stopped.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)
+      expect(await stopped.finished()).toMatchObject({ ok: false, error: 'canceled' })
+      expect(stopped.sent).toHaveLength(1)
     })
   })
 

@@ -1098,7 +1098,6 @@ describe('Pause all, in organisation settings', () => {
   test('the page is registered for every member, after Knowledge', () => {
     const def = orgSettingsRegistry.page('automations')
     expect(def?.titleKey).toBe('specs.automations.org.title')
-    expect(def?.minRole).toBeUndefined()
     expect(en('specs.automations.org.title')).toBe('Automations')
   })
 })

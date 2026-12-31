@@ -32,12 +32,14 @@ export interface PagePiecesRow {
   content: Uint8Array | null
   version: number
   readAt: Date | null
+  /** A person has asked for everything on this page, whatever its field, its base or the area says. */
+  isWanted: boolean
 }
 /** What there is of a page, in numbers. */
 export type PiecesCounted = Pick<PagePiecesRow, 'pieces' | 'unsurePieces' | 'words' | 'unsure' | 'certainty'>
 
 const numbersOf = (tx: AreaTx) => partOf(tx)`
-  file_id as "fileId", page, run_id as "runId", state, busy_until as "busyUntil", due_at as "dueAt", tries, why, reader, model, pieces, unsure_pieces as "unsurePieces", words, unsure, certainty::float8 as certainty, trim_scale(cost_usd)::text as "costUsd", version, read_at as "readAt"`
+  file_id as "fileId", page, run_id as "runId", state, busy_until as "busyUntil", due_at as "dueAt", tries, why, reader, model, pieces, unsure_pieces as "unsurePieces", words, unsure, certainty::float8 as certainty, trim_scale(cost_usd)::text as "costUsd", version, read_at as "readAt", wanted as "isWanted"`
 const columnsOf = (tx: AreaTx) => partOf(tx)`${numbersOf(tx)}, content`
 const fromRow = (row: PagePiecesRow): PagePiecesRow => ({ ...row, content: row.content && new Uint8Array(row.content) })
 
@@ -73,9 +75,9 @@ export async function takePieces(
   tx: AreaTx, { fileId, page, runId, reader, model, now, busyUntil, again = false }: { fileId: string; page: number; runId: string | null; reader: string; model: string | null; now: Date; busyUntil: Date; again?: boolean },
 ): Promise<number | null> {
   const row = one(await sqlOf(tx)<{ tries: number }>`
-    insert into page_pieces (area_id, file_id, page, run_id, state, busy_until, reader, model) values (${tx.area}, ${fileId}, ${page}, ${runId}, 'reading', ${busyUntil}, ${reader}, ${model})
+    insert into page_pieces (area_id, file_id, page, run_id, state, busy_until, reader, model, wanted) values (${tx.area}, ${fileId}, ${page}, ${runId}, 'reading', ${busyUntil}, ${reader}, ${model}, ${again})
     on conflict (area_id, file_id, page) do update set
-      state = 'reading', busy_until = excluded.busy_until, due_at = null, why = null, reader = excluded.reader, model = excluded.model,
+      state = 'reading', busy_until = excluded.busy_until, due_at = null, why = null, reader = excluded.reader, model = excluded.model, wanted = page_pieces.wanted or ${again},
       cost_usd = page_pieces.cost_usd + page_pieces.held_usd, held_usd = 0, tries = case when ${again} then 1 else page_pieces.tries + 1 end
     where (page_pieces.state = 'reading' and page_pieces.busy_until <= ${now}) or (page_pieces.state = 'waiting' and page_pieces.due_at <= ${now}) or (${again} and page_pieces.state in ('read', 'failed', 'waiting'))
     returning tries`)
@@ -85,6 +87,11 @@ export async function takePieces(
 /** How many pages of a file are read so, or were tried. Those that are over the limit of the area are not among them. */
 export async function countPiecesOfFile(tx: AreaTx, fileId: string): Promise<number> {
   return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and why is distinct from 'too_many'`)!.count
+}
+
+/** Another number: something was found on the pages of this file since, or put right. */
+export async function countPiecesSeen(tx: AreaTx, fileId: string): Promise<number> {
+  return one(await sqlOf(tx)<{ seen: number }>`select coalesce(sum(version), 0)::int as seen from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and content is not null`)!.seen
 }
 
 /** `was`: the end of the time that we have now. False: the reading is not ours any more. */
@@ -123,7 +130,7 @@ export async function putPieces(tx: AreaTx, { fileId, page, was }: { fileId: str
       state = ${found.state}, busy_until = null, due_at = ${found.state === 'waiting' ? found.dueAt : null}, why = ${found.state === 'read' ? null : found.why}, cost_usd = cost_usd + ${found.costUsd}::numeric, held_usd = 0,
       tries = greatest(1, tries - ${uncounted}::int), pieces = coalesce(${read?.pieces ?? null}::int, pieces), unsure_pieces = coalesce(${read?.unsurePieces ?? null}::int, unsure_pieces),
       words = coalesce(${read?.words ?? null}::int, words), unsure = coalesce(${read?.unsure ?? null}::int, unsure), certainty = coalesce(${read?.certainty ?? null}::numeric, certainty),
-      content = coalesce(${read?.content ?? null}, content), read_at = coalesce(${read?.at ?? null}, read_at), version = version + ${read ? 1 : 0}::int
+      content = coalesce(${read?.content ?? null}, content), read_at = coalesce(${read?.at ?? null}, read_at), version = version + ${read ? 1 : 0}::int, wanted = wanted and ${found.state === 'waiting'}
     where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was} returning page`).length > 0
 }
 
@@ -138,6 +145,13 @@ export async function correctPieces(tx: AreaTx, { fileId, page, version }: { fil
 export async function listDuePieces(tx: AreaTx, now: Date, most: number): Promise<Array<Pick<PagePiecesRow, 'fileId' | 'page' | 'runId'>>> {
   return all(await sqlOf(tx)<Pick<PagePiecesRow, 'fileId' | 'page' | 'runId'>>`
     select file_id as "fileId", page, run_id as "runId" from page_pieces where area_id = ${tx.area} and ((state = 'waiting' and due_at <= ${now} and why is not null) or (state = 'reading' and busy_until <= ${now})) order by coalesce(due_at, busy_until), file_id, page limit ${most}`)
+}
+
+/** The time of these pages has come, and nobody reads them now: their level was changed, or nobody is there any more who could. They are looked at again later. */
+export async function postponePieces(tx: AreaTx, { fileId, pages, now, until }: { fileId: string; pages: readonly number[]; now: Date; until: Date }): Promise<void> {
+  await sqlOf(tx)`
+    update page_pieces set state = 'waiting', busy_until = null, due_at = ${until}, why = coalesce(why, 'away'), cost_usd = cost_usd + held_usd, held_usd = 0
+    where area_id = ${tx.area} and file_id = ${fileId} and page in (select jsonb_array_elements_text(${JSON.stringify(pages)}::text::jsonb)::int) and ((state = 'waiting' and due_at <= ${now}) or (state = 'reading' and busy_until <= ${now}))`
 }
 
 /** Everything that was found on the files of these runs. */

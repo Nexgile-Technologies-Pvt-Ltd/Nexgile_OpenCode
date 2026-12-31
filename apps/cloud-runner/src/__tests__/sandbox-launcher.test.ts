@@ -10,7 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
-import { detectSandboxBackend, OTHER_COMMANDS, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
@@ -462,6 +462,31 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
       child.on('close', () => done(out))
     })
   }
+
+  it('gives the workspace\'s own system folders and Docker to the commands of people and agents, not to the runner\'s own (MCH-5)', async () => {
+    const [system, docker] = [join(paths.dataDir, 'system'), join(root, 'docker')]
+    for (const dir of [system, docker]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(system, 'ready'), '')
+    const before = [SANDBOX_SYSTEM_ENV, SANDBOX_DOCKER_ENV].map(name => [name, process.env[name]] as const)
+    Object.assign(process.env, { [SANDBOX_SYSTEM_ENV]: system, [SANDBOX_DOCKER_ENV]: docker })
+    const launchers = [false, true].map(runnersOwn => createSandboxLauncher({ paths, env: rules, limitRun: () => [], ...(runnersOwn ? { runnersOwn } : {}) }))
+    try {
+      const has = async (purpose: LaunchRequest['purpose'], launcher = launchers[0]!) => {
+        const { args } = await launcher.launch({ command: 'true', cwd: join(paths.workspaceRoot, 'repo'), env: {}, purpose })
+        return [args.includes(join(system, 'usr')), args.includes(docker)]
+      }
+      for (const purpose of ['hook', 'setup', 'mcp', 'terminal', 'other'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, true, true])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, false, false])
+      expect(await has('other', launchers[1])).toEqual([false, false])
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+      for (const launcher of launchers) await launcher.dispose()
+      rmSync(system, { recursive: true })
+    }
+  })
 
   it('a hook sees bwrap, its own processes only, no runner file or variable, the workspace secrets and the socket', async () => {
     const outcomes: LaunchOutcome[] = []

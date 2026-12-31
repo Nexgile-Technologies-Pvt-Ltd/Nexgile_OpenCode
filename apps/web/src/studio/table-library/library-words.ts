@@ -18,7 +18,7 @@ export const ownerWords = (t: TFunction, { owner }: Pick<StudioDecisionTableInfo
 const counted = (count: number) => ({ count, number: formatNumber(count) })
 /** "1 row changed. 2 rows are new." Empty when both say the same. */
 export function differenceWords(t: TFunction, before: Rule, after: Rule): string {
-  const { rows, columns, fits, otherwise, words } = differenceOf(before, after)
+  const { rows, columns, fits, otherwise, variants, words } = differenceOf(before, after)
   return [
     ...(rows.changed > 0 ? [t('studio.tableLibrary.difference.rowsChanged', counted(rows.changed))] : []),
     ...(rows.added > 0 ? [t('studio.tableLibrary.difference.rowsAdded', counted(rows.added))] : []),
@@ -29,6 +29,10 @@ export function differenceWords(t: TFunction, before: Rule, after: Rule): string
     ...(columns.removed > 0 ? [t('studio.tableLibrary.difference.columnsRemoved', counted(columns.removed))] : []),
     ...(fits ? [t('studio.tableLibrary.difference.fits')] : []),
     ...(otherwise ? [t('studio.tableLibrary.difference.otherwise')] : []),
+    ...(variants.chosen ? [t('studio.tableLibrary.difference.variantsChosen')] : []),
+    ...(variants.changed > 0 ? [t('studio.tableLibrary.difference.variantsChanged', counted(variants.changed))] : []),
+    ...(variants.added > 0 ? [t('studio.tableLibrary.difference.variantsAdded', counted(variants.added))] : []),
+    ...(variants.removed > 0 ? [t('studio.tableLibrary.difference.variantsRemoved', counted(variants.removed))] : []),
     ...(words ? [t('studio.tableLibrary.difference.words')] : []),
   ].join(' ')
 }

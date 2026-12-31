@@ -43,6 +43,7 @@ import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nex
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
 import { forgetTurnPersons } from './turn-persons'
+import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -655,6 +656,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Get workspace slug before deleting
   const workspaceRootPath = managed.workspace.rootPath
 
+  stopDatabaseQuestions(sessionId)
   // If processing is in progress, force-abort via Query.close() and wait for cleanup
   if (managed.isProcessing && managed.agent) {
     managed.agent.forceAbort(AbortReason.UserStop)

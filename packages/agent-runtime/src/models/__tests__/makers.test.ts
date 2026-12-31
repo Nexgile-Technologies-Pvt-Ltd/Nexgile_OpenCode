@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { MAKER_IDS, type MakerId, makerOf } from '@nexgile/agent-spec/model-makers'
 import type { ModelAnswer, ModelMessage } from '../../contracts/index.ts'
-import { type MadeUpMakers, madeUpModelsOf, startMakers, TROUBLES, type MadeUpTrouble } from '../../testing/made-up-makers.ts'
+import { goodAtItsTest, type MadeUpMakers, madeUpModelsOf, startMakers, TROUBLES, type MadeUpTrouble } from '../../testing/made-up-makers.ts'
 import { localSecrets } from '../../secrets/local.ts'
 import { compare, sum } from '../decimal.ts'
 import { askOne, createModelClient, modelChoice, type ModelNotice, type ModelSettings, readModelSettings, tryOne } from '../index.ts'
@@ -135,11 +135,7 @@ describe.each([...MAKER_IDS])('%s', (maker) => {
 
   test('it passes the test of the page "Models" with all that it can, and the numbers of the test agree with the bill', async () => {
     const model = seeing[0] ?? firstOf(maker)
-    makers.otherwise = ({ chat }) => {
-      const asked = JSON.stringify(chat.messages)
-      if (asked.includes('Call the tool')) return { calls: [{ name: 'note', input: { word: 'ready' } }] }
-      return asked.includes('Which number stands in the picture?') ? { text: '47' } : { text: ['{"order":"A-17",', '"items":3,', '"paid":true}'] }
-    }
+    makers.otherwise = goodAtItsTest
     const connections = connectionsTo(maker)
     const before = Number(makers.billOf(maker))
     const ask = askOne({ ...partsWith(makers.keyOf(maker), quickClock(DEAR)), connectionsOf: () => connections, tell: async () => undefined })

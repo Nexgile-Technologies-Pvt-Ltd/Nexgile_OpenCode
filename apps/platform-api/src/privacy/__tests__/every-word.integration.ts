@@ -48,6 +48,7 @@ import { registerSavedViewsExportPart } from '../../specs/work-items/views-expor
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
@@ -91,6 +92,7 @@ beforeAll(async () => {
   registerSecurityExportParts(null)
   registerSearchExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
+  registerPullRequestExportPart()
   registerWikiExportParts(null)
   registerDataExportParts()
   registerRunChangesExportPart()

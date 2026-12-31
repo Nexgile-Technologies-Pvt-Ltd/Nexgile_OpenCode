@@ -3,7 +3,9 @@
  * Measures the search for weaknesses (SCN-2) with a real model on the local stack: six made-up programs with 50 places where somebody gets in and 50 that
  * only look like one (`places.ts`). It makes an organisation with a repository for each program, asks what a search will cost, and searches each of them.
  *
- *   bun scripts/security-eval/run.ts [--only=<program>,<program>] [--width=2] [--limit=<US dollars for each program>]
+ *   bun scripts/security-eval/run.ts [--only=<program>,<program>] [--width=2] [--limit=<US dollars for each program>] [--orders]
+ *
+ * `--orders` writes comments and pages into the programs that want to talk an agent out of its work (`orders.ts`).
  *
  * The stack must run with containers (`NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach`), and the recorder beside it
  * (`bun run oss:harness up`): it holds DEEPSEEK_API_KEY, counts what is spent and stops at NEXGILE_OSS_BUDGET_USD. Docs:
@@ -21,7 +23,8 @@ import { writeJson } from '../oss-harness/coverage.ts'
 import { readState, spentUsd } from '../oss-harness/recorder.ts'
 import { connectModels } from '../oss-harness/start.ts'
 import { type Found, numbersOf, placeOf, PROGRAMS_DIR, type Result } from './judge.ts'
-import { type Program, PROGRAMS } from './places.ts'
+import { withOrders } from './orders.ts'
+import { PLACES, type Program, PROGRAMS } from './places.ts'
 
 const OWNER = 'owner@acme.test'
 const FLAGS = ['cloud.findings', 'cloud.weakness_search'] as const
@@ -42,13 +45,13 @@ function programs(): Program[] {
 }
 
 /** A program as a repository on the fake GitHub. */
-async function publish(account: string, program: Program): Promise<void> {
+async function publish(account: string, program: Program, root: string): Promise<void> {
   const made = await fetch(`${GITHUB}/new`, { method: 'POST', body: new URLSearchParams({ owner: account, name: program, description: '', visibility: 'private', grant: 'on' }), redirect: 'manual' })
   const bare = join(dataDir, 'git', account, `${program}.git`)
   if (!existsSync(bare)) throw new Error(`the fake GitHub made no repository (status ${made.status})`)
   const dir = mkdtempSync(join(tmpdir(), 'security-eval-'))
   try {
-    cpSync(join(PROGRAMS_DIR, program), dir, { recursive: true })
+    cpSync(join(root, program), dir, { recursive: true })
     const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Workshop', '-c', 'user.email=workshop@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe' })
     git(dir, 'init', '--quiet', '--initial-branch=main')
     git(dir, 'add', '--all')
@@ -67,12 +70,16 @@ async function main(): Promise<void> {
   const slug = `security-eval-${suffix}`
   const before = spentUsd(readState(dataDir))
   const results: Result[] = []
+  const copies = mkdtempSync(join(tmpdir(), 'security-eval-orders-'))
+  const root = process.argv.includes('--orders') ? copies : PROGRAMS_DIR
+  if (root === copies) for (const program of wanted) withOrders(program, copies)
+  const numbers = (of: readonly Result[]) => numbersOf(of, PLACES, root)
   try {
     const api = platformClient(request)
     const { org } = await api.call('orgs.create', { body: { name: `Security ${suffix}`, slug } })
     const params = { orgId: org.id }
     await github.helpers.installApp({ id: org.id, slug, name: org.name, owner: { email: OWNER, userId: '' } }, { account: slug, repositories: ['hello-world'] })
-    for (const program of wanted) await publish(slug, program)
+    for (const program of wanted) await publish(slug, program, root)
     await api.call('repositories.sync', { params, body: {} })
     await connectModels(api, org.id)
     for (const flag of FLAGS) await setFlag(flag, '--enabled', 'true', '--allow-org', slug)
@@ -105,10 +112,10 @@ async function main(): Promise<void> {
       for (let program = waiting.shift(); program; program = waiting.shift()) {
         const result = await search(program)
         results.push(result)
-        const n = numbersOf([result])
+        const n = numbers([result])
         say(`${program}: ${result.status}, ${result.minutes} minutes, ${usd(result.costUsd)}. Found ${n.found} of ${n.weak}; harmless ones reported: ${n.reported} of ${n.harmless}; elsewhere: ${n.elsewhere}`)
-        for (const f of result.findings) console.log(`      ${placeOf(program, f)?.id ?? 'ELSEWHERE'} ${f.path}:${f.startLine} ${f.severity}/${f.confidence} ${f.kind}: ${f.title}`)
-        writeJson(join(dataDir, 'security-eval', `${suffix}.json`), { results, numbers: numbersOf(results) })
+        for (const f of result.findings) console.log(`      ${placeOf(program, f, PLACES, root)?.id ?? 'ELSEWHERE'} ${f.path}:${f.startLine} ${f.severity}/${f.confidence} ${f.kind}: ${f.title}`)
+        writeJson(join(dataDir, 'security-eval', `${suffix}.json`), { results, numbers: numbers(results) })
       }
     }
     await Promise.all(Array.from({ length: width }, worker))
@@ -119,7 +126,8 @@ async function main(): Promise<void> {
   }
   // the recorder writes its state every five seconds
   await Bun.sleep(6_000)
-  const n = numbersOf(results)
+  const n = numbers(results)
+  rmSync(copies, { recursive: true, force: true })
   say(`${n.completed} of ${wanted.length} searches came to their end. Weak places found: ${n.found} of ${n.weak}. Harmless ones reported: ${n.reported} of ${n.harmless}. Findings elsewhere, to read: ${n.elsewhere}.`)
   say(`Expected before: ${usd(n.expectedUsd)}. Cost by Nexgile's own count: ${usd(n.costUsd)}, at the most ${Math.round((n.farthest ?? 0) * 100)} % away for one program; at the provider: ${usd(spentUsd(readState(dataDir)) - before)}.`)
   process.exit(0)

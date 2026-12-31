@@ -141,7 +141,7 @@ export async function handleGraphql(
       __typename: 'Repository', id: `R_fake${r.id}`, databaseId: r.id, name, nameWithOwner: r.fullName, owner: actorNode(owner!),
       description: r.description ?? null, url: `${b.web}/${r.fullName}`, sshUrl: `git@${new URL(b.web).host}:${r.fullName}.git`, homepageUrl: null,
       isPrivate: r.private, isFork: false, isArchived: false, isInOrganization: state.account(owner!)?.type === 'Organization', isTemplate: false,
-      isEmpty: state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
+      isEmpty: () => state.branches(r.fullName).length === 0, visibility: r.private ? 'PRIVATE' : 'PUBLIC',
       hasIssuesEnabled: true, hasWikiEnabled: false, hasProjectsEnabled: false, hasDiscussionsEnabled: false,
       viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: 'MERGE',
       mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true, autoMergeAllowed: true, deleteBranchOnMerge: false,

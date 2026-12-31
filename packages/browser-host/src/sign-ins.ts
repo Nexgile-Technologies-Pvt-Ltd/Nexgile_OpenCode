@@ -64,6 +64,8 @@ export interface SignInHost {
   noteStep(browser: SignInBrowser, text: string): void
   /** Whether the page shows a password field now (null: it could not tell). */
   showsPasswordField(browser: SignInBrowser): Promise<boolean | null>
+  /** CTL-3: why whoever the browser works for has none of the saved sign-ins, or undefined. */
+  refusal(browser: SignInBrowser): string | undefined
   /** The browser's context, while its page is open. */
   context(browser: SignInBrowser): BrowserContext | null
   store?: SignInStore
@@ -212,6 +214,13 @@ export class SignIns {
     try {
       const saved = (await this.store.list(project.folder, now)).find(s => s.environment === environment.name && s.session === browser.browserSession)
       if (!saved) return notes
+      const refusal = this.host.refusal(browser)
+      if (refusal) {
+        // somebody else may write into the chat next: they are asked again
+        state.checked.delete(environment.name)
+        this.host.log.info(`browser.sign_in not_restored env=${environment.name} reason=no_right instance=${browser.id}`)
+        return [...notes, `There is a sign-in saved for the ${environment.name} environment, and this browser opened without it. ${refusal}`]
+      }
       const data = await this.store.state(project.folder, environment.name, browser.browserSession, now)
       if (!data) return notes
       const restored = await this.apply(context, environment, data)

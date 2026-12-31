@@ -91,6 +91,8 @@ export interface SignOptions {
   kid?: string
   /** Sign with this key instead of the platform's current one (a key the JWKS does not have). */
   key?: SigningKey
+  /** More of the protected header, such as the rights of the person (CTL-3). */
+  header?: Record<string, unknown>
 }
 
 /** A data key as PLT-09 gives it (`key`: 32 bytes in base64). */
@@ -309,7 +311,7 @@ export async function signToken(key: SigningKey, claims: JWTPayload, opts: Omit<
     privateKeys.set(key.kid, secret)
   }
   return new SignJWT(claims)
-    .setProtectedHeader({ alg: 'EdDSA', typ: opts.typ ?? RUNNER_ACCESS_TOKEN_TYP, kid: opts.kid ?? key.kid })
+    .setProtectedHeader({ ...opts.header, alg: 'EdDSA', typ: opts.typ ?? RUNNER_ACCESS_TOKEN_TYP, kid: opts.kid ?? key.kid })
     .sign(secret)
 }
 

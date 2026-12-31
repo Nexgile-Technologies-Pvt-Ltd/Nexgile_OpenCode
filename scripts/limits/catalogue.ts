@@ -107,6 +107,7 @@ import {
   OPEN_POINT_LIMITS,
   MEETING_LIMITS,
   RULE_CHECK_LIMITS,
+  RULE_SAMPLE_FILE_LIMITS,
   RULE_SAMPLE_LIMITS,
   WORD_CHANGE_LIMITS,
   OLD_SYSTEM_FILE_LIMITS,
@@ -252,10 +253,12 @@ import {
   WORKSPACE_UPLOADS_MAX,
   isAgentLimitInUsd,
   ORG_WIKI_USD,
+  PULL_REQUEST_LIMITS,
   WIKI_DEFAULTS,
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
+  CHAT_MOVE_LIMITS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
   REVIEW_EXPORT_MAX_MONTHS,
@@ -279,8 +282,12 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
+import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
+import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
+import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
-import { bytesInWords, PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
+import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
+import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
 import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
@@ -341,6 +348,7 @@ import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
 import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/modules/gateway/relay.ts'
+import { MOVE_LIFETIME_MS } from '../../apps/platform-api/src/modules/chat-moves/store.ts'
 import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
 import { LONG_STREAMS, SHORT_STREAMS } from '../../apps/cloud-runner/src/previews.ts'
@@ -454,6 +462,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.push.*', 'EVR-1'],
   ['push.arrived', 'EVR-1'],
+  ['orgs.containers.*', 'MCH-5'],
   ['orgs.push.*', 'EVR-1'],
   ['orgs.pushMessages.*', 'EVR-1'],
   ['me.objects.*', 'PLT-17'],
@@ -473,6 +482,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.specsWebSearch.*', 'AGT-8'],
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
+  ['pullRequests.*', 'PRQ-4'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
   ['orgs.personalData.*', 'DSI-6'],
@@ -508,6 +518,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
+  ['chatMoves.*', 'CLI-5'],
+  ['runner.chatMoves.*', 'CLI-5'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
@@ -701,6 +713,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.contentRules.time*', 'GRD-1'],
+  ['studio.contentRules.measure*', 'GRD-4'],
   ['studio.contentRules.*', 'SAF-1'],
   ['studio.caseTests.*', 'QUA-3'],
   ['studio.testReports.*', 'QUA-6'],
@@ -742,6 +755,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.registry.*', 'LIB-1'],
   ['studio.allRuntimes.*', 'OBS-5'],
   ['studio.builders.*', 'SEE-4'],
+  ['orgs.people.*', 'SEE-5'],
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
   ['studio.tryFiles.*', 'FIL-1'],
@@ -792,6 +806,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.ratings', 'EDT-8'],
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
+  ['specs.projects.copyRest', '#2408'],
+  ['specs.projects.keepCopy', '#2408'],
   ['specs.projects.home', 'ACC-3'],
   ['specs.projects.areaStep', 'RPL-4'],
   ['specs.feedback.send', 'BTN-1'],
@@ -821,6 +837,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeVerdicts.*', 'FDB-1'],
   ['specs.themeAnswers.*', 'FDB-2'],
   ['specs.automations.*', 'SAG-04'],
+  ['ticketStarts.*', 'DOR-7'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
   ['specs.pastVersions.*', 'JSY-5'],
@@ -950,6 +967,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
   ['runner.repositoryWiki', 'WIS-3'],
+  ['runner.data', 'WIS-4'],
+  ['runner.dataAsk', 'WIS-4'],
+  ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
@@ -1396,6 +1416,23 @@ function previewsArea(): LimitArea {
   }
 }
 
+/** CLI-5: a chat that goes from a computer into a workspace. */
+function chatMovesArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-5' })
+  return {
+    title: 'Chats that move',
+    intro: 'A chat that a person sends from their computer into a workspace ([move-a-chat.md](move-a-chat.md)). Counted together over all copies of platform-api.',
+    limits: [
+      row('One move', 'move', bytes(CHAT_MOVE_LIMITS.bytes), 'the desktop app says it before sending; 400 `validation_failed`'),
+      row('Moves that are under way', 'person', num(CHAT_MOVE_LIMITS.underWay), '429 `rate_limited` (`details.reason`: `too_many_under_way`)', 'at once'),
+      row('Moves that begin', 'person and organisation', num(CHAT_MOVE_LIMITS.hourly), '429 `rate_limited` (`details.reason`: `hourly`)', duration(3600)),
+      row('One part of a move', 'part', bytes(CHAT_MOVE_LIMITS.partBytes), '400 `bad_request` (`details.reason`: `part_size`)'),
+      row('How long what was sent is kept', 'move', duration(MOVE_LIFETIME_MS / 1000), 'the move ends (`expired`) and what was sent is deleted'),
+      row('Folders of a chat, and commits asked for in each', 'request', `${num(CHAT_MOVE_LIMITS.folders)} and ${num(CHAT_MOVE_LIMITS.commits)}`, '400 `validation_failed`'),
+    ],
+  }
+}
+
 function storageArea(c: PlatformConfig): LimitArea {
   return {
     title: 'Storage',
@@ -1475,6 +1512,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Reminders of rules that wait', key: 'person and project', limit: `${num(RULE_CHECK_LIMITS.remindAfterDays.length)}, after ${RULE_CHECK_LIMITS.remindAfterDays.join(' and ')} working days`, window: '—', over: 'no more is sent', owner: 'RUL-3' },
       { what: 'Rules drawn for a sample of an old system; people who grade one', key: 'sample', limit: `${num(RULE_SAMPLE_LIMITS.drawn)}; ${num(RULE_SAMPLE_LIMITS.people)}`, window: '—', over: 'a sample never asks for more rules; 400 `validation_failed` for more people', owner: 'OLD-5' },
       { what: 'A drawn rule that is kept for the person who has it before them', key: 'person and sample', limit: 'one rule', window: `${num(RULE_SAMPLE_LIMITS.heldMinutes)} minutes`, over: 'somebody else gets it; the answer of the first person still counts as a second one', owner: 'OLD-5' },
+      { what: 'A table with verdicts of experts that somebody brings back; its rows with something in them', key: 'request', limit: `${bytes(RULE_SAMPLE_FILE_LIMITS.fileBytes)}; ${num(RULE_SAMPLE_FILE_LIMITS.rows)}`, window: '—', over: 'refused, with what to do (`details.reason`)', owner: 'EAS-6' },
+      { what: 'Tables with verdicts that one sample keeps', key: 'sample', limit: num(RULE_SAMPLE_FILE_LIMITS.files), window: '—', over: '409 `conflict` with `details.reason` `file_many`', owner: 'EAS-6' },
       { what: 'Characters of a meeting that are read at once for what was decided', key: 'agent job', limit: num(MEETING_POINTS.partChars), window: '—', over: 'the next part is a job of its own', owner: 'KNW-4' },
       { what: 'Parts of a meeting that are read', key: 'file and project', limit: num(MEETING_POINTS.parts), window: '—', over: 'the rest is not read, and the panel says so', owner: 'KNW-4' },
       { what: 'Decisions, things to do and what was only talked about of a meeting', key: 'file and project', limit: `${num(MEETING_LIMITS.points)}, ${num(MEETING_POINTS.points)} of one part`, window: '—', over: 'the rest is left out, and the panel says how many', owner: 'KNW-4' },
@@ -2310,6 +2349,29 @@ function tryRows(): Limit[] {
     row('How long a try in the test Runtime of ours may take', 'try', duration(o.minutes * 60), 'it is stopped'),
     { ...row('Requests of the test Runtime of ours', 'Runtime', num(LINK_REQUESTS_PER_ADDRESS_MINUTE), '429 `rate_limited` with `Retry-After`; the Runtime goes on after it'), window: '1 minute' },
   ]
+}
+
+/** PRQ-4's page of a pull request (docs/cloud/read-pull-requests.md). */
+function pullRequestArea(): LimitArea {
+  const l = PULL_REQUEST_LIMITS
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'PRQ-4' })
+  return {
+    title: 'Pull requests to read',
+    intro: 'PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pull requests and the page that shows one.',
+    limits: [
+      row('Repositories whose open pull requests are listed', 'organisation', num(REPOSITORIES_MAX), 'those with the newest pushes are listed'),
+      row('Open pull requests that are listed', 'repository', num(OPEN_MAX), 'those that changed last are listed'),
+      row('Changed files that the page shows', 'pull request', num(l.files), 'the page says that there are more, with a link to the Git host'),
+      row('Commits that the page shows', 'pull request', num(l.commits), 'the same'),
+      row('The difference that is shown', 'file', `${num(l.differenceChars)} characters`, 'it ends there, and the page says so'),
+      row('Files whose differences are read at once', 'question', num(l.differencesAtOnce), '400 `validation_failed`'),
+      row('Places that a search finds', 'pull request', num(l.searchHits), 'the first ones are shown, and the page says that there are more'),
+      row('Changed lines that the model gets for an explanation', 'pull request', `${num(QUESTION_LIMITS.chars)} characters, and ${num(QUESTION_LIMITS.fileChars)} of a file`, 'the files where a mistake matters most are shown to it, and the page says how many were not'),
+      row('How long the answer of the model may be', 'explanation', `${num(QUESTION_LIMITS.answerTokens)} tokens`, 'it is asked once more, then the page says that there is none'),
+      row('Explanations that a person asks for', 'person', '20', '429 `rate_limited` with `Retry-After`', '1 minute'),
+      row('A picture that is shown', 'file', bytes(l.pictureBytes), 'the page says that it is too large, with a link to the Git host'),
+    ],
+  }
 }
 
 /** WIS-3's wikis of repositories (docs/cloud/repository-wiki.md). */
@@ -3159,9 +3221,11 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     runnerArea(config),
     gatewayArea(config),
     previewsArea(),
+    chatMovesArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),
+    pullRequestArea(),
     wikiArea(),
     dataArea(),
     studioArea(),

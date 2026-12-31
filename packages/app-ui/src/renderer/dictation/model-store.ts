@@ -2,7 +2,8 @@
 import { dictationModelFiles, type DictationDevice, type DictationModelFile, type DictationModelId } from '@nexgile/shared/dictation'
 
 const MODEL_CACHE = 'nexgile-dictation-models'
-const PLACE = '/dictation-model/'
+// No such address is ever asked: it is the name of a file in the cache, which takes none that begins with the desktop app's file://
+const PLACE = 'https://dictation-model.invalid/'
 
 const placeOf = (file: DictationModelFile, part?: number): string => `${PLACE}${file.sha256}${part === undefined ? '' : `/${part}`}`
 

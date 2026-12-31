@@ -13,8 +13,9 @@ import { figureOf, GRADES_BETWEEN, isEnough, rulesNeeded, type Drawn, type Goal,
 
 export interface GradeNow {
   id: string
-  /** Null: the account is gone. */
+  /** Null: the account is gone, or it is that of an expert without one, who gave it in a table (`expert`, EAS-6). */
   userId: string | null
+  expert: string | null
   /** In which order people came to the rule. */
   nth: number
   answer: RuleGrade
@@ -31,6 +32,8 @@ export interface Place {
   isDouble: boolean
   /** By `nth`. */
   grades: readonly GradeNow[]
+  /** What came in a table after the sample had ended (EAS-6): it is shown, and counts for nothing here. */
+  late: readonly GradeNow[]
 }
 
 export interface Grader {
@@ -91,14 +94,15 @@ export interface Standing {
   size: number
 }
 
-/** After a grade: how many of the drawn rules are to be graded, and whether that was enough. */
-export function lookAgain({ goal, first, size }: Standing, places: readonly Place[], sizes: readonly number[], graders: readonly Grader[]): { size: number; ended: 'enough' | 'all' | null } {
+/** After a grade: how many of the drawn rules are to be graded, and whether that was enough. `before`: after many at once (EAS-6), how many were graded without them. */
+export function lookAgain({ goal, first, size }: Standing, places: readonly Place[], sizes: readonly number[], graders: readonly Grader[], before?: number): { size: number; ended: 'enough' | 'all' | null } {
   const grades = gradesOf(places, sizes)
   const graded = grades.reduce((n, l) => n + l.graded, 0)
   if (graded >= sizes.reduce((n, s) => n + s, 0)) return { size, ended: 'all' }
   const stuck = places.filter((p) => nobodyKnows(p, graders)).length
   const isOver = places.every((p) => p.place > size || countingGrade(p) !== null || nobodyKnows(p, graders))
-  if (graded % GRADES_BETWEEN !== 0 && !isOver) return { size, ended: null }
+  const isDue = before === undefined ? graded % GRADES_BETWEEN === 0 : Math.floor(graded / GRADES_BETWEEN) > Math.floor(before / GRADES_BETWEEN)
+  if (!isDue && !isOver) return { size, ended: null }
   const figure = figureOf(grades)
   const lastOf = (of: (p: Place) => boolean) => places.reduce((n, p) => (of(p) ? Math.max(n, p.place) : n), 0)
   // the ones that nobody has to look at any more were never part of it

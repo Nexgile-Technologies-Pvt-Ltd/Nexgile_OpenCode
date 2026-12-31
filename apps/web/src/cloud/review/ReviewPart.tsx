@@ -6,7 +6,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, RefreshCw, ScanSearch } from 'lucide-react'
-import { FINDING_SEVERITIES, roleAllows, type OrgRole, type PullRequestReviewAnswer, type ReviewFinding } from '@nexgile/platform-client'
+import { FINDING_SEVERITIES, memberAllows, type MemberStanding, type PullRequestReviewAnswer, type ReviewFinding } from '@nexgile/platform-client'
 import { requestHostName } from '@nexgile/shared/threads/pull-requests'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
@@ -23,12 +23,12 @@ import { Words } from './Words'
 const COUNT_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
 
 /** Of one pull request, read while it is on the screen. */
-export default function ReviewOfPullRequest({ orgId, role, client = platform, url, isOpen }: HostPullRequestReviewProps & { orgId: string; role: OrgRole; client?: ReviewClient }) {
+export default function ReviewOfPullRequest({ orgId, who, client = platform, url, isOpen }: HostPullRequestReviewProps & { orgId: string; who: MemberStanding; client?: ReviewClient }) {
   const canStart = useFlagOffByDefault('cloud.start_outside', orgId) === 'on'
   const at = pullRequestAt(url)
   const [place, isInSight] = useInSight()
   const { state, store } = usePullRequestReview(client, orgId, at, { isOpen, isInSight: isInSight && at !== null })
-  const mayWrite = roleAllows(role, 'workspace.create')
+  const mayWrite = memberAllows(who, 'workspace.create')
   return (
     <div ref={place} className="min-w-0 empty:h-px">
       {at && <ReviewPart url={url} isOpen={isOpen} state={state} store={store} mayWrite={mayWrite} canStart={mayWrite && canStart} />}

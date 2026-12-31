@@ -12,6 +12,7 @@
  * Nothing is ever deleted because of a quota. Each stop logs `quota_stop` with the organisation, limit and workspaces.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { peopleWho } from '../../authz/own-roles.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RunnerServices } from '../runners/index.ts'
@@ -40,12 +41,6 @@ export interface Evaluation {
   stopsCancelled: number
 }
 
-/** Owners and admins of the transaction's organisation now. */
-async function admins(tx: OrgTx): Promise<string[]> {
-  const rows = await tx.named('usage.admins')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`
-  return rows.map((r) => r.user_id)
-}
-
 const percentOf = (used: number, limit: number): number => (limit === 0 ? (used > 0 ? 100_000 : 0) : Math.min(100_000, Math.floor((used * 100) / limit)))
 
 /** Compares the organisation's monthly limits with its use, in its transaction (the AI sink's, or the check job's). */
@@ -61,7 +56,7 @@ export async function evaluateLimits(deps: WarningDeps, tx: OrgTx, plan?: PlanSt
     const used = await deps.quotas.used(tx, key, p)
     const percent = percentOf(used, limit)
     const notify = async (threshold: '80' | '100' | 'grace', stopsAt: Date | null) => {
-      const recipients = await admins(tx)
+      const recipients = await peopleWho(tx, 'usage.read')
       if (recipients.length === 0) return
       await deps.notifier.notify(tx, {
         type: 'quota.warning',

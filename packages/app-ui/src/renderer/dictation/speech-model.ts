@@ -132,9 +132,12 @@ export class SpeechModel {
     const { input_features } = await processor(samples)
     const read = await model.sessions.model!.run({ input_features: (input_features as unknown as { ort_tensor?: unknown }).ort_tensor ?? input_features })
     const encoder_outputs = new Tensor(...([read.last_hidden_state ?? Object.values(read)[0]] as unknown as ConstructorParameters<typeof Tensor>))
-    const first = await this.firstStep(encoder_outputs, input_features, likely)
-    if (first.nobody > NOBODY && language === 'auto') return { text: '', language: null }
-    const spoken = language === 'auto' ? first.language : language
+    let spoken = language
+    if (spoken === 'auto') {
+      const first = await this.firstStep(encoder_outputs, input_features, likely)
+      if (first.nobody > NOBODY) return { text: '', language: null }
+      spoken = first.language
+    }
     const front = this.front(spoken, names, before)
     const start = [...front, config.decoder_start_token_id, config.lang_to_id[`<|${spoken}|>`]!, config.task_to_id.transcribe!, config.no_timestamps_token_id]
     const seconds = samples.length / SPEECH_RATE

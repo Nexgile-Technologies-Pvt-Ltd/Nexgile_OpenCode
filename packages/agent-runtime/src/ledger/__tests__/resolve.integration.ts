@@ -99,6 +99,41 @@ describe('each fault ends in the state that is true', () => {
     const last = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), never, options())
     expect([last.state, looks.length, looks[0]! - last.sentAt!.getTime()]).toEqual(['done', 1, 131_000])
   })
+  test('a look that says "a part is there, and the call does the rest": it goes on at once, also after the third time and without a key, but not for ever, and not after Stop', async () => {
+    const goesOn = { saw: 'not_happened' as const, code: 'not_whole', message: 'A part of this is done.', goesOn: true as const }
+    /** A long job over there: `parts` calls do one part each, and a look sees the whole only at the end. */
+    const job = (parts: number, isHeld = () => false) => {
+      const [bank, sentAt, began] = [new Bank(clock, true), [] as number[], clock.now().getTime()]
+      return { bank, sentAt, tools: {
+        call: async (a: LedgerAttempt, signal: AbortSignal) => {
+          sentAt.push(Math.round((clock.now().getTime() - began) / 1_000))
+          if (sentAt.length < parts) return { saw: 'unclear' as const, code: 'timeout', message: 'It is still at it.' }
+          await bank.tools.call(a, signal)
+          return { saw: 'unclear' as const, code: 'timeout', message: 'The answer was lost.' }
+        },
+        look: async (a: LedgerAttempt, signal: AbortSignal) => { const seen = await bank.tools.look(a, signal); return seen.saw === 'not_happened' ? goesOn : seen },
+        heldBack: async () => (isHeld() ? { code: 'stopped', message: 'A person stopped this.' } : null),
+      } }
+    }
+    const five = job(5)
+    const a = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), five.tools, options())
+    // three times by itself with its pauses, and then each time as soon as a look has said so
+    expect([a.state, five.bank.booked(a), five.sentAt]).toEqual(['done', 1, [0, 1, 11, 11, 11]])
+
+    const endless = job(1_000)
+    const last = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), endless.tools, options())
+    expect([last.state, last.problem?.code, endless.sentAt.length]).toEqual(['failed', 'not_whole', 20])
+
+    const without = job(5)
+    const known = await carryOut(w.ledger, await claimed(refund({ keyIsSent: false })), without.tools, options())
+    expect([known.state, without.bank.booked(known), without.sentAt]).toEqual(['done', 1, [0, 0, 0, 0, 0]])
+
+    let isStopped = false
+    const stopped = job(5, () => isStopped)
+    const began = clock.now().getTime()
+    const held = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), { ...stopped.tools, call: async (one, signal) => { isStopped = true; return stopped.tools.call(one, signal) } }, options())
+    expect([held.state, held.endedBy, held.problem?.code, stopped.sentAt.length, clock.now().getTime() - began]).toEqual(['failed', 'check', 'stopped', 1, 1_000])
+  })
   test('twice: done by the answer, and the next look is loud', async () => {
     const bank = new Bank(clock, false)
     bank.faults = ['twice']

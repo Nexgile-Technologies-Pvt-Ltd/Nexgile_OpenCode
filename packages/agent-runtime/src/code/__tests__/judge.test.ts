@@ -8,7 +8,7 @@ import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues, NOTHIN
 import type { AskedBoxes, BoxEnd, Json, JsonObject, Stop } from '../../contracts/index.ts'
 import type { Store } from '../../store/index.ts'
 import { callOfJudge, CodeDesk, judgeInBox, type JudgedByProgram } from '../index.ts'
-import { INVOICES, madeInvoices, PLANTED } from './invoices.ts'
+import { INVOICES, madeInvoices, PLANTED } from '../testing/index.ts'
 
 const TIMES = { waitedMs: 0, startMs: 30, tookMs: 12 }
 const scope = { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'sha256-made-up' }

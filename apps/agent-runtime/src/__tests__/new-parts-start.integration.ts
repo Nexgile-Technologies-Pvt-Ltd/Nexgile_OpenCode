@@ -21,7 +21,7 @@ setDefaultTimeout(120_000)
 const FIRST: ProgramOptions = { partsFromStart: () => partsFromStart({ 1: '9.8.7', 2: null }) }
 const BOTH: ProgramOptions = { partsFromStart: () => partsFromStart({ 1: '9.8.7', 2: '9.9.0' }) }
 const TODAY: ProgramOptions = {}
-const STEP_1: AreaFeature[] = ['budgets', 'runs', 'schedules', 'settings', 'tours', 'usage']
+const STEP_1: AreaFeature[] = ['budgets', 'changes_overview', 'runs', 'schedules', 'settings', 'tours', 'usage']
 
 const installed: TestInstallation[] = []
 const install = async (change?: (text: string) => string): Promise<TestInstallation> => {

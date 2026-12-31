@@ -10,6 +10,13 @@ export const followWord = (t: TFunction, follow: string): string => t(`studio.ch
 export const awayWord = (t: TFunction, away: string): string => t(`studio.changes.word.judgedAway.${away}`, { defaultValue: away })
 /** "GDPR", or the questions that no single law has. */
 export const lawTitle = (t: TFunction, set: string): string => t(set === 'common' ? 'studio.contentRules.judged.set.common' : `studio.contentRules.sets.of.${set}.title`, { defaultValue: set })
+/** The roles that each area has from the start. */
+export const ROLES = ['operator', 'approver', 'administrator', 'builder', 'auditor'] as const
+const isUsualRole = (role: string): role is (typeof ROLES)[number] => (ROLES as readonly string[]).includes(role)
+/** A role that a company has made itself is called by its name. */
+export const roleWord = (t: TFunction, role: string): string => (isUsualRole(role) ? t(`studio.contentRules.harm.role.${role}`) : role)
+/** Those to choose from, and those that somebody has chosen before. */
+export const rolesWith = (chosen: readonly string[]): string[] => [...ROLES, ...chosen.filter((role) => !isUsualRole(role))]
 /** A question of a newer version has its id. */
 export const questionName = (id: string): string => (isQuestionId(id) ? nameOfQuestion(id, 'en') : id)
 /** A kind of value, a sign of a hidden order or a ready question. */

@@ -41,7 +41,8 @@ export function middleOf(old: string, now: string, byWords = false): { from: num
   return { from, to: old.length - length(a.slice(a.length - end)), text: b.slice(start, b.length - end).join('') }
 }
 
-interface Edit { place: Place; length?: number; where: Where; from: number; to: number; requests: Json[]; done?: () => void }
+interface Edit { place: Place; length?: number; about?: Span; where: Where; from: number; to: number; requests: Json[]; done?: () => void }
+interface Span { from: number; to: number }
 /** All changes of one step. */
 export class Draft {
   private readonly edits: Edit[] = []
@@ -52,9 +53,9 @@ export class Draft {
   add(place: Place, from: number, to: number, requests: Json[], done?: () => void): void {
     this.edits.push({ place, where: whereOf(place), from, to, requests, ...(done && { done }) })
   }
-  /** The same for words that take the place of others: `length` of them. */
-  swap(place: Place, from: number, to: number, length: number, requests: Json[], done: () => void): void {
-    this.edits.push({ place, where: whereOf(place), from, to, requests, done, length })
+  /** The same for words that take the place of others: `length` of them. `about`: all the words that somebody has named, of which these are the ones that differ. */
+  swap(place: Place, { from, to }: Span, length: number, about: Span, requests: Json[], done: () => void): void {
+    this.edits.push({ place, where: whereOf(place), from, to, requests, done, length, about })
   }
   get isEmpty(): boolean {
     return this.edits.every(({ requests }) => requests.length === 0)
@@ -78,8 +79,9 @@ export class Draft {
     const [first, after]: [Json[], Map<Edit, Json[]>] = [[], new Map()]
     for (const tab of new Set(all.map(({ place }) => place.tab))) for (const { id, name, ranges } of tab.named) {
       if (isOurMark(name)) continue
-      const swaps = ranges.map((range) => all.filter((one): one is Edit & { length: number } => one.length !== undefined && one.place.tab === tab && one.where.part === range.part && (one.from < one.to ? one.from < range.to && one.to > range.from : one.from > range.from && one.from < range.to)))
-      if (swaps.every((some) => some.every(({ from, to }) => from === to))) continue
+      const swaps = ranges.map((range) => all.filter((one): one is Edit & { length: number } => one.length !== undefined && one.place.tab === tab && one.where.part === range.part && isAmong(one, range)))
+      // letters that come between two of its own are its own
+      if (swaps.every((some, nth) => some.every(({ from, to }) => from === to && from > ranges[nth]!.from && from < ranges[nth]!.to))) continue
       first.push({ deleteNamedRange: { namedRangeId: id } })
       ranges.forEach((range, nth) => {
         const some = swaps[nth]!
@@ -94,6 +96,10 @@ export class Draft {
     return [first, after]
   }
 }
+
+/** Letters that only come in belong to a place when the words belong to it that they were said for. */
+const isAmong = ({ from, to, about }: Edit, range: Span): boolean => (from < to ? from < range.to && to > range.from : from >= range.from && from <= range.to && about!.from < range.to && about!.to > range.from)
+const isLetter = (sign: string | undefined): boolean => sign !== undefined && /^[\p{L}\p{N}]/u.test(sign)
 
 const isLinked = ({ look }: Piece): boolean => look.link !== undefined
 
@@ -111,14 +117,11 @@ export function replaceIn(draft: Draft, place: Place, paragraph: Paragraph, from
   // the first letter that goes says how the new ones look. When none goes, the one before says it, as long as it belongs to the words
   const model = part.to > part.from ? from + part.from : part.from > 0 ? from + part.from - 1 : part.to < old.length ? from + part.from : from > 0 ? from - 1 : from
   const look = lookAt(model)
-  if (!styles && !byWords) {
-    const gone = signsOf(old.slice(part.from, part.to))
-    // new letters have to come between two old ones, or a comment on these words loses them
-    if (gone.length < 2) {
-      const [before, after] = [signsOf(old.slice(0, part.from)).at(-1), signsOf(old.slice(part.to))[0]]
-      if (before !== undefined && before !== THING && isSameJson(lookAt(from + part.from - before.length), look)) part = { from: part.from - before.length, to: part.to, text: before + part.text }
-      else if (after !== undefined && after !== THING && isSameJson(lookAt(from + part.to), look)) part = { from: part.from, to: part.to + after.length, text: part.text + after }
-    }
+  if (!styles && !byWords && signsOf(old.slice(part.from, part.to)).length === 1) {
+    // Of one letter a comment keeps the place only when the new one comes on its side: before the last letter of the words, and behind the first one. Comments begin and end where words do
+    const before = signsOf(old.slice(0, part.from)).at(-1)
+    const ends = !isLetter(units[from + part.to]?.sign)
+    if (before !== undefined && ends && (isLetter(before) || part.to === old.length) && before !== THING && isSameJson(lookAt(from + part.from - before.length), look)) part = { from: part.from - before.length, to: part.to, text: before + part.text }
   }
   const [first, last] = [units[from + part.from], units[from + part.to - 1]]
   const taken = units.slice(from + part.from, from + part.to)
@@ -153,7 +156,8 @@ export function replaceIn(draft: Draft, place: Place, paragraph: Paragraph, from
     if (cut > begin) requests.push({ deleteContentRange: { range: rangeAt(where, begin, cut) } })
   }
   const turn: Turn = { from: from + part.from, take: put.length, put: styledOf(taken) }
-  draft.swap(place, begin, end, put.length, requests, () => spliced(paragraph, from + part.from, from + part.to, styles ?? [{ text: put, style: look }]))
+  const about = { from: units[from]?.at ?? begin, to: units[to - 1]?.end ?? end }
+  draft.swap(place, { from: begin, to: end }, put.length, about, requests, () => spliced(paragraph, from + part.from, from + part.to, styles ?? [{ text: put, style: look }]))
   return turn
 }
 /** Letters that look the same stand together. */

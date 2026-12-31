@@ -93,6 +93,22 @@ connections, comments, versions and knowledge files are never copied. One `specs
 entry (ids, part names and the status only). `GET …/:projectId/copy` reads the record of a project made as a copy
 (404 for any other). 10 copies an hour per person; `Idempotency-Key` supported.
 
+**A copy that stopped (#2408, `src/specs/project-copy-record.ts`).** A copy writes its record part by part, so the server
+that makes it can go away in the middle. Whoever reads the record takes a copy that said nothing for three minutes
+(`COPY_SILENT_MS`; a copy that stores many files says every 45 seconds that it goes on) for one that stopped: `failed`
+at the first part that is not there, `error: interrupted`. Nothing is written by reading, and no job is needed. The
+detail of the project (`unfinishedCopy`) tells whoever may archive it which parts are there and which are not, and:
+
+- `POST …/copy/rest` copies the parts that are not there, from the old project as it is now. It needs what the first
+  copy needed: the organisation's `specs.project.create`, and that the person can open all of the old project (404 when
+  it is deleted or they cannot). Each part was one transaction, so nothing is there in half and nothing comes twice. What
+  people made in the new project meanwhile under the same name stays as it is and is counted as skipped. `attempt` in
+  the row tells an older copy that is still alive that somebody else goes on: it then stops without a word.
+- `DELETE …/copy/rest` keeps the project as it is: the record is `done` with the parts that are there, and a project
+  whose skills were not copied gets the built-in ones.
+
+Of two people who press at the same moment, or while it is still copied, the second gets 409 `conflict` with `reason: copy_running`.
+
 **Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs.ts`, all under
 `/api/v1/orgs/:orgId`):
 
@@ -103,6 +119,7 @@ entry (ids, part names and the status only). `GET …/:projectId/copy` reads the
 | `GET`, `PATCH`, `DELETE /spec-projects/:projectId` | `specs.projects.get`, `.update`, `.delete` (archive, 202) | `specs.project.view`, `specs.project.manage`, `specs.project.delete` |
 | `POST /spec-projects/:projectId/restore` | `specs.projects.restore` (SPJ-2: an archived project, until its `purgeAfter`; 404 after it, 409 `conflict` `not_archived` for a live one, 422 `limit_reached` at the project limit) | `specs.project.delete` |
 | `POST /spec-projects/:projectId/copy`, `GET …/copy` | `specs.projects.copy` (SPJ-1: 201 `{ project, copy }`; 10 an hour per person), `specs.projects.copyRecord` (the new project's record; 404 for a project that is not a copy) | `specs.project.view` on the source and the organisation's `specs.project.create`; `specs.project.view` |
+| `POST …/:projectId/copy/rest`, `DELETE …/copy/rest` | `specs.projects.copyRest`, `specs.projects.keepCopy` (#2408: a copy that stopped in the middle: the rest of it, or the project as it is; both answer the record; 409 `conflict` `copy_running`) | `specs.project.delete`; the rest also needs the organisation's `specs.project.create` and the old project |
 | `GET /archived-spec-projects` | `specs.projects.listArchived` (SPJ-2: the archived projects the person may restore, newest archived first, with `archivedAt`, `purgeAfter` and `specsCount`) | `org.read` (lists only what the person may restore) |
 | `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
 | `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |
@@ -1404,11 +1421,22 @@ stop a run of the kind `check`, too.
 | `POST …/:sampleId/next` | `specs.ruleSamples.next` | `specs.document.suggest`, and asked to grade |
 | `POST …/:sampleId/rules/:ruleId/grade` | `specs.ruleSamples.grade` | the same, and the rule was given to the caller |
 | `GET …/:sampleId/rules?show=` | `specs.ruleSamples.rules` | `specs.document.read`; answers of others only with `specs.document.edit` |
+| `GET …/:sampleId/workbook?rules=&code=&language=` | `specs.ruleSamples.workbook` | `specs.document.suggest` |
+| `GET …/:sampleId/files` | `specs.ruleSamples.files` | `specs.document.edit` |
+| `POST …/:sampleId/files?name=&expert=` | `specs.ruleSamples.bringFile` | `specs.document.edit`; the body is the file |
+| `GET …/:sampleId/files/:fileId?show=` | `specs.ruleSamples.file` | `specs.document.edit` |
+| `PATCH …/:sampleId/files/:fileId` | `specs.ruleSamples.decideFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take` | `specs.ruleSamples.takeFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take-back` | `specs.ruleSamples.takeFileBack` | `specs.document.edit` |
+| `DELETE …/:sampleId/files/:fileId` | `specs.ruleSamples.dropFile` | `specs.document.edit` |
 
 - **The draw and the figure** are pure, in `packages/spec-model/src/rule-samples.ts`; `draw.ts` gives it the rules and the ranks (a digest of seed and rule).
   `turn.ts` is pure too: who gets which rule, and when it is enough. `store.ts` has the rows; whoever changes a sample holds its row.
 - **What a grade does** in the project is the answer to a check of the rule (`rule-checks/service.ts`), in transactions of its own after the grade is
   kept, and only while the rule has the words of the draw.
+- **Verdicts in Excel** (EAS-6, `verdict-files/`, migrations `0674_verdict_files.sql` and `0675_verdict_files_indexes.sql`,
+  [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md#verdicts-in-excel)): `send.ts` writes the table, `read-file.ts` reads one that came back,
+  `place.ts` (pure) says what each row means, `look.ts` what would become of it, `files.ts` takes it over and back, and `effects.ts` does at the rules what it asks for.
 - **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
   `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
 

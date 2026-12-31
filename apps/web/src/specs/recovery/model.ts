@@ -91,6 +91,14 @@ export const wroteNothing = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boo
 
 /** OLD-3: it writes nothing, and checks rules that are there. */
 export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
+/** What ending a run is called: the button and the question that follows have the same words, for what there is until then. */
+export function stopWords(run: Pick<RecoveryRun, 'kind' | 'state' | 'startedAt' | 'treeVersion'>) {
+  if (run.state === 'reading') return { title: 'specs.recovery.stop.titleReading', text: 'specs.recovery.stop.textReading', save: 'specs.recovery.stop.reading' } as const
+  if (run.startedAt === null && run.treeVersion !== undefined) return { title: 'specs.recovery.stop.titleTree', text: 'specs.recovery.stop.textTree', save: 'specs.recovery.tree.discard' } as const
+  const isCheck = isCheckRun(run)
+  if (run.startedAt === null) return { title: 'specs.recovery.stop.titlePlanned', text: isCheck ? 'specs.recovery.check.stop.planned' : 'specs.recovery.stop.textPlanned', save: 'specs.recovery.stop.discard' } as const
+  return { title: 'specs.recovery.stop.title', text: isCheck ? 'specs.recovery.check.stop.text' : 'specs.recovery.stop.text', save: 'specs.recovery.stop.save' } as const
+}
 
 /** WHL-1: it has no areas and no tree yet: it is planned, or it reads, or it was paused while it did. */
 export const isBeforePlan = (run: Pick<RecoveryRun, 'state' | 'reading'>): boolean => run.state === 'planning' || run.reading !== undefined

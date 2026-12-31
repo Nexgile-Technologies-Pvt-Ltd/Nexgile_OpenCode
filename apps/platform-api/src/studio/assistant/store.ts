@@ -4,7 +4,8 @@
  * service.ts and draft.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistant, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading, type StudioNeed } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion,  type StudioAnswerError, type StudioAssistant, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading, type StudioNeed } from '@nexgile/platform-client'
+import { standingIn } from '../../authz/own-roles.ts'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { Changes } from './propose.ts'
 
@@ -13,8 +14,8 @@ export const STUDIO_CHAT_CHANNEL = 'studio_chat'
 
 /** Whether the person may change the project still, for what goes on after the request that asked for it: their role and their right on it can be taken away. */
 export async function mayStillChange(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
-  const [member] = await tx.named('studio.assistant.member')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-  return member !== undefined && allowsInProject({ ...member, studioProject: await studioProjectGrant(tx, projectId, userId, member.role) }, 'studio.package.edit')
+  const who = await standingIn(tx, userId)
+  return who !== null && allowsInProject({ ...who, studioProject: await studioProjectGrant(tx, projectId, userId, who) }, 'studio.package.edit')
 }
 
 // ── chats ────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@ import { apart } from '../../shell/display'
 import { documentsApart } from '../by-name'
 import { type ActivityPlace, type ActivityPlaceAt, thingOfEntry } from '../components/activity-place'
 import { changePath, isDocumentKind, knowledgeNotePath, openPointPath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath, testBugPath, testCasePath, workItemPath } from '../paths'
+import { withValueChange } from '../value-changes/model'
 
 export interface TimelineFilters {
   specId: string
@@ -216,7 +217,8 @@ export function placeOfEntry(
     return objectType === 'work_item' ? null : { label: key, href: null }
   }
   const document = entry.documentId === undefined ? undefined : at.documents.get(entry.documentId)
-  if (document) return { label: document.label, href: document.href }
+  // the page with the list of the places: for 90 days it can be taken back there
+  if (document) return { label: document.label, href: entry.objectType === 'value_change' ? `${document.href}${withValueChange('', entry.objectId)}` : document.href }
   const specId = entry.specId ?? (entry.objectType === 'spec' ? entry.objectId : null)
   const spec = at.specs.find((one) => one.id === specId)
   const phase = typeof entry.data.phase === 'string' && isDocumentKind(entry.data.phase) ? entry.data.phase : null

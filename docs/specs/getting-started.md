@@ -77,6 +77,18 @@ Select **Copy project** behind the three dots of the page **Requirements**. The 
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
+**A copy that is not complete.** The copy also stops when the server goes away in the middle. The home of the new project then says
+**This copy is not complete** to those who may archive it: at which part it stopped and why, what is missing and what is there.
+
+- **Copy the rest** brings what is missing, from the old project as it is now. Each part is copied whole or not at all, so nothing
+  comes twice. What was made in the new project meanwhile under the same name stays as it is, and the page says how many things that
+  were. It needs what copying needs: you may make projects, and you can open all of the old project. While the old one is
+  archived or closed to you, the notice says so.
+- **Keep it as it is** ends the notice. What is missing can't be copied later.
+- **Archive project** takes the new project away.
+
+A copy that says nothing for three minutes counts as stopped. While it goes on, the page says how many parts are there, and follows by itself.
+
 ## Set up the agent
 
 The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the
@@ -268,6 +280,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code and no feature has a page, Editors and above see here
+  **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
@@ -412,7 +426,8 @@ the team from what the project already knows to the first work items, one step a
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
-   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)); for the third answer see
+   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)), or with `specs.full_depth` to
+   [the one start](recovery-runs.md#the-start) of the whole product; for the third answer see
    [Partly built, partly new](#partly-built-partly-new).
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.
@@ -462,16 +477,19 @@ In step 3 the agent can offer a shorter way for a new product with more than one
 product is approved once, and several agents write every page at the same time, each as deep as if it were the only one. *It is there where
 the depth of the specification (`specs.full_depth`) is on for your organisation.*
 
+![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
-1. **Choose it on the card.** The agent gives you the link to the page. Accept what it suggested in the product documents first: the tree is
+1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
+   button **Write the whole product in one go** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
-   [Knowledge](knowledge.md). What cannot be read is named with the reason. Press **Make the tree**.
+   [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is
+   [that of the project's documents](templates.md) and not that of the sources. Press **Start reading**.
 3. **Look at the tree.** Each feature says which document asks for it. An **idea** is one that nobody asked for and that people may expect: keep it,
    leave it out, or leave out all of them with one press. A feature marked **Later** comes after the first release. Move, rename, add and leave
    out what you like, or say in words what should change. Up to five questions stand above the tree, only such whose answer would change it. They have
    a recommended answer already, so you may leave them.
-4. **Say what it may cost, and approve once.** You can close the page. The pages of the product come first (the problem, the people, the measures, the
+4. **Say what it may cost, and approve once.** With **Write only a part first** you tick the features that come first; the rest is written with one more press. You can close the page. The pages of the product come first (the problem, the people, the measures, the
    limits), so that every agent uses the same words. Then the features are written, several at the same time. You can read each page as soon as it is there.
 5. **Take the pages over** when you have read them. A feature for later has a page that says what it is for, and no requirement, so
    that nobody builds it by mistake. What two documents say differently, and what nobody wrote, is marked at its place.

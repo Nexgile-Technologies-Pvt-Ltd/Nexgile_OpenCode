@@ -80,7 +80,7 @@ describe('an administrator', () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
     expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits'])
-    expect(fresh.kinds).toHaveLength(ALL_ON ? 14 : 12)
+    expect(fresh.kinds).toHaveLength(ALL_ON ? 15 : 13)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
     const seven = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls']
@@ -101,7 +101,7 @@ describe('an administrator', () => {
   test('in an area with fewer parts is proposed others, and can ask only what these parts know', async () => {
     const { proposals, kinds } = await listed(ada, 'sales')
     expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'ends-soon', 'queue-long'])
-    expect(kinds).toEqual(['runs_failed', 'run_slow', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
+    expect(kinds).toEqual(['runs_failed', 'run_slow', 'rule_found', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
     for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'finding', from: 'high' }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections']] as const) {
       const { status, body } = await ask('PUT', '/alerts/not-here', { rule: { when, forMinutes: when.kind === 'finding' ? 0 : 10, tell: [MAIL] }, replaces: null, reason: 'We want to know' }, ada, 'sales')
       expect([part, status, body.error.fields]).toEqual([part, 400, [{ field: 'rule.when.kind', message: expect.stringContaining(`features: [${part}]`) }]])

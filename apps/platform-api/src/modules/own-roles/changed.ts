@@ -1,18 +1,22 @@
 /**
  * What somebody may do has changed because of an own role (CTL-3): their open connections to workspaces are checked again at once, and their open pages
- * read again who they are, as soon as the transaction commits. Whatever asks the server finds the new rights by itself, with its next request.
+ * read again who they are, as soon as the transaction commits. Whatever asks the server finds the new rights by itself, with its next request. What goes on
+ * without a request (threads that work for them, approvals that wait for more, units without an administrator) hears of a loss by `registerOnRightsLost`.
  */
 import { ownRolesOn, type OrgTx } from '@nexgile/db'
 import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { uuidArray } from '../../notifications/preferences.ts'
+import { runRightsLostHooks } from '../orgs/hooks.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../orgs/store.ts'
 
-export async function rightsChanged(tx: OrgTx, userIds: readonly string[]): Promise<void> {
+/** `lostAt`: when they may have lost a right; null: they only got more. */
+export async function rightsChanged(tx: OrgTx, userIds: readonly string[], lostAt: Date | null): Promise<void> {
   const people = [...new Set(userIds)]
   if (people.length === 0 || !ownRolesOn(tx.orgId)) return
   await tx.named('own_roles.changed')`
     select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, json_build_object('org_id', ${tx.orgId}::text, 'user_id', person::text)::text) from unnest(${uuidArray(people)}::uuid[]) as person`
   await tellOpenPages(tx, people)
+  if (lostAt) await runRightsLostHooks(tx, { userIds: people, at: lostAt })
 }
 
 /** Whether a group (made here, or of the company's directory) has an own role: then whoever comes in or goes out has other rights. */

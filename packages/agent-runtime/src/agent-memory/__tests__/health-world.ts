@@ -38,7 +38,7 @@ export interface HealthWorld {
   owner: SQL
   model: AskedModel
   health(over?: Partial<MemoryHealthParts> & { rules?: Partial<MemoryRules>; policy?: Json; settings?: Partial<HealthRules> | null }): MemoryHealth
-  repairs(over?: { rules?: Partial<MemoryRules>; settings?: Partial<HealthRules> | null }): MemoryRepairs
+  repairs(over?: { rules?: Partial<MemoryRules>; settings?: Partial<HealthRules> | null; model?: null }): MemoryRepairs
   /** Entries of one memory with their vectors, in this order. */
   fill(of: { package?: string; agent?: string; field?: string | null; subject?: string }, texts: readonly string[], more?: (at: number) => Partial<NewMemoryEntry> & { withoutVector?: true }): Promise<{ id: string; numbers: number[] }>
   /** All customers of the test set: the first text of a pair is what an agent remembers, the second one what a program has written. */
@@ -78,7 +78,7 @@ export async function healthWorld(): Promise<HealthWorld> {
       content: contentWith(policy, over.store), rulesOf: () => ({ ...RULES, ...rules }), areas: () => ['finance'], healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, usd: 1, ...settings }), timeZoneOf: () => 'Europe/Berlin', modelOf: () => MODEL,
       agentsOf: async () => [{ package: 'refunds', agent: 'helper' }, { package: 'letters', agent: 'reader' }], drafts, isStopped: async () => false, log: { info() {}, warn() {} }, ...over,
     }),
-    repairs: ({ rules, settings } = {}) => new MemoryRepairs({ store: w.t.store, clock: w.clock, rulesOf: () => ({ ...RULES, ...rules }), healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, ...settings }), timeZoneOf: () => 'Europe/Berlin', isStopped: async () => false, ring() {} }),
+    repairs: ({ rules, settings, model: vectors = MODEL } = {}) => new MemoryRepairs({ store: w.t.store, clock: w.clock, rulesOf: () => ({ ...RULES, ...rules }), healthOf: () => (settings === null ? null : { ...USUAL_HEALTH, ...settings }), timeZoneOf: () => 'Europe/Berlin', modelOf: () => vectors, isStopped: async () => false, ring() {} }),
     async fill({ package: name = 'refunds', agent = 'helper', field = 'customer', subject = 'C-1' }, texts, more = () => ({})) {
       return inFinance(async (tx) => {
         const { id } = (await holdMemory(tx, { package: name, agent, field, subjects: [field === null ? '' : subject], tryCase: null }, newMemoryId()))!

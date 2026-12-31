@@ -15,7 +15,7 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
@@ -211,7 +211,7 @@ export class KnowledgeBases {
     await store.inArea(areaId, async (tx) => {
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
-      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [] }) } })
+      await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [], reading: settings.reading ?? null }) } })
     }, 'bases.make')
     return this.get(areaId, asker, id)
   }
@@ -232,6 +232,8 @@ export class KnowledgeBases {
       if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const at = clock.now()
       await setBase(tx, id, next, at)
+      // what is found on the pages now belongs to the text of the documents. Whoever wants less of it from now on loses nothing that is there
+      if (next.reading !== base.reading && next.reading !== 'text') await wantPagesAgain(tx, base, null)
       // nobody has to approve anything any more, so nothing waits
       const answers = !next.needsApproval && base.latest > base.inUse
       if (answers) await letAnswer(tx, id, base.latest, at)
@@ -695,10 +697,10 @@ const notForYou = () => new BaseRefused('not_there', 'There is no such document 
 
 /** Whose the files are that this one hands in for a base. */
 export const giverOf = ({ kind, id }: Asker): FileGiver => ({ kind: kind === 'person' ? 'person' : 'api', id })
-const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples })
-const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify(settingsIn(base))).digest('hex').slice(0, 24)
+const settingsIn = ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples, reading }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, examples, reading })
+const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify({ ...settingsIn(base), reading: base.reading ?? undefined })).digest('hex').slice(0, 24)
 /** For the record: who may do what. What people have written about the base stays out of it. */
-const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays, ...(labels.length > 0 && { labels: [...labels] }) })
+const saidOf = ({ owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays, labels, reading }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], writers: [...writers], needsApproval, forTests, keepDays, ...(labels.length > 0 && { labels: [...labels] }), ...(reading !== null && { reading }) })
 const namesOf = (users: readonly BaseUser[]): string => {
   // a workflow that brings documents and searches too stands there twice
   const names = [...new Set(users.map(({ package: name, title }) => `"${title}" (${name})`))]

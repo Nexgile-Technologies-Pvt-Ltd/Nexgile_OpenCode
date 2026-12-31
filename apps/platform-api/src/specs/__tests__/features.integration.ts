@@ -10,7 +10,9 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureChangeList, ProjectDocumentSummary, Spec, SpecFeatureList } from '@nexgile/platform-client'
-import { FEATURE_SECTIONS, MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC, newFeatureMarkdown } from '@nexgile/spec-model/features'
+import { builtInFeatureTemplate, renderFeatureTemplate } from '@nexgile/spec-model/feature-template'
+import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { archiveProject, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { cancelWorkItem, createWorkItem } from '../work-items/service.ts'
@@ -89,14 +91,16 @@ async function audits(verb: string) {
 }
 
 describe('feature documents', () => {
-  test('an Editor creates "Checkout": the feature sections, listed with ?kind=feature only, versioned; a Commenter and a Viewer may not', async () => {
+  test('an Editor creates "Checkout": the page of a feature, listed with ?kind=feature only, versioned; a Commenter and a Viewer may not', async () => {
     const projectId = await aProject()
+    // the sections of before, with the switch off: feature-template.integration.ts
+    await setFullDepth(w, true, A)
     const feature = await aFeature(projectId, 'checkout', 'Checkout')
     expect(feature).toMatchObject({ kind: 'feature', name: 'checkout', title: 'Checkout', design: null, revision: 1 })
     const [row] = (await w.t.admin`select markdown, spec_id as "specId" from spec_documents where id = ${feature.id}`) as Array<{ markdown: string; specId: string | null }>
     expect(row!.specId).toBeNull()
-    expect(row!.markdown).toBe(newFeatureMarkdown('Checkout'))
-    expect([...row!.markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual([...FEATURE_SECTIONS])
+    const begun = renderFeatureTemplate(builtInFeatureTemplate('en'), { title: 'Checkout', prefix: 'CHK' })
+    expect(row!.markdown).toBe(begun)
     // its first version, like every document's
     expect(((await w.t.admin`select count(*)::int as n from spec_document_versions where document_id = ${feature.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
 
@@ -112,7 +116,7 @@ describe('feature documents', () => {
     expect((await w.call(P.outsider, 'POST', docs(projectId), { kind: 'feature', name: 'refunds', title: 'Refunds' })).status).toBe(404)
     expect((await w.call(null, 'POST', docs(projectId), { kind: 'feature', name: 'refunds', title: 'Refunds' })).status).toBe(401)
     const events = await activity(projectId, 'specs.project_document.created')
-    expect(events.map((e) => e.data)).toEqual([{ project_id: projectId, kind: 'feature', from_template: false, size_bytes: Buffer.byteLength(newFeatureMarkdown('Checkout'), 'utf8') }])
+    expect(events.map((e) => e.data)).toEqual([{ project_id: projectId, kind: 'feature', from_template: false, size_bytes: Buffer.byteLength(begun, 'utf8') }])
   })
 
   test('names: unique among features only (a steering document and a skill may share it), a deleted one keeps it, rename and delete', async () => {

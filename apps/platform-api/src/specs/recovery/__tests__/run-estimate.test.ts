@@ -1,8 +1,8 @@
 /** TIM-3: what a run costs with the models behind its word, before and after its first branches. Pure. */
 import { describe, expect, test } from 'bun:test'
 import { longWorkKindFor, MODEL_WORDS, type LongWorkStep, type ModelBehindWord, type ModelWord } from '@nexgile/platform-client'
-import { ASSUMED_TREE_RATES } from '@nexgile/spec-model/product-tree'
-import { ASSUMED_USD, pageCosts, ratesAfter, ruleRange, runEstimate, treeRates, wordCosts, type ModelPrice, type WorkDone } from '../run-estimate.ts'
+import { ASSUMED_TREE_RATES, treeEstimate, type ProductFeature } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_USD, checkMinutes, pageCosts, ratesAfter, ruleRange, runEstimate, treeRates, wordCosts, type ModelPrice, type WorkDone } from '../run-estimate.ts'
 
 const STRONG: ModelBehindWord = { connection: 'main', model: 'large' }
 const QUICK: ModelBehindWord = { connection: 'main', model: 'small' }
@@ -10,8 +10,10 @@ const PRICES: Record<string, ModelPrice> = { large: { fresh: 1.32, again: 0.044,
 const both = (word: ModelWord, step: LongWorkStep) => (longWorkKindFor(word, step) === 'strong' ? STRONG : QUICK)
 const COSTS = wordCosts(both, (m) => PRICES[m.model]!)
 const NOTHING: WorkDone = { branches: [], rules: { checked: [], written: 0 }, looked: [] }
+/** Helpers that write and answers that check rules at the same time, where nobody set another number. */
+const AT_ONCE = { helpers: 6, checks: 2 }
 const each = (word: ModelWord, done = NOTHING, costs = COSTS) => {
-  const { rates, factors } = treeRates(ratesAfter(costs, done))
+  const { rates, factors } = treeRates(ratesAfter(costs, done), AT_ONCE)
   return ((rates.lowUsd + rates.highUsd) / 2) * factors[word].usd
 }
 
@@ -33,11 +35,11 @@ describe('before anything is written', () => {
   })
 
   test('one model behind all words: a word changes nothing', () => {
-    const { rates, factors } = treeRates(ratesAfter(wordCosts(() => STRONG, (m) => PRICES[m.model]!), NOTHING))
+    const { rates, factors } = treeRates(ratesAfter(wordCosts(() => STRONG, (m) => PRICES[m.model]!), NOTHING), AT_ONCE)
     for (const word of MODEL_WORDS) expect(factors[word]).toEqual({ ...factors.strong, usd: 1, minutes: 1 })
     expect(rates.basis).toBe('assumed')
     // the default model, whatever it is
-    expect(treeRates(ratesAfter(wordCosts(() => null, () => null), NOTHING)).factors.quick.usd).toBe(1)
+    expect(treeRates(ratesAfter(wordCosts(() => null, () => null), NOTHING), AT_ONCE).factors.quick.usd).toBe(1)
   })
 
   test('nobody knows a price: the usual cost, and what a word usually does to it', () => {
@@ -48,6 +50,30 @@ describe('before anything is written', () => {
       expect(each('quick', NOTHING, costs)).toBeLessThan(each('recommended', NOTHING, costs))
       expect(each('recommended', NOTHING, costs)).toBeLessThan(each('strong', NOTHING, costs))
     }
+  })
+})
+
+/**
+ * WHL-2: two runs that were really made over a shop of 107 files in six languages, with the quick model behind all steps. `files`: the files of the
+ * features of each family. The first was made before a second agent looked at a page.
+ */
+describe('compared with what two runs cost', () => {
+  const RUNS = [
+    { files: ['0,6,1,1', '0,1,0,4', '0,1,2,1,1,1', '0,1,7,0', '0,7,1', '0,1,1,0,2', '0,1,1,0,1,0,1,2,1,2', '0', '0,2,7,0,1,3'], usd: 4.46, minutes: 121, isBefore: true },
+    { files: ['0,1,1,1', '3', '1', '6,1,2,1', '1,0,6,7,0,2,0,2,1', '3,1,1,4', '2', '8,0,0,0,0', '0,0,1,2', '0,1,1,1,1'], usd: 9.29, minutes: 115, isBefore: false },
+  ]
+  const treeOf = (families: readonly string[]) =>
+    families.flatMap((family, i) => family.split(',').map((files, n) => ({ id: `${i}.${n}`, parentId: n === 0 ? null : `${i}.0`, files: Number(files), requirements: null, state: 'in', approvedAt: null, documentId: null }))) as unknown as ProductFeature[]
+  test.each(RUNS)('what is said before is within 40 percent of $usd dollars', ({ files, usd, minutes, isBefore }) => {
+    const rates = ratesAfter(wordCosts(() => QUICK, (m) => PRICES[m.model]!), NOTHING)
+    const said = treeEstimate(treeOf(files), { ...treeRates(isBefore ? { ...rates, looks: 0 } : rates, AT_ONCE), model: 'strong', shared: 0 })
+    expect(Math.abs((said.lowUsd + said.highUsd) / 2 / usd - 1)).toBeLessThan(0.4)
+    expect(Math.abs(said.minutes / minutes - 1)).toBeLessThan(0.4)
+  })
+  test('the rules of a run take their time, less with more answers beside each other', () => {
+    expect(checkMinutes(820, 2)).toBeCloseTo(95.7, 1)
+    expect(checkMinutes(820, 7)).toBeCloseTo(27.3, 1)
+    expect([checkMinutes(0, 2), checkMinutes(60, 0, 2)]).toEqual([0, 2])
   })
 })
 
@@ -102,6 +128,34 @@ describe('with each branch that is finished', () => {
     for (const word of MODEL_WORDS) expect(ratesAfter(COSTS, { ...NOTHING, rules: { checked, written: 0 } }).usd[word].check).toBeCloseTo(COSTS.usd[word].check, 9)
     // no price: nothing was learned
     expect(ratesAfter(COSTS, { ...NOTHING, rules: { checked: [{ word: 'quick', count: 30, costUsd: 0 }], written: 0 } }).usd.quick.check).toBe(COSTS.usd.quick.check)
+  })
+})
+
+describe('a product that nobody built yet (WHL-7)', () => {
+  const FLASH: ModelPrice = { fresh: 0.3, again: 0.006, written: 1.2 }
+  /** The run that the tokens come from: 14 branches with 30 features, taken to have 139 requirements, after the four pages of the product. */
+  const left = [{ requirements: 4, usd: 0 }, ...Array.from({ length: 14 }, () => ({ requirements: 139 / 14, usd: 0 }))]
+  const whole = (isNew: boolean) => runEstimate(ratesAfter(wordCosts(() => QUICK, () => FLASH, isNew), NOTHING), { spentUsd: 0.12, word: 'recommended', left, open: 0, branches: 0 })
+
+  test('the run that was measured cost $3.14, which is what is named before it', () => {
+    const { lowUsd, highUsd } = whole(true)
+    expect(Math.abs((lowUsd + highUsd) / 2 / 3.14 - 1)).toBeLessThan(0.1)
+    // with the numbers of a product that is there it would be nearly three times as much
+    expect((whole(false).lowUsd + whole(false).highUsd) / 2).toBeGreaterThan(2 * 3.14)
+  })
+
+  test('nobody holds a rule against code, and also without a price each part costs less', () => {
+    for (const priceOf of [() => FLASH, () => null]) {
+      const [built, planned] = [wordCosts(both, priceOf), wordCosts(both, priceOf, true)]
+      for (const word of MODEL_WORDS) {
+        for (const part of ['start', 'write', 'look'] as const) expect(planned.usd[word][part]).toBeLessThan(built.usd[word][part] * 0.85)
+        expect([planned.usd[word].check, planned.usd[word].page]).toEqual([0, built.usd[word].page])
+      }
+      const [ofBuilt, ofPlanned] = [treeRates(ratesAfter(built, NOTHING), AT_ONCE), treeRates(ratesAfter(planned, NOTHING), AT_ONCE)]
+      expect(ofPlanned.rates.minutes).toBe(ofBuilt.rates.minutes / 2)
+      expect(ofPlanned.factors.quick.minutes).toBeCloseTo(ofBuilt.factors.quick.minutes, 9)
+      expect([ofPlanned.rates.checkMinutes, ofBuilt.rates.checkMinutes > 0]).toEqual([0, true])
+    }
   })
 })
 

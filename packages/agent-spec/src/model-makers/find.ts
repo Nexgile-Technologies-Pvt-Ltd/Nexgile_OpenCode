@@ -82,6 +82,17 @@ export function whoGets(connection: WhereAsked, model = ''): WhoGets {
   return { maker, makers: maker === null ? [] : [...new Set([maker, ...behind])], places: places.includes('unknown') && said.length > 0 ? said : places }
 }
 
+/** What the rules of an organisation say about makers and places (`models` in them). */
+export interface PlacesForbidden {
+  notFrom?: readonly MakerOfRules[] | undefined
+  notIn?: readonly DataPlace[] | undefined
+}
+/** The makers and the places that a rule forbids, of those that can get a text. Null: none of them. */
+export function forbiddenOf({ notFrom, notIn }: PlacesForbidden, who: Pick<WhoGets, 'makers' | 'places'>): { makers: MakerOfRules[]; places: DataPlace[] } | null {
+  const [makers, places] = [who.makers.filter((one) => notFrom?.includes(one)), who.places.filter((one) => notIn?.includes(one))]
+  return makers.length + places.length === 0 ? null : { makers, places }
+}
+
 /** Those who answer for models that anybody may run. */
 const HOSTS_OF_OPEN_MODELS = ['groq', 'together', 'nvidia-nim', 'azure', 'amazon-bedrock', 'google-vertex'] as const satisfies readonly MakerOfRules[]
 /** Whose own models are asked at them or in a cloud, and nowhere else. What stands before the `/` of a name at OpenRouter says whose they are. */
@@ -113,7 +124,8 @@ function byAddress({ kind, address, maker, region, location }: WhereAsked, model
   if (kind === 'openai-compatible' || kind === 'google-gemini') {
     const known = address === undefined ? null : makerAt(address)
     if (known) return { maker: known.maker, places: known.places, sendsOn: known.id === 'hosted' }
-    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'] }
+    // a program of the customer's in front of the maker: that one sends the text on as before
+    return { maker: isMaker(maker) ? maker : kind === 'google-gemini' ? 'google-gemini' : null, places: ['unknown'], sendsOn: true }
   }
   const id = (OTHER_KINDS[kind] ?? null) as OtherMakerId | null
   if (kind === 'amazon-bedrock' && region !== undefined) return { maker: id, places: placesOfProfile(model) ?? [placeOfRegion(region)] }

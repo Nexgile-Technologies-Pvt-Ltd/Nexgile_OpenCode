@@ -3,7 +3,7 @@
  * the audit events, what changed since, and the start-up reconcile. README.md, "Repository trust", says what it
  * means for an agent.
  *
- * - Only a checkout RUN-03 manages can be trusted: the path must be exactly a connected repository's checkout root,
+ * - Only a checkout RUN-03 manages can be trusted, and a folder that came with a chat from a person's computer (CLI-5): the path must be exactly a connected repository's checkout root,
  *   below the workspace root (no `..`, no link on the way from the workspace root, its real path its own); anything
  *   else is `NOT_OFFERED_IN_CLOUD` with `REFUSED_PATH`, or for the folder above them all with `REFUSED_WORKSPACE_ROOT`
  *   (`TRUST_REFUSED_NO_REPOSITORY` where no repository is connected).
@@ -47,6 +47,8 @@ export interface TrustCheckout {
   /** The checkout root, as RUN-03 reports it. */
   path: string
   defaultBranch?: string
+  /** CLI-5: it came with a chat from a person's computer, and is no connected repository. It may have no Git. */
+  isMoved?: true
 }
 
 export interface TrustPrincipal {
@@ -170,7 +172,7 @@ export class TrustService {
       if (error instanceof CodedError) throw error
       refusePath()
     }
-    if (!existsSync(join(clean, '.git'))) throw new Error(NOT_CHECKED_OUT)
+    if (!checkout.isMoved && !existsSync(join(clean, '.git'))) throw new Error(NOT_CHECKED_OUT)
     return { ...checkout, path: clean, real }
   }
 

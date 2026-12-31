@@ -9,7 +9,8 @@ import { TELLS_USE } from './tells-use.ts'
 
 /**
  * The numbers that the settings of a Runtime can keep back (`studio.keepsBack`). `runs`: how many runs began and ended. `failed`: how many of them
- * failed. `cost`: what the models cost. `waiting`: the runs that wait for a person, and since when. `quality`: what judges said of the samples.
+ * failed. `cost`: what the models cost, and their prices. `waiting`: the runs that wait for a person, and since when. `quality`: what judges said of the samples, and how often
+ * a model is right about the rules in words (GRD-4).
  * `budget`: what an area may spend and has spent. `agents`: what each agent did, when it worked last and whether it answers. `proofs`: how many events of
  * each kind the record holds that prove a rule of a ready set (SAF-8), and how the settings stand that such a rule asks for (`proofs.ts`).
  */
@@ -59,6 +60,19 @@ export const StudioLinkProofs = z.object({
 })
 export type StudioLinkProofs = z.infer<typeof StudioLinkProofs>
 
+/**
+ * How often a model was right about one rule in words (GRD-4, docs/agents/checks-by-a-model.md): it was asked about texts of which we know the answer. `digest` is
+ * of the words of the rule and of its texts, so no word of a rule goes to Studio, and one that was written anew since has none.
+ */
+export const StudioLinkMeasured = z.object({ digest: z.string().regex(/^[0-9a-f]{64}$/), of: Count, right: Count, missed: Count, wrongAlarms: Count, notJudged: Count, p95Ms: Count, costUsd: Usd.nullable(), at: Time })
+export type StudioLinkMeasured = z.infer<typeof StudioLinkMeasured>
+export const STUDIO_LINK_JUDGES_MOST = { judges: 20, measured: 200 } as const
+/** A model of an area that judges texts by rules in words. `prices`: US dollars for a million tokens, null when nobody has said them or the Runtime keeps back what the models cost. */
+export const StudioLinkJudge = z.object({
+  role: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/), prices: z.object({ input: Usd, output: Usd }).nullable(), measured: z.array(StudioLinkMeasured).max(STUDIO_LINK_JUDGES_MOST.measured),
+})
+export type StudioLinkJudge = z.infer<typeof StudioLinkJudge>
+
 export const StudioLinkAreaNow = z.object({
   id: AreaId,
   /** Null: the Runtime keeps it back. */
@@ -69,6 +83,8 @@ export const StudioLinkAreaNow = z.object({
   proofs: StudioLinkProofs.optional(),
   /** How the settings, the people and the keys of the area stand. Left out as `proofs`. */
   facts: StudioLinkFacts.optional(),
+  /** The models that judge by rules in words. Left out: the area lacks the part `organization_rules`, the Runtime keeps back `quality`, or its program is older than this. */
+  judges: z.array(StudioLinkJudge).max(STUDIO_LINK_JUDGES_MOST.judges).optional(),
   /** What the area lets Studio know of the use of its agents (`use.ts`). What is less than before, Studio forgets at once. Left out: the program is older than this. */
   use: z.enum(TELLS_USE).optional(),
 })

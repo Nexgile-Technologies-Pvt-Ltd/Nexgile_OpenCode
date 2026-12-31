@@ -1124,7 +1124,7 @@ export default function SkillsSettingsPage() {
       description={t('settings.skills.pageDescription')}
       actions={<HeaderMenu route={routes.view.settings('skills')} />}
     >
-      <div className="flex justify-end gap-2 -mt-3">
+      <div className="-mt-3 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="md" onClick={() => { void load() }}>
           <RefreshCw className="size-4" />
           {t('settings.skills.refresh')}

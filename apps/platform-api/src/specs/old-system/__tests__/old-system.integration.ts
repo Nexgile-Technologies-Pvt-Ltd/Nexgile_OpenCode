@@ -1350,7 +1350,8 @@ describe('"go on by yourself up to $…"', () => {
     await plannedRun(s, 'alpha', ['src/a', 'src/b'])
     await runIs(second, {})
     await looked()
-    expect(await runOf(second)).toMatchObject({ state: 'planned', budgetUsd: 1.5, areaMaxUsd: null, startedBy: null })
+    // with one tree of the product it was read as this person before, and still waits for whoever starts the writing
+    expect(await runOf(second)).toMatchObject({ state: 'planned', budgetUsd: 1.5, areaMaxUsd: null })
     expect(await now()).toMatchObject({ next: { step: 'write', action: 'start', id: second, startsItself: false }, auto: { error: null } })
     // nothing after it begins either: the comparison would read rules that are written again
     expect((await planOf(planId))!.state).toBe('draft')
@@ -1372,7 +1373,7 @@ describe('"go on by yourself up to $…"', () => {
     await plannedRun(s, 'alpha', ['src/a'])
     await runIs(third, {})
     await looked()
-    expect(await runOf(third)).toMatchObject({ state: 'planned', budgetUsd: null, startedBy: null })
+    expect(await runOf(third)).toMatchObject({ state: 'planned', budgetUsd: null })
   })
 
   test('QAL-1: a run whose files could not be put into areas is no earlier one: the next that is planned for it starts by itself', async () => {

@@ -2201,6 +2201,8 @@ ${formattedMessages}
     if (transferredSessionContext) {
       this.config.markTransferredSessionSummaryApplied?.();
     }
+    const moveNote = this.config.getMoveNote?.() ?? null;
+    if (moveNote) this.config.markMoveNoteTold?.();
 
     // Prepend read directive to the message so the model reads SKILL.md first. Host context goes
     // around it after mention parsing (session context before, this turn's guidance last), so it
@@ -2269,7 +2271,7 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
     const effectiveMessage = messageParts.join('\n\n');
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`

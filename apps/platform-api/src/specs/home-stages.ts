@@ -21,6 +21,7 @@ import { criteriaTextOf } from '../testing/store.ts'
 import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
 import { fullDepthOn } from './full-depth.ts'
+import { withHashJoins } from './hash-joins.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
@@ -124,21 +125,31 @@ export const criterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.f
 
 /**
  * DPH-7: the criteria of the pages of features, where each feature has one page. A test that a person linked to it checks it. Those of a
- * requirement that is "not now" are left out here too.
+ * requirement that is "not now" are left out here too. A large product has 50,000 of them, and few or none that wait: which ones do is
+ * asked once, and not for each criterion again.
  */
 const pageCriterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", null::uuid as "specId", null::text as "specSlug", null::text as "specName", d.kind, d.name, left(d.title, 200) as title,
     r.ref as "criterionId", r.position, tested.rule_id is not null as done, tested.rule_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(d.title, 200)) as sort
   from spec_documents d
-  join feature_rules r on r.org_id = ${tx.orgId} and r.document_id = d.id and r.kind = 'criterion' and r.gone_at is null and r.ref is not null
-  left join feature_rules q on q.org_id = ${tx.orgId} and q.id = r.requirement_id
+  join feature_rules r on r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.document_id = d.id and r.kind = 'criterion' and r.gone_at is null and r.ref is not null
   left join (
     select distinct t.rule_id from test_case_rules t join test_cases c on c.org_id = t.org_id and c.id = t.case_id and c.deleted_at is null and c.status = 'active'
     where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'accepted'
   ) tested on tested.rule_id = r.id
   where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
-    and not exists (
-      select 1 from requirement_scope x where x.org_id = ${tx.orgId} and x.document_id = d.id and x.anchor_gone_at is null and x.importance = 'not_now' and x.anchor in (r.ref, q.ref))`
+    and (r.document_id, r.ref) not in (select x.document_id, x.anchor from requirement_scope x where ${notNow(tx, projectId)})
+    and (r.requirement_id is null or r.requirement_id not in (
+      select q.id from requirement_scope x join feature_rules q on q.org_id = x.org_id and q.document_id = x.document_id and q.ref = x.anchor where ${notNow(tx, projectId)}))`
+
+const notNow = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.anchor_gone_at is null and x.importance = 'not_now'`
+
+/**
+ * A project can have 50,000 criteria on the pages of its features, and right after an import PostgreSQL does not know of them: the read of the
+ * tests then took over 15 seconds and was ended, and the home page had no number for them (WLK-5).
+ */
+const reading = <T>(tx: OrgTx, stage: ProjectStageList, onePage: boolean, read: () => Promise<T>): Promise<T> => (stage === 'tests' && onePage ? withHashJoins(tx, read) : read())
 
 /** What each list has. `onePage`: features have one page each, whose criteria are tested as those of a spec (`specs.full_depth`). */
 const rowsFor = (tx: OrgTx, stage: ProjectStageList, projectId: string, onePage: boolean): SqlFragment => {
@@ -162,9 +173,9 @@ const NONE: Counted = { total: 0, done: 0, waiting: 0, behind: 0 }
 
 const countRows = async (tx: OrgTx, stage: ProjectStageList, projectId: string, onePage: boolean): Promise<Counted> => {
   const rows = rowsFor(tx, stage, projectId, onePage)
-  const [counted] = await tx.named(`specs.home.stage_${stage}`)<Counted>`
+  const [counted] = await reading(tx, stage, onePage, () => tx.named(`specs.home.stage_${stage}`)<Counted>`
     select count(*)::int as total, count(*) filter (where r.done)::int as done, count(*) filter (where r.waiting)::int as waiting, count(*) filter (where r.behind)::int as behind
-      ${stage === 'designs' ? tx.fragment`, count(*) filter (where r.decided)::int as decided` : tx.fragment``} from (${rows}) r`
+      ${stage === 'designs' ? tx.fragment`, count(*) filter (where r.decided)::int as decided` : tx.fragment``} from (${rows}) r`)
   return counted ?? NONE
 }
 
@@ -282,13 +293,13 @@ export async function stageRows(tx: OrgTx, projectId: string, stage: ProjectStag
   const after = decode(input.cursor)
   const n = await countRows(tx, stage, projectId, onePage)
   const { show } = input
-  const rows = await tx.named(`specs.home.stage_list_${stage}`)<Row>`
+  const rows = await reading(tx, stage, onePage, () => tx.named(`specs.home.stage_list_${stage}`)<Row>`
     select r."documentId", r."specId", r."specSlug", r."specName", r.kind, r.name, r.title, r."criterionId", r.done, r.waiting, r.sort, r.position ${stage === 'designs' ? tx.fragment`, r.decided` : tx.fragment``}
     from (${rowsFor(tx, stage, projectId, onePage)}) r
     where (${show === 'all'}::boolean or (${show === 'done'}::boolean and r.done) or (${show === 'open'}::boolean and not r.done) or (${show === 'waiting'}::boolean and r.waiting))
       and (${after === null}::boolean or (r.sort, r."documentId", r.position) > (${after?.[0] ?? ''}::text, ${after?.[1] ?? null}::uuid, ${after?.[2] ?? 0}::int))
     order by r.sort, r."documentId", r.position
-    limit ${input.limit + 1}`
+    limit ${input.limit + 1}`)
   const page = rows.slice(0, input.limit)
   // the words of the criteria, only for the specs and the features of this page
   const words = stage === 'tests' ? await criteriaTextOf(tx, [...new Set(page.flatMap((r) => r.specId ?? []))]) : null

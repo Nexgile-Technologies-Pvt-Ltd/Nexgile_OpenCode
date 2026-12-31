@@ -91,6 +91,7 @@ export interface RichTextInputHandle {
   getCaretRect: () => DOMRect | null
   /** Get bounding rect of the composer's card around the input, null outside a composer */
   getComposerRect: () => DOMRect | null
+  getPaneTop: () => number | null
   /** The underlying div element */
   element: HTMLDivElement | null
 }
@@ -652,6 +653,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
         return rect
       },
       getComposerRect: () => divRef.current?.closest('.input-container')?.getBoundingClientRect() ?? null,
+      getPaneTop: () => divRef.current?.closest('[data-focus-zone="chat"]')?.getBoundingClientRect().top ?? null,
       get element() { return divRef.current },
     }), [])
 

@@ -64,12 +64,14 @@ import {
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
+  AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_SKIP_REASONS,
   AUTOMATION_TRIGGER_TYPES,
   RecommendedEntryId,
   KNOWLEDGE_CONNECTION_KINDS,
   PERSON_SOURCE_KINDS,
   PERSON_SOURCE_MODES,
+  CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
   PREVIEW_REACHES,
   PREVIEW_END_REASONS,
@@ -267,7 +269,7 @@ import {
   SSO_GROUP_ROLES,
   STUDIO_GIVEN_LICENCES,
   STUDIO_GIVEN_REPORTS,
-  STUDIO_BUILDERS_BY, STUDIO_USE_BY,
+  PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -561,6 +563,8 @@ const CoworkThreadDetails = z.strictObject({
   spentUsd: z.number().min(0).max(100_000_000).optional(),
   /** A token of the organisation asked for it, on behalf of the person who made the token. */
   service: z.literal(true).optional(),
+  /** Of a message whose writer does not work in the workspace: the person of the thread, with whose rights it goes on. */
+  inTheNameOf: Uuid.optional(),
   errorCode: Code.optional(),
 })
 /** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
@@ -940,6 +944,13 @@ export const AUDIT_ACTIONS = {
     description: 'The time zone whose calendar decides which day it is for the organisation was chosen, or taken back to UTC (TRC-4).',
     sample: { time_zone: 'Europe/Berlin' },
   },
+  // MCH-5: Docker and system packages in the workspaces (src/containers)
+  'org.containers_changed': {
+    targetType: ORG,
+    details: z.strictObject({ is_on: z.boolean(), memory_mb: z.int().min(1), disk_gb: z.int().min(1), was_on: z.boolean(), was_memory_mb: z.int().min(1), was_disk_gb: z.int().min(1) }),
+    description: 'Docker in the workspaces of the organisation was turned on or off, or what it may use at most of the memory and the disk of a workspace was changed (MCH-5).',
+    sample: { is_on: true, memory_mb: 4096, disk_gb: 20, was_on: true, was_memory_mb: 2048, was_disk_gb: 8 },
+  },
   'org.push_shows_changed': {
     targetType: ORG,
     details: z.strictObject({ shows: z.enum(PUSH_SHOWS) }),
@@ -1007,6 +1018,12 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.role_changed', visibility: 'org' },
     description: "A member's role changed.",
     sample: { from: 'viewer', to: 'editor' },
+  },
+  'members.exported': {
+    targetType: ORG,
+    details: z.strictObject({ columns: z.array(z.enum(PEOPLE_COLUMNS)).max(PEOPLE_COLUMNS.length), lines: Count }),
+    description: 'Somebody saved the list of the members as a file, with their addresses. `columns`: what it says about each of them. `lines`: how many people are in it.',
+    sample: { columns: ['role', 'signed_in', 'tries'], lines: 48 },
   },
   'member.left': {
     targetType: 'user',
@@ -1314,6 +1331,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person put a proposed line for the rules off (later), or wants a kind of finding written again that people had closed as no problem (again; PRQ-2).',
     sample: { state: 'later' },
   },
+  'review.explanation_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, again: z.boolean() }),
+    description: "A person opened a pull request in Nexgile as the first one, or asked once more: its changes went to the organisation's model, which explains them (PRQ-4).",
+    sample: { pr_number: 214, again: false },
+  },
   'review.requested': {
     targetType: 'repository',
     details: z.strictObject({ pr_number: Count }),
@@ -1478,6 +1501,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from_state: WorkspaceStateCode, volume_retention_days: Count }),
     description: 'A workspace was deleted: its runner is removed at once, its volume after the retention time.',
     sample: { from_state: 'running', volume_retention_days: 7 },
+  },
+  'chat_move.begun': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count }),
+    description: 'A person began to move a chat from their computer into a workspace (CLI-5). What the chat is called and holds is not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000 },
+  },
+  'chat_move.taken': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count, chat_id: z.string().max(200) }),
+    description: 'A chat that a person moved from their computer is in the workspace, with its folder and its changes (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000, chat_id: '261231-calm-river' },
+  },
+  'chat_move.failed': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, failure: z.enum(CHAT_MOVE_FAILURES) }),
+    description: 'A workspace could not take the chat that a person sent: its disk is full (no_room), it runs an older version (outdated), the file does not hold what it says (damaged), it could not be started (workspace), or something else (failed) (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', failure: 'no_room' },
+  },
+  'chat_move.dropped': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, arrived_parts: Count, parts: Count }),
+    description: 'A person stopped a move before the chat was in the workspace, and what was sent was deleted (CLI-5).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', arrived_parts: 3, parts: 12 },
   },
   'preview.created': {
     targetType: 'preview',
@@ -1746,6 +1793,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ task_id: CoworkTaskId, message_id: Uuid, number: z.int().min(1), again_of: z.int().min(1) }),
     description: 'A person had a scheduled task start again from a message that came before (`again_of`). The run has their rights.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 42, again_of: 41 },
+  },
+  // MCH-5, from runner events (src/containers): what a person did in the settings of a project
+  'workspace.containers_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      change: z.enum(['docker_on', 'docker_off', 'docker_reset', 'packages_added', 'packages_removed', 'packages_reset']),
+      packages: z.array(z.string().max(200)).max(30).optional(),
+      count: z.int().min(1).optional(),
+    }),
+    description: 'A person turned Docker on or off in a workspace, deleted its images, containers and volumes (`docker_reset`), or added or removed system packages (`packages`: the first 30, `count`: all). What a command installs with `apt-get` is not here.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
   },
   // AUT-5: the limits of a scheduled task, from runner events (src/cowork/task-starts/limit-notices.ts). `null`: no limit.
   'workspace.task_limits_changed': {
@@ -2167,10 +2227,11 @@ export const AUDIT_ACTIONS = {
       project_id: Uuid,
       source_project_id: Uuid,
       parts: z.array(z.enum(PROJECT_COPY_PARTS)).max(PROJECT_COPY_PARTS.length),
-      status: z.enum(['done', 'failed']),
+      status: z.enum(['done', 'failed', 'kept']),
+      rest: z.boolean().optional(),
     }),
     description:
-      'A spec project was made as a copy of another one (SPJ-1): the project it was copied from, the parts copied (documents, skills, templates, labels, phases, settings, automations) and whether every part asked for was copied. Never a name or a text.',
+      'A spec project was made as a copy of another one (SPJ-1), or (`rest`) the rest of it was copied later: the project it was copied from, the parts that are there (documents, skills, templates, labels, phases, settings, automations) and whether that is every part asked for, or somebody kept it as it is. Never a name or a text.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', source_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', parts: ['product', 'skills', 'labels'], status: 'done' },
   },
   'specs.project.updated': {
@@ -2529,9 +2590,9 @@ export const AUDIT_ACTIONS = {
   },
   'specs.rule_sample.changed': {
     targetType: 'rule_sample',
-    details: z.strictObject({ project_id: Uuid, change: z.enum(RULE_SAMPLE_CHANGES), sample: z.number().int().min(1), rules: Count.optional(), people: Count.optional(), place: Count.optional(), answer: z.enum(RULE_GRADES).optional() }),
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RULE_SAMPLE_CHANGES), sample: z.number().int().min(1), rules: Count.optional(), people: Count.optional(), place: Count.optional(), answer: z.enum(RULE_GRADES).optional(), file: Count.optional() }),
     description:
-      'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. `sample`: its number in the project. The entry holds nothing of a rule.',
+      'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. Verdicts that experts without an account gave in a table (EAS-6) were taken over (`file_taken`, how many `rules`, and the number of the `file` in the sample) or taken back (`file_taken_back`), after which a sample that they had finished is graded again (`reopened`). `sample`: its number in the project. The entry holds nothing of a rule, no expert\'s name and no name of a file.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'graded', sample: 1, place: 12, answer: 'right' },
   },
   'specs.old_system.published': {
@@ -5746,6 +5807,13 @@ export const AUDIT_ACTIONS = {
       'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that the tracker sets and those that are set here and sent, how many names of priorities and how many statuses got a meaning, for how many accounts of Jira it was said who they are, and whether new tickets become work items by themselves.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['assignee'], set_here: ['status'], priorities: 1, people: 12, statuses: 2, new_tickets: false },
   },
+  'specs.tracker.agent_starts_changed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, assigned: z.boolean(), mentioned: z.boolean(), roles: z.array(z.enum(AUTOMATION_LABEL_STARTER_ROLES)), people: Count, repository_id: Uuid.nullable() }),
+    description:
+      'DOR-7: an owner or admin changed which tickets of a project of the tracker give an agent work: those that are assigned to it, comments that mention it, for which roles of the project and how many people by name, and the repository in which it works (null: the usual one).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', assigned: true, mentioned: true, roles: ['owner', 'admin', 'editor'], people: 0, repository_id: null },
+  },
   'specs.tracker.sending_started': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, set_here: TicketFields, new_access: z.boolean(), expires_at: z.iso.datetime().nullable() }),
@@ -7599,6 +7667,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: "An owner or admin pressed Resume: the organisation's automations run again on their next trigger.",
     sample: {},
+  },
+  'automations.ticket_writing_changed': {
+    targetType: ORG,
+    details: z.strictObject({ status: z.boolean(), questions: z.boolean(), report: z.boolean() }),
+    description: 'DOR-7: an owner or admin changed what an agent writes into the ticket that it works on: the comment that changes while it works, its questions, and its report at the end.',
+    sample: { status: true, questions: true, report: true },
   },
   'automations.run_finished': {
     targetType: 'automation_run',

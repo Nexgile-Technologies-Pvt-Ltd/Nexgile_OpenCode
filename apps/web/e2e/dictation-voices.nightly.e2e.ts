@@ -18,7 +18,9 @@ import { asOwner, createSettledWorkspace, deleteWorkspaces, trustAndOpen } from 
 
 const FOLDER = join(import.meta.dirname, 'fixtures', 'dictation')
 interface Recording { id: string; language: string; text: string }
-const RECORDINGS = JSON.parse(readFileSync(join(FOLDER, 'texts.json'), 'utf8')) as Recording[]
+/** `DICTATION_VOICES=de,fr`: those alone, for a look in between. */
+const ONLY = process.env.DICTATION_VOICES?.split(',')
+const RECORDINGS = (JSON.parse(readFileSync(join(FOLDER, 'texts.json'), 'utf8')) as Recording[]).filter(({ language }) => !ONLY || ONLY.includes(language))
 const NAMES = [...new Set(RECORDINGS.flatMap(({ text }) => text.match(/[a-z]+\.[a-z]{2,4}(?![a-z])/g) ?? []))]
 const MODELS = [{ model: 'small', languages: ['de', 'fr', 'es'] }, { model: 'middle', languages: ['hi', 'ja'] }] as const
 const WRONG_MOST = 0.15
@@ -26,7 +28,11 @@ const WRONG_MOST = 0.15
 /** Words without case and punctuation; Japanese has no spaces, so its signs. A name of a file is one word. */
 function wordsOf(text: string, language: string): string[] {
   const words = text.normalize('NFKC').replace(/ँ/g, 'ं').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s.]/gu, ' ').replace(/\.(?=\s|$)|।/gu, ' ').split(/\s+/).filter(Boolean)
-  return language === 'ja' ? words.flatMap((word) => (NAMES.includes(word) ? [word] : [...word])) : words
+  if (language !== 'ja') return words
+  return words.flatMap((word) => {
+    const name = NAMES.find((one) => word.startsWith(one))
+    return [...(name ? [name] : []), ...word.slice(name?.length ?? 0)]
+  })
 }
 
 /** Words that are wrong, missing or too many. */
@@ -42,6 +48,8 @@ function wrong(wanted: readonly string[], heard: readonly string[]): number {
 
 const composer = (page: Page) => page.locator('[data-composer-content] [contenteditable="true"]').first()
 
+// Drawing a film takes a core from the model whose time is measured
+test.use({ video: 'off' })
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank')
@@ -64,8 +72,10 @@ test('twenty recordings in five languages on this computer: how many words are w
   await page.keyboard.press('Alt+n')
   await expect(composer(page)).toBeFocused({ timeout: 30_000 })
 
-  const lines: Array<{ id: string; model: string; wrong: number; words: number; seconds: number; heard: string }> = []
+  const lines: Array<{ id: string; model: string; wrong: number; words: number; seen: number; seconds: number; heard: string }> = []
   for (const { model, languages } of MODELS) {
+    const recordings = RECORDINGS.filter(({ language }) => (languages as readonly string[]).includes(language))
+    if (recordings.length === 0) continue
     await page.locator('[data-dictation-mic]').click()
     if (model === 'small') await page.locator('[data-dictation-fetch]').click()
     const bar = page.locator('[data-dictation-bar]')
@@ -75,27 +85,32 @@ test('twenty recordings in five languages on this computer: how many words are w
       await page.locator('[data-dictation-options] select').first().selectOption(`browser:${model}`)
       await expect(page.locator('[data-dictation-options] select').first()).toHaveValue(`browser:${model}`, { timeout: 8 * 60_000 })
     }
-    for (const { id, language, text } of RECORDINGS.filter((recording) => (languages as readonly string[]).includes(recording.language))) {
+    for (const { id, language, text } of recordings) {
       await composer(page).click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.press('Delete')
       const end = await sayFile(page, readFileSync(join(FOLDER, `${id}.ogg`)))
-      // Written, and nothing more comes
-      const written = await page.evaluate(async () => {
+      // Until nothing of it is worked at any more. `seen`: from when on its words stood there, also as ones that may still change
+      const { written, seen } = await page.evaluate(async () => {
         const box = document.querySelector<HTMLElement>('[data-composer-content] [contenteditable="true"]')!
-        let last = ''
-        let since = performance.now()
+        const wordsIn = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '')
+        const from = performance.now()
+        const changes: Array<{ at: number; text: string }> = []
         for (;;) {
-          await new Promise((resolve) => setTimeout(resolve, 50))
-          const now = `${box.dataset.pending ?? ''}|${box.textContent ?? ''}`
-          if (now !== last) [last, since] = [now, performance.now()]
-          else if (!box.dataset.pending && box.textContent && performance.now() - since > 6_000) return since
-          if (performance.now() - since > 60_000) return since
+          await new Promise((resolve) => setTimeout(resolve, 25))
+          const text = `${box.textContent ?? ''}|${box.dataset.pending ?? ''}`
+          const now = performance.now()
+          if (text !== changes.at(-1)?.text) changes.push({ at: now, text })
+          const isDone = !box.dataset.pending && !document.querySelector('[data-dictation-working]') && now - changes.at(-1)!.at > 1_500 && now - from > 2_500
+          if (!isDone && now - from < 60_000) continue
+          const last = wordsIn(text)
+          const other = changes.findLastIndex((change) => wordsIn(change.text) !== last)
+          return { written: changes.at(-1)!.at, seen: (changes[other + 1] ?? changes.at(-1)!).at }
         }
       })
       const heard = (await composer(page).textContent()) ?? ''
       const words = wordsOf(text, language)
-      lines.push({ id, model, wrong: wrong(words, wordsOf(heard, language)), words: words.length, seconds: Math.round((written - end) / 100) / 10, heard })
+      lines.push({ id, model, wrong: wrong(words, wordsOf(heard, language)), words: words.length, seen: Math.round((seen - end) / 100) / 10, seconds: Math.round((written - end) / 100) / 10, heard })
     }
     await page.locator('[data-dictation-stop]').click()
     await expect(bar).toHaveCount(0)
@@ -103,7 +118,7 @@ test('twenty recordings in five languages on this computer: how many words are w
 
   const share = (of: typeof lines) => of.reduce((sum, line) => sum + line.wrong, 0) / of.reduce((sum, line) => sum + line.words, 0)
   const report = [
-    ...lines.map((line) => `${line.id} ${line.model} ${line.wrong}/${line.words} ${line.seconds} s  ${line.heard}`),
+    ...lines.map((line) => `${line.id} ${line.model} ${line.wrong}/${line.words}, there after ${line.seen} s, final after ${line.seconds} s  ${line.heard}`),
     ...[...new Set(RECORDINGS.map(({ language }) => language))].map((language) => `${language}: ${(share(lines.filter(({ id }) => id.startsWith(language))) * 100).toFixed(1)} %`),
     `all: ${(share(lines) * 100).toFixed(1)} %, names written right: ${RECORDINGS.filter(({ id, text }) => NAMES.some((name) => text.includes(name) && lines.find((line) => line.id === id)!.heard.includes(name))).length} of ${RECORDINGS.filter(({ text }) => NAMES.some((name) => text.includes(name))).length}`,
   ].join('\n')

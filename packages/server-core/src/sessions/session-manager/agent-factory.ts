@@ -80,6 +80,7 @@ import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
 import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-history'
 import { answerRepositoryWiki } from './repository-wiki'
+import { answerDatabases } from './databases'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -101,6 +102,7 @@ import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completi
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
+import { moveNoteOf, moveNoteTold } from './moves'
 import { agentGitEnv } from './person-git'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
@@ -419,6 +421,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       markBranchSeedApplied,
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
+      getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
+      markMoveNoteTold: () => moveNoteTold.call(this, managed),
       mcpPool: managed.mcpPool,
       poolServerUrl,
       envOverrides,
@@ -1397,6 +1401,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // read_repository_wiki (WIS-3): the pages about the workspace's repository, for the person the turn works for
       repositoryWikiFn: (args) => answerRepositoryWiki(this.repositoryWikiHost, managed, args),
+      // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
+      databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {
         const host = largeFileHost()

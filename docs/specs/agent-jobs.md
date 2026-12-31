@@ -89,7 +89,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Limit | Default (platform-api setting) | What you see |
 |---|---|---|
-| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." |
+| What one job may cost | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | The job stops: "The agent reached this job's cost limit and stopped." In a [long run](recovery-runs.md) the look whether its pages are complete has the budget of the run as its limit |
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |

@@ -1009,7 +1009,7 @@ describe('organisation routes (PLT-04)', () => {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
       rateLimit: rl,
       audit: null,
-      handle: async (ctx: { org?: { role: string; orgId: string } }, input: { params: { thingId: string } }) => ({ role: ctx.org?.role, org: ctx.org?.orgId, thing: input.params.thingId }),
+      handle: async (ctx: { org?: { standing: { role: string }; orgId: string } }, input: { params: { thingId: string } }) => ({ role: ctx.org?.standing.role, org: ctx.org?.orgId, thing: input.params.thingId }),
       ...overrides,
     }) as HandlerDef
 
@@ -1060,9 +1060,9 @@ describe('organisation routes (PLT-04)', () => {
     let ran = 0
     const { get, authorizer, audits } = orgApp({ [ALICE]: 'viewer' }, {
       'things.get': orgHandler({
-        handle: async (ctx: { org?: { role: string; orgId: string } }) => {
+        handle: async (ctx: { org?: { standing: { role: string }; orgId: string } }) => {
           ran++
-          return { role: ctx.org?.role ?? '', org: ctx.org?.orgId ?? '', thing: 't1' }
+          return { role: ctx.org?.standing.role ?? '', org: ctx.org?.orgId ?? '', thing: 't1' }
         },
       } as never),
     })

@@ -499,7 +499,7 @@ describe('detailOf (RPO-7.3)', () => {
     for (const rules of [{ agree: 9, person: 0 }, { agree: 9 }, null, 'x', undefined]) expect(said('ended', { state: 'done', done: 0, failed: 0, documents: 0, rules })).toBeNull()
     expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
     // WHL-5: what its report has to decide comes before the rest
-    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report: { differs: 9, nobody: 5 } })).toEqual({ key: 'web.notifications.inbox.recoveryReport', values: { count: 14 } })
+    expect(said('ended', { projectKey: 'SHOP', state: 'done', done: 4, failed: 0, documents: 2, report: { differs: 9, nobody: 5 } })).toEqual({ key: 'web.notifications.inbox.recoveryReport', values: { count: 14, projectKey: 'SHOP' } })
     for (const report of [{ differs: 0, nobody: 0 }, { differs: '9' }, null]) expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2, report })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
     for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
   })

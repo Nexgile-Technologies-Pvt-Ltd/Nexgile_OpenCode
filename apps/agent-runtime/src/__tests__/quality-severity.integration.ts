@@ -103,7 +103,7 @@ describe('the runs that a judge found bad', () => {
     await answered(program, people.olga, ['1', '2', '3', '4'])
     await nextMorning()
     expect((await get('/quality/runs?order=worst')).runs.map(({ score, severity }: Listed['runs'][number]) => [score, severity])).toEqual([[expect.any(Number), 'critical'], [expect.any(Number), 'critical'], [3, 'medium'], [4, null]])
-    expect((await agent()).setting.judges).toEqual([{ id: 'judge:polite', title: 'Speaks with respect', severity: { critical: 2, medium: 3 }, ofPackage: { critical: 1, high: 2, medium: 3 }, scale: { least: 1, most: 5, goodFrom: 4 } }])
+    expect((await agent()).setting.judges).toEqual([{ id: 'judge:polite', title: 'Speaks with respect', values: null, program: null, severity: { critical: 2, medium: 3 }, ofPackage: { critical: 1, high: 2, medium: 3 }, scale: { least: 1, most: 5, goodFrom: 4 } }])
     // a setting without it goes on with the word of the package, from now on
     const { status } = await call(program, people.ada, 'PUT', '/api/v1/areas/finance/settings/quality.letters', { value: POLITE, replaces: null, reason: 'As the package says' })
     expect(status).toBe(200)

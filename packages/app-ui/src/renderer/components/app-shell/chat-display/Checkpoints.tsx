@@ -17,6 +17,7 @@ import {
 import { useRegisterModal } from "@/context/ModalContext"
 import { storedSessionId } from "@/lib/pending-session"
 import { cn } from "@/lib/utils"
+import { useRightsAllow } from "@/host"
 
 /**
  * Per-prompt checkpoints in the transcript (KR-107 Restore, KR-108 Revert).
@@ -183,6 +184,7 @@ function CheckpointRestoreDialog({ open, onOpenChange, sessionId, messageId, tit
 export function RestoreCheckpointAction({ sessionId, messageId, disabled }: RestoreCheckpointActionProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayRestore = useRightsAllow("sessions:command", [sessionId, { type: "restoreCheckpoint" }])
 
   const handleRestore = async (preview: CheckpointRestorePreview) => {
     try {
@@ -202,6 +204,7 @@ export function RestoreCheckpointAction({ sessionId, messageId, disabled }: Rest
     }
   }
 
+  if (!mayRestore) return null
   return (
     <>
       <UserMessageAction
@@ -239,6 +242,7 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
 } {
   const { t } = useTranslation()
   const [pending, setPending] = React.useState<{ text: string; settle: (error?: Error) => void } | null>(null)
+  const mayEdit = useRightsAllow("sessions:command", [target?.sessionId, { type: "editCheckpointMessage" }])
 
   const send = React.useCallback(async (text: string, preview: CheckpointRestorePreview) => {
     if (!target) return
@@ -246,7 +250,7 @@ export function useCheckpointEdit(target: { sessionId: string; messageId: string
     if (outcome.failed.length > 0) toast.error(t("toast.checkpointRestorePartial"), { description: failureDescription(outcome) })
   }, [target?.sessionId, target?.messageId, t]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!target) return { edit: undefined, dialog: null }
+  if (!target || !mayEdit) return { edit: undefined, dialog: null }
 
   const edit: UserMessageEdit = {
     disabled: target.disabled,
@@ -321,6 +325,7 @@ interface RevertTurnActionProps {
 export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'line' }: RevertTurnActionProps) {
   const { t } = useTranslation()
   const [reverting, setReverting] = React.useState(false)
+  const mayRevert = useRightsAllow("sessions:command", [sessionId, { type: "revertLatestTurn" }])
   /** Files somebody changed after the turn: Undo asks before it takes those changes too */
   const [later, setLater] = React.useState<CheckpointRestoreChange[] | null>(null)
   const count = checkpoint.files.length
@@ -344,6 +349,7 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
 
   const laterDialog = later && <UndoLaterChangesDialog changes={later} busy={reverting} onCancel={() => setLater(null)} onConfirm={() => void handleRevert(true)} />
 
+  if (variant === 'button' && !mayRevert) return null
   if (variant === 'button') {
     return (
       <>
@@ -374,7 +380,7 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
       >
         {t("chat.checkpoint.turnChangedFiles", { count })}
       </span>
-      <Button
+      {mayRevert && <Button
         variant="ghost"
         size="sm"
         aria-label={t("chat.checkpoint.revertAria")}
@@ -384,7 +390,7 @@ export function RevertTurnAction({ sessionId, checkpoint, disabled, variant = 'l
       >
         <Undo2 aria-hidden />
         {t("chat.checkpoint.revert")}
-      </Button>
+      </Button>}
     </div>
   )
 }

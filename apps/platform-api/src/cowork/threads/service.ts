@@ -26,17 +26,7 @@
  * Logs, metrics and audit rows carry ids, doors, states, codes and amounts: never a task, a message, a report or a title.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import {
-  BranchName,
-  COWORK_THREAD_DOORS,
-  COWORK_THREAD_LIMITS as L,
-  COWORK_THREAD_PERMISSION_MODES,
-  type CoworkThread,
-  type CoworkThreadDoor,
-  type CoworkThreadError,
-  type CoworkThreadPermissionMode,
-  type CoworkThreadState,
-} from '@nexgile/platform-client'
+import { BranchName, COWORK_THREAD_DOORS, COWORK_THREAD_LIMITS as L, COWORK_THREAD_PERMISSION_MODES, type CoworkThread, type CoworkThreadDoor, type CoworkThreadError, type CoworkThreadPermissionMode, type CoworkThreadState, mayThere } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { outsideThreadTitle } from '@nexgile/shared/threads/outside'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
@@ -47,7 +37,7 @@ import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runs
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
-import { workspaceRoleFor } from '../../modules/runners/access.ts'
+import { placeFor } from '../../modules/runners/access.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
@@ -58,33 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
-import {
-  forgetTask,
-  hasEnded,
-  insertFiles,
-  insertMessage,
-  insertThread,
-  leaveEnded,
-  listThreadRows,
-  lockKey,
-  messageOfKey,
-  openThreadsIn,
-  openThreadsOf,
-  readThreadRow,
-  ROOM_JOB,
-  saveThread,
-  settleMessage,
-  statesOf,
-  threadJson,
-  threadOfKey,
-  waitingMessages,
-  type MessageRow,
-  type ThreadFile,
-  type ThreadFilter,
-  type ThreadPatch,
-  type ThreadRow,
-  type ThreadStateChange,
-} from './store.ts'
+import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -180,6 +144,11 @@ export interface DoorCaller {
   tokenId?: string
   /** A token of the organisation, not one of a person. */
   isService?: boolean
+  /**
+   * The member whose words a message holds, when `userId` stands for them: somebody who may give the agent work at the door, and does not
+   * work in its workspace. The thread goes on with the rights of `userId`, and the audit log names the one who wrote.
+   */
+  writer?: string
   /** The token, channel or tool, as its people know it, and a page to go back to. */
   fromName?: string
   fromUrl?: string
@@ -333,10 +302,10 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
     {
       action,
       orgId: tx.orgId,
-      actor: caller.tokenId ? { type: 'api_token', id: caller.tokenId } : { type: 'user', id: caller.userId },
+      actor: caller.tokenId ? { type: 'api_token', id: caller.tokenId } : { type: 'user', id: caller.writer ?? caller.userId },
       target: { type: 'cowork_thread', id: row.id },
       outcome: 'success',
-      details: { ...auditDetails(row), door: caller.door, ...extra },
+      details: { ...auditDetails(row), door: caller.door, ...(caller.writer && caller.writer !== caller.userId ? { inTheNameOf: caller.userId } : {}), ...extra },
       requestId: caller.request?.requestId ?? null,
       ip: caller.request?.ip ?? null,
       userAgent: caller.request?.userAgent ?? null,
@@ -351,7 +320,7 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
 export type ThreadListener = (tx: OrgTx, change: { before: ThreadRow | null; after: ThreadRow }) => Promise<void>
 const listeners = new Map<string, ThreadListener>()
 
-/** Tells `listener` of each change of a thread that a caller can see, in its transaction. Once for each name; the answer takes it away. */
+/** Tells `listener` of each change of a thread that a caller can see, and when nothing more comes of it, in its transaction. Once for each name; the answer takes it away. */
 export function onThreadChange(name: string, listener: ThreadListener): () => void {
   if (listeners.has(name)) throw new Error(`onThreadChange: ${name} listens already`)
   listeners.set(name, listener)
@@ -384,7 +353,7 @@ export async function changeThread(env: CoworkThreadsEnv, tx: OrgTx, before: Thr
     env.logger.info('A thread from outside ended', { event: 'cowork_threads.ended', thread_id: after.id, org_id: after.orgId, workspace_id: after.workspaceId, door: after.door, state: after.state, error_code: after.errorCode, spent_usd: after.spentUsd })
   }
   if (isAtWork(after) && !isAtWork(before)) await enqueueResync(env, tx, after)
-  if (after.version !== before.version) for (const listener of [...listeners.values()]) await listener(tx, { before, after })
+  if (after.version !== before.version || after.isSettled !== before.isSettled) for (const listener of [...listeners.values()]) await listener(tx, { before, after })
   return after
 }
 
@@ -574,7 +543,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
 
 /** A key is one of its door, not of a person: who may not see the thread that it started learns only that it is taken. */
 async function sameCaller(tx: OrgTx, caller: DoorCaller, row: ThreadRow): Promise<ThreadRow> {
-  if ((await roleOf(tx, caller, row)) === null) throw new ApiError('conflict', 'This key was used before.', { details: { reason: 'key_in_use' } })
+  if ((await placeOf(tx, caller, row)) === null) throw new ApiError('conflict', 'This key was used before.', { details: { reason: 'key_in_use' } })
   return row
 }
 
@@ -589,24 +558,23 @@ const askerOf = (caller: DoorCaller): WorkspaceAsker => ({
 
 // ── rights on a thread ──────────────────────────────────────────────────────
 
-async function roleOf(tx: OrgTx, caller: DoorCaller, row: ThreadRow) {
+async function placeOf(tx: OrgTx, caller: DoorCaller, row: ThreadRow) {
   if (caller.workspaces && !caller.workspaces.some((id) => id.toLowerCase() === row.workspaceId)) return null
-  return workspaceRoleFor(tx, row.workspaceId, caller.userId)
+  return placeFor(tx, row.workspaceId, caller.userId)
 }
 
 /** The thread for somebody who may open its workspace now (404), and for a change also work in it (403). */
 async function threadFor(tx: OrgTx, caller: DoorCaller, threadId: string, need: 'read' | 'change'): Promise<ThreadRow> {
   const row = await readThreadRow(tx, threadId, { lock: need === 'change' })
-  const role = row ? await roleOf(tx, caller, row) : null
-  if (!row || !role) throw new ApiError('not_found', 'This thread was not found.')
-  if (need === 'change' && role === 'viewer') throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: role } })
+  const place = row ? await placeOf(tx, caller, row) : null
+  if (!row || !place) throw new ApiError('not_found', 'This thread was not found.')
+  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: place.role } })
   return row
 }
 
 /** Whether somebody may let work be done in a workspace at this moment. */
 export async function mayWork(tx: OrgTx, workspaceId: string, userId: string): Promise<boolean> {
-  const role = await workspaceRoleFor(tx, workspaceId, userId)
-  return role === 'owner' || role === 'editor'
+  return mayThere(await placeFor(tx, workspaceId, userId), 'cowork.threads.start')
 }
 
 // ── send ────────────────────────────────────────────────────────────────────
@@ -670,6 +638,30 @@ export async function stopThread(caller: DoorCaller, threadId: string): Promise<
     },
     { name: 'cowork.threads.stop' },
   )
+}
+
+/**
+ * Stops a thread because of what happened at its door, such as a ticket that was taken away from the agent. `by`: the member who did that
+ * there, or the program that told it. The door has checked that it may; the row is locked by the caller.
+ */
+export async function stopAtDoor(tx: OrgTx, row: ThreadRow, by: { userId: string } | { webhook: string }, message: string): Promise<ThreadRow> {
+  const env = threadsEnv()
+  if (hasEnded(row)) return row
+  const userId = 'userId' in by ? by.userId : null
+  const after = await endThread(env, tx, row, { state: 'stopped', code: 'stopped_by_person', message }, { stoppedBy: userId, stopAskedAt: new Date(env.now()) })
+  if (after.runnerThreadId) await enqueueStop(env, tx, row.id)
+  await env.audit.record(
+    {
+      action: 'cowork_thread.stop_requested',
+      orgId: tx.orgId,
+      actor: 'userId' in by ? { type: 'user', id: by.userId } : { type: 'webhook', id: by.webhook },
+      target: { type: 'cowork_thread', id: row.id },
+      outcome: 'success',
+      details: auditDetails(after),
+    },
+    tx,
+  )
+  return after
 }
 
 export async function readThread(caller: DoorCaller, threadId: string): Promise<CoworkThread> {
@@ -743,4 +735,10 @@ export async function accessEnded(tx: OrgTx, userId: string, workspaceId: string
     if (row && !hasEnded(row)) await loseAccess(env, tx, row)
   }
   await leaveEnded(tx, userId, workspaceId)
+}
+
+/** These people have fewer rights in the organisation than before: their threads end where they may not work any more. */
+export async function rightsEnded(tx: OrgTx, userIds: readonly string[]): Promise<void> {
+  if (!configuredThreadsEnv()) return
+  for (const { userId, workspaceId } of await followedOf(tx, userIds)) if (!(await mayWork(tx, workspaceId, userId))) await accessEnded(tx, userId, workspaceId)
 }

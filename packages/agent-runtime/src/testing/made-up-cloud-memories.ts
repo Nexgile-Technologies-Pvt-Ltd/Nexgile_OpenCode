@@ -8,11 +8,10 @@
  * They can do what such a service may do one day: show entries late, change their texts, join them, keep what they were told to delete, or have no
  * room left. Each one signs in whoever asks as its cloud does it, with a role of the machine and with a key.
  */
-import { createPublicKey, createVerify, generateKeyPairSync } from 'node:crypto'
-import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
-import { type Asked, MadeUpService } from './key-services.ts'
-import { madeUpSessions, type MadeUpSessions, Refused, refuseUnless } from './made-up-sessions.ts'
+import type { MadeUpService } from './key-services.ts'
+import { AZURE_CLIENT, googleError, leadsTo, madeUpAws, madeUpAzure, madeUpGoogle, serve } from './made-up-cloud-sign-in.ts'
+import { madeUpSessions, type MadeUpSessions, refuseUnless } from './made-up-sessions.ts'
 import { madeUpMeaning } from './made-up-vectors.ts'
 
 type Json = Record<string, unknown>
@@ -131,37 +130,6 @@ const onlyWith = (body: Json, ...names: string[]): void => {
   refuseUnless(other === undefined, 400, 'ValidationException', `Unknown field ${other}`)
 }
 
-/** Answers with JSON, and with what it refuses in the way of the cloud. */
-function serve(does: MadeUpFaults, answer: (asked: Asked, url: URL, body: Json) => unknown, asError: (refused: { status: number; word: string; message: string }) => { body: unknown; headers?: Record<string, string> }): MadeUpService {
-  return new MadeUpService((asked) => {
-    const url = new URL(asked.path, 'http://made-up')
-    const isSignIn = /token$/.test(url.pathname)
-    const fault = isSignIn ? undefined : does.next.shift()
-    if (fault) return { ...fault, ...asError({ status: fault.status, word: 'MadeUp', message: 'Made up' }) }
-    try {
-      const isForm = asked.headers['content-type']?.startsWith('application/x-www-form-urlencoded') ?? false
-      const body: unknown = isForm ? Object.fromEntries(new URLSearchParams(asked.body)) : asked.body === '' ? {} : JSON.parse(asked.body)
-      refuseUnless(isObject(body), 400, 'ValidationException', 'Not an object')
-      return { status: 200, body: answer(asked, url, body as Json) }
-    } catch (error) {
-      if (error instanceof Refused) return { status: error.status, ...asError({ status: error.status, word: error.word, message: error.message }) }
-      throw error
-    }
-  })
-}
-
-const CLOUD_HOSTS = /(\.amazonaws\.com|\.googleapis\.com|\.services\.ai\.azure\.com|^login\.microsoftonline\.com|^metadata\.google\.internal|^169\.254\.169\.254)$/
-/** The name that somebody has asked for stands in a header, because a signature of AWS holds it. */
-const leadsTo = (service: MadeUpService): Fetch => (input, init = {}) => {
-  const url = new URL(input instanceof Request ? input.url : String(input))
-  if (url.origin === service.url) return fetch(url, init)
-  if (!CLOUD_HOSTS.test(url.hostname)) return Promise.reject(new TypeError(`Nobody leads to ${url.hostname}`))
-  const headers = new Headers(init.headers)
-  headers.delete('host')
-  headers.set('x-made-up-host', url.host)
-  return fetch(`${service.url}${url.pathname}${url.search}`, { ...init, headers })
-}
-
 // ---------------------------------------------------------------------------------------------------------------------------------- Amazon
 
 const NAMESPACE = /^[a-zA-Z0-9/*][a-zA-Z0-9-_/*]*(?::[a-zA-Z0-9-_/*]+)*[a-zA-Z0-9-_/*]*$/
@@ -172,24 +140,9 @@ const AWS_MEMORY = 'agents-MadeUp0001'
 export function madeUpAgentCore({ now = () => Date.now() }: { now?: () => number } = {}): MadeUpCloudMemory {
   const does = noFaults()
   const kept = new Kept(does, now)
-  const keys = new Map([['MADEUPKEY', { secretAccessKey: 'made-up/secret+key', sessionToken: undefined as string | undefined }], ['MADEUPROLE', { secretAccessKey: 'made-up-of-the-role', sessionToken: 'made-up-session' }]])
+  const cloud = madeUpAws({ service: 'bedrock-agentcore', region: AWS_REGION })
   let last = 0
   const invalid = (is: boolean, message: string): void => refuseUnless(is, 400, 'ValidationException', message)
-
-  /** https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html */
-  function whoAsks({ method, headers, body }: Asked, url: URL): void {
-    const [, id, region, service, names] = /^AWS4-HMAC-SHA256 Credential=([^/]+)\/\d{8}\/([^/]+)\/([^/]+)\/aws4_request,\s*SignedHeaders=([^,]+),\s*Signature=[0-9a-f]{64}$/.exec(headers.authorization ?? '') ?? []
-    refuseUnless(id !== undefined, 403, 'MissingAuthenticationTokenException', 'Missing Authentication Token')
-    const known = keys.get(id!)
-    refuseUnless(known !== undefined && headers['x-amz-security-token'] === known.sessionToken, 403, 'UnrecognizedClientException', 'The security token included in the request is invalid.')
-    refuseUnless(service === 'bedrock-agentcore' && region === AWS_REGION, 403, 'InvalidSignatureException', 'Credential should be scoped to a valid region and service.')
-    const time = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(headers['x-amz-date'] ?? '')
-    refuseUnless(time !== null, 403, 'InvalidSignatureException', 'x-amz-date')
-    const at = new Date(Date.UTC(+time![1]!, +time![2]! - 1, +time![3]!, +time![4]!, +time![5]!, +time![6]!))
-    const own = Object.fromEntries(names!.split(';').filter((name) => !['host', 'x-amz-date', 'x-amz-security-token'].includes(name)).map((name) => [name, headers[name]!]))
-    const right = signedForAws({ method, host: headers['x-made-up-host'] ?? headers.host!, path: url.pathname, query: [...url.searchParams], headers: own, body }, { accessKeyId: id!, secretAccessKey: known!.secretAccessKey, ...(known!.sessionToken !== undefined && { sessionToken: known!.sessionToken }) }, { service: service!, region: region!, now: at })
-    refuseUnless(right.authorization!.replaceAll(', ', ',') === headers.authorization!.replaceAll(', ', ','), 403, 'InvalidSignatureException', 'The request signature we calculated does not match the signature you provided.')
-  }
 
   function metadataIn(value: unknown): Json {
     if (value === undefined) return {}
@@ -243,8 +196,9 @@ export function madeUpAgentCore({ now = () => Date.now() }: { now?: () => number
 
   const service = serve(does, (asked, url, body) => {
     // the role of a container: https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html
-    if (url.pathname === '/role') return { AccessKeyId: 'MADEUPROLE', SecretAccessKey: keys.get('MADEUPROLE')!.secretAccessKey, Token: 'made-up-session', Expiration: new Date(Date.now() + 3_600_000).toISOString() }
-    whoAsks(asked, url)
+    const signedIn = cloud.signsIn(asked, url, body)
+    if (signedIn !== undefined) return signedIn
+    cloud.check(asked, url)
     const [, id, path] = /^\/memories\/([^/]+)(\/.*)$/.exec(url.pathname) ?? []
     refuseUnless(id !== undefined, 404, 'UnknownOperationException', 'Unknown operation')
     refuseUnless(decodeURIComponent(id!).replace(/^arn:.*memory\//, '') === AWS_MEMORY, 404, 'ResourceNotFoundException', 'Memory not found')
@@ -308,36 +262,29 @@ export function madeUpAgentCore({ now = () => Date.now() }: { now?: () => number
   }, ({ word, message }) => ({ body: { message }, headers: { 'x-amzn-errortype': `${word}:http://internal.amazon.com/coral/` } }))
 
   return {
-    service, does, kept: kept.all, key: 'MADEUPKEY:made-up/secret+key', fetch: leadsTo(service),
+    service, does, kept: kept.all, key: cloud.key, fetch: leadsTo(service),
     shown: (space) => [...kept.all.values()].filter((one) => kept.isShown(one) && (space === undefined || one.place.startsWith(`/${space}/`))).map((one) => ({ ...one, text: kept.textOf(one) })),
     setting: ({ isMachine = false, isDirect = false } = {}) => ({ ...(isDirect && { address: service.url }), place: { region: AWS_REGION, memory: AWS_MEMORY }, signIn: isMachine ? 'machine' : 'key', textsLeaveTheNetwork: true }),
     get env() {
-      return { AWS_CONTAINER_CREDENTIALS_FULL_URI: `${service.url}/role`, AWS_EC2_METADATA_DISABLED: 'true' }
+      return cloud.env(service.url)
     },
-    takeBack: () => void keys.set('MADEUPROLE', { secretAccessKey: `made-up-${++last}`, sessionToken: `made-up-session-${last}` }),
+    takeBack: cloud.takeBack,
   }
 }
 
 // -------------------------------------------------------------------------------------------------------------------------------- Microsoft
 
 const AZURE_STORE = 'agents'
-const AZURE_CLIENT = { tenant: 'made-up.example', client: '00000000-0000-4000-8000-000000000001', secret: 'made-up-client-secret', podToken: 'made-up-pod-token' }
 const AZURE_AUDIENCE = 'https://ai.azure.com'
 
 export function madeUpFoundry({ now = () => Date.now(), scopes: mostScopes = 100, ttlSeconds = 0 }: { now?: () => number; /** So many a store takes. */ scopes?: number; ttlSeconds?: number } = {}): MadeUpCloudMemory {
   const does = noFaults()
   const kept = new Kept(does, now)
-  const tokens = new Set<string>()
+  const cloud = madeUpAzure({ audience: AZURE_AUDIENCE })
   /** Those that have ever had an entry, and were not deleted themselves. */
   const scopes = new Set<string>()
   let last = 0
   const invalid = (is: boolean, message: string): void => refuseUnless(is, 400, 'invalid_payload', message)
-  const newToken = (isRight: boolean): Json => {
-    refuseUnless(isRight, 401, 'invalid_client', 'AADSTS7000215: Invalid client secret')
-    const token = `made-up-azure-${++last}`
-    tokens.add(token)
-    return { access_token: token, expires_in: 3599, expires_on: String(Math.floor(Date.now() / 1000) + 3599), token_type: 'Bearer' }
-  }
   const item = (one: KeptThere): Json => ({ memory_id: one.id, updated_at: Math.floor(one.at / 1000), scope: one.place, content: kept.textOf(one), kind: one.metadata.kind })
   const contentIn = (value: unknown): string => {
     invalid(typeof value === 'string' && value !== '', 'content')
@@ -348,15 +295,11 @@ export function madeUpFoundry({ now = () => Date.now(), scopes: mostScopes = 100
     return value as string
   }
 
-  const service = serve(does, ({ method, headers }, url, body) => {
-    const audience = url.searchParams.get('resource') ?? ''
-    if (url.pathname === '/metadata/identity/oauth2/token') return newToken(headers.metadata === 'true' && audience === AZURE_AUDIENCE && url.searchParams.get('api-version') === '2018-02-01')
-    if (url.pathname === '/app/identity/token') return newToken(headers['x-identity-header'] === 'made-up-proof' && audience === AZURE_AUDIENCE)
-    if (url.pathname === `/${AZURE_CLIENT.tenant}/oauth2/v2.0/token`) {
-      const isPod = body.client_assertion_type === 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' && body.client_assertion === AZURE_CLIENT.podToken
-      return newToken(method === 'POST' && body.client_id === AZURE_CLIENT.client && body.scope === `${AZURE_AUDIENCE}/.default` && (isPod || body.client_secret === AZURE_CLIENT.secret))
-    }
-    refuseUnless(tokens.has((headers.authorization ?? '').replace(/^Bearer /, '')), 401, 'unauthorized', 'The token is not valid for this resource.')
+  const service = serve(does, (asked, url, body) => {
+    const signedIn = cloud.signsIn(asked, url, body)
+    if (signedIn !== undefined) return signedIn
+    cloud.check(asked, url)
+    const { method, headers } = asked
     refuseUnless(headers['foundry-features'] === 'MemoryStores=V1Preview', 403, 'preview_feature_required', 'This operation requires the following opt-in preview feature: MemoryStores=V1Preview')
     invalid(url.searchParams.get('api-version') === '2025-11-15-preview', 'api-version')
     const [, store, path] = /^\/api\/projects\/agents\/memory_stores\/([^/:]+)([/:].*)?$/.exec(url.pathname) ?? []
@@ -417,16 +360,16 @@ export function madeUpFoundry({ now = () => Date.now(), scopes: mostScopes = 100
   }, ({ word, message }) => ({ body: word === 'invalid_client' ? { error: word, error_description: message } : { error: { code: word, message } } }))
 
   return {
-    service, does, kept: kept.all, key: AZURE_CLIENT.secret, fetch: leadsTo(service),
+    service, does, kept: kept.all, key: cloud.key, fetch: leadsTo(service),
     shown: (space) => [...kept.all.values()].filter((one) => kept.isShown(one) && (space === undefined || one.place.startsWith(`${space}-`))).map((one) => ({ ...one, text: kept.textOf(one).replace(/\n\[nexgile:[^\]]+\]$/, '') })),
     setting: ({ isMachine = false, isDirect = false } = {}) => ({
       address: `${isDirect ? service.url : 'https://acme.services.ai.azure.com'}/api/projects/agents`, place: { store: AZURE_STORE, ...(!isMachine && { tenant: AZURE_CLIENT.tenant, client: AZURE_CLIENT.client }) },
       signIn: isMachine ? 'machine' : 'key', ...(isDirect && !isMachine && { signInAddress: service.url }), textsLeaveTheNetwork: true,
     }),
     get env() {
-      return { IDENTITY_ENDPOINT: `${service.url}/app/identity/token`, IDENTITY_HEADER: 'made-up-proof' }
+      return cloud.env(service.url)
     },
-    takeBack: () => tokens.clear(),
+    takeBack: cloud.takeBack,
   }
 }
 export { AZURE_CLIENT as MADE_UP_FOUNDRY_CLIENT }
@@ -438,18 +381,10 @@ const GOOGLE = { project: 'made-up-agents', region: 'europe-west4', engine: '123
 export function madeUpMemoryBank({ now = () => Date.now(), privateKey }: { now?: () => number; /** That of its service account. Without it, it makes one. */ privateKey?: string } = {}): MadeUpCloudMemory & { talks: MadeUpSessions } {
   const does = noFaults()
   const kept = new Kept(does, now)
-  const tokens = new Set<string>()
-  const ownKey = privateKey ?? generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }).privateKey
-  const publicKey = createPublicKey(ownKey)
-  const email = `agents@${GOOGLE.project}.iam.gserviceaccount.com`
+  const cloud = madeUpGoogle({ project: GOOGLE.project, privateKey })
   const parent = `projects/${GOOGLE.project}/locations/${GOOGLE.region}/reasoningEngines/${GOOGLE.engine}`
   let last = 0
   const invalid = (is: boolean, message: string): void => refuseUnless(is, 400, 'INVALID_ARGUMENT', message)
-  const newToken = (): Json => {
-    const token = `made-up-google-${++last}`
-    tokens.add(token)
-    return { access_token: token, expires_in: 3599, token_type: 'Bearer' }
-  }
   const memoryOf = (one: KeptThere): Json => ({ name: `${parent}/memories/${one.id}`, fact: kept.textOf(one), scope: { area: one.place }, metadata: one.metadata, createTime: new Date(one.at).toISOString(), updateTime: new Date(one.at).toISOString(), ...(one.endsAt !== null && { expireTime: new Date(one.endsAt).toISOString() }) })
   /** Every second one is not done at once. */
   const operation = (id: string, response: Json, of = 'memories'): Json => ({ name: `${parent}/${of}/${id}/operations/${++last}`, metadata: {}, ...(last % 2 === 0 ? { done: true, response } : {}) })
@@ -480,18 +415,11 @@ export function madeUpMemoryBank({ now = () => Date.now(), privateKey }: { now?:
     return (one) => Object.keys(more).length === 0 && one.place === area && isIn(one)
   }
 
-  const service = serve(does, ({ method, headers }, url, body) => {
-    if (url.pathname === '/computeMetadata/v1/instance/service-accounts/default/token') {
-      refuseUnless(headers['metadata-flavor'] === 'Google', 403, 'PERMISSION_DENIED', 'Metadata-Flavor')
-      return newToken()
-    }
-    if (url.pathname === '/token') {
-      const [head, claims, signature] = String(body.assertion).split('.')
-      const isRight = body.grant_type === 'urn:ietf:params:oauth:grant-type:jwt-bearer' && createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(publicKey, signature!, 'base64url')
-      refuseUnless(isRight && (JSON.parse(Buffer.from(claims!, 'base64url').toString()) as Json).iss === email, 400, 'invalid_grant', 'Invalid JWT Signature.')
-      return newToken()
-    }
-    refuseUnless(tokens.has((headers.authorization ?? '').replace(/^Bearer /, '')), 401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials.')
+  const service = serve(does, (asked, url, body) => {
+    const signedIn = cloud.signsIn(asked, url, body)
+    if (signedIn !== undefined) return signedIn
+    cloud.check(asked, url)
+    const { method } = asked
     const path = url.pathname.replace(/^\/v1\//, '')
     const operationName = /^(.*\/operations\/\d+)(:wait)?$/.exec(path)
     if (operationName) return { name: operationName[1], done: true, response: {} }
@@ -538,17 +466,17 @@ export function madeUpMemoryBank({ now = () => Date.now(), privateKey }: { now?:
     kept.change(one!, fact)
     Object.assign(one!, { metadata, endsAt })
     return operation(one!.id, memoryOf(one!))
-  }, ({ status, word, message }) => ({ body: word === 'invalid_grant' ? { error: word, error_description: message } : { error: { code: status, message, status: word } } }))
+  }, googleError)
 
   return {
     service, does, talks, kept: kept.all, fetch: leadsTo(service),
-    key: JSON.stringify({ type: 'service_account', project_id: GOOGLE.project, private_key_id: 'made-up', private_key: ownKey, client_email: email, token_uri: 'https://oauth2.googleapis.com/token' }),
+    key: cloud.key,
     shown: (space) => [...kept.all.values()].filter((one) => kept.isShown(one) && (space === undefined || one.place === space)).map((one) => ({ ...one, text: kept.textOf(one) })),
     setting: ({ isMachine = false, isDirect = false } = {}) => ({ ...(isDirect && { address: service.url }), place: { ...GOOGLE }, signIn: isMachine ? 'machine' : 'key', textsLeaveTheNetwork: true }),
     get env() {
-      return { GCE_METADATA_HOST: new URL(service.url).host }
+      return cloud.env(service.url)
     },
-    takeBack: () => tokens.clear(),
+    takeBack: cloud.takeBack,
   }
 }
 

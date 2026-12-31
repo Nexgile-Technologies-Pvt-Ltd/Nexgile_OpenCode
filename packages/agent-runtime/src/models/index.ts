@@ -17,6 +17,7 @@ export { digestOfTest, placeOfTest, type TestedAs, testedAs } from './test-of.ts
 export { type GivenKeys, givenKeys, isOfMachine, partsToGive, problemOfKey } from './given-keys.ts'
 export { alwaysThinks } from './by-maker.ts'
 export { MAKER_SOURCES, type PriceSource } from './maker-prices.ts'
+export { askMaker, type MakerAnswer, type ModelAtMaker } from './maker-list.ts'
 export { addressOf } from './kinds.ts'
 export { askOne, everyModel, modelsInOrder, type ModelFound, ModelTests, type ModelTestsParts, tryOne } from './tests.ts'
 export { type AskModel, callsTheTool, MODEL_QUESTIONS, type ModelLine, type ModelLines, type ModelQuestion, type ModelTried, PICTURE_QUESTION, SHAPE_QUESTION, TEST_QUESTION } from './questions.ts'

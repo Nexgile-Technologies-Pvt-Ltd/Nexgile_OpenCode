@@ -48,9 +48,9 @@
  * commit together (the binder's audit setting says so).
  */
 import type { OrgTx } from '@nexgile/db'
-import { mayGiveRole, memberAllows, standingOf, type OrgRole, type ROUTES } from '@nexgile/platform-client'
+import { mayGiveRole, memberAllows, type OrgRole, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { standingHere, standingIn, type Who } from '../../authz/own-roles.ts'
+import { standingIn } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -58,24 +58,23 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { personalDataOn } from '../../knowledge/personal-data/policy.ts'
 import { LINK_SENDER_LIMIT, LINK_USE_LIMITS } from '../identity/one-address.ts'
-import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { rolesOfPeople } from '../own-roles/store.ts'
 import { HandoverStore } from '../setup-handovers/store.ts'
-import { invitationsAllowed } from './invitation-counts.ts'
+import { actorOf, invitationJson, memberJson, signedInUser } from './answers.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { invitationQuota, sendInvitation } from './send-invitation.ts'
 import { checkInvitationStart, invitationStarts, letIntoStart } from './invitation-start.ts'
 import { findOpenInvitation as findGuestInvitation } from '../../specs/guests/service.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { requireMayStart } from '../company/store.ts'
-import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
+import { notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
-import { lastDayOf } from './last-day.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
-import { decodeCursor, foldedName, notTheirsToGive, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
+import { decodeCursor, foldedName, notTheirsToGive, OrgStore, type InvitationRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -93,43 +92,6 @@ const iso = (d: Date) => d.toISOString()
 
 function orgJson(o: OrgRow) {
   return { id: o.id, slug: o.slug, name: o.name, createdAt: iso(o.createdAt), ...(o.personal ? { personal: true as const } : {}) }
-}
-
-/** A member as the caller may see them: emails only for owners and admins (privacy). */
-function memberJson(m: MemberRow, caller: Who, callerId: string | null, ownRoles?: string[]) {
-  const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt), ...(m.studioApprover && { studioApprover: true as const }), ...(m.auditor && { auditor: true as const }), ...(ownRoles && ownRoles.length > 0 && { ownRoles }), ...(m.gone && { accountDeleted: true as const }) }
-  // a last day (SGN-10) is between the member and those who set it
-  const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
-  const group = m.roleGroup ? { roleGroup: m.roleGroup } : {}
-  if (memberAllows(standingOf(caller), 'member.role.update')) return { ...base, email: m.email, ...end, ...group }
-  return m.userId === callerId ? { ...base, ...end, ...group } : base
-}
-
-function invitationJson(i: InvitationRow, nowMs: number) {
-  return {
-    id: i.id,
-    email: i.email,
-    role: i.role,
-    invitedBy: i.invitedBy,
-    createdAt: iso(i.createdAt),
-    expiresAt: iso(i.expiresAt),
-    expired: i.expiresAt.getTime() <= nowMs,
-  }
-}
-
-function signedInUser(ctx: RequestContext): { userId: string; sessionId: string } {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, sessionId: ctx.principal.sessionId }
-}
-
-/**
- * Who acts: a signed-in person, or an API token (PLT-14) on the routes that take one, acting for its owner (personal)
- * or its creator (service); the store audits a token's changes with `actor_type = 'api_token'`.
- */
-function actorOf(ctx: RequestContext): Actor {
-  const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
-  if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
-  return { ...base, userId: signedInUser(ctx).userId }
 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
@@ -185,41 +147,11 @@ export function orgHandlers(
   const { config } = deps
   const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
 
-  /** 429 after as many invitations of one organisation in an hour or a day as `invitationsAllowed` (only members reach this). */
-  const invitationQuota = async (tx: OrgTx) => {
-    const allowed = invitationsAllowed((await deps.usage.quotas.planOf(tx)).limits['members.max'], config.orgs.defaultMaxMembers)
-    for (const [key, limit, windowSeconds] of [
-      [`orgs.invitations:${tx.orgId}`, allowed.hour, 3600],
-      [`orgs.invitations.day:${tx.orgId}`, allowed.day, 86_400],
-    ] as const) {
-      const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
-      if (result.allowed) continue
-      const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
-      deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
-      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
-    }
-  }
-
   const withLink = async (r: { invitation: InvitationRow; token: string }) => ({
     invitation: invitationJson(r.invitation, deps.now()),
     acceptUrl: acceptUrl(config.publicUrl, r.token),
     emailed: await invitationEmailGoesOut(deps.db, r.invitation.email, deps.now()),
   })
-
-  /** PLT-12: the invitation email, in the transaction that made the invitation (or its new token). */
-  const sendInvitation = async (tx: OrgTx, r: { invitation: InvitationRow; token: string }) => {
-    await notifyInvitation(deps.notifier, tx, {
-      invitationId: r.invitation.id,
-      email: r.invitation.email,
-      role: r.invitation.role,
-      acceptUrl: acceptUrl(config.publicUrl, r.token),
-      expiresAt: r.invitation.expiresAt,
-      invitedBy: r.invitation.invitedBy,
-      // A resend makes a new token, so each token's email is sent once (the key is part of the token's hash).
-      sendKey: Buffer.from(invitationTokenHash(r.token) ?? new TextEncoder().encode(r.invitation.id)).toString('hex').slice(0, 32),
-    })
-    return r
-  }
 
   const tokenHash = (token: string) => {
     const hash = invitationTokenHash(token)
@@ -266,9 +198,9 @@ export function orgHandlers(
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const org = await store.getOrg(tx)
-        return { org: orgJson(org), myRole: role, memberCount: org.memberCount }
+        return { org: orgJson(org), myRole: standing.role, memberCount: org.memberCount }
       },
     },
 
@@ -532,7 +464,7 @@ export function orgHandlers(
       audit: null,
       async handle(ctx, { query }) {
         const { tx } = orgScope(ctx)
-        const caller = standingHere(orgScope(ctx))
+        const caller = orgScope(ctx).standing
         const byEmail = memberAllows(caller, 'member.role.update')
         const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -547,7 +479,7 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const caller = standingHere(orgScope(ctx))
+        const caller = orgScope(ctx).standing
         if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), caller, params.userId, body.role)
         if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
         if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), caller, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
@@ -572,7 +504,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        await store.removeMember(orgScope(ctx).tx, actorOf(ctx), standingHere(orgScope(ctx)), params.userId)
+        await store.removeMember(orgScope(ctx).tx, actorOf(ctx), orgScope(ctx).standing, params.userId)
         return undefined
       },
     },
@@ -588,12 +520,12 @@ export function orgHandlers(
           if (ctx.principal.kind !== 'user') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start', message: 'is chosen by a person in a browser, not with a token' }] })
           await checkInvitationStart(tx, deps, ctx.principal.userId, body.start)
         }
-        if (!mayGiveRole(standingHere(orgScope(ctx)), body.role)) throw notTheirsToGive('member.invite', body.role)
-        await invitationQuota(tx)
+        if (!mayGiveRole(orgScope(ctx).standing, body.role)) throw notTheirsToGive('member.invite', body.role)
+        await invitationQuota(deps, tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const made = await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role, ...(body.start ? { start: body.start } : {}) })
         if (body.sendEmail === false) return { ...(await withLink(made)), emailed: false }
-        return withLink(await sendInvitation(tx, made))
+        return withLink(await sendInvitation(deps, tx, made))
       },
     },
 
@@ -602,9 +534,9 @@ export function orgHandlers(
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return invitationStarts(tx, deps, { userId: signedInUser(ctx).userId, role }, query)
+        return invitationStarts(tx, deps, { ...standing, userId: signedInUser(ctx).userId }, query)
       },
     },
 
@@ -636,9 +568,9 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        await invitationQuota(tx)
+        await invitationQuota(deps, tx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), standingHere(orgScope(ctx)), params.invitationId)))
+        return withLink(await sendInvitation(deps, tx, await store.resendInvitation(tx, actorOf(ctx), orgScope(ctx).standing, params.invitationId)))
       },
     },
 

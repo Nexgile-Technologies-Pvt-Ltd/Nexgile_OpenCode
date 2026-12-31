@@ -100,7 +100,7 @@ export function PersonAccessView({ enabled, canEdit, busy, saved, problem, onCha
         footer={
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
             {t('web.settings.git.personAccess.linkHint')}
-            <a href="/account/git-accounts" className="inline-flex items-center gap-1 font-medium text-accent hover:underline" data-person-access-link-account="">
+            <a href="/account/git-accounts" className="inline-flex items-center gap-1 pointer-coarse:min-h-11 font-medium text-accent hover:underline" data-person-access-link-account="">
               {t('web.settings.git.personAccess.linkAccount')}
               <ArrowUpRight aria-hidden="true" className="size-4" />
             </a>

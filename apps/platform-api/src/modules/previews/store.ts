@@ -4,8 +4,10 @@
  * sweep's (`previews.sweep`; both in SYSTEM_DB_USES.md).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { audiencesWithin, type OrgRole, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
-import { effectiveRole } from '../runners/access.ts'
+import { audiencesWithin, mayThere, type OrgRole, ownsIt, type PersonPlace, placeIn, PREVIEW_RULES, type PreviewAudience, type PreviewEndReason, type PreviewReach, type PreviewRules, type WorkspaceRole } from '@nexgile/platform-client'
+import { threadAppOwner } from '@nexgile/shared/threads/apps'
+import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
+import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
 
 /** Rows of ended previews are kept this long; their names stay taken until then. */
@@ -144,8 +146,8 @@ export async function writeRules(tx: OrgTx, rules: PreviewRules, by: string, at:
     on conflict (org_id) do update set owners = excluded.owners, editors = excluded.editors, days = excluded.days, revision = preview_rules.revision + 1, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
 }
 
-/** How far somebody with this role in the workspace may share. */
-export const reachOf = (rules: PreviewRules, role: WorkspaceRole | null): PreviewReach => (role === 'owner' ? rules.owners : role === 'editor' ? rules.editors : 'nobody')
+/** How far somebody with this place in the workspace may share. */
+export const reachOf = (rules: PreviewRules, place: PersonPlace | null): PreviewReach => (!mayThere(place, 'cowork.browser.use') ? 'nobody' : ownsIt(place) ? rules.owners : rules.editors)
 
 /** No address of the organisation lasts longer than this from now on. */
 export async function capExpiry(tx: OrgTx, until: Date): Promise<number> {
@@ -153,12 +155,12 @@ export async function capExpiry(tx: OrgTx, until: Date): Promise<number> {
   return rows.length
 }
 
-/** Every open address with the role in its workspace of who made it. */
-export async function openWithMaker(tx: OrgTx): Promise<Array<{ id: string; audience: PreviewAudience; role: WorkspaceRole | null }>> {
-  const rows = await tx.named('previews.open_makers')<{ id: string; audience: PreviewAudience; role: WorkspaceRole | null; orgRole: OrgRole | null }>`
-    select p.id, p.audience, a.role, m.role as "orgRole" from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
+/** Every open address with the place in its workspace of who made it. */
+export async function openWithMaker(tx: OrgTx): Promise<Array<{ id: string; audience: PreviewAudience; place: PersonPlace | null }>> {
+  const rows = await tx.named('previews.open_makers')<{ id: string; audience: PreviewAudience; role: WorkspaceRole | null; who: Standing | null }>`
+    select p.id, p.audience, a.role, ${standingAcross(tx)} as who from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
     where p.org_id = ${tx.orgId} and p.ended_at is null`
-  return rows.map(({ id, audience, role, orgRole }) => ({ id, audience, role: effectiveRole(role, orgRole) }))
+  return rows.map(({ id, audience, role, who }) => ({ id, audience, place: placeIn(role, who) }))
 }
 
 // ── for administrators ───────────────────────────────────────────────────────
@@ -229,13 +231,31 @@ export async function previewsOfChat(tx: OrgTx, workspaceId: string, sessionId: 
 
 // ── who may open it ──────────────────────────────────────────────────────────
 
+/** Where an app runs: in the workspace itself, or on the machine that its thread has for itself (MCH-2). Each is a workspace with a runner. */
+export interface AppPlace {
+  workspaceId: string
+  state: string
+  isWanted: boolean
+}
+
+const THREAD_APP = threadAppOwner('')
+/** The machine of the thread whose app a preview is, while the thread may still start it: "t". */
+const threadPlace = (tx: Tx) => tx.fragment`left join thread_machines t on starts_with(p.app_owner, ${THREAD_APP}) and t.org_id = p.org_id and t.parent_id = p.workspace_id
+  and t.thread_id = substr(p.app_owner, ${THREAD_APP.length + 1}::int) and t.gone_at is null and t.over_at is null`
+
+/** Whether the app of a preview runs on a machine of its thread. */
+export async function isOnThreadMachine(tx: OrgTx, previewId: string): Promise<boolean> {
+  return (await tx.named('previews.on_thread_machine')`select 1 from previews p ${threadPlace(tx)} where p.org_id = ${tx.orgId} and p.id = ${previewId} and t.workspace_id is not null`).length > 0
+}
+
 /** A preview as somebody comes to it: whose it is, and what they may do. */
 export interface PreviewVisit {
   preview: PreviewRow
   organization: string
-  workspace: { state: string; name: string; isWanted: boolean }
-  /** The visitor's role in the workspace; null: they are not on its list, or came with the password. */
-  role: WorkspaceRole | null
+  workspace: { name: string }
+  app: AppPlace
+  /** What the visitor is in the workspace; null: they are not on its list, or came with the password. */
+  place: PersonPlace | null
   /** The people who may start the workspace, for one who may not: its owner. */
   ownerName: string | null
   /** `gone`: nobody opens it any more, and why. */
@@ -249,42 +269,47 @@ interface VisitRow extends PreviewRow {
   desiredState: string
   kind: string
   workspaceName: string
+  appId: string
+  appState: string
+  appDesired: string
   ownerName: string | null
   visitorRole: WorkspaceRole | null
   isNamed: boolean
   owners: PreviewReach | null
   editors: PreviewReach | null
   makerRole: WorkspaceRole | null
-  makerOrgRole: OrgRole | null
+  makerWho: Standing | null
   makerBarredAt: Date | null
 }
 
 /**
- * The preview for a member of its organisation (`orgRole`, which the authorizer read in this transaction), or for somebody who gave its password (null).
+ * The preview for a member of its organisation (`who`, which the authorizer read in this transaction), or for somebody who gave its password (null).
  * An address works as long as the person who made it may change the workspace, and may share it so far: with them goes what they shared.
  */
-export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; orgRole: OrgRole } | null, at: Date): Promise<PreviewVisit | null> {
+export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string; who: Standing } | null, at: Date): Promise<PreviewVisit | null> {
   const userId = visitor?.userId ?? null
   const [row] = await tx.named('previews.visit')<VisitRow>`
-    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind, w.name as "workspaceName", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
+    select ${columns(tx)}, o.name as organization, w.state, w.desired_state as "desiredState", w.kind, w.name as "workspaceName",
+      coalesce(m.id, w.id) as "appId", coalesce(m.state, w.state) as "appState", coalesce(m.desired_state, w.desired_state) as "appDesired", (select u.display_name from users u where u.id = w.owner_user_id) as "ownerName",
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}::uuid) as "visitorRole",
       exists (select 1 from preview_people pp where pp.org_id = p.org_id and pp.preview_id = p.id and pp.user_id = ${userId}::uuid) as "isNamed", r.owners, r.editors,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = p.created_by) as "makerRole",
-      (select m.role from memberships m where m.org_id = p.org_id and m.user_id = p.created_by) as "makerOrgRole",
+      (select ${standingOfRow(tx)} from memberships m where m.org_id = p.org_id and m.user_id = p.created_by) as "makerWho",
       (select coalesce(u.disabled_at, u.suspended_at, u.deleted_at) from users u where u.id = p.created_by) as "makerBarredAt"
     from previews p join workspaces w on w.id = p.workspace_id join organizations o on o.id = p.org_id left join preview_rules r on r.org_id = p.org_id
+      ${threadPlace(tx)} left join workspaces m on m.id = t.workspace_id
     where p.org_id = ${tx.orgId} and p.id = ${id}`
   if (!row) return null
-  const { organization, state, desiredState, kind, workspaceName, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerOrgRole, makerBarredAt, ...preview } = row
-  const role = effectiveRole(visitorRole, visitor?.orgRole ?? null)
-  const maker = effectiveRole(makerRole, makerOrgRole)
+  const { organization, state, desiredState, kind, workspaceName, appId, appState, appDesired, ownerName, visitorRole, isNamed, owners, editors, makerRole, makerWho, makerBarredAt, ...preview } = row
+  const place = placeIn(visitorRole, visitor?.who)
+  const maker = placeIn(makerRole, makerWho)
   const isDeleted = kind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
   const rules = { ...PREVIEW_RULES, ...(owners && editors && { owners, editors }) }
-  const gone = preview.endReason ?? (preview.expiresAt <= at ? 'expired' : isDeleted ? 'workspace_deleted' : makerBarredAt !== null || (maker !== 'owner' && maker !== 'editor') ? 'creator_left'
+  const gone = preview.endReason ?? (preview.expiresAt <= at ? 'expired' : isDeleted ? 'workspace_deleted' : makerBarredAt !== null || !mayThere(maker, 'cowork.browser.use') ? 'creator_left'
     : !audiencesWithin(reachOf(rules, maker)).includes(preview.audience) ? 'rules' : null)
   const { audience } = preview
-  const isShared = visitor === null ? audience === 'public' : role !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
-  return { preview, organization, workspace: { state, name: workspaceName, isWanted: desiredState === 'running' }, role, ownerName, gone, mayOpen: gone === null && isShared }
+  const isShared = visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)
+  return { preview, organization, workspace: { name: workspaceName }, app: { workspaceId: appId, state: appState, isWanted: appDesired === 'running' }, place, ownerName, gone, mayOpen: gone === null && isShared }
 }
 
 // ── the door ─────────────────────────────────────────────────────────────────

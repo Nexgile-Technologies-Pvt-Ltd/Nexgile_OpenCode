@@ -9,14 +9,14 @@
  * They see that an address is there and end it. What the app shows stays with those it was shared with: an administrator who is none of them cannot open it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { audiencesWithin, ORG_PREVIEWS_PAGE, PREVIEW_MAX_DAYS, type ROUTES } from '@nexgile/platform-client'
+import { audiencesWithin, ORG_PREVIEWS_PAGE, PREVIEW_MAX_DAYS, type ROUTES, worksThere } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, changedMeanwhile } from './handlers.ts'
-import { PREVIEWS_LINKS_JOB } from './jobs.ts'
+import { PREVIEWS_LINKS_JOB } from './links.ts'
 import { endPreview, previewJson } from './service.ts'
 import { capExpiry, type KeptRules, openOnes, openWithMaker, orgPreviews, reachOf, readRules, writeRules } from './store.ts'
 
@@ -94,8 +94,8 @@ export function orgPreviewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<
         await writeRules(tx, rules, by.userId, at)
         // The door asks for the rules itself at each visit; this writes down that they ended, and takes them off the lists
         let ended = 0
-        for (const { id, audience, role } of await openWithMaker(tx)) {
-          if (role === null || role === 'viewer' || audiencesWithin(reachOf(rules, role)).includes(audience)) continue
+        for (const { id, audience, place } of await openWithMaker(tx)) {
+          if (!worksThere(place) || audiencesWithin(reachOf(rules, place)).includes(audience)) continue
           if (await endPreview(deps.auditSink, tx, id, at, 'rules', by)) ended += 1
         }
         const shortened = rules.days < before.rules.days ? await capExpiry(tx, new Date(at.getTime() + rules.days * 86_400_000)) : 0

@@ -7,7 +7,8 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
+ * `containers.used` and `containers.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -16,7 +17,7 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
-import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
+import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
@@ -240,6 +241,8 @@ export const OutsideThreadChangedData = z.strictObject({
     .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
     .optional(),
   branch: z.string().min(1).max(300).optional(),
+  /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
+  plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   spentUsd: z.number().min(0).finite(),
   /** Only once a person approved more than the budget it was started with. */
   budgetUsd: z.number().positive().finite().optional(),
@@ -374,6 +377,36 @@ export const TaskLimitsChangedData = z.strictObject({
   }),
 })
 
+/**
+ * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
+ * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
+ */
+export const ContainersUsedData = z.strictObject({
+  can: z.boolean(),
+  reason: z.string().min(1).max(500).optional(),
+  /** For how long Docker ran since then. */
+  seconds: z.number().int().min(0).max(31 * 86_400),
+  /** The most memory that Docker with its containers used since then. */
+  memoryBytes: z.number().int().min(0),
+  /** What images, containers and volumes take of the disk. */
+  diskBytes: z.number().int().min(0),
+  packages: z.number().int().min(0).max(100_000),
+  packagesBytes: z.number().int().min(0),
+})
+
+/** The most packages that one event names; `count` counts them all. */
+export const CONTAINERS_CHANGED_NAMES_MAX = 30
+
+/**
+ * MCH-5: a person turned Docker off or on in the workspace, deleted what it keeps, or added or removed system packages in the settings of a
+ * project; the event's `userId` is the person. Audit row `workspace.containers_changed`. What a command does (`apt-get install`) is not in it.
+ */
+export const ContainersChangedData = z.strictObject({
+  change: z.enum(['docker_on', 'docker_off', 'docker_reset', 'packages_added', 'packages_removed', 'packages_reset']),
+  packages: z.array(z.string().min(1).max(200)).max(CONTAINERS_CHANGED_NAMES_MAX).optional(),
+  count: z.number().int().min(1).optional(),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -406,6 +439,8 @@ export const RUNNER_EVENT_TYPES = {
   'task_start.changed': TaskStartChangedData,
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
+  'containers.used': ContainersUsedData,
+  'containers.changed': ContainersChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

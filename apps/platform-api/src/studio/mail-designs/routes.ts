@@ -25,7 +25,7 @@ const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.mail_design.* or studio.mail_front.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-const who = (ctx: RequestContext): DesignActor => ({ ...actorOf(ctx), mayWrite: memberAllows(ctx.org!, 'studio.runtime.manage') })
+const who = (ctx: RequestContext): DesignActor => ({ ...actorOf(ctx), mayWrite: memberAllows(ctx.org!.standing, 'studio.runtime.manage') })
 
 export function studioMailDesignHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAIL_DESIGN_ROUTES> {
   const env = releaseEnvOf(deps)

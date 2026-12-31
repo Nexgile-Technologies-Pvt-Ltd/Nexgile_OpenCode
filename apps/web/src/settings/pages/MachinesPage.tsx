@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Server } from 'lucide-react'
 import type { Machine } from '@nexgile/platform-client'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -258,7 +259,7 @@ export default function MachinesPage() {
           machine={chosen}
           newestVersion={answer.newestVersion}
           onChange={(body) => change(chosen, body)}
-          onPairAgain={() => { void makeKey({ id: chosen.id, name: chosen.name }).then(() => window.scrollTo({ top: 0, behavior: 'smooth' })) }}
+          onPairAgain={() => { void makeKey({ id: chosen.id, name: chosen.name }).then(() => window.scrollTo({ top: 0, behavior: slideThere() })) }}
           onRemove={() => { start(); setRemoving(chosen) }}
           onClose={() => choose(null)}
         />

@@ -178,6 +178,20 @@ export function joinPieces(before: string, piece: string, kind = ''): string {
   return `${flat(page).join('\n\n')}\n`;
 }
 
+/** A line as it is compared, without the marks of its form. */
+const plainLine = (line: string) => line.replace(/[*_`~#>\\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The line of the heading that `quote` stands under in a page, or that it is; the one of its last line when it goes over several. Empty where
+ * nothing or more than one place has these words, and above the first heading.
+ */
+export function headingOver(markdown: string, quote: string): string {
+  const last = quote.split(/\r?\n/).map(plainLine).filter(Boolean).at(-1);
+  if (!last) return '';
+  const there = piecesOf(markdown).filter((piece) => piece.lines.some((line) => plainLine(line).includes(last)));
+  return there.length === 1 && there[0]!.level > 0 ? there[0]!.lines[0]!.trim() : '';
+}
+
 export interface WrittenTitles {
   /** What is counted: numbered requirements when the page has some, else its parts. */
   unit: 'requirements' | 'parts';

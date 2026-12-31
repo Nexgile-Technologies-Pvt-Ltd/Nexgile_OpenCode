@@ -4,9 +4,11 @@
  */
 import { costOfTexts, digestOfRule, type JudgeParts, measureOf, measureTexts, rulesTogether, type RuleToMeasure, toMeasure } from '@nexgile/agent-runtime/content-checks'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { addRuleMeasures, deleteRuleMeasure, listRuleMeasures, type Store } from '@nexgile/agent-runtime/store'
+import { highestCostOf, type ModelPrices, writesTexts } from '@nexgile/agent-runtime/models'
+import { addRuleMeasures, deleteRuleMeasure, listRuleMeasures, type Store, sumsOfRuleMeasures } from '@nexgile/agent-runtime/store'
 import type { JudgedRules, RuleMeasures as MeasuredNow } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
+import { STUDIO_LINK_JUDGES_MOST as MOST, type StudioLinkJudge } from '@nexgile/agent-spec/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
@@ -23,7 +25,16 @@ export interface RuleMeasures {
   look(area: string, judged: JudgedToMeasure): Promise<MeasuredNow>
   /** Judges the next texts of one rule, for some seconds. `again`: from the start. Null: there is no such rule. */
   go(area: string, judged: JudgedToMeasure, rule: string, asked?: { again?: boolean | undefined }): Promise<MeasuredNow | null>
+  /**
+   * For the page of Studio: every measure of the models that judge there, and what they cost. In numbers, for a rule has a digest there and no name. The model with the
+   * role `judge` is always among them, the others when they were measured or when a rule names them. `withCost`: false keeps back all money.
+   */
+  forStudio(area: string, asked: { withCost: boolean; named?: string | null | undefined }): Promise<StudioLinkJudge[]>
 }
+/** The most that a million tokens cost in a question of the usual length, so that Studio says the same sum as the Console. */
+const ofMillion = (prices: ModelPrices, what: 'inputTokens' | 'outputTokens'): string => highestCostOf({ ...prices, above: [] }, { inputTokens: 0, outputTokens: 0, [what]: 1_000_000 })
+/** With at most six digits after the point, as Studio takes it. */
+const dollars = (usd: string): string => Number(usd).toFixed(6).replace(/\.?0+$/, '')
 
 export interface RuleMeasuresOptions extends Omit<JudgeParts, 'now'> {
   store: Store
@@ -71,7 +82,7 @@ export function createRuleMeasures({ store, areaSettings, models, pricesOf, labe
     const signal = AbortSignal.timeout(forMs + LONGEST_MS)
     let isAway = false
     while (left.length > 0 && !isAway && performance.now() < until) {
-      const texts = await measureTexts({ areaId: area, rules: rulesTogether(judged), key, texts: one.texts, numbers: left.splice(0, AT_A_TIME), labels, model: judged.model, signal }, { models, ...(pricesOf && { pricesOf }) })
+      const texts = await measureTexts({ areaId: area, place: one.place, rules: rulesTogether(judged), key, texts: one.texts, numbers: left.splice(0, AT_A_TIME), labels, model: judged.model, signal }, { models, ...(pricesOf && { pricesOf }) })
       // a model that is away says nothing about how often it is right, so these texts are asked about another time
       const said = texts.filter(({ why }) => why !== 'away')
       isAway = said.length < texts.length
@@ -96,6 +107,21 @@ export function createRuleMeasures({ store, areaSettings, models, pricesOf, labe
         isAway = await work
       }
       return rowsOf(area, judged, [key], isAway)
+    },
+    async forStudio(area, { withCost, named = null }) {
+      const roles = Object.entries(areaSettings.of(area, 'models')).filter(([role, choice]) => writesTexts(role, choice)).map(([role, { connection, model }]) => ({ role, model: `${connection}/${model}` }))
+      if (roles.length === 0) return []
+      const rows = Map.groupBy(await store.inArea(area, (tx) => sumsOfRuleMeasures(tx, roles.map(({ model }) => model), MOST.measured), 'rule_measures.sums'), ({ model }) => model)
+      const isAsked = ({ role, model }: { role: string; model: string }): boolean => role === JUDGE_ROLE || role === named || rows.has(model)
+      // the one that is asked usually comes first, so it is there also where an area has more models than fit
+      const chosen = roles.filter(isAsked).sort((a, b) => Number(b.role === JUDGE_ROLE || b.role === named) - Number(a.role === JUDGE_ROLE || a.role === named)).slice(0, MOST.judges)
+      return Promise.all(chosen.map(async ({ role, model }) => {
+        const prices = withCost ? await pricesOf?.(area, role) : null
+        return {
+          role, prices: prices ? { input: dollars(ofMillion(prices, 'inputTokens')), output: dollars(ofMillion(prices, 'outputTokens')) } : null,
+          measured: (rows.get(model) ?? []).map(({ model: _, at, costUsd, ...counts }) => ({ ...counts, costUsd: prices ? dollars(costUsd) : null, at: at.toISOString() })),
+        }
+      }))
     },
   }
 }

@@ -116,6 +116,8 @@ export type RunnerPersonSourceStatesRequest = z.infer<typeof RunnerPersonSourceS
 export const RunnerPersonSourceStates = z.object({
   /** Whose sign-in counts; null: nobody's, because nobody who is here asked for it. */
   person: z.uuid().nullable(),
+  /** How the owner of work that nobody waits for is called: nobody in its chat says it. */
+  name: z.string().max(320).optional(),
   states: z
     .array(
       z.object({

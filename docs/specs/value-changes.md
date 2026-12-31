@@ -36,7 +36,9 @@ Without an AI connection, or when the agent does not answer, everything is found
 was exchanged, and the other pages tell the old rule in words of their own: the goal "a nightly ledger file", a journey with "the next morning", a test
 that waits for the night. Once somebody took over what the meeting decided, the program picks the sentences, headings, cells, names, test cases and work
 items that share two words with the rule, or one that few others have, those that have most of the old rule first, and an agent reads at most 120 of them. It names the ones that still tell the old
-rule, says why, and writes how each has to read then, with nothing that the decision does not say. Rules that were decided together are asked about together:
+rule, says why, and writes how each has to read then, with nothing that the decision does not say. A sentence with a word that only the old rule has ("nightly")
+is read first, up to 90 of them, and the agent has to answer for each: it no longer fits, or why it does. One that it leaves out is asked about again, and when it says nothing
+again, the list shows that sentence as not sure, for a person to read. Rules that were decided together are asked about together:
 a sentence that tells two of them is in the list of one, and its new words are right with everything that the meeting decided. It takes a few seconds and costs about a
 cent.
 
@@ -58,7 +60,8 @@ one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
 What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list
-beside it; the browser's Back leads to where you were. For a day after everything was changed the tab stays, so that you can take it back.
+beside it; the browser's Back leads to where you were. For a week after everything was changed the tab stays, so that you can take it back. Later its
+line under [**What happened**](versions.md) opens the page with the same list.
 
 When the code was read for a rule before its value changed, the home of the project names the page under "Waits for you", too. Beside the page there is no
 second card for it: the list is there.

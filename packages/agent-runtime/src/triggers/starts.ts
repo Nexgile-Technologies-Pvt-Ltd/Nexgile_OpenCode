@@ -24,7 +24,7 @@ import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -124,12 +124,12 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite, tryAgain } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, throughKey, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite, tryAgain } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
-      ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
+      ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null, accessKey: throughKey ?? null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
       ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }), ...(tryAgain && { tryAgain }),
       ...this.passedOn(areaId, headers),
@@ -137,8 +137,8 @@ export class Starts {
     }
     const result = await this.untilDone(asked)
     if (!seesOnlyOwn || result.kind === 'refused' || result.isNew) return result
-    const isOwn = (await this.options.store.inArea(areaId, (tx) => madeFor(tx, result.runId, by.id), 'starts.own')) !== null
-    return isOwn ? result : refused('case_taken', 'This case was started before, and not in your name. Ask an operator of the area about it.')
+    const isOwn = await this.options.store.inArea(areaId, async (tx) => (by.kind === 'api' ? (await startOfRun(tx, result.runId))?.accessKey === by.id : (await madeFor(tx, result.runId, by.id)) !== null), 'starts.own')
+    return isOwn ? result : refused('case_taken', `This case was started before, and not ${by.kind === 'api' ? 'with this access key' : 'in your name'}. Ask an operator of the area about it.`)
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
@@ -633,7 +633,7 @@ const askerOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): AskerOfBud
 const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })
 
 /** Each file once, with the first field that names it. */
-const ofRun = ({ places }: GivenFiles): Array<{ id: string; field: string }> => [...new Map(places.map((place) => [String(place.id), fieldOf(place)] as const).reverse())].map(([id, field]) => ({ id, field }))
+const ofRun = ({ places }: GivenFiles): FileOfField[] => [...new Map(places.map((place) => [String(place.id), place] as const).reverse())].map(([id, place]) => ({ id, field: fieldOf(place), ...(place.reading && { reading: place.reading }) }))
 
 /** The input with something else in the places of its files. */
 const withFiles = (shape: ObjectData, input: JsonObject, { places, found }: GivenFiles, change: (id: string, file: FileRow) => string): JsonObject =>

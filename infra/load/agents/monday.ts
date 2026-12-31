@@ -6,6 +6,7 @@
  * `breaks.ts` breaks it. This file is what goes on, and how it is counted.
  */
 import { createHash } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { paced } from '../driver/pace.ts'
@@ -16,6 +17,7 @@ import { Approver } from './drive.ts'
 import { allowBoxes } from './everything.ts'
 import { Door } from './faults/door.ts'
 import { AREA, Installation, type InstallationOptions, type Program, until } from './installation.ts'
+import type { LastVersion } from './last-version.ts'
 import { BASE, EMPTY_AREA, mondayFiles, mondaySettings } from './monday-package.ts'
 import { OBJECTS_KEY, openObjectStore, type ObjectStore } from './object-store.ts'
 import { TwoDatabases } from './two-databases.ts'
@@ -25,6 +27,9 @@ export const ORDER_EVENT = 'load.order.from-shop'
 const PAIRING_CODE = 'AAAA-BBBB-CCCC-DDDD'
 
 export type Headers = Readonly<Record<string, string>>
+
+/** What the made-up model takes for an answer. */
+export const MODEL_MS = 1_000
 
 export interface MondayOptions {
   programs?: number
@@ -36,7 +41,11 @@ export interface MondayOptions {
   company?: Partial<Behaviour>
   /** Settings of PostgreSQL beyond the usual ones. */
   postgres?: readonly string[]
+  /** The databases have disks of this size, which can be full. Else they have as much as the machine. */
+  diskMb?: number
   more?: Partial<InstallationOptions>
+  /** The Monday begins on this version, with the parts that it knows. */
+  last?: LastVersion | undefined
   log?: (line: string) => void
 }
 
@@ -50,8 +59,12 @@ export class Monday {
   readonly studio = new MadeUpStudio(systemClock)
   doors!: Record<'boxes' | 'studio', Door>
   approver!: Approver
+  /** The parts of the area. A new program gets them. Undefined: all that there are. */
+  private parts: readonly string[] | undefined
 
-  private constructor(readonly options: MondayOptions) {}
+  private constructor(readonly options: MondayOptions) {
+    this.parts = options.last?.parts
+  }
 
   static async open(options: MondayOptions): Promise<Monday> {
     const monday = new Monday(options)
@@ -65,14 +78,14 @@ export class Monday {
   }
 
   private async begin(): Promise<void> {
-    const { programs = 2, parts = 20_000, keepBase = false, boxes, company, postgres, more, log = () => {} } = this.options
+    const { programs = 2, diskMb, parts = 20_000, keepBase = false, boxes, company, postgres, more, last, log = () => {} } = this.options
     const keep = <T extends { close(): Promise<unknown> }>(one: T): T => {
       this.after.unshift(() => one.close())
       return one
     }
     this.base = keep(await openCompanyBase({ parts, keep: keepBase, log }))
     this.objects = keep(await openObjectStore())
-    this.databases = keep(await TwoDatabases.open({ log, ...(postgres && { settings: postgres }) }))
+    this.databases = keep(await TwoDatabases.open({ log, diskMb, ...(postgres && { settings: postgres }) }))
     const studio = this.studio.serve()
     this.after.unshift(() => studio.stop())
     this.doors = {
@@ -88,20 +101,42 @@ export class Monday {
         files: mondayFiles(),
         event: ORDER_EVENT,
         startsAgain: 60,
-        settings: mondaySettings({ objects: this.objects, boxes: http(this.doors.boxes), studio: http(this.doors.studio), index: this.base }),
+        settings: (text) => mondaySettings({ objects: this.objects, boxes: http(this.doors.boxes), studio: http(this.doors.studio), index: this.base, ...(this.parts && { parts: this.parts }) })(text),
+        ...(last && { from: last }),
         env: { LOAD_BOXES: boxes.key, LOAD_S3_ID: OBJECTS_KEY.accessKeyId, LOAD_S3_KEY: OBJECTS_KEY.secretAccessKey, LOAD_INDEX: this.base.password },
         allows: async (installation) => {
           await allowBoxes(installation)
           await addBase(installation)
         },
-        company: { modelMs: 1_000, modelPieces: 5, ...company },
+        company: { modelMs: MODEL_MS, modelPieces: 5, ...company },
         ...more,
       }),
     )
     const paired = await this.installation.commandMeanwhile(['studio', 'pair', '--code', PAIRING_CODE])
     if (paired.status !== 0) throw new Error(`Studio was not joined: ${paired.said}`)
-    this.approver = new Approver(this.installation, 2_000)
+    this.approver = new Approver(this.installation, 2_000, 'waits')
     this.after.unshift(() => this.approver.stop())
+  }
+
+  /** What a cluster does with another version: one more program of it, then one of before leaves, until all are of this one. */
+  async changeTo(which: 'update' | 'back'): Promise<void> {
+    const { last } = this.options
+    if (!last) throw new Error('The Monday began on the version of today: there is nothing to update.')
+    this.installation.runsFrom(which === 'update' ? null : last)
+    await this.roll()
+  }
+
+  /** What an administrator does after an update: the settings name the new parts, and one program after the other takes them. */
+  async turnOnNewParts(): Promise<void> {
+    this.parts = undefined
+    await this.roll()
+  }
+
+  private async roll(): Promise<void> {
+    for (let left = this.installation.programs.length; left > 0; left--) {
+      await this.installation.addProgram()
+      await this.installation.leave(0)
+    }
   }
 
   /** The numbers of the runs that the made-up Studio was told, over all days. */
@@ -130,7 +165,7 @@ export const outside = (times: readonly Timed[], spans: ReadonlyArray<readonly [
 
 const programAt = ({ programs }: Installation, number: number): Program => programs[number % programs.length]!
 /** What a load balancer does: a program that does not answer is left out at the next try. */
-async function ask(installation: Installation, number: number, headers: Headers, method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<Response> {
+export async function ask(installation: Installation, number: number, headers: Headers, method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<Response> {
   const isBytes = body instanceof Uint8Array
   return fetch(`${programAt(installation, number).address}/api/v1/areas${path}`, {
     method,
@@ -162,12 +197,14 @@ interface Some {
 
 export interface Looked {
   pages: Map<string, Timed[]>
+  /** The same by the requests of the pages. */
+  requests: Map<string, Timed[]>
   tally: Tally
 }
 
 /** Each of these people opens a page, reads it for a while and opens the next one. */
 export async function openPages(installation: Installation, crowd: Readonly<Record<string, readonly Headers[]>>, some: Some, { signal, everyMs }: { signal: AbortSignal; everyMs: number }): Promise<Looked> {
-  const looked: Looked = { pages: new Map(PAGES.map(({ page }) => [page, []])), tally: new Tally() }
+  const looked: Looked = { pages: new Map(PAGES.map(({ page }) => [page, []])), requests: new Map(), tally: new Tally() }
   await Promise.all(
     Object.entries(crowd).flatMap(([who, people]) =>
       people.map(async (headers, number) => {
@@ -178,9 +215,12 @@ export async function openPages(installation: Installation, crowd: Readonly<Reco
           const at = performance.now()
           await Promise.all(
             paths(some).map(async (path) => {
+              const from = performance.now()
               const answer = await ask(installation, turn, headers, 'GET', `/${AREA}${path}`).catch((err: unknown) => String(err))
               if (typeof answer === 'string') return looked.tally.add('no answer', `${path}: ${answer}`)
               const text = await answer.text().catch(() => '')
+              if (!looked.requests.has(path)) looked.requests.set(path, [])
+              looked.requests.get(path)!.push({ at: from, ms: performance.now() - from })
               looked.tally.add(`answer ${answer.status}`, answer.ok ? undefined : `${path}: ${text}`)
             }),
           )
@@ -226,11 +266,14 @@ export interface Talks {
   whole: Timed[]
   /** Each message that the Runtime took, as `<conversation>/<turn>`. */
   taken: Set<string>
+  /** The last event that the page has seen of each conversation. */
+  seen: Map<string, number>
 }
 
 /** One stream of a page. Gives the end of the turn, and says when the first words came. */
-async function answerIn(installation: Installation, number: number, headers: Headers, conversation: string, turn: number, onWord: () => void): Promise<string> {
-  const response = await ask(installation, number, { ...headers, accept: 'text/event-stream' }, 'GET', `/${AREA}/conversations/${conversation}/events?after=0`, undefined, 120_000)
+async function answerIn(installation: Installation, number: number, headers: Headers, conversation: string, turn: number, talks: Talks, onWord: () => void): Promise<string> {
+  // as the page does it: from the last event on that it has seen
+  const response = await ask(installation, number, { ...headers, accept: 'text/event-stream' }, 'GET', `/${AREA}/conversations/${conversation}/events?after=${talks.seen.get(conversation) ?? 0}`, undefined, 120_000)
   if (!response.ok) return `answer ${response.status}`
   let rest = ''
   for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
@@ -239,7 +282,8 @@ async function answerIn(installation: Installation, number: number, headers: Hea
     for (const event of events) {
       const data = /^data: (.*)$/m.exec(event)?.[1]
       if (!data) continue
-      const { type, turn: of } = JSON.parse(data) as { type?: string; turn?: number }
+      const { type, turn: of, number: seen } = JSON.parse(data) as { type?: string; turn?: number; number?: number }
+      if (seen !== undefined) talks.seen.set(conversation, seen)
       if (of !== turn) continue
       if (type === 'text') onWord()
       if (type === 'turn.ended' || type === 'turn.failed') return type
@@ -248,7 +292,7 @@ async function answerIn(installation: Installation, number: number, headers: Hea
   return 'the stream ended'
 }
 
-const noTalks = (): Talks => ({ tally: new Tally(), first: [], whole: [], taken: new Set() })
+const noTalks = (): Talks => ({ tally: new Tally(), first: [], whole: [], taken: new Set(), seen: new Map() })
 
 /** One message and its answer, as it comes. When the line breaks, the page opens the stream once more. Gives the conversation to go on in. */
 async function oneMessage(installation: Installation, headers: Headers, talks: Talks, turn: number, conversation: string | null): Promise<string | null> {
@@ -272,7 +316,7 @@ async function oneMessage(installation: Installation, headers: Headers, talks: T
     let end = ''
     for (let look = 0; look < 120 && !end.startsWith('turn.'); look++) {
       if (look > 0) await Bun.sleep(1_000)
-      end = await answerIn(installation, turn + look, headers, taken.conversation, taken.turn, onWord).catch(() => 'the line broke')
+      end = await answerIn(installation, turn + look, headers, taken.conversation, taken.turn, talks, onWord).catch(() => 'the line broke')
       if (!end.startsWith('turn.')) talks.tally.add(end)
     }
     talks.tally.add(end)
@@ -298,6 +342,36 @@ export async function talk(installation: Installation, people: readonly Headers[
     }),
   )
   return talks
+}
+
+export interface LongTalk extends Talks {
+  conversation: string
+  /** Until its page is there. */
+  opened: Timed[]
+}
+
+/** So many messages and answers, one after the other. Then the person goes on, and opens the page anew before each message. */
+export async function longTalk(installation: Installation, headers: Headers, messages: number): Promise<{ goOn(options: { signal: AbortSignal; pauseMs: number }): Promise<LongTalk> }> {
+  let conversation: string | null = null
+  const before = noTalks()
+  // a message of the person, and the answer
+  for (let turn = 0; turn < messages / 2; turn++) conversation = await oneMessage(installation, headers, before, turn, conversation)
+  if (conversation === null || before.whole.length < messages / 2) throw new Error(`The long conversation has ${before.whole.length} answers: ${before.tally.notes().join('; ')}`)
+  const id = conversation
+  return {
+    async goOn({ signal, pauseMs }) {
+      const talks: LongTalk = { ...noTalks(), seen: before.seen, conversation: id, opened: [] }
+      for (let turn = messages; !signal.aborted; turn++) {
+        const at = performance.now()
+        const page = await Promise.all(['', '/messages?limit=50'].map((path) => ask(installation, turn, headers, 'GET', `/${AREA}/conversations/${id}${path}`).then(async (answer) => (await answer.arrayBuffer(), answer.ok), () => false)))
+        if (page.every(Boolean)) talks.opened.push({ at, ms: performance.now() - at })
+        else talks.tally.add('its page did not come')
+        await oneMessage(installation, headers, talks, turn, id)
+        await Bun.sleep(pauseMs * (0.5 + Math.random()))
+      }
+      return talks
+    },
+  }
 }
 
 /** A new conversation with one message. Null: it got no answer. Else the milliseconds until its first word. */
@@ -332,8 +406,11 @@ function pieceOf(file: number, at: number, length: number): Uint8Array {
   return piece
 }
 
-/** So many files of this size come in at the same moment, piece by piece, and are read back. When one is over, its sender brings the next one. */
-export async function handIn(installation: Installation, people: readonly Headers[], { signal, size }: { signal: AbortSignal; size: number }): Promise<HandedIn> {
+/**
+ * So many files of this size come in at the same moment, piece by piece, and are read back. The next ones come after `everyMs`, all at the same moment again; without it, a
+ * sender brings the next one as soon as one is over.
+ */
+export async function handIn(installation: Installation, people: readonly Headers[], { signal, size, everyMs = 0 }: { signal: AbortSignal; size: number; everyMs?: number }): Promise<HandedIn> {
   const handed: HandedIn = { tally: new Tally(), whole: [], bytes: 0, wrong: [] }
   /** A sender goes on where it was, whatever happened to the line. */
   const surely = async (what: string, turn: () => number, headers: Headers, method: string, path: string, body?: Uint8Array): Promise<Response> => {
@@ -345,9 +422,14 @@ export async function handIn(installation: Installation, people: readonly Header
       await Bun.sleep(1_000)
     }
   }
+  const began = performance.now()
   await Promise.all(
     people.map(async (headers, sender) => {
       for (let round = 0; !signal.aborted; round++) {
+        if (everyMs > 0 && round > 0) {
+          await sleep(Math.ceil((performance.now() - began) / everyMs) * everyMs - (performance.now() - began), undefined, { signal }).catch(() => {})
+          if (signal.aborted) break
+        }
         const file = sender + round * people.length
         const at = performance.now()
         try {

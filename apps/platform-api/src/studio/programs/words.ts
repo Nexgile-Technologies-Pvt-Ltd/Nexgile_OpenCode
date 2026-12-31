@@ -137,6 +137,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.try': { says: 'What becomes of a text with these rules. The text is kept nowhere.' },
   'studio.contentRules.tryFile': { says: 'The text that stands in a file, to try the rules on it. The body is the file itself.' },
   'studio.contentRules.tryInRuntime': { says: 'The same in a connected Runtime, with the checks that only the network of your company has.' },
+  'studio.contentRules.measures': { says: 'How often the model of each area is right about the rules in words, and what 1,000 texts cost there.' },
+  'studio.contentRules.measure': { says: 'Lets the model of an area judge the next test texts of one rule in words, for some seconds. It costs what the model costs.' },
   'studio.contentRules.examples': { says: 'The examples that must stay right when somebody changes the rules. A program does not get their texts.' },
   'studio.contentRules.setsSeen': { says: 'What the records of the connected Runtimes and the tests of the projects show for the ready sets of rules for laws.' },
   'studio.contentRules.timeReport': { says: 'How it stood with the ready sets of rules in a time: on which days each rule held, what proves it, and which days nobody told of. For Owners, Admins and auditors.' },

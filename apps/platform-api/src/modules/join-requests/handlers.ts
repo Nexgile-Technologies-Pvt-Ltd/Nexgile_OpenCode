@@ -4,7 +4,6 @@
  */
 import { mayGiveRole, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { standingHere } from '../../authz/own-roles.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -50,7 +49,7 @@ export function joinRequestHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        if (!mayGiveRole(standingHere(orgScope(ctx)), body.role)) throw notTheirsToGive('member.invite', body.role)
+        if (!mayGiveRole(orgScope(ctx).standing, body.role)) throw notTheirsToGive('member.invite', body.role)
         const { userId } = await store.accept(tx, actor, params.requestId, body.role)
         await notifyJoinAccepted(deps.notifier, tx, { requestId: params.requestId, userId, role: body.role, acceptedBy: actor.userId })
         return undefined

@@ -23,7 +23,8 @@ function trelloWorld() {
 }
 
 describe('votes', () => {
-  const { read, done, notDone, lost, does, cards, id, as } = trelloWorld()
+  const world = trelloWorld()
+  const { read, done, notDone, lost, does, cards, id, as, call, fault } = world
   test('are counted with those who gave them, and the account gives and takes back only its own', async () => {
     await does('settings', { board: 'Website', voting: 'members' })
     await does('vote', { card: BREAKS, person: 'mia' })
@@ -35,6 +36,19 @@ describe('votes', () => {
     expect((await lost('take-vote-back', { card }, { method: 'DELETE' })).found).toMatchObject({ kind: 'found', times: 1 })
     expect(cards(BREAKS)[0].votes).toEqual(['mia'])
     await notDone('take-vote-back', { card }, /has not voted for the card/)
+  })
+  test('are no mistake when the answer to the first try was lost and the same call goes out again', async () => {
+    await does('settings', { board: 'Website', voting: 'members' })
+    const card = id(BREAKS)
+    for (const [action, method, votes] of [['vote-for-card', 'POST', ['olivia']], ['take-vote-back', 'DELETE', []]] as const) {
+      fault({ fault: 'lost_answer', method, path: '/membersVoted' })
+      const wants = call(action, { card })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      const sent = world.apps.log.length
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'done', output: { card } })
+      expect(world.apps.log.slice(sent).filter(({ what }) => what.includes('membersVoted') && !what.startsWith('GET'))).toEqual([])
+      expect(cards(BREAKS)[0].votes).toEqual(votes)
+    }
   })
   test('are not taken where the board allows none, and the answer says who can change that', async () => {
     await notDone('vote-for-card', { card: id(BREAKS) }, /may not vote for a card of this board. The action that changes a board/, 'not_allowed')
@@ -79,7 +93,8 @@ describe('a copy of a card', () => {
 })
 
 describe('an item that becomes a card', () => {
-  const { done, notDone, cards, id, does, fault, untilDone, call, later, listed } = trelloWorld()
+  const world = trelloWorld()
+  const { done, notDone, cards, id, does, fault, untilDone, call, later, listed } = world
   const items = (name = BREAKS): string[] => cards(name)[0].checklists.flatMap((one: any) => one.items.map((each: any) => each.name))
   test('takes its words, its time and its person along, and goes from the checklist', async () => {
     const card = id(BREAKS)
@@ -109,6 +124,24 @@ describe('an item that becomes a card', () => {
       expect([cards(`Part ${at}`).length, items(title)]).toEqual([1, []])
       later(MINUTE)
     }
+  })
+  test('goes on another board only into a list that is named, and a call that comes twice makes one card', async () => {
+    const card = id(BREAKS)
+    await notDone('item-becomes-card', { card, item: ITEM, board: 'Office move' }, /Another board needs the list too/)
+    const wants = call('item-becomes-card', { card, item: ITEM, board: 'Office move', list: 'Before' })
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'done', output: { from: card } })
+    expect(cards(ITEM)).toMatchObject([{ board: 'Office move', list: 'Before' }])
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'done', output: { card: id(ITEM), from: card } })
+    expect(cards(ITEM)).toHaveLength(1)
+  })
+  test('is found among the newest cards by its words, when the answer to it was lost', async () => {
+    const wants = call('item-becomes-card', { card: id(BREAKS), item: ITEM })
+    fault({ fault: 'lost_answer', method: 'POST', path: '/1/cards' })
+    expect((await world.connector.write(wants)).kind).toBe('not_known')
+    later(1_000)
+    await done('make-card', { board: 'Website', list: 'To do', title: 'Something else' })
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'done', output: { card: id(ITEM) } })
+    expect([cards(ITEM).length, cards('Something else').length]).toEqual([1, 1])
   })
   test('a card that somebody made with the same words before is not taken for it', async () => {
     await done('make-card', { board: 'Website', list: 'To do', title: ITEM })
@@ -144,6 +177,25 @@ describe('the history of a board', () => {
     // a card that is deleted takes its history with it
     await done('delete-card', { card: card.card })
     expect((await told({ since, kinds: ['card', 'comment'] })).map(({ deed }) => deed)).toEqual(['deleted'])
+  })
+  test('names whom and what it was about: people, items, files, checklists, and nothing of a place within a list', async () => {
+    const card = await done('make-card', { board: 'Website', list: 'To do', title: 'Two lamps' })
+    const { checklist } = await done('add-checklist', { card: card.card, title: 'Before' })
+    const { item } = await done('add-checklist-item', { card: card.card, checklist, title: 'Buy them' })
+    await done('remove-people-from-board', { board: 'Website', people: ['Victor Viewer'] })
+    later(MINUTE)
+    const since = new Date(Date.parse((await read<any[]>('read-history-of-board', { board: 'Website', oldestFirst: false }))[0].at) + 1).toISOString()
+    later(1_000)
+    const steps: ReadonlyArray<readonly [string, JsonObject]> = [
+      ['change-card', { addPeople: ['Mia Member'] }], ['change-card', { removePeople: ['Mia Member'] }], ['change-checklist-item', { item: item!, isDone: true }], ['change-checklist-item', { item: item!, isDone: false }],
+      ['add-link', { link: 'https://example.test/lamps', title: 'The shop' }], ['remove-checklist', { checklist: checklist! }], ['add-checklist', { title: 'After' }], ['move-card', { list: 'To do', position: 'top' }], ['change-card', { text: 'Long words' }],
+    ]
+    for (const [action, input] of steps) await done(action, { card: card.card!, ...input })
+    await done('add-people-to-board', { board: 'Website', people: ['@victorviewer'], may: 'change' })
+    expect((await told({ since, oldestFirst: true })).map(({ kind, deed, field, from, to }) => [kind, deed, field, from, to])).toEqual([
+      ['card', 'changed', 'people', null, 'Mia Member'], ['card', 'changed', 'people', 'Mia Member', null], ['checklist', 'item done', null, null, 'Buy them'], ['checklist', 'item open', null, null, 'Buy them'],
+      ['card', 'file added', null, null, 'The shop'], ['checklist', 'deleted', null, null, 'Before'], ['checklist', 'made', null, null, 'After'], ['card', 'changed', 'text', null, null], ['people', 'joined', null, null, 'Victor Viewer'],
+    ])
   })
   test('has the number of entries that was asked for, and says when there are more', async () => {
     for (let count = 0; count < 5; count++) await does('comment', { card: BREAKS, text: `Word ${count}` })

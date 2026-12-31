@@ -147,11 +147,16 @@ describe('Inside of a kind', () => {
     const number = rowsFor({}, true).filter(({ to }) => to > 100_000_300).at(-1)!.to - 100_000_000
     const { things: [found] } = await w.facts.whole.things(AREA, EDDIE, BIG, {}, { find: `hub ${number}` })
     expect(found).toMatchObject({ name: `Hub ${number}`, kind: 'k1', facts: 1 })
-    const picture = await w.facts.whole.picture(AREA, EDDIE, BIG, {}, { thing: found!.id })
-    expect(picture.circles.find(({ place }) => place === picture.at)).toMatchObject({ what: 'thing', thing: { name: `Hub ${number}` } })
+    const picture = await w.facts.whole.picture(AREA, EDDIE, BIG, {}, { things: [found!.id] })
+    expect(picture.at).toMatchObject([{ thing: found!.id }])
+    expect(picture.circles.find(({ place }) => place === picture.at[0]!.place)).toMatchObject({ what: 'thing', thing: { name: `Hub ${number}` } })
+    // those of a way, each with its place. One that nobody knows takes nothing from the others
+    const several = await w.facts.whole.picture(AREA, EDDIE, BIG, {}, { things: ['99999999999', '1', found!.id, '1'] })
+    expect(several.at).toEqual([{ thing: '1', place: expect.any(String) }, picture.at[0]!])
+    for (const { thing, place } of several.at) expect(several.circles.find((circle) => circle.place === place)).toMatchObject({ what: 'thing', thing: { id: thing } })
     // one that is not among these facts, or not for this one
-    expect((await w.facts.whole.picture(AREA, EDDIE, BIG, { links: ['l4'] }, { thing: found!.id })).at).toBeNull()
-    expect((await w.facts.whole.picture(AREA, EDDIE, BIG, {}, { thing: '99999999999' })).at).toBeNull()
+    expect((await w.facts.whole.picture(AREA, EDDIE, BIG, { links: ['l4'] }, { things: [found!.id] })).at).toEqual([])
+    expect((await w.facts.whole.picture(AREA, EDDIE, BIG, {}, { things: ['99999999999'] })).at).toEqual([])
     expect(await w.facts.whole.things(AREA, EDDIE, BIG, {}, { find: 'nothing like this' })).toMatchObject({ things: [], count: 0, next: null })
     expect((await w.facts.whole.things(AREA, EDDIE, BIG, {}, { find: '100%_' })).count).toBe(0)
   })
@@ -162,8 +167,8 @@ describe('Inside of a kind', () => {
     expect(secret.size).toBeGreaterThanOrEqual(5)
     const [id] = secret
     for (const filter of [{}, { confirmed: 'all' }] as WholeFilter[]) {
-      const picture = await w.facts.whole.picture(AREA, SVEN, BIG, filter, { open: ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6'], thing: String(id) })
-      expect(picture.at).toBeNull()
+      const picture = await w.facts.whole.picture(AREA, SVEN, BIG, filter, { open: ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6'], things: [String(id)] })
+      expect(picture.at).toEqual([])
       expect(picture.circles.filter(({ thing }) => thing && secret.has(Number(thing.id)))).toEqual([])
       const list = await w.facts.whole.things(AREA, SVEN, BIG, filter, { by: 'name', limit: 200 })
       expect(list.things.filter((thing) => secret.has(Number(thing.id)))).toEqual([])
@@ -274,16 +279,17 @@ describe('What to look at', () => {
     expect(before.alone.first.every(({ why, fact }) => why === 'waits' && fact.words !== '')).toBe(true)
 
     const groups = (await w.facts.waiting(...at)).groups
+    // each leads to the list in which somebody decides about it
+    expect(before.alone.first.map(({ document }) => document)).toEqual(before.alone.first.map(({ fact }) => groups.find(({ name }) => name === fact.document.name)!.document))
     const decide = async (name: string, is: 'approved' | 'refused') => {
       const { facts } = await w.facts.ofDocument(...at, groups.find((one) => one.name.endsWith(name))!.document)
       for (const { id, words } of facts) await w.facts.decide(...at, [id], { was: 'draft', is: words.includes('P-77') ? 'refused' : is })
     }
     for (const name of ['orders', 'halls', 'letter', 'secret']) await decide(name, 'approved')
     const looks = await w.facts.whole.looks(...at)
-    expect(looks).toMatchObject({
-      pairs: 1, single: [],
-      contradictions: { count: 2, first: [{ thing: { name: 'U-1' }, link: 'stands_in', side: 'from', others: 2 }, { thing: { name: 'U-2' }, link: 'stands_in', side: 'from', others: 2 }] },
-    })
+    expect(looks).toMatchObject({ pairs: 1, single: [], contradictions: { count: 2 } })
+    // as many on each side, so the one that was read first comes first
+    expect(looks.contradictions.first.toSorted((a, b) => (a.thing.name < b.thing.name ? -1 : 1))).toMatchObject([{ thing: { name: 'U-1' }, link: 'stands_in', side: 'from', others: 2 }, { thing: { name: 'U-2' }, link: 'stands_in', side: 'from', others: 2 }])
     expect(looks.alone.first.map(({ thing, why, fact }) => [thing.name, why, fact.words])).toEqual([['P-77', 'refused', 'Part P-77 is built into unit U-9.'], ['U-9', 'refused', 'Part P-77 is built into unit U-9.']])
     // Sven may not know that anything stands in the bunker, nor that something contradicts it
     expect((await w.facts.whole.looks(AREA, SVEN, base)).contradictions).toMatchObject({ count: 1, first: [{ thing: { name: 'U-1' } }] })
@@ -304,7 +310,7 @@ describe('What to look at', () => {
   test('a base without a fact has nothing to look at, and an empty picture', async () => {
     const base = await w.company('empty', [{ key: 'one', text: '# One\n\nNothing.' }])
     expect(await w.facts.whole.looks(AREA, EDDIE, base)).toEqual({ pairs: 0, contradictions: { count: 0, first: [] }, alone: { count: 0, first: [] }, single: [], isPart: false })
-    expect(await w.facts.whole.picture(AREA, SVEN, base, {}, { open: ['part'], thing: '1' })).toMatchObject({ circles: [], lines: [], things: 0, facts: 0, at: null })
+    expect(await w.facts.whole.picture(AREA, SVEN, base, {}, { open: ['part'], things: ['1'] })).toMatchObject({ circles: [], lines: [], things: 0, facts: 0, at: [] })
     expect(await w.facts.whole.facts(AREA, OLGA, base, {})).toMatchObject({ facts: [], count: 0, next: null })
     expect(JSON.parse((await Array.fromAsync(savedAsJson(await w.facts.whole.save(AREA, OLGA, base, {}, 'json')))).join(''))).toMatchObject({ facts: [], things: [], count: 0 })
   })

@@ -519,6 +519,8 @@ export interface NamedSource {
   comment?: number | undefined
   /** REG-4: in place of a file, the open point (`OP-12`) that the text goes on with: an assumption nobody confirmed. */
   point?: string | undefined
+  /** WHL-4: the text says what was decided at `point`, also where that is not what somebody assumed there. Otherwise it goes on with the assumption, which holds nothing once it was wrong. */
+  decided?: boolean | undefined
   /** DBR-2: in place of a file, one cell of a configuration table, with the value that was read there. */
   cell?: CellByName | undefined
   /** WHL-7: in place of a file, what people wrote of the project itself: `description`, `answers` (of the reader in Get started), or a product page (`page:problem`). */
@@ -568,7 +570,7 @@ export async function checkNamedSources(tx: OrgTx, reader: SourceReader, project
         continue
       }
       if (source.point !== undefined) {
-        checked.push(await checkNamedPoint(tx, projectId, source.point))
+        checked.push(await checkNamedPoint(tx, projectId, source.point, source.decided))
         continue
       }
       if (source.cell !== undefined) {
@@ -623,12 +625,12 @@ class QuotedWritten {
   }
 }
 
-/** An open point as a source: itself while it is not settled, what holds once it is. One that was wrong or dismissed holds nothing. */
-export async function checkNamedPoint(tx: OrgTx, projectId: string, key: string): Promise<CheckedSource> {
+/** An open point as a source: itself while it is not settled, what holds once it is. One that was dismissed holds nothing, and one that was wrong only for a text that says what was decided instead (`isDecided`). */
+export async function checkNamedPoint(tx: OrgTx, projectId: string, key: string, isDecided = false): Promise<CheckedSource> {
   const number = OPEN_POINT_KEY_PATTERN.test(key.trim()) ? Number(key.trim().slice('OP-'.length)) : 0
   const [point] = await tx.named('specs.sources.named_point')<{ id: string; state: OpenPointState; decision: string | null }>`
     select id, state, decision from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${number}`
-  if (!point || point.state === 'wrong' || point.state === 'dismissed') throw new SourceRefused('not_found')
+  if (!point || point.state === 'dismissed' || (point.state === 'wrong' && !(isDecided && point.decision))) throw new SourceRefused('not_found')
   const as = { ...EMPTY, refId: point.id, label: openPointKey(number) }
   return point.state === 'open' || point.state === 'proposed' ? { ...as, kind: 'open_point' } : { ...as, kind: 'statement', quote: cutChars(oneLine(point.decision ?? ''), L.quoteChars) }
 }

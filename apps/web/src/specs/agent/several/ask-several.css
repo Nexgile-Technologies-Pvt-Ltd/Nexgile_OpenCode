@@ -13,7 +13,7 @@
   border-radius: .25rem;
 
   & svg { width: .75rem; height: .75rem; stroke-width: 3; }
-  &:has(> span) { border-color: var(--accent-solid); background: var(--accent-solid); color: var(--on-accent); }
+  &:has(> span) { border-color: var(--accent-solid); background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; }
   @media (forced-colors: active) { &:has(> span) { background: Highlight; color: HighlightText; } }
 }
 .model-word-entry[data-disabled] { opacity: .55; cursor: default; }
@@ -31,6 +31,7 @@
   border-radius: .5rem;
   background: var(--accent-solid);
   color: var(--on-accent);
+  forced-color-adjust: none;
   font-weight: 600;
   text-align: center;
   cursor: pointer;

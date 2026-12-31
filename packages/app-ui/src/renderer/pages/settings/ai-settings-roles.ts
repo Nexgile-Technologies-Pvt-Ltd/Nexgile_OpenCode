@@ -46,8 +46,8 @@ export interface AiSettingsControls {
   manage: boolean
   /** Add connection is offered (the owner, unless the organisation's policy keeps connections to its own, WEB-17) */
   add: boolean
-  /** The note above the list: `cloud.ai.ownerManages` for others, `cloud.ai.orgConnectionsOnly` without Add */
-  noticeKey: 'cloud.ai.ownerManages' | 'cloud.ai.orgConnectionsOnly' | null
+  /** The note above the list: `cloud.ai.ownerManages` for others, `cloud.ai.rightMissing` for an owner whose own roles leave the settings out (CTL-3), `cloud.ai.orgConnectionsOnly` without Add */
+  noticeKey: 'cloud.ai.ownerManages' | 'cloud.ai.rightMissing' | 'cloud.ai.orgConnectionsOnly' | null
   /** The Default section's connection and model (`LLM_Connection:setDefault`, `LLM_Connection:save`) */
   changeDefaults: boolean
 }
@@ -58,7 +58,7 @@ export function aiSettingsControls(access: WorkspaceAccess, allows: (channel: st
   return {
     manage,
     add,
-    noticeKey: !manage ? 'cloud.ai.ownerManages' : !allowWorkspaceConnections ? 'cloud.ai.orgConnectionsOnly' : null,
+    noticeKey: access !== 'owner' ? 'cloud.ai.ownerManages' : !manage ? 'cloud.ai.rightMissing' : !allowWorkspaceConnections ? 'cloud.ai.orgConnectionsOnly' : null,
     changeDefaults: manage && allows(AI_SETTINGS_CHANNELS.setDefault),
   }
 }

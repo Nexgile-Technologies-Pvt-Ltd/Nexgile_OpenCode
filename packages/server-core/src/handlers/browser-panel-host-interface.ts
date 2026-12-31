@@ -67,6 +67,8 @@ export interface BrowserPanelCaller {
   /** The member's display name (the token's `name` claim). */
   name: string
   role: 'viewer' | 'editor' | 'owner'
+  /** Of the workspace's rights, those they have; absent: all that `role` allows. */
+  rights?: readonly string[]
 }
 
 /** What opening a step's file gives the cloud: the file's place in the workspace, for WEB-09 to open. */

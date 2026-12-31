@@ -16,8 +16,9 @@
  * `specs.document.share_changed`, `specs.document.unshared`), with ids and roles only. Who gets one hears of it (`share-notice.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { SPECS_SHARE_LIMITS, type OrgRole, type SPECS_SHARE_ROUTES, type SpecDocumentShare, type SharedDocument } from '@nexgile/platform-client'
+import { SPECS_SHARE_LIMITS, type SPECS_SHARE_ROUTES, type SpecDocumentShare, type SharedDocument } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import type { Who } from '../authz/own-roles.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -187,7 +188,7 @@ const MINE_FROM = (tx: OrgTx, userId: string) => tx.fragment`
   left join users su on su.id = ds.shared_by
   where ds.org_id = ${tx.orgId} and ds.user_id = ${userId} and (d.spec_id is null or s.deleted_at is null)`
 
-function mineJson(r: MineRow, orgRole: OrgRole): SharedDocument {
+function mineJson(r: MineRow, who: Who): SharedDocument {
   return {
     documentId: r.documentId,
     projectId: r.projectId,
@@ -199,7 +200,7 @@ function mineJson(r: MineRow, orgRole: OrgRole): SharedDocument {
     name: r.name,
     title: r.title,
     lock: r.lock,
-    role: shareRoleOf(orgRole, r.role) ?? 'viewer',
+    role: shareRoleOf(who, r.role) ?? 'viewer',
     sharedBy: r.sharedBy,
     sharedByName: r.sharedByName,
     sharedAt: r.sharedAt.toISOString(),
@@ -207,7 +208,7 @@ function mineJson(r: MineRow, orgRole: OrgRole): SharedDocument {
 }
 
 /** The documents shared with `userId`, newest share first (keyset pages). */
-export async function listMyShares(tx: OrgTx, userId: string, orgRole: OrgRole, page: { limit: number; cursor?: string | undefined }): Promise<{ items: SharedDocument[]; nextCursor: string | null }> {
+export async function listMyShares(tx: OrgTx, userId: string, who: Who, page: { limit: number; cursor?: string | undefined }): Promise<{ items: SharedDocument[]; nextCursor: string | null }> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.shares.mine')<MineRow>`
     select ${MINE_COLUMNS(tx)} ${MINE_FROM(tx, userId)}
@@ -218,13 +219,13 @@ export async function listMyShares(tx: OrgTx, userId: string, orgRole: OrgRole, 
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  return { items: items.map((r) => mineJson(r, orgRole)), nextCursor: more && last ? encodeCursor(last.us, last.documentId) : null }
+  return { items: items.map((r) => mineJson(r, who)), nextCursor: more && last ? encodeCursor(last.us, last.documentId) : null }
 }
 
 /** One document shared with `userId`, or null (no share, or the document or its project is gone). */
-export async function getMyShare(tx: OrgTx, userId: string, orgRole: OrgRole, documentId: string): Promise<SharedDocument | null> {
+export async function getMyShare(tx: OrgTx, userId: string, who: Who, documentId: string): Promise<SharedDocument | null> {
   const rows = await tx.named('specs.shares.mine_get')<MineRow>`select ${MINE_COLUMNS(tx)} ${MINE_FROM(tx, userId)} and ds.document_id = ${documentId}`
-  return rows[0] ? mineJson(rows[0], orgRole) : null
+  return rows[0] ? mineJson(rows[0], who) : null
 }
 
 // ── routes ──────────────────────────────────────────────────────────────────
@@ -277,8 +278,8 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { query }) {
-        const { tx, role } = orgScope(ctx)
-        return listMyShares(tx, actorOf(ctx).userId, role, query)
+        const { tx, standing } = orgScope(ctx)
+        return listMyShares(tx, actorOf(ctx).userId, standing, query)
       },
     },
 
@@ -287,9 +288,9 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         const actor = actorOf(ctx)
-        const shared = await getMyShare(tx, actor.userId, role, params.documentId)
+        const shared = await getMyShare(tx, actor.userId, standing, params.documentId)
         if (!shared) throw new ApiError('not_found')
         traceProject(ctx, shared.projectId)
         const summary = shared.kind === 'product' ? await tx.named('specs.shares.one_page')`select 1 from document_summaries where org_id = ${tx.orgId} and document_id = ${params.documentId}` : []

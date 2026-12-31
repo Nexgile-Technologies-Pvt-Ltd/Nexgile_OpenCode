@@ -94,7 +94,8 @@ beforeAll(async () => {
   const fixtures = testFixtures()
   fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/specs-demo' } : r))
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  // what Create makes with suggestions; with the switch on the page has its text at once, which the tests with both settings ask too
+  w = await orgsWorld({ config: { github: githubConfigOf(gh) }, closed: ['specs.full_depth'] })
   c = await twoOrgs(w, 'rev')
   A = c.orgA.id
   P.owner = c.members.A.owner
@@ -103,7 +104,7 @@ beforeAll(async () => {
     P[who] = await w.signIn(`rev-${who}-${Date.now().toString(36)}@a.test`)
     await addMember(w, A, P[who], 'editor')
   }
-  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_evidence', { enabled: false }]])), logger: w.deps.logger })
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_evidence', { enabled: false }], ['specs.full_depth', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
   await flags.start()
   off = w.app({ deps: { flags } })
   const noTests = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.test_evidence', { enabled: false }]])), logger: w.deps.logger })
@@ -231,12 +232,18 @@ const refusal = (a: ToolAnswer) => {
 }
 const proposalsOf = async (turn: Turn) => ((await w.t.admin`select proposals from spec_agent_chat_messages where id = ${turn.messageId}`) as Array<{ proposals: Array<Record<string, any>> }>)[0]!.proposals
 /** The answer ends, and the person presses Create. */
+/** Turns a switch on or off for everybody. */
+const flip = async (key: string, isOn: boolean) => {
+  await changeFlag(w.t.db, key, () => ({ enabled: isOn, percent: 100 }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'test' })
+  await w.deps.flags.refresh()
+}
+
 async function create(turn: Turn, proposalId: string): Promise<{ documentId: string; suggestionIds: string[]; sourcesLeft?: number }> {
   await w.t.admin`update spec_agent_chat_messages set status = 'done', text = 'Here it is.' where id = ${turn.messageId}`
   const res = await w.call(P.editor, 'POST', `${org()}/agent-chats/${turn.chatId}/messages/${turn.messageId}/apply`, { proposalId })
   expect([res.status, res.body?.error ?? null]).toEqual([200, null])
   const { created, suggestionIds, sourcesLeft } = res.body.proposal.applied
-  return { documentId: created.id, suggestionIds, ...(sourcesLeft === undefined ? {} : { sourcesLeft }) }
+  return { documentId: created.id, suggestionIds: suggestionIds ?? [], ...(sourcesLeft === undefined ? {} : { sourcesLeft }) }
 }
 
 // ── the route ───────────────────────────────────────────────────────────────
@@ -382,25 +389,30 @@ describe('propose_document', () => {
     expect(said(other)).toContain('REQ-BIL-008 is now REQ-BIL-009')
   })
 
-  test('RUL-1.3: what Reverse engineering writes of the shop: every rule keeps its id and its lines, through Create and accepting', async () => {
-    const projectId = await aProject()
-    const turn = await aTurn(projectId)
-    for (const f of SHOP_FEATURES) {
-      const made = await tool(turn, 'propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), summary: `The ${f.title} feature, from the code`, markdown: featureMarkdown(f), evidence: evidenceFor(SHOP, f) })
-      expect([f.name, made.isError, said(made)]).toEqual([f.name, undefined, expect.stringMatching(/ pieces of evidence go with the suggestions that hold their rules\.$/)])
-    }
-    const proposals = await proposalsOf(turn)
-    const pieces = proposals.flatMap((p) => p.sources as Array<{ anchor: string; code: { state: string; commit: string } }>)
-    expect(pieces).toHaveLength(19)
-    expect(pieces.every((s) => s.code.state === 'checked' && s.code.commit === head)).toBe(true)
-    expect(new Set(pieces.map((s) => s.anchor)).size).toBe(14)
+  test.each([['off', false], ['on', true]] as const)('RUL-1.3: what Reverse engineering writes of the shop: every rule keeps its id and its lines, through Create and accepting (specs.full_depth %s)', async (_, isDeep) => {
+    if (isDeep) await flip('specs.full_depth', true)
+    try {
+      const projectId = await aProject()
+      const turn = await aTurn(projectId)
+      for (const f of SHOP_FEATURES) {
+        const made = await tool(turn, 'propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), summary: `The ${f.title} feature, from the code`, markdown: featureMarkdown(f), evidence: evidenceFor(SHOP, f) })
+        expect([f.name, made.isError, said(made)]).toEqual([f.name, undefined, expect.stringMatching(/ pieces of evidence go with the suggestions that hold their rules\.$/)])
+      }
+      const proposals = await proposalsOf(turn)
+      const pieces = proposals.flatMap((p) => p.sources as Array<{ anchor: string; code: { state: string; commit: string } }>)
+      expect(pieces).toHaveLength(19)
+      expect(pieces.every((s) => s.code.state === 'checked' && s.code.commit === head)).toBe(true)
+      expect(new Set(pieces.map((s) => s.anchor)).size).toBe(14)
 
-    // the checkout, created and accepted: the reader of the document sees the lines behind each rule
-    const { documentId, suggestionIds } = await create(turn, `p${SHOP_FEATURES.findIndex((f) => f.name === 'checkout') + 1}`)
-    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
-    const active = await list(P.viewer, documentId, '?state=active')
-    expect([...new Set(active.map((s) => s.anchor))].sort()).toEqual(ruleIdsOf(await markdownOf(documentId)).sort())
-    expect(active.filter((s) => s.anchor === 'REQ-CHK-001').map((s) => [s.code?.part, s.code?.lineFrom, s.code?.text])).toEqual([['the limit', 9, 'export const MAX_PER_LINE = 10'], ['the check', 17, "    const next = (line?.quantity ?? 0) + quantity\n    if (next > MAX_PER_LINE) throw new Error('too_many')"]])
+      // the checkout, created and accepted: the reader of the document sees the lines behind each rule
+      const { documentId, suggestionIds } = await create(turn, `p${SHOP_FEATURES.findIndex((f) => f.name === 'checkout') + 1}`)
+      for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+      const active = await list(P.viewer, documentId, '?state=active')
+      expect([...new Set(active.map((s) => s.anchor))].sort()).toEqual(ruleIdsOf(await markdownOf(documentId)).sort())
+      expect(active.filter((s) => s.anchor === 'REQ-CHK-001').map((s) => [s.code?.part, s.code?.lineFrom, s.code?.text])).toEqual([['the limit', 9, 'export const MAX_PER_LINE = 10'], ['the check', 17, "    const next = (line?.quantity ?? 0) + quantity\n    if (next > MAX_PER_LINE) throw new Error('too_many')"]])
+    } finally {
+      if (isDeep) await flip('specs.full_depth', false)
+    }
   })
 
   test('an id written twice is refused; a note has no evidence; more than 200 pieces', async () => {
@@ -454,14 +466,19 @@ describe('propose_document', () => {
     expect(proposed!.sources.map((x: { anchor: string }) => x.anchor)).toEqual(['AC-BIL-003.1'])
   })
 
-  test('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check', async () => {
-    const turn = await aTurn(await aProject())
-    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
-    const res = await tool(turn, 'propose_document', proposal())
-    expect(said(res)).toContain("2 pieces of evidence are not checked yet, because the repository's host did not answer; Nexgile checks them later.")
-    const { documentId } = await create(turn, 'p1')
-    expect((await list(P.viewer, documentId, '?state=proposed')).map((s) => s.code?.state)).toEqual(['unchecked', 'unchecked'])
-    expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+  test.each([['off', false], ['on', true]] as const)('GitHub silent: the text is taken, the answer says what is not checked yet, and Create queues the check (specs.full_depth %s)', async (_, isDeep) => {
+    if (isDeep) await flip('specs.full_depth', true)
+    try {
+      const turn = await aTurn(await aProject())
+      gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
+      const res = await tool(turn, 'propose_document', proposal())
+      expect(said(res)).toContain("2 pieces of evidence are not checked yet, because the repository's host did not answer; Nexgile checks them later.")
+      const { documentId } = await create(turn, 'p1')
+      expect((await list(P.viewer, documentId, `?state=${isDeep ? 'active' : 'proposed'}`)).flatMap((s) => s.code?.state ?? [])).toEqual(['unchecked', 'unchecked'])
+      expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${documentId}`).length).toBe(1)
+    } finally {
+      if (isDeep) await flip('specs.full_depth', false)
+    }
   })
 
   test('the repository is disconnected before Create: its evidence is left out and counted', async () => {
@@ -672,10 +689,6 @@ describe('DPH-4: a rule for which the agent names nothing', () => {
   const page = (criteria = CRITERIA, more = '') => `## Requirements\n\n### REQ-BIL-001: Large refunds need approval\n\n**User Story:** As a clerk, I want large refunds approved, so that nobody pays by mistake.\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n${more}`
   const HANDBOOK = 'Every refund over 500 euros is approved by the head of billing.'
   const evidence = (rule: string) => ({ rule, ...LIMIT })
-  const flip = async (key: string, isOn: boolean) => {
-    await changeFlag(w.t.db, key, () => ({ enabled: isOn, percent: 100 }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-4 test' })
-    await w.deps.flags.refresh()
-  }
   beforeAll(() => flip('specs.full_depth', true))
   afterAll(() => flip('specs.full_depth', false))
 

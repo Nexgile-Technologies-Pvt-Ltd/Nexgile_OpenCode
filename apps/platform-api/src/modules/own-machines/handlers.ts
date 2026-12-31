@@ -7,6 +7,7 @@
  */
 import type { OWN_MACHINE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -101,9 +102,9 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const { tx, role } = orgScope(ctx)
+        const { tx, standing } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return machines.service.places(tx, { userId: askerOf(ctx, tx.orgId).userId, isAdmin: role === 'owner' || role === 'admin', hasCloud: machines.hasCloud() })
+        return machines.service.places(tx, { userId: askerOf(ctx, tx.orgId).userId, isAdmin: memberAllows(standing, 'machine.manage'), hasCloud: machines.hasCloud() })
       },
     },
 

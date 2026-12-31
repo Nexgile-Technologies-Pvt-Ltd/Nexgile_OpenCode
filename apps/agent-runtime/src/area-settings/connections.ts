@@ -28,7 +28,7 @@ import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSch
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 import type { ActiveReleases } from './model-users.ts'
-import type { ModelRules } from './not-allowed.ts'
+import type { ModelRules, PlaceRules } from './not-allowed.ts'
 import type { AroundSecrets } from './secrets.ts'
 
 /** Of one area, those of the file included. */
@@ -153,6 +153,8 @@ export interface AroundConnections extends AroundSecrets {
   activeReleases?: ActiveReleases
   /** What the rules of the organisation say to a model. Without it, nobody asks them when somebody chooses one. */
   modelRules?: ModelRules
+  /** The same to a connection that somebody adds, or that leads somewhere else from now on. */
+  placeRules?: PlaceRules
   /** Whom roles and addresses reach in the area. Without it, nobody asks whether they are there. */
   peopleFor?(areaId: string, who: { roles: readonly string[]; people: readonly string[] }): Promise<PersonInArea[]>
 }

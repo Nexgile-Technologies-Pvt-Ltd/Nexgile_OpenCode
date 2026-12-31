@@ -25,6 +25,7 @@ import { authorizeSpecs } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { filesLeftOut } from './left-out.ts'
 import { RECOVERY_FLAG, said } from './service.ts'
 import { modelByStep } from './step-models.ts'
 import { readRun, type RunRow } from './store.ts'
@@ -65,7 +66,7 @@ async function askAgent(env: TreeAskEnv, tx: OrgTx, ctx: SpecsContext, actor: Sp
   const id = Bun.randomUUIDv7()
   const at = new Date(ctx.now())
   if (!(await insertAsk(tx, run, { id, userId: actor.userId, text }, at))) throw refused('tree_asked', 'The agent is changing the tree already.')
-  const job = await createAgentJobWith(env.jobs(), tx, { projectId: run.projectId, kind: TREE_ASK_KIND, treeAsk: { runId: run.id, features: features.length }, requestedBy: actor.userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}), ...(actor.meta ? { meta: actor.meta } : {}) })
+  const job = await createAgentJobWith(env.jobs(), tx, { projectId: run.projectId, kind: TREE_ASK_KIND, treeAsk: { runId: run.id, features: features.length }, requestedBy: actor.userId, source: 'person', leftOutFiles: await filesLeftOut(tx, run), ...(run.modelWord ? { model: run.modelWord } : {}), ...(actor.meta ? { meta: actor.meta } : {}) })
   await setAskJob(tx, id, job.id)
   await said(tx, ctx, actor, run, 'tree_asked')
   return id

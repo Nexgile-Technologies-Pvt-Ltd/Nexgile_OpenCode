@@ -41,7 +41,9 @@ export interface Walked {
   logged: string[]
   strangerTried: number
   answers: { count: number; p50: number; p95: number; missing: string[] }
-  together: { opened: number; moved: number; exportMs: number | null }
+  /** The pages, minute by minute. */
+  minutes: ReturnType<World['book']['minutes']>
+  together: { opened: number; openedMs: number; moved: number; movedMs: number; exportMs: number | null }
   written: Record<Written['kind'], number> & { typed: number }
   checked: Checked
   /** The long runs, how many of their pages were taken over, and what was not as it has to be. */
@@ -69,15 +71,18 @@ const p95Of = (pages: ReadonlyMap<string, readonly number[]>, side: string): num
 }
 
 /** All of them open one page at the same moment, then all who may change one tree. */
-async function together(world: World, walkers: readonly Walker[]): Promise<{ opened: number; moved: number }> {
+async function together(world: World, walkers: readonly Walker[]): Promise<Omit<Walked['together'], 'exportMs'>> {
   const { product, pages } = world
   const page = pages.find((one) => one.name === '/features/*') ?? pages[0]!
   const feature = product.featureIds[0]!
+  const from = performance.now()
   const opened = (await Promise.all(walkers.map((one) => one.open(page, { feature })))).filter(Boolean).length
+  const openedMs = Math.round(performance.now() - from)
   const family = product.featureIds.filter((id) => product.parentOf.get(id) === product.parentOf.get(product.featureIds.at(-1)!)).slice(0, 12)
   const editors = walkers.filter((one) => one.mayWrite)
+  const moveFrom = performance.now()
   await Promise.all(editors.map((one, n) => one.move(family[n % family.length]!, family[(n + 1) % family.length]!)))
-  return { opened, moved: editors.length }
+  return { opened, openedMs, moved: editors.length, movedMs: Math.round(performance.now() - moveFrom) }
 }
 
 export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: WalkInput): Promise<Walked> {
@@ -118,7 +123,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
   first = await api.memory()
   await sleepUntil(from + workMs / 3)
   const met = await together(world, walkers)
-  log(`all opened one page (${met.opened}), and ${met.moved} moved features of one family at the same moment`)
+  log(`all opened one page (${met.opened}, the last one had it after ${met.openedMs} ms), and ${met.moved} moved features of one family at the same moment (${met.movedMs} ms)`)
   for (const run of world.runs) if (run.under && run.movesTo && !(await walkers[0]!.moveBelow(run.under, run.movesTo))) strange.add('the feature above the pages of a run was not moved')
   const strangerTried = await strangerTries(stranger, { pages, book }, product)
   await sleepUntil(from + workMs / 2)
@@ -140,7 +145,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
   const neighboursBeside = p95Of(book.pages, 'neighbour')
 
   for (const program of [api, worker]) {
-    log(`the program of the role ${program.role} is killed`)
+    log(`the program of the role ${program.role} is killed at ${new Date().toISOString().slice(11, 23)}`)
     await book.during(async () => {
       await program.kill()
       // nobody holds the answers of the long runs now; in a short walk nobody waits the three minutes either until that is known
@@ -150,7 +155,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
     })
     await Bun.sleep(afterKillMs)
   }
-  log(`the database is away for ${awayMs / 1000} s`)
+  log(`the database is away for ${awayMs / 1000} s from ${new Date().toISOString().slice(11, 23)}`)
   await book.during(() => door.shutFor(awayMs))
   await Bun.sleep(afterKillMs)
 
@@ -182,7 +187,7 @@ export async function walk(world: World, { workMs, awayMs, afterKillMs, log }: W
     requests: book.requests, failed: book.failed(), failures: book.failures.notes(), failedWhileAway: [...book.whileAway.counts.values()].reduce((sum, n) => sum + n, 0),
     leaks: book.leaks, strangerTried, logged: tellsTooMuch([...api.lines, ...worker.lines], [...walkers, ...neighbours, stranger].flatMap((one) => one.secrets)),
     answers: { count: answers.count, p50: answers.p50, p95: answers.p95, missing: ledger.unanswered },
-    together: { ...met, exportMs }, written: { comment: count('comment'), item: count('item'), question: count('question'), typed: ledger.typed.filter((one) => one.isKept).length },
+    together: { ...met, exportMs }, minutes: book.minutes(), written: { comment: count('comment'), item: count('item'), question: count('question'), typed: ledger.typed.filter((one) => one.isKept).length },
     checked, runs: { ended: runs.ended, written: world.runs.reduce((sum, run) => sum + pagesOf(run), 0), taken, tookOverMs, problems: runs.problems, missing, doubled, misplaced }, memory, processors, connections, queries, strange: [...strange],
   }
 }

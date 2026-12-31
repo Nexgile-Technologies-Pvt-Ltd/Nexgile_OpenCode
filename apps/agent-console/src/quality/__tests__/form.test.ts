@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Sample } from '../kinds.ts'
+import type { OwnValues } from '../words.ts'
 import { type Choices, draftOf, expected, expectedOf, firstDraft, firstOf, type JudgeChoice, judgesIn, type KindDraft, MOST_JUDGES, newName, offerOf, partsFor, priceOf, type Problems, type QualityDraft, severityProblem, valueOf, valueProblem, withJudges, withoutJudge, withPart } from '../form.ts'
 
 const good: QualityDraft = { ...firstDraft('en'), agent: 'invoices/refund-agent', judges: ['judge:refund-letter', 'ready:tone@1'] }
@@ -220,7 +221,7 @@ describe('the own values of a program', () => {
     expect([valueProblem({ least: 'x' }, FILE), valueProblem({}, FILE)]).toEqual([{ name: 'least' }, null])
   })
   test('go away with their judge, and with the answers when these are judged apart', () => {
-    const values = { 'judge:refund-letter': { least: 4 }, 'ready:tone@1': { least: 5 } }
+    const values: Record<string, OwnValues> = { 'judge:refund-letter': { least: 4 }, 'ready:tone@1': { least: 5 } }
     expect(withoutJudge({ ...good, values }, 'judge:refund-letter').values).toEqual({ 'ready:tone@1': { least: 5 } })
     const judges = [{ id: 'judge:refund-letter', kinds: ['run'] }, { id: 'ready:tone@1', kinds: ['run', 'answer'] }] as unknown as JudgeChoice[]
     const apart = withPart({ ...good, values }, 'answers', true, 'en', judges)

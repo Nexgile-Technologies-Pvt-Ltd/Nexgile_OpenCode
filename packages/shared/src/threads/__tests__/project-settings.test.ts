@@ -41,6 +41,8 @@ describe('projectThreadSettings (THR-21)', () => {
       issueThreads: { on: false },
       previewInPullRequest: false,
       baseBranch: null,
+      // MCH-2: the workspace's machine, unless somebody chose a machine for each thread
+      worksOn: { own: false },
     })
     expect(threadsRunInAutoMode(settings.approvals)).toBe(true)
     expect(threadEditsApproved(settings.approvals)).toBe(true)
@@ -52,6 +54,15 @@ describe('projectThreadSettings (THR-21)', () => {
     expect(applyProjectThreadSettingsPatch({}, { baseBranch: 'release/2.0' }).baseBranch).toBe('release/2.0')
     for (const bad of ['-x', 'a b', 'a..b', 'x~1', '']) expect(() => applyProjectThreadSettingsPatch({}, { baseBranch: bad })).toThrow()
     expect(applyProjectThreadSettingsPatch({ baseBranch: 'develop' }, { baseBranch: null }).baseBranch).toBeUndefined()
+  })
+
+  it('MCH-2: keeps where threads work, with or without a size, and refuses a size that there is none of', () => {
+    const chosen = applyProjectThreadSettingsPatch({}, { worksOn: { own: true, size: 'medium' } })
+    expect(projectThreadSettings({ threadSettings: chosen }).worksOn).toEqual({ own: true, size: 'medium' })
+    expect(applyProjectThreadSettingsPatch(chosen, { worksOn: { own: true } }).worksOn).toEqual({ own: true })
+    expect(projectThreadSettings({ threadSettings: applyProjectThreadSettingsPatch(chosen, { worksOn: null }) }).worksOn).toEqual({ own: false })
+    expect(() => applyProjectThreadSettingsPatch(chosen, { worksOn: { own: true, size: 'huge' } } as never)).toThrow()
+    expect(projectThreadSettings({ threadSettings: { worksOn: { own: 'yes' } } } as never).worksOn).toEqual({ own: false })
   })
 
   it('keeps what the project chose and drops a field that is not valid', () => {

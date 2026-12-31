@@ -15,7 +15,7 @@ import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { PrivilegedExecutionBroker } from '@nexgile/server-core/services'
 import { InitGate } from '@nexgile/server-core/domain'
 import type { LlmConnection, Workspace, WorkspaceInfo } from '@nexgile/shared/config'
-import type { ActiveSessionInfo } from '@nexgile/core/types'
+import type { ActiveSessionInfo, ChatMoveMark } from '@nexgile/core/types'
 import type {
   SessionBundle,
   DispatchMode,
@@ -70,6 +70,7 @@ import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
 import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -116,6 +117,9 @@ import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
 import * as transfer from './session-manager/transfer'
+import * as moves from './session-manager/moves'
+import type { NewChat } from '../chat-moves/take'
+import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
@@ -295,6 +299,8 @@ export class SessionManager implements ISessionManager {
   readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
+  /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
+  databasesHost: DatabasesHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -597,6 +603,15 @@ export class SessionManager implements ISessionManager {
 
   lookForRepositoryWiki(managed: ManagedSession): Promise<void> {
     return lookForRepositoryWiki(this.repositoryWikiHost, managed)
+  }
+
+  /** The databases that the people of this Cowork workspace may ask (WIS-4). */
+  setDatabasesHost(host: DatabasesHost | null): void {
+    this.databasesHost = host
+  }
+
+  lookForDatabases(managed: ManagedSession): Promise<void> {
+    return lookForDatabases(this.databasesHost, managed)
   }
 
   takeRepositoryWikiNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
@@ -1014,7 +1029,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
+    internal?: { id?: string; emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode; work?: SessionWork },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1920,8 +1935,63 @@ export class SessionManager implements ISessionManager {
     return transfer.importRemoteSessionTransfer.call(this, workspaceId, payload)
   }
 
+  chatToMove(sessionId: string, workspaceId: string): Promise<moves.ChatToMove | null> {
+    return moves.chatToMove.call(this, sessionId, workspaceId)
+  }
+
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null {
+    return moves.foldersOfChat.call(this, sessionId, workspaceId)
+  }
+
+  makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void> {
+    return moves.makeMovedChat.call(this, workspaceId, chat, personId)
+  }
+
+  hasMovedChat(sessionId: string): boolean {
+    return moves.hasMovedChat.call(this, sessionId)
+  }
+
+  markChatMoved(sessionId: string, moveId: string, mark: ChatMoveMark | null): void {
+    moves.markChatMoved.call(this, sessionId, moveId, mark)
+  }
+
   exportSession(sessionId: string, workspaceId: string): Promise<SessionBundle | null> {
     return transfer.exportSession.call(this, sessionId, workspaceId)
+  }
+
+  sessionIdsOf(workspaceId: string): string[] {
+    return farSessions.sessionIdsOf.call(this, workspaceId)
+  }
+
+  sessionPicture(sessionId: string): ReturnType<typeof farSessions.sessionPicture> {
+    return farSessions.sessionPicture.call(this, sessionId)
+  }
+
+  takeFarSession(workspaceId: string, news: farSessions.FarSessionNews): boolean {
+    return farSessions.takeFarSession.call(this, workspaceId, news)
+  }
+
+  /** MCH-2: who hands on what is sent to a chat on the machine of its thread. */
+  farSender: farSessions.FarSender | null = null
+
+  showWaitingInFarSession(sessionId: string, messages: readonly Message[]): void {
+    farSessions.showWaitingInFarSession.call(this, sessionId, messages)
+  }
+
+  restFarSession(sessionId: string): void {
+    return farSessions.restFarSession.call(this, sessionId)
+  }
+
+  keepFarSession(sessionId: string): Promise<void> {
+    return farSessions.keepFarSession.call(this, sessionId)
+  }
+
+  farThreadOf(sessionId: string): string | undefined {
+    return farSessions.farThreadOf.call(this, sessionId)
+  }
+
+  pendingSessionInputs(sessionId: string): ReturnType<typeof queries.pendingSessionInputs> {
+    return queries.pendingSessionInputs.call(this, sessionId)
   }
 
   importSession(

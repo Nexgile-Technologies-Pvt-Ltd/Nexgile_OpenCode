@@ -70,6 +70,7 @@ export const TOLD_IN_PROJECT = {
   'specs.tracker.removed': 'project_id',
   'specs.tracker.mapped': 'project_id',
   'specs.tracker.sync_changed': 'project_id',
+  'specs.tracker.agent_starts_changed': 'project_id',
   'specs.tracker.sending_started': 'project_id',
   'specs.tracker.sending_stopped': 'project_id',
   'specs.tracker.ticket_made': 'project_id',

@@ -53,10 +53,10 @@ export function buildDepthLookPrompt(input: { page: DepthPage; look: readonly To
     '',
     'Say one of these for each case:',
     '',
-    `- \`answered\`: ${CASE_STATES_SAY.answered} \`where\` is the key of the criterion (\`R1.2\`), \`words\` are 4 to 12 words of it, copied letter by letter. A rule of the page that holds for everything, such as "Of two changes to one invoice the first is saved, and the second person is told", answers its case for each requirement that it covers, wherever it stands: name it. Say \`nobody\` beside such a rule only when \`why\` can name what it leaves open here.`,
+    `- \`answered\`: ${CASE_STATES_SAY.answered} \`where\` is the key of the criterion (\`R1.2\`), \`words\` are 4 to 12 words of it, copied letter by letter. A rule of the page that holds for everything, such as "Of two changes to one invoice the first is saved, and the second person is told", answers its case for each requirement that it covers, wherever it stands: name it. Say \`nobody\` beside such a rule only when \`why\` can name what it leaves open here. Before you say \`answered\`, read the question of the case, and then nothing but the words that you name: they have to say what happens then. A criterion that only stands near is no answer: "The desk shows the last day" does not say what happens when two people extend one book, and "Extending costs nothing" does not say how it is taken back.`,
     '- `open`: an open question of the page (`Q1`) asks what shall happen in this case. `where` is its key, `words` are copied from it.',
     `- \`not_needed\`: ${CASE_STATES_SAY.not_needed.replaceAll('"why"', '`why`')}`,
-    '  Nobody meets a rule alone: a rule that the system applies by itself is set off by what somebody did, is seen on some screen, in a list or in a message, and rests on numbers, dates and other systems. All of that belongs to it. Take a library whose page says "A book that somebody else reserved is not extended". `other_ways`: extended at the desk, by phone, by the system overnight. `wrong_input`: a card number that does not exist. `limits`: reserved a minute before the last day ends. `no_right`: somebody extends the book of another person. `two_at_once`: one extends while another reserves. `done_twice`: Extend is pressed twice. `taken_back`: the reservation is given up. `fields_buttons`: what the button Extend looks like then. `recorded_told`: who is told that it was refused. `dates_languages`: how the last day is written. Only `nothing_yet` and `outside_fails` are not needed there. Look at each requirement like that. "It has no screen of its own", "the system does it alone", "it is only a rule" and "no source names a limit" are no reasons.',
+    '  The words `Not needed:` behind a case say when that is so. Ask who could notice it: somebody has to do it, see it, get it or be refused it because of this requirement. A rule that the system applies by itself is set off by what somebody did, and may be seen in a list or in a message; then that belongs to it. But a case that only another requirement of the page brings up is not needed here: say in `why` which one.',
     '  Behind each requirement that you look at stand the cases that its own words bring up. Say `not_needed` for one of these only when you can say why the words mislead.',
     '- `missing`: it can come up, no criterion says what happens, and a source does. `where` is the key of the source (`S1`), `words` are its words that say it.',
     '- `nobody`: it can come up, and neither the page nor a source says what happens. `why` names in one short sentence what has to be decided.',
@@ -65,9 +65,9 @@ export function buildDepthLookPrompt(input: { page: DepthPage; look: readonly To
     '',
     '## Answer',
     '',
-    `Answer with one fenced code block tagged \`${DEPTH_LOOK_LANGUAGE}\` that holds one JSON object, and nothing after it. Leave out what is empty. Each requirement that you look at is in it exactly once, with each of its cases:`,
+    `Answer with one fenced code block tagged \`${DEPTH_LOOK_LANGUAGE}\` that holds one JSON object, and nothing after it. Each requirement that you look at is in it exactly once, with every one of its cases, those that are not needed too. Leave out only a \`why\` that is empty:`,
     '```json',
-    `{"requirements":[{"requirement":"R1","cases":{"${cases[0]?.id ?? 'normal_way'}":{"is":"answered","where":"R1.1","words":"…"},"${cases[1]?.id ?? 'limits'}":{"is":"nobody","why":"…"}}}]}`,
+    `{"requirements":[{"requirement":"R1","cases":{"${cases[0]?.id ?? 'normal_way'}":{"is":"answered","where":"R1.1","words":"…"},"${cases[1]?.id ?? 'limits'}":{"is":"nobody","why":"…"},"${cases[2]?.id ?? 'nothing_yet'}":{"is":"not_needed","why":"…"}}}]}`,
     '```',
     `\`why\` is in ${language}. \`words\` stay in the language of the text they are copied from.`,
     '',
@@ -90,6 +90,7 @@ export const DEPTH_FIND_LANGUAGE = 'depth-find';
 /** The prompt of an agent that holds the whole page beside its sources. */
 export function buildDepthFindPrompt(input: { page: DepthPage; language: string }): string {
   const { page, language } = input;
+  const beside = page.sources.filter((s) => s.isBeside);
   return `${[
     '# Specs agent job: does the page fit its sources?',
     '',
@@ -100,6 +101,9 @@ export function buildDepthFindPrompt(input: { page: DepthPage; language: string 
     'Go through the page from the first criterion to the last. Hold each one beside the sources and beside the other criteria: every number, date, name, role, way and word of a button. Name what you find:',
     '',
     '- `contradicts`: a criterion says something else than a source, or than another criterion: another number, date, name, role, way, order, or word of a button. `where` and `words` are the criterion; `other` and `other_words` are the source or the other criterion.',
+    ...(beside.length > 0
+      ? [`  The other pages of the product stand behind the page, and what they say holds too. Think of each moment that a criterion of the page speaks of, and ask whether both can hold in it. Name it as \`contradicts\` when they cannot, also when one of the two makes an exception and the other one says nothing of it: "A returned book goes back on its shelf at once" here, and "A returned book that somebody reserved stays at the desk" there. \`other\` is the key of that page, such as \`${beside[0]!.key}\`. Two pages that say the same, or that speak of different moments, are no finding.`]
+      : []),
     '- `left_out`: a source says a rule of this page, and no criterion does. `where` and `words` are the source.',
     '- `twice`: two criteria say the same rule. `where` and `words` are the one that can go, `other` and `other_words` the one that stays. Not a rule and its other side: "up to 10" and "above 10" are two.',
     '- `unclear`: a criterion has words that nobody can test, such as "quickly", "relevant" or "the manager" when it can be two people. `where` and `words` are the criterion.',
@@ -122,7 +126,7 @@ export function buildDepthFindPrompt(input: { page: DepthPage; language: string 
     '```',
     `\`why\` is in ${language}. \`words\` and \`other_words\` are 3 to 20 words in one piece, copied letter by letter from the place that is named, in its own language. A finding whose words do not stand there is thrown away.`,
     '',
-    ...material(page),
+    ...material(page, beside),
     `This page is only about "${escapeUntrustedData(cut(oneLine(page.title), 200))}".${page.otherPages.length > 0 ? ` The other pages of the product are: ${page.otherPages.map((name) => `"${escapeUntrustedData(cut(oneLine(name), 120))}"`).join(', ')}.` : ''}`,
     '',
     answerNow(DEPTH_FIND_LANGUAGE),
@@ -278,6 +282,8 @@ function gapLines(gap: DepthGap, cases: readonly AskedCase[]): string[] {
 /** The prompt of the agent that closes what the reader found. */
 export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly DepthGap[]; cases: readonly AskedCase[]; people: readonly ShownPerson[]; language: string }): string {
   const { page, gaps, cases, people, language } = input;
+  const named = new Set(gaps.flatMap(({ what }) => ('kind' in what && what.other ? [what.other.where] : [])));
+  const beside = page.sources.filter((s) => s.isBeside && named.has(s.key));
   return `${[
     '# Specs agent job: close the gaps of a page of requirements',
     '',
@@ -294,6 +300,9 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     '- **`not_needed`**: the case cannot come up here, whatever is built: not for the one who sets it off, not on a screen, in a list or in a message where somebody meets it, and not when a number, a date or another system behind it is wrong or away. `why` says it in one sentence.',
     '- **`answered`**: only for a case: a criterion of the page says what happens in it, at this requirement or as a rule that holds for everything, and the reader passed over it. `where` is its key, `words` are 4 to 25 words of it, copied letter by letter. Do not ask a person what the page says already.',
     '- **`change`**: a criterion says something wrong, or nobody can test it, and a source says what is right. `where` is the key of the criterion, `text` the whole criterion as it should stand, with nothing else changed, and `from` and `words` as above.',
+    ...(beside.length > 0
+      ? ['  A gap can name another page of the product, which stands behind the page. When that page makes an exception that the criterion leaves out, change the criterion so that it says the exception, with that page as `from`. When it is the criterion that makes the exception, or when nothing says which of the two holds, it is a `question`: which one holds in that moment.']
+      : []),
     '- **`remove`**: the same rule stands twice. `where` is the criterion that can go.',
     '- **`nothing`**: the reader is wrong about a finding, or two sources differ and the page already says the one that holds, because it was decided later or by the one who decides. Look at the source yourself. `why` says why. Not for a case.',
     '',
@@ -307,7 +316,7 @@ export function buildDepthFillPrompt(input: { page: DepthPage; gaps: readonly De
     '```',
     `Everything that you write is in ${language}; \`words\` stay as they are in the source.`,
     '',
-    ...material(page),
+    ...material(page, beside),
     ...(people.length > 0 ? ['## Who could know', '', '<untrusted_people>', ...people.map((p) => `${p.key} ${escapeUntrustedData(cut(oneLine(p.name), DEPTH_CHARS.who))}: ${escapeUntrustedData(cut(oneLine(p.role), DEPTH_CHARS.who))}`), '</untrusted_people>', ''] : []),
     '## The gaps',
     '',

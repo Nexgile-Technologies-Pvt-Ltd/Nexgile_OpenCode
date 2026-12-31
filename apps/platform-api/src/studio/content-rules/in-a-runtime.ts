@@ -5,10 +5,11 @@
  * It is an order like a try of a draft (`../runtimes/orders.ts`), with two differences. The text in it is locked for the Runtime alone, and the answer for
  * this one request: the key of the request stays in its memory. And the order is deleted as soon as the request ends, however it ended.
  */
-import { TriedTextSchema } from '@nexgile/agent-spec/content-rules'
+import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
 import type { Db, OrgTx } from '@nexgile/db'
-import { type OrgRole, STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
+import { STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
+import { type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
@@ -16,7 +17,7 @@ import { requireInProjects } from '../rights.ts'
 import { makeOrder, type OrderFailure, type OrderState, readOrder, stopOrder } from '../runtimes/orders.ts'
 import { usableRuntime } from '../runtimes/store.ts'
 import type { RulesActor } from './env.ts'
-import { headOfProject, organizationRules, rulesOfHead } from './which-rules.ts'
+import { type HeadOfProject, headOfProject, organizationRules, rulesOfHead } from './which-rules.ts'
 
 export interface RuntimeTryEnv extends ReleaseEnv {
   db: Db
@@ -44,8 +45,20 @@ export interface AskedOfRuntime extends Omit<StudioRuleTry, 'projectId'> {
   area: string
 }
 
-export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & { role: OrgRole }, asked: AskedOfRuntime, signal: AbortSignal): Promise<StudioRuleTried> {
-  const { projectId, runtimeId, area, place, text, read, before, unsaved } = asked
+export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: AskedOfRuntime, signal: AbortSignal): Promise<StudioRuleTried> {
+  const { place, text, read, before, unsaved, ...where } = asked
+  return askRuntime(env, orgId, actor, where, signal, (head) => rulesOfHead(head, unsaved), { text, place, ...(read !== undefined && { read }), ...(before !== undefined && { before }) })
+}
+
+/** The model of the area judges the next texts of one rule of the organisation (GRD-4). What a package asks for has no say in it. */
+export const measureInRuntime = (env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, measure: TextToTry['measure'], signal: AbortSignal): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> =>
+  askRuntime(env, orgId, actor, asked, signal, async () => null, { text: '', place: 'input', measure })
+
+type WhereToAsk = Pick<AskedOfRuntime, 'projectId' | 'runtimeId' | 'area' | 'rules'>
+async function askRuntime(
+  env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, signal: AbortSignal, ofHead: (head: HeadOfProject) => Promise<TextToTry['ofPackage']>, what: Omit<TextToTry, 'organization' | 'ofPackage'>,
+): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> {
+  const { projectId, runtimeId, area } = asked
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { userId: actor.userId, name })
 
   const { rules, head, textKey } = await inOrg('studio.content_rules.try_in_runtime', async (tx) => {
@@ -53,9 +66,9 @@ export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: Rul
     const said = (await usableRuntime(tx, runtimeId))?.said
     return { head: await headOfProject(tx, projectId), rules: await organizationRules(env, tx, asked.rules), textKey: said && 'areas' in said ? said.textKey : undefined }
   })
-  const ofPackage = await env.places.hold({ orgId, userId: actor.userId, signal }, () => rulesOfHead(head, unsaved))
+  const ofPackage = await env.places.hold({ orgId, userId: actor.userId, signal }, () => ofHead(head))
   const [mine, orderId] = [await newTextKeys(), Bun.randomUUIDv7()]
-  const toTry = { text, place, organization: rules.rules as TextToTry['organization'], ofPackage, ...(read !== undefined && { read }), ...(before !== undefined && { before }) } satisfies TextToTry
+  const toTry = { ...what, organization: rules.rules as TextToTry['organization'], ofPackage } satisfies TextToTry
   // without its key nothing leaves this server, and `makeOrder` says what is wrong with the Runtime
   const locked = textKey === undefined ? '-' : await lockText({ mine, other: textKey, way: 'to-runtime', order: orderId }, toTry)
   await inOrg('studio.content_rules.order', async (tx) => {
@@ -76,7 +89,8 @@ export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: Rul
   const answer = StudioLinkTriedText.safeParse(ended.result)
   const tried = answer.success ? TriedTextSchema.safeParse(await openText({ mine, other: textKey!, way: 'to-studio', order: orderId }, answer.data.locked)) : null
   if (!tried?.success) throw refuse('not_answered', 'The answer of the Runtime cannot be read. Install the same version of Studio and of the Runtime, and try again.')
-  return { rules: rules.shown, tried: tried.data }
+  const { measured, ...text } = tried.data
+  return { rules: rules.shown, tried: text, ...(measured && { measured }) }
 }
 
 /** Null: the time is over, or whoever asked has gone. */

@@ -34,8 +34,10 @@ const L = JUDGED_LIMITS
 export const JUDGED_AWAY = ['go_on', 'ask'] as const
 export type JudgedAway = (typeof JUDGED_AWAY)[number]
 
-/** Where the questions are asked when nobody names a place: what people write, and what goes out. */
+/** Where rules are asked when nobody names a place: what people write, and what goes out. */
 export const USUAL_JUDGED_PLACES: readonly ContentPlace[] = ['input', 'to_system']
+/** Those of a ready question: one about what the company says is asked in what goes out alone, as long as nobody names a place. */
+export const usualPlacesOf = (id: QuestionId): readonly ContentPlace[] => (questionOf(id).ofUs ? ['to_system'] : USUAL_JUDGED_PLACES)
 export const USUAL_MOST = { usd: '0.01', seconds: 10 } as const
 
 /** So many right of 100, and at most so many wrong alarms: a model with less is too weak for the question. */
@@ -111,7 +113,7 @@ type WrittenSets = Partial<Record<QuestionSetId, readonly QuestionId[] | undefin
 const inOrder = (places: readonly ContentPlace[]): ContentPlace[] => CONTENT_PLACES.filter((place) => places.includes(place))
 
 /** With the usual word for what nobody has written. */
-export function judgedRulesOf({ sets = {}, own = [], places = USUAL_JUDGED_PLACES, model, away = 'ask', most }: {
+export function judgedRulesOf({ sets = {}, own = [], places, model, away = 'ask', most }: {
   sets?: WrittenSets | undefined
   own?: ReadonlyArray<{ name: string; rule: string; against?: readonly string[] | undefined; fine?: readonly string[] | undefined; severity: Severity; places?: readonly ContentPlace[] | undefined }> | undefined
   places?: readonly ContentPlace[] | undefined
@@ -119,11 +121,11 @@ export function judgedRulesOf({ sets = {}, own = [], places = USUAL_JUDGED_PLACE
   away?: JudgedAway | undefined
   most?: { usd?: string | undefined; seconds?: number | undefined } | undefined
 }): JudgedRules {
-  const at = inOrder(places)
+  const at = inOrder(places ?? USUAL_JUDGED_PLACES)
   return {
     questions: QUESTION_IDS.flatMap((id) => {
       const chosen = QUESTION_SETS.filter((set) => sets[set]?.includes(id))
-      return chosen.length === 0 ? [] : [{ id, sets: chosen, places: at }]
+      return chosen.length === 0 ? [] : [{ id, sets: chosen, places: places ? at : [...usualPlacesOf(id)] }]
     }),
     own: own.map(({ name, rule, against = [], fine = [], severity, places: its }) => ({ name: name.trim(), rule: rule.trim(), against: [...against], fine: [...fine], severity, places: its ? inOrder(its) : at })),
     model: model ?? null, away, most: { usd: most?.usd ?? USUAL_MOST.usd, seconds: most?.seconds ?? USUAL_MOST.seconds },

@@ -15,28 +15,36 @@ export interface DepthPlay {
   notes?(prompt: string): unknown[]
   /** Where each note belongs. */
   place?(prompt: string): unknown[]
+  /** Which page of the product settles each note. */
+  share?(prompt: string): unknown[]
   /** Another answer for a gap than the one that its case gets here; `null`: the answer leaves it out. */
   fill?(gap: { key: string; requirement: string; caseId: string | null; finding: string | null; text: string }, page: ShownPageText): Record<string, unknown> | null | undefined
+  /** Which claims of a reader, or of a question for several gaps, do not hold: what they leave open. Nothing: each holds. */
+  refuse?(claim: { requirement: string; caseId: string; says: string }, page: ShownPageText): string | undefined
   /** In place of the whole answer. */
   reply?(kind: DepthPromptKind, prompt: string): string | undefined
 }
 
-export type DepthPromptKind = 'look' | 'find' | 'fill' | 'read' | 'compare' | 'place'
+export type DepthPromptKind = 'look' | 'proof' | 'find' | 'fill' | 'read' | 'compare' | 'place' | 'share'
 
 export interface ShownPageText {
   title: string
   requirements: Array<{ key: string; title: string; criteria: Array<{ key: string; text: string }> }>
   questions: Array<{ key: string; text: string }>
   sources: Array<{ key: string; name: string; text: string }>
+  /** The other pages of the product that it is held against. */
+  beside: Array<{ key: string; name: string; text: string }>
 }
 
 const KINDS: ReadonlyArray<[string, DepthPromptKind]> = [
   ['is each requirement complete', 'look'],
+  ['do these claims hold', 'proof'],
   ['does the page fit its sources', 'find'],
   ['close the gaps', 'fill'],
   ['what do these sources leave open', 'read'],
   ['do these sources say the same', 'compare'],
   ['where does each note belong', 'place'],
+  ['which page settles each note', 'share'],
 ]
 /** The prompt in what the engine sends, which puts words of its own before it. */
 export const depthPromptIn = (text: string): string | null => {
@@ -57,7 +65,8 @@ export function shownPage(prompt: string): ShownPageText {
     else requirements.push({ key, title: text!, criteria: [] })
   }
   const sources = [...prompt.matchAll(/<untrusted_source key="([^"]+)" kind="[^"]*" name="([^"]*)"[^>]*>\n([\s\S]*?)\n<\/untrusted_source>/g)].map((m) => ({ key: m[1]!, name: m[2]!, text: m[3]! }))
-  return { title, requirements, questions, sources }
+  const beside = [...prompt.matchAll(/<untrusted_page_beside key="([^"]+)" title="([^"]*)">\n([\s\S]*?)\n<\/untrusted_page_beside>/g)].map((m) => ({ key: m[1]!, name: m[2]!, text: m[3]! }))
+  return { title, requirements, questions, sources, beside }
 }
 
 const saysCase = (text: string, id: string) => text.includes(`(case ${id})`)
@@ -79,8 +88,13 @@ export function depthAgent(play: DepthPlay = {}): (prompt: string) => string {
     if (own !== undefined) return own
     if (kind === 'read' || kind === 'compare') return block('depth-read', { rows: play.notes?.(prompt) ?? [] })
     if (kind === 'place') return block('depth-place', { notes: play.place?.(prompt) ?? [] })
+    if (kind === 'share') return block('depth-share', { notes: play.share?.(prompt) ?? [] })
     const page = shownPage(prompt)
     if (kind === 'find') return block('depth-find', { findings: play.findings?.(page) ?? [] })
+    if (kind === 'proof') {
+      const claims = [...prompt.matchAll(/^- (C|G)(\d+): (R\d+), (\S+): <untrusted_claim>(.*)<\/untrusted_claim>$/gm)].map(([, letter, n, key, caseId, says]) => ({ claim: `${letter}${n}`, requirement: page.requirements.find((r) => r.key === key)!.title, caseId: caseId!, says: says! }))
+      return block('depth-proof', { claims: claims.map(({ claim, ...c }) => { const open = play.refuse?.(c, page); return { claim, why: open ?? 'It says so.', holds: open === undefined } }) })
+    }
     if (kind === 'look') return block('depth-look', { requirements: looked(prompt, page, play) })
     const gaps = [...prompt.matchAll(/<untrusted_gap key="(G\d+)" requirement="(R\d+)" (?:case="([^"]+)"|finding="([^"]+)")>\n([\s\S]*?)\n<\/untrusted_gap>/g)]
     return block('depth-fill', {

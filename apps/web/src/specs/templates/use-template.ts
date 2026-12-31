@@ -6,7 +6,7 @@
  * nothing. Somebody else's save meanwhile is said, and the text typed here stays until it is saved or discarded.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FEATURE_TEMPLATE_MAX_BYTES, MAX_TEMPLATE_BYTES, WORK_ITEM_LIMITS, type SpecProjectDetail, type TemplateDetail, type TemplateSummary, type TemplateTypeName } from '@nexgile/platform-client'
+import { FEATURE_TEMPLATE_MAX_BYTES, MAX_TEMPLATE_BYTES, memberAllows, type MemberStanding, type SpecProjectDetail, type TemplateDetail, type TemplateSummary, type TemplateTypeName, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
@@ -30,8 +30,8 @@ export function templateLimit(type: TemplateTypeName): number {
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
 
 /** Whether the person may change the templates of a scope: project admins and owners, organisation owners and admins. */
-export function canEditTemplates(scope: TemplateScope, org: Pick<CurrentOrg, 'role'>, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
-  return scope === 'org' ? org.role === 'owner' || org.role === 'admin' : projectAllows(project, 'project.manage')
+export function canEditTemplates(scope: TemplateScope, org: MemberStanding, project: Pick<SpecProjectDetail, 'allowed'>): boolean {
+  return scope === 'org' ? memberAllows(org, 'specs.manage') : projectAllows(project, 'project.manage')
 }
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: SpecsProblem }

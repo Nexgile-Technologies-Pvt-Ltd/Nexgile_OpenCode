@@ -156,7 +156,7 @@ How our drafts compare with an open library and with a coding agent, on a compan
 
 ## Drafts from a service
 
-The OpenAPI file of a service gives objects, reads and actions, each with its guesses, questions and warnings: [drafts-from-openapi.md](drafts-from-openapi.md).
+The OpenAPI file of a service gives objects, reads and actions, each with its guesses, questions and warnings: [drafts-from-openapi.md](drafts-from-openapi.md). Where the file says too little for an agent to choose by, a model proposes [better texts](tool-texts.md).
 
 ## Drafts from written procedures
 

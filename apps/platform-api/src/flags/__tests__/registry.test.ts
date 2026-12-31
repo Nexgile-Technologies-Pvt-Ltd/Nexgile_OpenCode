@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -34,9 +34,13 @@ describe('the registry', () => {
       ['cloud.weakness_search', false, '2027-06-27'],
       // MCH-3: environments that are built ahead, off until the owner turns it on
       ['cloud.environments', false, '2027-06-27'],
+      // MCH-5: Docker in a workspace, off until the owner turns it on
+      ['cloud.containers', false, '2027-06-28'],
       ['cloud.start_outside', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
+      // DOR-7: off until its steps on #2294 are done
+      ['cloud.ticket_agents', false, '2027-06-28'],
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
@@ -55,6 +59,8 @@ describe('the registry', () => {
       ['cloud.own_roles', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
+      // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.handoff', false, '2027-06-25'],
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
@@ -62,6 +68,8 @@ describe('the registry', () => {
       ['cloud.data_agent', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
+      // PRQ-4: the list and the page of pull requests, off until the owner turns it on
+      ['cloud.pull_request_page', false, '2027-06-28'],
       // MCH-1: threads on machines of their own, off until the owner turns it on
       ['cloud.thread_machines', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
@@ -916,7 +924,7 @@ describe('the registry', () => {
     const ofAccess = STUDIO_ROUTE_IDS.filter((id) => /^studio\.(access|groups|locks|units)\./.test(id))
     expect(ofAccess.length).toBeGreaterThan(10)
     expect(STUDIO_ROUTE_IDS.filter((id) => routes.get(id)?.includes('studio.gaps.org'))).toEqual(ofAccess)
-    for (const id of ['audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
+    for (const id of ['orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'audit.overview', 'audit.overview.file', 'audit.look', 'audit.look.see', 'audit.look.unsee', 'audit.seal', 'audit.seal.prove']) expect(routes.get(id)).toEqual(['studio.gaps.org'])
     expect([...routes.keys()].filter((id) => !id.startsWith('specs.') && !id.startsWith('studio.')).sort()).toEqual([
       'ai.cowork',
       'ai.cowork.models',
@@ -940,6 +948,13 @@ describe('the registry', () => {
       'budgets.mine',
       'budgets.people',
       'budgets.update',
+      // CLI-5: a chat that goes on in the cloud (what is on its way can be thrown away while it is off)
+      'chatMoves.ask',
+      'chatMoves.begin',
+      'chatMoves.finish',
+      'chatMoves.get',
+      'chatMoves.part',
+      'chatMoves.targets',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',
@@ -1008,9 +1023,11 @@ describe('the registry', () => {
       'network.systems.list',
       'network.systems.setAccess',
       'network.systems.uses',
+      'orgs.containers.get',
+      'orgs.containers.set',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
-      'orgs.push.get',
+      'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
       'orgs.push.set',
       'orgs.pushMessages.answer',
       // CTL-7
@@ -1031,6 +1048,19 @@ describe('the registry', () => {
       'previews.rules',
       'previews.saveRules',
       'previews.update',
+      // PRQ-4: the list and the page of pull requests
+      'pullRequests.commits',
+      'pullRequests.differences',
+      'pullRequests.explain',
+      'pullRequests.explanation',
+      'pullRequests.files',
+      'pullRequests.find',
+      'pullRequests.get',
+      'pullRequests.list',
+      'pullRequests.look',
+      'pullRequests.picture',
+      'pullRequests.readFiles',
+      'pullRequests.search',
       // PRQ-1: the automatic review of pull requests
       'reviews.again',
       'reviews.findings.fix',
@@ -1067,6 +1097,11 @@ describe('the registry', () => {
       'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
       // MCH-1: a machine of its own for a thread; what stops, keeps and deletes one is not behind it
       'threadMachines.start',
+      'ticketStarts.list',
+      'ticketStarts.read',
+      'ticketStarts.update',
+      'ticketStarts.updateWriting',
+      'usage.containers',
       // WIS-3: the wiki of a repository
       'wiki.delete',
       'wiki.get',
@@ -1088,6 +1123,11 @@ describe('the registry', () => {
       'workspaces.places',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
+      'containers:add-packages': 'cloud.containers',
+      'containers:remove-packages': 'cloud.containers',
+      'containers:reset': 'cloud.containers',
+      'containers:reset-packages': 'cloud.containers',
+      'containers:set-on': 'cloud.containers',
       'screen:copy': 'cloud.desktop_screen',
       'screen:input': 'cloud.desktop_screen',
       'screen:set-size': 'cloud.desktop_screen',

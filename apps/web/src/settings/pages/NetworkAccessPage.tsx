@@ -47,7 +47,7 @@ import { PrivateNetworkCard } from './PrivateNetworkCard'
 export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const controls = networkControls(org.role)
+  const controls = networkControls(org)
   const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)

@@ -72,8 +72,8 @@ export async function roomForFiles(tx: OrgTx, objects: Pick<ObjectsService, 'ass
   if (bytes > 0) await objects.assertRoom(tx, bytes)
 }
 
-/** Stores the files of these documents once more. Not in a transaction of the caller's: it opens its own. */
-export async function storeFilesAgain(env: CopyFilesEnv, by: { orgId: string; userId: string }, projectId: string, texts: readonly TextOfDocument[]): Promise<CopiedFiles> {
+/** Stores the files of these documents once more. Not in a transaction of the caller's: it opens its own. `onStored` after each of them. */
+export async function storeFilesAgain(env: CopyFilesEnv, by: { orgId: string; userId: string }, projectId: string, texts: readonly TextOfDocument[], onStored?: () => Promise<void>): Promise<CopiedFiles> {
   const files = await env.db.withOrg(by.orgId, (tx) => filesOf(tx, projectId, texts), { userId: by.userId, name: 'specs.project_copy.files' })
   const waiting = [...wanted(by.orgId, texts, files)]
   const stored = new Map<string, StoredFile[]>()
@@ -85,6 +85,7 @@ export async function storeFilesAgain(env: CopyFilesEnv, by: { orgId: string; us
         const id = Bun.randomUUIDv7()
         const object = await env.objects.putFromServer({ orgId: by.orgId, class: 'spec_attachment', fileName: file.name, contentType: file.contentType, body: await env.objects.read(by.orgId, file.objectId), createdBy: by.userId, ownerRef: `spec_attachment:${id}` })
         stored.set(documentId, [...(stored.get(documentId) ?? []), { id, sourceId: file.id, objectId: object.id }])
+        await onStored?.()
       } catch (error) {
         failed ??= { error }
       }

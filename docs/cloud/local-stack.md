@@ -328,6 +328,8 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4166 | made-up website of the agent stack (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_WEBSITE_PORT` |
 | 4172 | made-up document systems of the agent stack, behind a proxy (only `bun run agents:dev --features=knowledge`) | `NEXGILE_DEV_DOCUMENT_COMPANY_PORT` |
 | 4173 | made-up memory services of the agent stack, behind a proxy (only `bun run agents:dev --features=memory`) | `NEXGILE_DEV_MEMORIES_PORT` |
+| 4174 | made-up Git server of the agent stack (only `bun run agents:dev --boxes` with `--features=web,workbench,connections`) | `NEXGILE_DEV_GIT_HOST_PORT` |
+| 4175 | made-up makers of models of the agent stack, behind a proxy (only `bun run agents:dev --features=models`) | `NEXGILE_DEV_MODEL_MAKERS_PORT` |
 | 4180 | made-up indexes of the agent stack, with the five ports after it (only `bun run agents:dev --features=knowledge` with `outside_index` or `knowledge_facts`: the made-up Neo4j also has the machines and halls of a plant, for the facts of a knowledge base) | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
@@ -930,6 +932,23 @@ gitlab fail -d '{"status":503,"times":3}'                          # the next th
 ```
 
 The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`--gitlab=fake`).
+
+## A made-up shop to ask
+
+[Databases that a chat can ask](data-connections.md) need a database. This makes one in the PostgreSQL of the stack: customers, orders, articles
+and one table that nobody should see, all made up. It prints the server, the database, an account that can only read, one that can write,
+and their password. Local platforms may ask databases on `127.0.0.1` (`PLATFORM_ALLOW_PRIVATE_DATA_HOSTS`), which no other platform does.
+
+```sh
+cd apps/platform-api
+shop="bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts"
+$shop make demo --tables 2000            # 2,000 empty tables more, to see the page with many
+$shop sql demo "alter table sales.customers rename column email to mail_address"
+$shop questions <id of the connection> 2000
+$shop drop demo
+```
+
+Connect it under Settings, Databases as PostgreSQL, with **Without encryption** under More settings.
 
 ## Fake document systems
 

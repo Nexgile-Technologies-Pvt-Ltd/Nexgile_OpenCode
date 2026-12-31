@@ -101,14 +101,20 @@ describe('two that are alike', () => {
   test('an entry without its vector is compared by its words, and once more when it has one', async () => {
     await one.fill({}, ['Wants invoices as PDF by email, never on paper.'])
     await one.fill({ package: '', agent: '', field: '@customer' }, ['Please send the bills only electronically, the customer does not want them in the post.'], () => ({ withoutVector: true }))
+    // one that is over is left to nobody
+    await one.fill({ subject: 'C-9' }, ['Is on holiday.'], () => ({ withoutVector: true, until: new Date(NIGHT + DAY_MS / 24) }))
     await night()
     expect(await found('same')).toEqual([])
+    // the page says so, and where only words are compared there is nothing to wait for
+    one.w.clock.at = NIGHT + DAY_MS / 12
+    expect([(await one.repairs().now('finance')).notRead, (await one.repairs({ model: null }).now('finance')).notRead]).toEqual([1, 0])
     const { vectorOfSet } = await import('./alike-vectors.ts')
     const { addMemoryVectors } = await import('../../store/index.ts')
     const [row] = await one.owner`select memory_id from agent_memory_state where package = ''` as [{ memory_id: string }]
     await one.inFinance((tx) => addMemoryVectors(tx, 'on-this-machine@1:128', [{ memory: row.memory_id, number: 1, version: 1, vector: vectorOfSet('Please send the bills only electronically, the customer does not want them in the post.') }]))
     await night()
     expect(await found('same')).toHaveLength(1)
+    expect((await one.repairs().now('finance')).notRead).toBe(0)
   })
 
   test('what two agents remember may be the same, and may not contradict each other. Of a customer with another number nothing is compared', async () => {

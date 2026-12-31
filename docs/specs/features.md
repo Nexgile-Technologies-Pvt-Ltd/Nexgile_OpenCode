@@ -754,13 +754,16 @@ before you approve it when what it proposes does not all fit ([recovery-runs.md]
 
 Two buttons stand beside it:
 
-- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote in them, their
+- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote a word of their own in them, their
   feature was retired or deleted (designs), the code that they name is gone, another one has the same title, or nobody changed them for
   a year. Nothing is done there. Open each one and decide.
 - **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
   copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
-  features can press **Delete them here**. What was deleted can be restored for 30 days. Specs, work items and their history stay in the first
-  project. Whoever closes the dialog in between has both, and loses nothing.
+  features can press **Delete them here**. What was deleted can be restored for 30 days. With `specs.full_depth` the one design of a
+  feature is deleted and restored with it; the dialog says so when the designs were not copied. Specs, work items and their history
+  stay in the first project. Whoever closes the dialog in between has both, and loses nothing. If the copy stops in the middle, nothing
+  can be deleted here: the home of the new project offers **Copy the rest**, and once everything is there the dialog offers **Delete
+  them here** too.
 
 In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
 the search stands above the tree from the start.

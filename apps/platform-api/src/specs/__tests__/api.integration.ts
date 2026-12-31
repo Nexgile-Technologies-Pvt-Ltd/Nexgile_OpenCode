@@ -544,6 +544,10 @@ interface RouteCase {
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
+/** #2408: the project as a copy (of itself) that stopped before its labels. */
+const aStoppedCopy = (projectId: string) =>
+  w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status, failed_part, error) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${projectId}, '{product,labels}', '{product}', 'failed', 'labels', 'interrupted') on conflict do nothing`
+
 const MATRIX: Record<string, RouteCase> = {
   'specs.projects.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-projects?limit=100`) },
   'specs.projects.create': {
@@ -599,6 +603,25 @@ const MATRIX: Record<string, RouteCase> = {
       // the shared scene stands for a project made as a copy (of itself)
       await w.t.admin`insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, done, status) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${s.projectId}, '{labels}', '{labels}', 'done') on conflict do nothing`
       return api(who, 'GET', `${org()}/spec-projects/${s.projectId}/copy`)
+    },
+  },
+  // #2408: the parts that are not there yet, and "keep it as it is" (more of both: src/specs/__tests__/project-copy-rest.integration.ts)
+  'specs.projects.copyRest': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'POST', `${org()}/spec-projects/${s.projectId}/copy/rest`)
+    },
+  },
+  'specs.projects.keepCopy': {
+    action: 'project.delete',
+    ok: 200,
+    fresh: {},
+    call: async (s, who) => {
+      await aStoppedCopy(s.projectId)
+      return api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/copy/rest`)
     },
   },
   'specs.projects.listArchived': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/archived-spec-projects?limit=100`) },
@@ -2021,7 +2044,9 @@ describe('the permission matrix over HTTP', () => {
       const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
       const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
       if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
-      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      // #2408: whoever may archive it may finish a copy that stopped, but nothing comes into a project that is read only
+      const comesIn = ['specs.projects.copyRest', 'specs.projects.keepCopy'].includes(id)
+      const want = comesIn || (writes && !kept.includes(id)) ? 403 : expectedStatus(route, 'owner')
       const before = want >= 400 ? await count('spec_activity', {}) : 0
       const answer = await route.call(s, P.owner)
       if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)

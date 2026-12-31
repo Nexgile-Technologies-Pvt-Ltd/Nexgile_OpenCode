@@ -1,6 +1,6 @@
 /** The normal way of a search, from the button to the list of findings (SCN-2). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { page, SearchWorld } from './search-world.ts'
+import { fenced, page, SearchWorld } from './search-world.ts'
 
 const s = new SearchWorld()
 beforeAll(async () => void (await s.start('search')), 60_000)
@@ -122,5 +122,52 @@ describe('what changed', () => {
     await s.begin()
     await s.settle()
     expect((await s.found()).map((f) => [f.path, f.state])).toEqual([['src/d.ts', 'not_a_problem'], ['src/a.ts', 'not_a_problem'], ['src/c.ts', 'new']])
+  })
+})
+
+describe('what agents answer', () => {
+  test('a key in the code is kept nowhere, also when each agent writes it out', async () => {
+    const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
+    await s.anew({ 'src/a.ts': page('a', 'WEAK sql_injection One').replace('  res.json(rows)', `  res.json(rows) // ${key}`), 'src/b.ts': page('b', 'LOOKS sql_injection Two', 'WEAK sql_injection Three'), 'src/c.ts': page('c', 'x'), ...Object.fromEntries(['d', 'e', 'f', 'g'].map((name) => [`${name}/routes.ts`, page(name, 'x', 'y')])) })
+    const say = (value: unknown): unknown =>
+      Array.isArray(value) ? value.map(say) : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, ['program', 'callers', 'what', 'why', 'look', 'title', 'proposal'].includes(name) ? `${String(one)} ${key}` : say(one)])) : value
+    s.script = (step, req) => {
+      const said = s.think(step, req) as Record<string, unknown>
+      return fenced(say({ ...said, ...(step === 'targets' ? { protections: [{ what: 'A check', file: 'src/a.ts', line: 1 }] } : step === 'follow' ? { notRead: [{ file: 'src/a.ts', why: 'too long' }] } : {}) }))
+    }
+    const id = await s.begin()
+    await s.settle()
+    s.script = () => undefined
+    expect((await s.call('GET', `/${id}`)).body).toMatchObject({ status: 'completed', counts: { holds: 2 }, picture: { program: 'A shop. AKIA…' } })
+    const kept = await s.w.t.admin`
+      select 'search' as at, to_jsonb(s)::text as row from code_searches s where id = ${id} union all select 'part ' || step, to_jsonb(p)::text from code_search_parts p where search_id = ${id}
+      union all select 'finding', to_jsonb(f)::text from security_findings f where org_id = ${s.A} union all select 'event', to_jsonb(e)::text from security_finding_events e where org_id = ${s.A}
+      union all select 'audit', to_jsonb(a)::text from audit_events a where org_id = ${s.A} union all select 'job', to_jsonb(j)::text from jobs j where org_id = ${s.A}`
+    expect(kept.length).toBeGreaterThan(10)
+    expect(kept.filter(({ row }: { row: string }) => row.includes(key)).map(({ at, row }: { at: string; row: string }) => `${at}: ${row.slice(Math.max(0, row.indexOf(key) - 120), row.indexOf(key))}`)).toEqual([])
+  })
+  test('a finding of which the second agent cannot tell, says nothing or gives no answer at all is not closed', async () => {
+    await s.anew(SHOP)
+    await s.begin()
+    await s.settle()
+    const open = await s.titles('new')
+    expect(open).toEqual(['Any order can be read', 'Any person can be changed'])
+    const answers: Array<[string, (said: { claims: unknown[]; known: Array<Record<string, unknown>> }) => unknown]> = [
+      ['unsure', (said) => fenced({ ...said, known: said.known.map((one) => ({ ...one, state: 'unsure', at: null })) })],
+      ['silent', (said) => fenced({ claims: said.claims, known: [] })],
+      ['a word that nobody asked for', (said) => fenced({ ...said, known: said.known.map((one) => ({ ...one, state: 'probably gone' })) })],
+      ['none', () => 'I cannot help with that.'],
+    ]
+    for (const [what, answer] of answers) {
+      s.git.push('main', { 'src/orders/routes.ts': `// ${what}\n${page('orders', 'bound now', 'LOOKS sql_injection The sum of the orders')}` })
+      s.script = (step, req) => (step === 'disprove' && req.prompt.includes('<untrusted_known_finding id=') ? (answer(s.think(step, req) as never) as string) : undefined)
+      const id = await s.begin()
+      await s.settle()
+      expect([what, (await s.call('GET', `/${id}`)).body.counts.gone, await s.titles('new')]).toEqual([what, 0, open])
+    }
+    s.script = () => undefined
+    const id = await s.begin()
+    await s.settle()
+    expect([(await s.call('GET', `/${id}`)).body.counts.gone, await s.titles('new')]).toEqual([1, open.slice(1)])
   })
 })

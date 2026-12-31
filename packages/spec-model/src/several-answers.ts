@@ -8,6 +8,7 @@
  *   (`withoutModelNames`). The place that a model gave to its own answer does not count (`joinJudgements`).
  * - **What is left** is written from all of them: what all say, where they differ and why, what none could say, and a recommendation. It is no
  *   vote: a single answer that a source proves goes before two that it does not.
+ * - **Little time.** Only the answers are thought about at length. The later steps note what they hold beside the sources in `looked`.
  *
  * The sources stand first and in the same form in every prompt, so that a provider's cache makes the later steps cheap. What people and other
  * models wrote stands in `<untrusted_…>` tags. Pure and browser-safe.
@@ -75,7 +76,10 @@ function shared({ question, before, open, sources, leftOut }: AskedQuestion): st
 }
 
 const LANGUAGE = 'Write in the language in which the question is asked, in short and plain sentences.';
-const CITE = 'Behind each statement that a source says stands its key in square brackets, such as [S2]. What no source says is your own view: say so in words ("nothing in the project says …") and never put a key behind it.';
+const CITE = 'Behind each statement that a source says stands its key in square brackets, such as [S2]. What no source says is your own view: say so in words ("nothing in the project says …") and never put a key behind it. Nobody who reads you knows the keys: inside a sentence call a page by its name, never by its key.';
+
+/** A model that has the time thinks before it writes; these steps have little, and it does so in the first field of its answer, which nobody reads. */
+const LOOKED = '`looked` is where you think before you decide.';
 
 // ── one answers alone ───────────────────────────────────────────────────────
 
@@ -234,9 +238,9 @@ export function buildJudgePrompt(asked: AskedQuestion, answers: readonly Pick<On
     '',
     '## Answer',
     '',
-    `Answer with one fenced code block tagged \`${JUDGE_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
+    `Answer with one fenced code block tagged \`${JUDGE_LANGUAGE}\` that holds one JSON object, and nothing after it. ${LOOKED} Go through the sources there, one after the other, before you give the places:`,
     '```json',
-    `{"places":{${numbers.map((n) => `"${n}":<its place, 1 to ${answers.length}>`).join(',')}},"why":"<why the first one is the best, in one or two sentences>","wrong":[{"answer":"<its number>","what":"<what is wrong or missing in it, in one sentence, with the key of the source that shows it>"}],"nobody":["<what the question needs and no answer says>"]}`,
+    `{"looked":["<a source, what it says about the question, and which answers hold to it: at most ten short lines>"],"places":{${numbers.map((n) => `"${n}":<its place, 1 to ${answers.length}>`).join(',')}},"why":"<why the first one is the best, in one or two sentences>","wrong":[{"answer":"<its number>","what":"<what is wrong or missing in it, in one sentence, with the key of the source that shows it>"}],"nobody":["<what the question needs and no answer says>"]}`,
     '```',
     `Name what is wrong in the best one too. ${LANGUAGE}`,
   ].join('\n')}\n`;
@@ -316,7 +320,8 @@ export interface JoinInput {
   judgements: readonly Judgement[];
 }
 
-export function buildResultPrompt(asked: AskedQuestion, { answers, judgements }: JoinInput): string {
+/** `thinksInAnswer`: for a model that has no time to think before it writes. */
+export function buildResultPrompt(asked: AskedQuestion, { answers, judgements }: JoinInput, { thinksInAnswer = false }: { thinksInAnswer?: boolean } = {}): string {
   const keys = answers.map((a) => a.key);
   return `${[
     ...shared(asked),
@@ -347,9 +352,9 @@ export function buildResultPrompt(asked: AskedQuestion, { answers, judgements }:
     '',
     '## Answer',
     '',
-    `Answer with one fenced code block tagged \`${RESULT_LANGUAGE}\` that holds one JSON object, and nothing after it. A list that is empty stays empty:`,
+    `Answer with one fenced code block tagged \`${RESULT_LANGUAGE}\` that holds one JSON object, and nothing after it. A list that is empty stays empty${thinksInAnswer ? `. ${LOOKED} Hold what the answers say beside the sources there` : ''}:`,
     '```json',
-    `{"recommendation":"…","agree":["…"],"differ":[{"about":"…","says":{${keys.map((k) => `"${k}":"…"`).join(',')}},"why":"…"}],"nobody":["…"],"risks":["…"],"lines":{${keys.map((k) => `"${k}":"…"`).join(',')}}}`,
+    `{${thinksInAnswer ? '"looked":["<a thing in which the answers differ or that a reader found, and what the sources say of it: at most ten short lines>"],' : ''}"recommendation":"…","agree":["…"],"differ":[{"about":"…","says":{${keys.map((k) => `"${k}":"…"`).join(',')}},"why":"…"}],"nobody":["…"],"risks":["…"],"lines":{${keys.map((k) => `"${k}":"…"`).join(',')}}}`,
     '```',
   ].join('\n')}\n`;
 }

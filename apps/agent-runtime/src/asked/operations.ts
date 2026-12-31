@@ -11,6 +11,7 @@ import {
 import type { TalkRefusal, TalkRefused } from '@nexgile/agent-runtime/conversations'
 import type { StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { isProgramKey } from '../http/caller.ts'
 import { overBudget } from '../http/errors.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
@@ -133,14 +134,14 @@ function refusedStart({ reason, message, fields, stop, say }: StartRefused, mean
 async function begin(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Promise<{ row: AskedTaskRow; isNew: boolean }> {
   const { runtime, offer, asker, request } = asking
   const { area, row: { address }, offered } = offer
-  const { trigger, openTo } = triggerFor(offer, asker)
-  const by = asker.person ? ({ kind: 'person', id: asker.person.id } as const) : ({ kind: 'api', id: asker.key.id } as const)
+  const { trigger, openTo, isTheirs } = triggerFor(offer, asker)
+  const by = asker.person && isTheirs ? ({ kind: 'person', id: asker.person.id } as const) : ({ kind: 'api', id: asker.key.id } as const)
   const meant = meantBy(message, offered.pkg.workflows[offered.id]!.input, { takesFiles: runtime.files.isOn(area) })
   const owner = ownerOf(asker, address)
   const task = { ...owner, contextId: message.contextId ?? Bun.randomUUIDv7(), messageId: message.messageId, conversationId: null, turnId: null, begunAt: runtime.clock.now() }
   return await withFiles(asking, meant.files, by, async (filesBeside) => {
     const result = await runtime.starts.start({
-      areaId: area, workflow: offered.id, package: offered.pkg.manifest.name, trigger: trigger.id, input: meant.input, headers: request.headers, by, inTheirName: asker.person !== null,
+      areaId: area, workflow: offered.id, package: offered.pkg.manifest.name, trigger: trigger.id, input: meant.input, headers: request.headers, by, inTheirName: isTheirs, ...(isTheirs && isProgramKey(asker.key) && { throughKey: asker.key.id }),
       // the same message of the same program, in the name of the same person, is the same request
       idempotencyKey: JSON.stringify(['a2a', address, asker.key.id, message.messageId]),
       ...(openTo && { openTo, seesOnlyOwn: true }), ...(filesBeside.length > 0 && { filesBeside }),
@@ -216,7 +217,7 @@ async function say(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Pro
   const context = { address, key: asker.key.id, personId: person.id, contextId }
   const roles = rolesOf(person, area)
   return await withFiles(asking, files, { kind: 'person', id: person.id }, async (filesBeside) => {
-    const common = { areaId: area, person: { id: person.id, roles }, text, ...(filesBeside.length > 0 && { files: filesBeside.map(({ id }) => id) }), headers: request.headers, key: JSON.stringify(['a2a', address, asker.key.id, message.messageId]) }
+    const common = { areaId: area, person: { id: person.id, roles }, text, ...(filesBeside.length > 0 && { files: filesBeside.map(({ id }) => id) }), headers: request.headers, key: JSON.stringify(['a2a', address, asker.key.id, message.messageId]), ...(isProgramKey(asker.key) && { throughKey: asker.key.id }) }
     const send = async (): Promise<Awaited<ReturnType<typeof conversations.send>>> => {
       const conversation = await store.inArea(area, (tx) => findContext(tx, context), 'a2a.context')
       const write = async (tx: AreaTx, { conversation: id, turn, runId }: { conversation: string; turn: number; runId: string }): Promise<void> => {

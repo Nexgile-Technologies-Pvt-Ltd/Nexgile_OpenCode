@@ -167,7 +167,7 @@ describe('whether a case has something to ask', () => {
     const sheet = new Map(answers.products.flatMap((p) => p.features.flatMap((f) => f.requirements.map((r) => [`${p.product} ${r.title}`, r.cases as string[]] as const))));
     expect(written).toHaveLength(sheet.size);
     const right = written.flatMap((r) => REQUIREMENT_CASE_IDS.map((id) => caseApplies(id, r) === sheet.get(`${r.product} ${r.title}`)!.includes(id)));
-    expect(right.filter(Boolean).length / right.length).toBeGreaterThan(0.775);
+    expect(right.filter(Boolean).length / right.length).toBeGreaterThan(0.778);
   });
 
   test('what only shows something changes nothing, also when its criteria speak of changes', () => {
@@ -178,6 +178,13 @@ describe('whether a case has something to ask', () => {
     const both: RequirementWords = { title: 'The right people approve, by amount', story: 'As the system, I want to ask for approvals by the amount', criteria: [] };
     expect(caseApplies('no_right', both) && caseApplies('two_at_once', both)).toBe(true);
     expect(caseApplies('no_right', { ...both, title: 'The stock is counted at night', story: 'As the system, I want to count the stock' })).toBe(false);
+  });
+
+  test('the WHEN of a criterion is no time, a day in it is one', () => {
+    const plain: RequirementWords = { title: 'Reject a request', story: 'As an approver, I want to reject a request', criteria: ['WHEN an approver rejects a request THE system SHALL ask for a reason', 'WHILE a request is open, WHEN it is rejected twice THE system SHALL keep the first reason'] };
+    expect(caseApplies('dates_languages', plain)).toBe(false);
+    expect(caseApplies('dates_languages', { ...plain, criteria: [...plain.criteria!, 'WHEN a day has passed THE system SHALL close it'] })).toBe(true);
+    expect(caseApplies('dates_languages', { ...plain, title: 'Say when a request was rejected' })).toBe(true);
   });
 
   test('a case of the project’s own always does', () => {

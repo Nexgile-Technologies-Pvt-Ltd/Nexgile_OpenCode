@@ -16,6 +16,7 @@ import { waitsSql } from '../../drift/differences/store.ts'
 import type { FlagKey } from '../../flags/registry.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { designWrittenAt } from '../design-behind.ts'
 import { factsBehind } from '../document-facts.ts'
 import { finishedSpecs, isBehind, isUnwritten, readDesign } from '../feature-designs/store.ts'
 import { canBeWalked } from '../review-walk/store.ts'
@@ -173,8 +174,7 @@ async function summaryBehind({ tx, projectId, ids, reader }: Question): Promise<
 
 /**
  * The design of a spec whose requirements were written again after it was, and after it was approved, unless they say now what they said
- * then. A design that was not written since migration 0502, or that came with its text (a copy, an import), has no `text_changed_at`: it was
- * written when the first version with its words was kept, or else when it was made.
+ * then. A design into which only a changed value was put is as old as it was before that (design-behind.ts).
  */
 async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[]> {
   const rows = await tx.named('specs.alerts.design_behind')<{ documentId: string; since: Date; revision: string; sourceId: string; sourceKind: 'requirements' | 'bugfix'; versionId: string | null }>`
@@ -183,9 +183,7 @@ async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[
     join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
     join spec_documents r on r.org_id = d.org_id and r.spec_id = s.id and r.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and r.deleted_at is null
     left join lateral (select max(a.created_at) as at from spec_phase_approvals a where a.org_id = d.org_id and a.spec_id = s.id and a.phase = 'design' and a.withdrawn_at is null) a on true
-    cross join lateral (
-      select coalesce(d.text_changed_at, (
-        select min(w.created_at) from spec_document_versions w where w.org_id = d.org_id and w.document_id = d.id and w.markdown_sha256 = d.markdown_sha256), d.created_at) as at) t
+    cross join lateral (select ${designWrittenAt(tx)} as at) t
     left join lateral (
       select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= greatest(t.at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.kind = 'design' and d.deleted_at is null and d.is_written

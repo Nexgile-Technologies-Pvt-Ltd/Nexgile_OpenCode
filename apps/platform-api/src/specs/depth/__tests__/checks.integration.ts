@@ -32,8 +32,9 @@ import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsC
 import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
 import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts'
+import { unlookedOfRun } from '../check-left.ts'
 import { startForAnswer } from '../check-start.ts'
-import { checksOfRun, READING_MS, takeCostOfRun, turnToRead, writeNotes } from '../check-store.ts'
+import { checksOfRun, keepShared, READING_MS, takeCostOfRun, turnToRead, turnToShare, writeNotes } from '../check-store.ts'
 import { DEPTH_WATCHER, registerDepthCheckJobs } from '../check-watch.ts'
 import { recordNamedCases } from '../../requirement-cases/record.ts'
 
@@ -337,6 +338,36 @@ describe('the pages of an answer', () => {
     expect(await comments(documentId)).toHaveLength(1)
   })
 
+  test('a criterion of another requirement of the page answers a case: the list names it, also when its requirement comes later or has another number', async () => {
+    const p = await newProject()
+    const elsewhere = (r: { title: string }, id: string, page: { requirements: Array<{ title: string; criteria: Array<{ key: string; text: string }> }> }) => {
+      const other = page.requirements.find((o) => o.title === 'Give a voucher back')?.criteria.find((x) => x.text.includes(`(case ${id})`))
+      return r.title === 'Redeem a voucher' && id !== 'normal_way' && ABOUT.includes(id) && other ? { is: 'answered', where: other.key, words: other.text } : undefined
+    }
+    play({ looks: elsewhere })
+    const back = requirement(2, 'Give a voucher back', FULL)
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, back))])
+    await settle()
+    expect((await chatOf(a)).depth).toMatchObject({ state: 'done', added: 0, questions: 0, missing: 0 })
+    const redeem = async (id: string) => Object.fromEntries((await cases(id)).find((r) => r.title === 'Redeem a voucher')!.cases.filter((s) => ABOUT.includes(s.caseId)).map((s) => [s.caseId, [s.state, ...s.criteria].join(' ')]))
+    const documentId = await takeOver(a)
+    expect(await redeem(documentId)).toEqual({ normal_way: 'answered 1.1', limits: 'answered 2.2', done_twice: 'answered 2.3' })
+    expect(await ofDocument(documentId)).toMatchObject({ gaps: 0, requirements: 2 })
+
+    // an agent suggests both on a page that has one already, and a person accepts them one after the other
+    const page = await newDocument(p.id, pageOf(requirement(1, 'Print a voucher', ABOUT.map((id) => says(id, 'print it')))))
+    for (const text of [VOUCHERS.replace('Requirement 1:', 'Requirement 2:'), back.replace('Requirement 2:', 'Requirement 3:')]) await adds(page, text)
+    const suggested = await suggestionsOf(page)
+    expect(suggested).toHaveLength(2)
+    await settle()
+    await decideSuggestion(env(), person(), A, suggested[0]!.id, 'accept')
+    await settle()
+    expect(await redeem(page)).toEqual({ normal_way: 'answered 2.1', limits: 'missing', done_twice: 'missing' })
+    await decideSuggestion(env(), person(), A, suggested[1]!.id, 'accept')
+    await settle()
+    expect(await redeem(page)).toEqual({ normal_way: 'answered 2.1', limits: 'answered 3.2', done_twice: 'answered 3.3' })
+  })
+
   test('a case that the two do not agree on is a question with what each of them says', async () => {
     const p = await newProject()
     play({
@@ -355,6 +386,22 @@ describe('the pages of an answer', () => {
     const [thread] = await comments(documentId)
     expect(thread!.flag!.says).toBe('Two agents do not agree. One says: Vouchers have no limit. The other one says: The handbook names one. handbook.md: "take at most 3 vouchers"')
     expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
+  })
+
+  test('WHL-4: a sentence that a person decided on the page keeps their words, and another one is corrected', async () => {
+    const [closed, open] = [says('normal_way', 'be closed on Sundays'), says('normal_way', 'be open on Sundays')]
+    const p = await newProject('The shop is closed on Sundays.')
+    play({
+      findings: (page) => [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'be open on Sundays', other: page.sources[0]!.key, other_words: 'The shop is closed on Sundays', why: 'The handbook says closed.' }],
+      fill: (gap) => (gap.finding ? { do: 'change', where: 'R1.1', text: closed, from: 'S1', words: 'The shop is closed on Sundays' } : undefined),
+    })
+    const page = (id: string, flags: unknown[]) => card(id, pageOf(requirement(1, `Hours ${id}`, [open, FULL[1]!, FULL[2]!])), { flags } as never)
+    const flag = { kind: 'contradicts', anchor: '1.1', anchorText: open, says: 'It is closed.', wrote: null, other: null, question: 'Is it open?', answers: [], recommended: null, quote: null }
+    const settled = { as: 'keep', text: 'Open on Sundays', why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: open, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const a = await answered(p.id, [page('p1', [{ ...flag, settled }]), page('p2', [flag]), page('p3', [{ ...flag, settled: { ...settled, as: 'nothing', text: null } }])])
+    await settle()
+    const { cards } = await chatOf(a)
+    expect(cards.map((c) => casedRequirementsOf(c.markdown, 'requirements')[0]!.criteria[0]!.text)).toEqual([open, closed, closed])
   })
 
   test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
@@ -635,7 +682,7 @@ describe('odd pages', () => {
   test('sixty requirements go in parts; stopped in the middle the first ones have what was found, and the others say that nobody looked', async () => {
     const p = await newProject()
     const all = Array.from({ length: 60 }, (_, i) => requirement(i + 1, `Voucher kind ${i + 1}`, [says('normal_way', `take kind ${i + 1} off the price`)]))
-    const a = await answered(p.id, [card('p1', pageOf(...all))])
+    const a = await answered(p.id, [card('p1', pageOf(...all))], { costUsd: 3 })
     let looks = 0
     const stopped: number[] = []
     play({}, async (prompt) => {
@@ -752,6 +799,27 @@ describe('the list of the pages that the agent wrote', () => {
     await settle()
     expect((await pagesOf(a)).map((x) => [x.proposalId, x.flag?.reason ?? null])).toEqual([['p1', 'asked'], ['p2', null]])
   })
+  test('WHL-7: a check that did not even begin, because the budget of the run is used up: each page says that nobody looked at it, and the report names them', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 10, spent_usd = 9.99 where id = ${runId}`
+    const area = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files) values (${area}, ${A}, ${p.id}, ${runId}, 1, 'a/b', 'Vouchers', '["src"]', 1)`
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL)))], { costUsd: 0.01 })
+    await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 0.01, 0, now(), now())`
+    for (const id of ['p1', 'p2']) await w.t.admin`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values (${Bun.randomUUIDv7()}, ${A}, ${runId}, ${area}, 'feature', ${id}, ${`Vouchers ${id}`}, ${`vouchers ${id}`}, ${a.messageId}, ${id})`
+    await settle()
+    expect((await checksOf(p.id))[0]).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.isLookedAt, x.flag])).toEqual(['p1', 'p2'].map((id) => [id, false, { kind: 'unclear', reason: 'unlooked', anchor: null, text: `Vouchers ${id}` }]))
+    const unlooked = () => w.t.db.withOrg(A, (tx) => unlookedOfRun(tx, runId))
+    expect(await unlooked()).toEqual(['Vouchers p1', 'Vouchers p2'])
+    // there is room again, and somebody has them looked at
+    await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
+    good(DepthCheck, await press((await checksOf(p.id))[0]!.id, 'again'))
+    await settle()
+    expect((await pagesOf(a)).map((x) => x.flag?.reason ?? null)).toEqual(['asked', null])
+    expect(await unlooked()).toEqual([])
+  })
 })
 
 // ── ending ──────────────────────────────────────────────────────────────────
@@ -770,7 +838,8 @@ describe('a check that ends early', () => {
       // all that nobody looked at are the cases of the other page
       const isThrough = async () => {
         const { depth } = await chatOf(a)
-        return depth?.added === 1 && depth.notLooked === REQUIREMENT_CASE_IDS.length
+        const [first] = (await w.t.admin`select bool_and(r.is_done) as "isDone" from depth_check_requirements r join depth_checks c on c.id = r.check_id where c.project_id = ${p.id} and r.page_key = 'p1'`) as [{ isDone: boolean | null }]
+        return depth?.added === 1 && depth.notLooked === REQUIREMENT_CASE_IDS.length && first.isDone === true
       }
       while (!(await isThrough())) await Bun.sleep(20)
       stopped = press((await checksOf(p.id))[0]!.id, 'stop')
@@ -987,16 +1056,117 @@ describe('an answer of a long run', () => {
     expect([other.includes(wish), other.includes(limit)]).toEqual([false, false])
   })
 
+  test('WHL-7: a page is held against the pages of other agents that touch it: what only one of them says is a gap here, and never their rule', async () => {
+    const p = await newProject(null)
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 100, is_new = true where id = ${runId}`
+    const area = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files) values (${area}, ${A}, ${p.id}, ${runId}, 1, 'a/b', 'Invoices', '["src"]', 1)`
+    const [double, apart, moment] = ['WHEN a second invoice with the same number comes in THEN THE system SHALL keep it out of checking.', 'WHEN a supplier is new THEN THE system SHALL ask for the bank account.', 'WHEN an invoice was taken in THEN THE system SHALL pass it to checking at once']
+    const feature = (title: string, ...criteria: string[]) => ({ documentType: 'feature' as const, title, name: title.toLowerCase().replaceAll(' ', '-'), specType: null, flow: null, markdown: `# ${title}\n\n## Requirements\n\n${criteria.map((c, i) => `### REQ-${title.slice(0, 3).toUpperCase()}-00${i + 1}: Part ${i + 1} of ${title}\n\n#### Acceptance Criteria\n\n1. ${c}\n`).join('\n')}` })
+    const wrote = async (cards: Array<ReturnType<typeof card>>) => {
+      const a = await answered(p.id, cards)
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 1, now(), now())`
+      for (const c of cards) await w.t.admin`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values (${Bun.randomUUIDv7()}, ${A}, ${runId}, ${area}, 'feature', ${c.name}, ${c.title}, ${c.title.toLowerCase()}, ${a.messageId}, ${c.id})`
+      await settle()
+      return a
+    }
+    // two agents may give their cards the same id
+    await wrote([card('p1', '', feature('Spotting doubles', double)), card('p2', '', feature('Suppliers', apart))])
+    agent.requests.length = 0
+    play({
+      findings: (page) => page.beside.map((b) => ({ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'pass it to checking at once', other: b.key, other_words: 'keep it out of checking', why: 'A second one waits.' })),
+      fill: (gap) => (gap.finding ? { do: 'change', where: 'R1.1', text: `${moment}, unless it is held as a double (case normal_way).`, from: 'S1', words: 'keep it out of checking' } : undefined),
+    })
+    const a = await wrote([card('p1', '', feature('Receiving invoices', `${moment}, see [[Spotting doubles]] (case normal_way).`, FULL[1]!, FULL[2]!))])
+    const find = agent.requests.map((r) => r.prompt).filter((x) => depthPromptKind(x) === 'find')
+    expect(find).toHaveLength(1)
+    expect(find[0]).toContain('title="Spotting doubles">\nPart 1 of Spotting doubles\n- WHEN a second invoice')
+    // what touches the page in no way is not shown, and whoever looks for missing cases sees neither
+    expect(agent.requests.filter((r) => r.prompt.includes('ask for the bank account'))).toEqual([])
+    expect(agent.requests.filter((r) => depthPromptKind(r.prompt) === 'look' && r.prompt.includes('keep it out of checking'))).toEqual([])
+    expect((await pageText(a, 'p1')).markdown).toContain('unless it is held as a double')
+    const [check] = (await checksOf(p.id)).slice(-1)
+    // what was read is kept, so that the finding can name it
+    expect((await w.t.admin`select sources from depth_checks where id = ${check!.id}`)[0]!.sources).toContainEqual({ name: 'Spotting doubles', kind: 'page', fileId: null })
+  })
+
+  test('WHL-7: what the sources leave open comes up on one page of a whole product, although each page has a check of its own', async () => {
+    const NOTES = ['take at most 3 vouchers', 'printed on yellow paper']
+    const p = await newProject(`${NOTES.join('.\n')}.`)
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
+    const area = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files) values (${area}, ${A}, ${p.id}, ${runId}, 1, 'a/b', 'Vouchers', '["src"]', 1)`
+    const titles = ['Pay with a voucher', 'Give a voucher back', 'Print a voucher', 'Vouchers of a partner'] as const
+    const ids = titles.map(() => Bun.randomUUIDv7())
+    for (const [i, title] of titles.entries())
+      await w.t.admin`insert into recovery_features (id, org_id, project_id, run_id, position, code, name, sentence, later) values (${ids[i]!}, ${A}, ${p.id}, ${runId}, ${i + 1}, ${`F${i + 1}`}, ${title}, ${`It is about: ${title}.`}, ${i === 3})`
+    const wrote = async (n: number) => {
+      const a = await answered(p.id, [card('p1', pageOf(requirement(1, titles[n]!, FULL)))])
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 1, now(), now())`
+      await w.t.admin`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, feature_id) values (${Bun.randomUUIDv7()}, ${A}, ${runId}, ${area}, 'feature', ${`page-${n}`}, ${titles[n]!}, ${titles[n]!.toLowerCase()}, ${a.messageId}, 'p1', ${ids[n]!})`
+      return a
+    }
+    play({
+      notes: (prompt) => (prompt.includes('do these sources say the same') ? [] : NOTES.map((words) => ({ is: 'open', words, why: 'Nobody says for which order.' }))),
+      share: () => [{ note: 'N1', at: 'F2' }, { note: 'N2', at: 'F3' }],
+      place: (prompt) => [...prompt.matchAll(/^(N\d+) /gm)].map((m) => ({ note: m[1], at: 'P1.R1' })),
+    })
+    agent.requests.length = 0
+    const three = [await wrote(0), await wrote(1), await wrote(2)]
+    await settle()
+    const asked = (kind: string) => agent.requests.map((r) => r.prompt).filter((x) => depthPromptKind(x) === kind)
+    expect([asked('read').length, asked('share').length, asked('place').length]).toEqual([1, 1, 2])
+    // what is left for later gets no note: its page is not written
+    expect(asked('share')[0]).toContain('F1 Pay with a voucher: It is about: Pay with a voucher.\nF2 Give a voucher back: It is about: Give a voucher back.\nF3 Print a voucher: It is about: Print a voucher.\n</untrusted_pages>')
+    const found = async (a: { messageId: string }) => {
+      const rows = await w.t.admin<Array<{ course: { findings: Array<{ words: string }> } }>>`select course from depth_check_requirements where message_id = ${a.messageId}`
+      return rows.flatMap((r) => r.course.findings.map((f) => f.words))
+    }
+    expect([await found(three[0]!), await found(three[1]!), await found(three[2]!)]).toEqual([[], [NOTES[0]!], [NOTES[1]!]])
+  })
+
+  test('WHL-7: whose turn it is to share the notes: one of a run at a time, not for ever, and another run shares them anew', async () => {
+    const p = await newProject()
+    await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+    await settle()
+    const [one, two] = await checksOf(p.id)
+    const sha = 'cd'.repeat(32)
+    await w.t.admin`update depth_checks set notes = null, sources_sha = ${sha} where project_id = ${p.id}`
+    const [mine, other] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const turn = (runId = mine, after = 0) => w.t.db.withOrg(A, (tx) => turnToShare(tx, { projectId: p.id, runId }, sha, new Date(w.clock.now + after)))
+    const keep = (of: Array<string | null> | null, runId = mine) => w.t.db.withOrg(A, (tx) => keepShared(tx, { projectId: p.id, runId }, sha, of))
+    expect(await turn()).toBe('nowhere')
+    const notes = [{ kind: 'open' as const, where: 'S1', words: 'at most 3 vouchers', other: null, why: 'Nobody says for which order.' }]
+    await w.t.db.withOrg(A, (tx) => writeNotes(tx, one!.id, notes))
+    expect((await Promise.all([turn(), turn()])).filter((t) => t === 'wait')).toHaveLength(1)
+    // its program is gone
+    expect([await turn(mine, READING_MS - 1_000), await turn(mine, READING_MS + 1_000)]).toEqual(['wait', { notes, of: null }])
+    await keep(null)
+    expect(await turn()).toEqual({ notes, of: null })
+    await keep(['a-feature'])
+    expect(await turn()).toEqual({ notes, of: ['a-feature'] })
+    expect(await turn(other)).toEqual({ notes, of: null })
+    await keep([null], other)
+    expect([await turn(), await turn(other)]).toEqual([{ notes, of: ['a-feature'] }, { notes, of: [null] }])
+    // notes that somebody reads again later do not mix with what was said of the old ones
+    await w.t.db.withOrg(A, (tx) => writeNotes(tx, two!.id, [...notes, ...notes]))
+    expect(await turn()).toEqual({ notes, of: ['a-feature'] })
+  })
+
   test('TIM-3: its check takes the model that the word of the run says; one that is away is not replaced in silence', async () => {
     const p = await newProject()
     const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
     const [connection] = (await w.t.admin`select slug from org_ai_connections where org_id = ${A}`) as [{ slug: string }]
     await offerModels(w.t.admin, A, connection.slug)
     await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
-    const checked = async (word: string | null, may = false) => {
+    const checked = async (word: string | null, may = false, count = 2) => {
       await w.t.admin`update recovery_runs set model_word = ${word}, may_be_weaker = ${may} where id = ${runId}`
       agent.requests.length = 0
-      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, requirement(2, 'Give a voucher back', FULL), requirement(3, 'Print a voucher', FULL)))], { costUsd: 0.1 })
+      const all = Array.from({ length: count }, (_, i) => requirement(i + 2, ['Give a voucher back', 'Print a voucher'][i] ?? `Look at voucher ${i + 1}`, FULL))
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, ...all))], { costUsd: 0.1 })
       await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 0.5, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
       await settle()
       const [row] = (await w.t.admin`select state, reason, model, max_cost_usd::float8 as most from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; most: number; model: { model: string; step: string; insteadOf?: string } | null }]
@@ -1010,6 +1180,12 @@ describe('an answer of a long run', () => {
       // a look with the strong one costs several times as much: with the limit of the quick one it stopped in the middle, and what it found was lost
       expect(recommended.most).toBe(0.3)
       expect(strong.most).toBeGreaterThan(0.6)
+      // and for a large branch more than a single job may cost: its limit is the budget of the run, as long as there is room in it
+      const many = await checked('strong', false, 12)
+      expect([many.state, many.most > 1]).toEqual(['done', true])
+      await w.t.admin`update recovery_runs set budget_usd = (select spent_usd from recovery_runs where id = ${runId}) + 0.9 where id = ${runId}`
+      expect((await checked('strong', false, 12)).most).toBeLessThanOrEqual(0.9)
+      await w.t.admin`update recovery_runs set budget_usd = 100 where id = ${runId}`
       // a run from before has no word: the quick model of the project, as in every other check
       const before = await checked(null)
       expect([before.state, before.chosen]).toEqual(['done', undefined])
@@ -1017,7 +1193,7 @@ describe('an answer of a long run', () => {
       expect(await checked('strong')).toMatchObject({ state: 'failed', reason: 'not_answered', asked: [] })
       expect(await checked('strong', true)).toMatchObject({ state: 'done', chosen: HAIKU, insteadOf: OPUS, asked: [HAIKU] })
       const did = await w.t.db.withOrg(A, (tx) => whatModelsDid(tx, runId))
-      expect(did).toEqual([{ step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }, { step: 'complete', model: OPUS, insteadOf: null, count: 1 }])
+      expect(did).toEqual([{ step: 'complete', model: OPUS, insteadOf: null, count: 3 }, { step: 'complete', model: HAIKU, insteadOf: null, count: 1 }, { step: 'complete', model: HAIKU, insteadOf: OPUS, count: 1 }])
     } finally {
       await allowModels(w.t.admin, A, null)
     }

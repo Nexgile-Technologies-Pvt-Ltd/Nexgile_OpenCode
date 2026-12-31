@@ -36,6 +36,7 @@ import {
   type BrowserTakeoverStatus,
   onlyHolderSeesBrowser,
 } from '@nexgile/shared/protocol'
+import { hasCloudRight, isTheirWorkspace } from '@nexgile/shared/protocol/cloud-rights'
 import type { BrowserPanelCaller } from '@nexgile/server-core/handlers'
 import type { BrowserHostLog } from './log'
 import { gateCall, pauseSession, pauseStateOf, resumeSession, stepSession, unholdCall, type PausedBrowser } from './pause'
@@ -143,7 +144,7 @@ function holderOf(caller: BrowserPanelCaller): BrowserTakeoverHolder {
 /** Whether the caller may give the browser back: its holder, or the owner; anyone with editor while nobody holds it. */
 function mayHandBack(takeover: BrowserTakeoverState, caller: BrowserPanelCaller): boolean {
   if (!takeover.holder) return true
-  return takeover.holder.sub === caller.sub || caller.role === 'owner'
+  return takeover.holder.sub === caller.sub || isTheirWorkspace(caller)
 }
 
 /**
@@ -158,7 +159,7 @@ export function panelAction(host: TakeoverHost, browser: TakeoverBrowser, action
     if (takeover?.holder && takeover.holder.sub === caller.sub) endTakeover(host, browser, 'done', 'panel-closed')
     return
   }
-  if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not take it over, give it back or pause it.')
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch this browser but not take it over, give it back or pause it.')
   const now = host.now()
   switch (action) {
     case 'take-over': {
@@ -321,7 +322,7 @@ export function noteHolderInput(browser: TakeoverBrowser, caller: BrowserPanelCa
 
 /** Refuses a new page size from someone other than the holder while a member has the browser, and of a tab another member opened. */
 export function assertMayResize(browser: TakeoverBrowser, caller: BrowserPanelCaller): void {
-  if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not change its page size.')
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch this browser but not change its page size.')
   const holder = browser.takeover?.holder
   if (holder && holder.sub !== caller.sub) throw forbidden(`${nameOf(holder)} has this browser: only they can change its page size now.`)
   if (!holder && browser.ownerType === 'manual' && browser.openedBy && browser.openedBy.sub !== caller.sub) {
@@ -335,7 +336,7 @@ export function assertMayResize(browser: TakeoverBrowser, caller: BrowserPanelCa
  * manual browser and nobody has it).
  */
 export function assertMayControl(browser: TakeoverBrowser, caller: BrowserPanelCaller): void {
-  if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not use it.')
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch this browser but not use it.')
   if (inputRefusal(browser, caller) === null) return
   const holder = browser.takeover?.holder
   if (holder) throw forbidden(`${nameOf(holder)} has this browser: only they can use it now.`)
@@ -347,14 +348,14 @@ export function assertMayControl(browser: TakeoverBrowser, caller: BrowserPanelC
 
 /** A page card (dialog, file chooser, print, field) or the element picker: not while another member has the browser. */
 export function assertMayAnswerCard(browser: TakeoverBrowser, caller: BrowserPanelCaller): void {
-  if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not answer its page.')
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch this browser but not answer its page.')
   const holder = browser.takeover?.holder
   if (holder && holder.sub !== caller.sub) throw forbidden(`${nameOf(holder)} has this browser: only they can answer its page now.`)
 }
 
 /** Closing a browser: not while another member has it, unless the caller is the workspace's owner. */
 export function assertMayClose(browser: TakeoverBrowser, caller: BrowserPanelCaller): void {
-  if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not close it.')
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw forbidden('A viewer can watch this browser but not close it.')
   const holder = browser.takeover?.holder
   if (holder && holder.sub !== caller.sub && caller.role !== 'owner') {
     throw forbidden(`${nameOf(holder)} has this browser: only they or the workspace's owner can close it now.`)

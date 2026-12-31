@@ -104,7 +104,7 @@ test('the sample of a day: each run goes through the program with the own values
   // somebody who may read no words reads the marks alone, and in the database nobody finds a word of a run
   const [noWords] = (await get(`/runs/${rude}/quality`, people.bo)).judged
   expect([of(noWords, 'judge:long').result, JSON.stringify(noWords).includes('never written')]).toEqual([1, noWords.words === 'shown'])
-  for (const table of ['quality_scores', 'quality_runs', 'quality_days', 'record_events'] as const) {
+  for (const table of ['quality_scores', 'quality_runs', 'quality_days', 'quality_day_scores', 'area_events', 'run_events'] as const) {
     const [{ found }] = (await t.owner.unsafe(`select coalesce(string_agg(one::text, ''), '') as found from ${table} one`)) as [{ found: string }]
     for (const word of ['Ada Example', 'never written', 'PRINTED', 'letters, and']) expect([table, word, found.includes(word)]).toEqual([table, word, false])
   }

@@ -34,6 +34,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { PlatformConfig } from '../config.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { eraseOrgAudit, NOT_IN_PARTS } from '../audit/erase.ts'
+import { isOwnerRow } from '../authz/own-roles.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { GitServices } from '../modules/git/index.ts'
@@ -46,6 +47,7 @@ import type { InOrg, LeftThere } from '../modules/runners/machines.ts'
 import { getWorkspace, lockWorkspace, setDesiredState } from '../modules/runners/store.ts'
 import type { VolumeSnapshots } from '../modules/runners/volume-snapshots.ts'
 import type { DeletionHooks } from '../modules/storage/deletion.ts'
+import { ownsProjectRow } from '../specs/authz.ts'
 import { privacyClock } from './clock.ts'
 import { deleteInParts } from './in-parts.ts'
 import type { PrivacyMetrics } from './metrics.ts'
@@ -445,7 +447,7 @@ async function workspaceRowsStep(ctx: DeletionStepContext): Promise<StepResult> 
 /** The first owner of an organisation other than `userId`, or null. */
 async function otherOwner(tx: OrgTx, userId: string): Promise<string | null> {
   const rows = await tx.named('privacy.other_owner')<{ user_id: string }>`
-    select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' and user_id <> ${userId} order by created_at, user_id limit 1`
+    select m.user_id from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} and m.user_id <> ${userId} order by m.created_at, m.user_id limit 1`
   return rows[0]?.user_id ?? null
 }
 
@@ -554,11 +556,11 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
             with sole as (
               select p.org_id, p.id as project_id from spec_projects p join organizations o on o.id = p.org_id
               where o.deleted_at is null
-                and exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id = ${id} and m.role = 'owner')
-                and not exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id <> ${id} and m.role = 'owner')
+                and exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id = ${id} and ${ownsProjectRow(tx, tx.fragment`m`)})
+                and not exists (select 1 from spec_project_members m where m.project_id = p.id and m.user_id <> ${id} and ${ownsProjectRow(tx, tx.fragment`m`)})
             ), heir as (
               select s.org_id, s.project_id,
-                (select ms.user_id from memberships ms where ms.org_id = s.org_id and ms.role = 'owner' and ms.user_id <> ${id} order by ms.created_at, ms.user_id limit 1) as user_id
+                (select ms.user_id from memberships ms where ms.org_id = s.org_id and ${isOwnerRow(tx, tx.fragment`ms`)} and ms.user_id <> ${id} order by ms.created_at, ms.user_id limit 1) as user_id
               from sole s
             )
             insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
@@ -613,8 +615,8 @@ async function userRowsStep(ctx: DeletionStepContext): Promise<StepResult> {
       // it goes with that organisation, and deleting the person first would leave it without an owner.
       const sole = await tx.named('privacy.user_sole_spec_owner')<{ n: number }>`
         select count(*)::int as n from spec_project_members m
-        where m.user_id = ${r.subjectId} and m.role = 'owner'
-          and not exists (select 1 from spec_project_members o where o.project_id = m.project_id and o.user_id <> m.user_id and o.role = 'owner')`
+        where m.user_id = ${r.subjectId} and ${ownsProjectRow(tx, tx.fragment`m`)}
+          and not exists (select 1 from spec_project_members o where o.project_id = m.project_id and o.user_id <> m.user_id and ${ownsProjectRow(tx, tx.fragment`o`)})`
       if ((sole[0]?.n ?? 0) > 0) throw new StepWaiting('organisation deletion requests')
       const users = await tx.named('privacy.user_delete')`delete from users where id = ${r.subjectId} returning id`
       return { users: users.length }

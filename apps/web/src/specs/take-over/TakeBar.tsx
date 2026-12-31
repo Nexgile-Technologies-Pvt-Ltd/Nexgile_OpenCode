@@ -45,8 +45,8 @@ function Named({ title, pages, place, words, what, children }: { title: string; 
         {pages.slice(0, NAMED).map((page) => {
           const href = madePath(place.orgSlug, place.projectKey, page)
           return (
-            <li key={`${page.messageId}.${page.proposalId}`} className="min-w-0 text-label-sm wrap-anywhere">
-              {href ? <ShellLink href={href} className={`${SPECS_LINK} text-accent`}><span dir="auto">{page.title}</span></ShellLink> : <span className="font-medium" dir="auto">{page.title}</span>}: {words(page)}
+            <li key={`${page.messageId}.${page.proposalId}`} className="min-w-0 text-label-sm wrap-anywhere pointer-coarse:py-3">
+              {href ? <ShellLink href={href} className={`${SPECS_LINK} text-accent pointer-coarse:py-3`}><span dir="auto">{page.title}</span></ShellLink> : <span className="font-medium" dir="auto">{page.title}</span>}: {words(page)}
             </li>
           )
         })}

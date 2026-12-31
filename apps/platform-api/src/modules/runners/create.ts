@@ -7,6 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ResourceClassName } from '@nexgile/platform-client'
 import type { AuditActorType } from '../../audit/sink.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { CODE_UPLOADS_FLAG } from '../../specs/code-imports/service.ts'
@@ -79,8 +80,8 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   const provider = personal || elsewhere ? runners.provider : runners.require().provider
   // The creator's membership, held until commit: a removal in progress finishes first (access.ts). A service
   // token whose creator left (PLT-14) would make a workspace owned by a non-member: 409, saying so.
-  const role = await lockMembership(tx, asker.userId)
-  if (!role) throw asker.isServiceToken ? tokenCreatorLeftConflict() : new ApiError('not_found')
+  const who = await lockMembership(tx, asker.userId)
+  if (!who) throw asker.isServiceToken ? tokenCreatorLeftConflict() : new ApiError('not_found')
   const found = new Map((await repositoriesOf(tx, [...input.repositoryIds], { hosts: true })).map((r) => [r.id, r]))
   // RPO-17: uploaded code, for a person who may edit in its project
   const others = input.repositoryIds.filter((rid) => !found.has(rid.toLowerCase()))
@@ -107,7 +108,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   const starts = !personal && !waits
   await runners.quota.beforeCreate(tx, input.resourceClass, starts)
   // MCH-9: the machine with the most room; the limits of the plan were asked before, those of our cloud do not count for it
-  const machine = elsewhere ? await deps.ownMachines.service.choose(tx, { userId: asker.userId, isAdmin: role === 'owner' || role === 'admin', size: input.resourceClass }) : null
+  const machine = elsewhere ? await deps.ownMachines.service.choose(tx, { userId: asker.userId, isAdmin: memberAllows(who, 'machine.manage'), size: input.resourceClass }) : null
   if (starts && !machine) await checkCapacity(tx, runners.config.maxRunningRunners, deps.metrics.capacityRejected)
   const at = new Date(deps.now())
   const reason = personal ? PERSONAL_CREATED : 'created'

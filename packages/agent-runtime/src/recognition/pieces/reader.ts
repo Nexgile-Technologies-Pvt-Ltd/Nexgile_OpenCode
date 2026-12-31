@@ -15,7 +15,13 @@ export interface PageToRead {
   page: number
   inside?: InsideOf | null
   /** What the first reading has found. Null: it could not read the page. */
-  first: Pick<KeptPage, 'width' | 'height' | 'angle' | 'lines'> | null
+  first: Pick<KeptPage, 'width' | 'height' | 'angle' | 'lines' | 'marks'> | null
+}
+
+/** Which part of its words the first reading is not sure of. */
+export function unsureOf({ lines }: Pick<KeptPage, 'lines'>): number {
+  const words = lines.flat(2).filter(({ text }) => text !== '')
+  return words.length === 0 ? 1 : words.filter(({ isSure }) => !isSure).length / words.length
 }
 
 export type PiecesAnswer =

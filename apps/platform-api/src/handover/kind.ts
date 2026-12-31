@@ -6,10 +6,13 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { HandoverKind, HandoverRefusal } from '@nexgile/platform-client'
+import type { Action } from '../authz/actions.ts'
+import { memberMay } from '../authz/own-roles.ts'
 import type { AutomationsEnv } from '../automations/service.ts'
 import type { ApprovalsEnv } from '../specs/approvals.ts'
 import type { SpecsChangeActor, SpecsContext } from '../specs/store.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
+import { specsRolesWith } from '../specs/authz.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 
 export type Fragment = SqlFragment
@@ -62,16 +65,15 @@ export interface Giving {
 
 /**
  * What the new person needs for it: a role on its project (`role`), at least Commenter there (`commenter`) or Editor
- * (`editor`), to be an owner or admin of the organisation (`org_admin`), any role in it but the view-only one
- * (`org_editor`), or only to be a member.
+ * (`editor`), a right in the organisation (`may`), some right for work in a workspace (`workspace`), or only to be a member.
  */
-export type Need = 'role' | 'commenter' | 'editor' | 'org_admin' | 'org_editor' | 'member'
+export type Need = 'role' | 'commenter' | 'editor' | 'workspace' | 'member' | { may: Action }
 
 export interface OwnedKind {
   kind: HandoverKind
   /** The columns it answers for, as `table.column`. */
   covers: readonly string[]
-  needs: Need
+  needs: Need | ((thing: Pick<Thing, 'ref'>) => Need)
   /** Whether "nobody" takes the person off it at once. */
   nobody: boolean
   /** The new person is asked, and has it once they say yes. */
@@ -89,22 +91,21 @@ export const NONE: ReadonlyMap<string, HandoverRefusal> = new Map()
 
 export const textArray = (values: readonly string[]): string => `{${values.map((v) => `"${v.replace(/[\\"]/g, '\\$&')}"`).join(',')}}`
 
-const WRITERS = '{owner,admin,editor}'
-const COMMENTERS = '{owner,admin,editor,commenter}'
 
 /**
  * The condition "is a member who can look after a thing of this project": with a role on it, or the one that `need` asks for. Who was
  * taken out of a project is still a member of the organisation, and can do nothing there any more. Without `on`: any member.
  */
 export function canLookAfter(tx: OrgTx, person: Fragment, on?: { project: Fragment; need: Need }): Fragment {
+  const hm = tx.fragment`hm`
   const member = tx.fragment`select 1 from memberships hm where hm.org_id = ${tx.orgId} and hm.user_id = ${person} and ${hasAccount(tx, person)}`
   if (!on || !(on.need === 'role' || on.need === 'commenter' || on.need === 'editor')) return tx.fragment`exists (${member})`
-  const roles = on.need === 'editor' ? WRITERS : COMMENTERS
+  const roles = textArray(specsRolesWith(on.need === 'editor' ? 'document.edit' : 'document.comment'))
   const least = on.need === 'role' ? tx.fragment`` : tx.fragment`and hr.role = any(${roles}::text[])`
   const role = (table: Fragment) => tx.fragment`exists (select 1 from ${table} hr where hr.org_id = hm.org_id and hr.project_id = ${on.project} and hr.user_id = hm.user_id ${least})`
   const open = on.need === 'role' ? tx.fragment`or exists (select 1 from spec_projects hp where hp.org_id = hm.org_id and hp.id = ${on.project} and hp.visibility = 'organisation')` : tx.fragment``
-  return tx.fragment`exists (${member} and (${on.project} is null or (${on.need === 'role' ? tx.fragment`true` : tx.fragment`hm.role <> 'viewer'`}
-    and (hm.role in ('owner', 'admin') or ${role(tx.fragment`spec_project_members`)} or ${role(tx.fragment`spec_project_area_members`)} ${open}))))`
+  return tx.fragment`exists (${member} and (${on.project} is null or (${on.need === 'role' ? tx.fragment`true` : memberMay(tx, 'specs.work', hm)}
+    and (${memberMay(tx, 'specs.manage', hm)} or ${role(tx.fragment`spec_project_members`)} or ${role(tx.fragment`spec_project_area_members`)} ${open}))))`
 }
 
 /** The condition "nobody looks after it": no person, or one who left the organisation or the project. */

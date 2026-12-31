@@ -11,6 +11,7 @@ import { isInputMethodKey } from '@nexgile/ui/input-method'
 import { hashTrigger } from './menu-trigger'
 import { getStatusIconStyle, type SessionStatus } from '@/config/session-status-config'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_ITEM,
   INLINE_MENU_ITEM_SELECTED,
   INLINE_MENU_LIST,
@@ -19,7 +20,7 @@ import {
   INLINE_MENU_SEPARATOR,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 export { createLabelMenuItems, filterItems, type LabelMenuItem } from './label-menu-utils'
 
@@ -286,11 +287,11 @@ export function InlineLabelMenu({
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{ left, bottom: bottomPosition, minWidth: 200, maxWidth: width }}
+      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_FITTED, className)}
+      style={{ left, bottom: bottomPosition, maxHeight: inlineMenuMaxHeight(position), minWidth: 200, maxWidth: width }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows it */}
-      <div ref={listRef} className={MENU_LIST_STYLE} onMouseDown={(e) => e.preventDefault()}>
+      <div ref={listRef} data-menu-list className={MENU_LIST_STYLE} onMouseDown={(e) => e.preventDefault()}>
         {showAddLabel ? (
           /* "Add New Label" fallback row when nothing matches the filter */
           <div

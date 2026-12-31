@@ -6,6 +6,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { CODE_FINDING_LIMITS, type CodeFindingSaidState, type CodeFindingSettings, type CodeFindingSeverity, type CodeFindingState } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
+import { standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { OpenRepositories } from './access.ts'
 import { withoutSecrets } from './clean.ts'
@@ -118,9 +120,9 @@ export async function assign(tx: OrgTx, env: FindingsEnv, actor: FindingActor, o
   if (row.assigneeId === to.userId) return { isNew: false, repositoryName, repositoryId, version: row.version }
   if (row.version !== to.version) throw changed(id, row.version)
   if (to.userId !== null) {
-    const [member] = await tx.named('security.assignee')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${to.userId}`
-    if (!member) throw wrong('userId', 'is not a member of the organisation')
-    if (member.role === 'viewer') throw wrong('userId', 'may only look: somebody with the role Viewer changes nothing')
+    const who = await standingIn(tx, to.userId)
+    if (!who) throw wrong('userId', 'is not a member of the organisation')
+    if (!memberAllows(who, 'security.write')) throw wrong('userId', 'may only look: their role changes no finding')
   }
   const now = new Date(env.now())
   await tx.named('security.assign')`update security_findings set assignee_id = ${to.userId}, version = version + 1, changed_at = ${now} where org_id = ${tx.orgId} and id = ${id}`

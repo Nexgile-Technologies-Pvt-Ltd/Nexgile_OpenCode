@@ -106,7 +106,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
   const isPart = seesLess(project)
   const canManage = canManageKnowledge({ projectRole: project.myRole }) && !isPart
-  const canErase = canEraseKnowledge(org.role)
+  const canErase = canEraseKnowledge(org)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
   // the agent compares them
@@ -118,7 +118,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const where: KnowledgeWhere = {
     client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org.role),
+    canApprove: canConnectPlaces(org),
     headingRef,
   }
 

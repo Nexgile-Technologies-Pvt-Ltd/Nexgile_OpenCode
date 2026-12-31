@@ -37,7 +37,7 @@ import { agentChatTurns, agentChatTurnsIdle, type AgentChatTurnsDeps } from '../
 import { recoveryWorkEnv } from '../../src/specs/recovery/routes.ts'
 import { LEASE_MS, RECOVERY_WORK_JOB } from '../../src/specs/recovery/work-store.ts'
 import { workRun, type RecoveryWorkEnv } from '../../src/specs/recovery/work.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../src/specs/store.ts'
+import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../src/specs/store.ts'
 import { shareAiConnection } from './ai-connection.ts'
 import { saidIn, type PageKind, type SaidInPrompt } from './branch-prompt.ts'
 import { designText } from './design-answers.ts'
@@ -404,6 +404,8 @@ export async function branchWorld(prefix: string) {
     configureAgentChat(null)
     await w.close()
   }
-  return { w, c, A, people, off, flag, sctx, limits, plan, repository, agent, turns, problems, accepted, lostStarts, service, inOrg, withTree, call, ok, approve, run, treeOf, areas, jobs, documents, working, go, settle, kill, fresh, close, toolCall }
+  /** Somebody connects the repository to a project that has none. */
+  const connect = (ids: Ids) => inOrg((tx) => connectRepository(tx, sctx, { userId: people.owner.userId, source: 'person' }, ids.projectId, { gitRepositoryId: git }))
+  return { w, c, A, people, off, flag, sctx, limits, plan, connect, repository, agent, turns, problems, accepted, lostStarts, service, inOrg, withTree, call, ok, approve, run, treeOf, areas, jobs, documents, working, go, settle, kill, fresh, close, toolCall }
 }
 export type BranchWorld = Awaited<ReturnType<typeof branchWorld>>

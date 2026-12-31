@@ -30,9 +30,10 @@
  *   that person through HND-06's `issueInternalAgentToken`, living the job's timeout plus a minute and at most 15
  *   minutes). The token is revoked when the wait ends (answer, failure, cancel, timeout or kill switch) and on every
  *   path that does not reach the wait; a token that cannot be issued leaves the job without tools. It is never logged.
- * - `specs.agent_job.watchdog` (`timeoutMs + 60 s` after dispatch): a job still `dispatched` or `running` then (the
- *   instance that waited for it restarted) ends `failed` / `lost`. DPH-5: a job that asks its agent several times has a second one,
- *   which comes after two minutes without a sign of life of its instance and gives the job to the next one, which goes on with it (turns.ts).
+ * - `specs.agent_job.watchdog` (`timeoutMs + 60 s` after dispatch): a job still `dispatched` or `running` then ends `failed` / `lost`.
+ *   A job that runs has a second one, which comes after two minutes without a sign of life of the instance that waits for it (it was killed)
+ *   and gives the job to the next one. That one joins the turn, or gets its answer, which the runner keeps for a while; a job that asks its
+ *   agent several times (DPH-5) goes on with what it stored (turns.ts).
  * - `specs.agent_job.retention` (daily): rows older than a year are deleted, organisation by organisation.
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
@@ -56,6 +57,7 @@ import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -95,7 +97,7 @@ import {
   type FinishInput,
   type RunnerQuestions,
 } from './service.ts'
-import { allowedSpecsActions, findLiveProject, isArchived } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isArchived, ownsProjectRow } from '../authz.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
@@ -106,7 +108,7 @@ import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
 import { LOST_AT_MOST, runTurns, signOfLife, type TurnRunner } from './turns.ts'
-import { jobWatch, readStatus, turnsSession } from './watch.ts'
+import { jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
@@ -323,8 +325,8 @@ export async function projectRunnerFacts(tx: OrgTx, projectId: string, onDemand:
   // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
   // knowledge project (DRD-8) has no members: the organisation's longest-standing owner.
   const owners = project?.kind === 'org_knowledge' ? await tx.named('specs.agent_jobs.org_owners')<{ userId: string }>`
-    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
-    select m.user_id as "userId" from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.role = 'owner' and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id`
+    select m.user_id as "userId" from memberships m where m.org_id = ${tx.orgId} and ${isOwnerRow(tx)} and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
+    select m.user_id as "userId" from spec_project_members m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and ${ownsProjectRow(tx, tx.fragment`m`)} and ${hasAccount(tx, tx.fragment`m.user_id`)} order by m.created_at, m.user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
   const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const workspaceId = project?.workspaceId ?? null
@@ -421,7 +423,7 @@ async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: stri
     async (tx) => {
       const all = await tx.named('specs.agent_jobs.files_at_hand')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and status <> 'deleted' and (project_id = ${row.projectId} or project_id is null)`
       const about = (await agentJobKind(row.kind)?.aboutFile?.(tx, row)) ?? null
-      const files = (await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id).filter((id) => id !== about))).map((f) => f.id)
+      const files = [...new Set([...row.files, ...(await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id).filter((id) => id !== about))).map((f) => f.id)])]
       if (files.length > 0) await tx.named('specs.agent_jobs.leave_out')`update agent_jobs set left_out_files = ${textArray(files)}::uuid[] where org_id = ${tx.orgId} and id = ${jobId}`
       return files
     },
@@ -917,7 +919,7 @@ async function converseWith(env: AgentJobsEnv, ctx: JobContext, p: Prepared, tur
     const over = await runTurns(env, started, runner, hold, (turns) => forModel(p.model, () => converse(turns)))
     if (over) await endJob(env, job.orgId, job.id, 'end' in over ? over.end : endOf(over.outcome))
   }
-  const isOver = signOfLife(env, job, { turns: turnsSession(ctx), lost: p.lost })
+  const isOver = signOfLife(env, job, { mark: { turns: turnsSession(ctx) }, lost: p.lost })
   keepWaiting(env, hold, runnerWs.id, wait().finally(isOver), () => undefined)
   // The shutdown began while this job was being dispatched
   if (shuttingDown) await handOn(hold)
@@ -1014,11 +1016,12 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
   ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt, specs_tools: specsTools })
   turn.onWait()
   const hold: HeldJob = { env, job: started, answered: false, handedOn: false, abort }
+  const isOver = signOfLife(env, job, { mark: { since: startOf(started) }, lost: p.lost })
   keepWaiting(
     env,
     hold,
     runnerWs.id,
-    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan, hold),
+    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan, hold).finally(isOver),
     // The turn of a job that was handed on goes on with its token, which expires on its own
     () => (hold.handedOn ? undefined : revokeJobToken(env, job, token)),
   )
@@ -1077,6 +1080,11 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
       }
       const over = await watch()
       if (!over) continue
+      if (over === 'handed_on') {
+        // the next instance waits for this very turn: it is not stopped, and its token lives on
+        hold.handedOn = true
+        return
+      }
       await stopRunnerJob(env, job, runnerWsId)
       if (over === 'feature_disabled') await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: 'feature_disabled' })
       return
@@ -1148,9 +1156,9 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
     async (tx) => {
       const job = await readJob(tx, jobId, { lock: true })
       if (!job || job.finishedAt || job.status === 'queued') return null
-      if (typeof payload.turns === 'string') {
+      if (typeof payload.turns === 'string' || typeof payload.since === 'string') {
         // the instance that this one watches gave the job to another one, which has a watchdog of its own
-        if (job.runnerSessionId !== payload.turns) return null
+        if (typeof payload.turns === 'string' ? job.runnerSessionId !== payload.turns : startOf(job) !== payload.since) return null
         const lost = 1 + (Number.isInteger(payload.lost) ? Number(payload.lost) : 0)
         if (lost > LOST_AT_MOST) return finishJob(env, tx, job, { status: 'failed', errorCode: 'lost', errorDetail: 'every_time' })
         await putBack(env, tx, job.id, lost)

@@ -54,7 +54,7 @@ describe('sources that each person signs in to themselves, on the way', () => {
   const sourceOf = (slug: string, config: Record<string, unknown>, more: Record<string, unknown> = {}): LoadedSource =>
     ({ config: { id: `id-${slug}`, slug, name: slug[0]!.toUpperCase() + slug.slice(1), enabled: true, provider: 'x', createdAt: 1, updatedAt: 1, isAuthenticated: true, ...config, ...more }, guide: null, folderPath: root, workspaceRootPath: root, workspaceId: 'ws' }) as unknown as LoadedSource
   const tickets = (more = {}) => sourceOf('tickets', { type: 'mcp', mcp: { transport: 'http', url: `${server.url.origin}/mcp`, authType: 'oauth' } }, more)
-  const wiki = (more = {}) => sourceOf('wiki', { type: 'api', api: { baseUrl: `${server.url.origin}/api`, authType: 'bearer' } }, more)
+  const wiki = (more = {}) => sourceOf('wiki', { type: 'api', api: { baseUrl: `${server.url.origin}/api`, authType: 'bearer', defaultHeaders: { 'X-Team': 'plant' } } }, more)
 
   /** The turn begins: its servers are made and put into the chat's pool. */
   const begin = async (...sources: LoadedSource[]) => {
@@ -78,7 +78,7 @@ describe('sources that each person signs in to themselves, on the way', () => {
     mode = 'own'
     who = { kind: 'person', id: 'olivia' }
     isAway = false
-    elsewhere = Bun.serve({ port: 0, fetch: request => { seen.push(`elsewhere ${request.method} ${request.headers.get('authorization')} ${request.headers.get('cookie')}`); return new Response('a file') } })
+    elsewhere = Bun.serve({ port: 0, fetch: request => { seen.push(`elsewhere ${request.method} ${request.headers.get('authorization')} ${request.headers.get('cookie')} ${request.headers.get('x-team')}`); return new Response('a file') } })
     server = Bun.serve({
       port: 0,
       async fetch(request) {
@@ -203,8 +203,11 @@ describe('sources that each person signs in to themselves, on the way', () => {
     await call('wiki', 'api_wiki', { path: '/moved', method: 'POST', params: { a: 1 } })
     expect(seen).toEqual(['POST /api/moved Bearer of olivia {"a":1}', 'GET /api/pages/1 Bearer of olivia'])
     seen.length = 0
+    calls.length = 0
     expect(await call('wiki', 'api_wiki', { path: '/file', method: 'GET' })).toContain('a file')
-    expect(seen).toEqual(['GET /api/file Bearer of olivia', 'elsewhere GET null null'])
+    expect(seen).toEqual(['GET /api/file Bearer of olivia', 'elsewhere GET null null null'])
+    // the source itself gets what its settings say
+    expect(calls[0]!.headers['X-Team']).toBe('plant')
     expect(await call('wiki', 'api_wiki', { path: '/round', method: 'GET' })).toContain('from one address to the next')
   })
 

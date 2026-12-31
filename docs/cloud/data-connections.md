@@ -23,7 +23,7 @@ database: it gets rows only.
 ## Connect one
 
 1. Make an account in the database for this purpose alone, with the right to read the tables that chats may ask, and no other right.
-2. Open **Settings**, **Data**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
+2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
    server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
 4. The connection is checked. It ends with **Only reading, proven**, or with the step that did not work.
@@ -83,6 +83,16 @@ At first every Owner, Admin and Editor. A connection can be for some people only
 [roles of its own](roles.md) gives the right **Ask databases in a chat** to whom it likes.
 
 Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). No token asks a database.
+
+## In a chat
+
+Ask in your own words. The agent has four tools for it: which databases there are, what is in a table, how much a question would read, and the question itself.
+It hears why a question was refused, and can ask in another way. A long answer comes as a file, and the agent sees the first rows of it. The file lies in the
+workspace of the chat and goes with it.
+
+With the first question the panel **Data** opens beside the chat: which database it is, what may be seen, what is hidden, what one person may take, and every
+question of this chat with what became of it. Open a question to read its statement. Whoever closes the panel is left alone, and finds it again behind the
+button with the globe above the chat, beside the browser.
 
 ## The record
 

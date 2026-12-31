@@ -7,11 +7,12 @@
  * - **One that fails is missing, and nothing more.** It gets a second try when it failed soon. With one answer left, that is the answer. A judge
  *   that gives no order is not counted. When the strongest cannot write what is left, the next one does; when none can, the answer in the first
  *   place stands for it.
+ * - **Nobody waits for the slowest.** Once two have answered, the others get two minutes in all; what one step leaves of its time, the next one gets.
  * - **No model is told of another one**: not that others are asked, not whose an answer is, and not that one of those that it judges is its own.
  */
 import { throughOutage } from '@nexgile/db'
-import type { SeveralAnswerKey, SeveralAnswersReason } from '@nexgile/platform-client'
-import { buildAnswerPrompt, buildJudgePrompt, buildResultPrompt, joinJudgements, orderFor, parseAnswer, parseJudgement, parseResult, withoutModelNames, type AskedQuestion, type OneAnswer } from '@nexgile/spec-model/several-answers'
+import { SEVERAL_ANSWERS_MODELS, type SeveralAnswerKey, type SeveralAnswersReason } from '@nexgile/platform-client'
+import { buildAnswerPrompt, buildJudgePrompt, buildResultPrompt, joinJudgements, orderFor, parseAnswer, parseJudgement, parseResult, withoutModelNames, type AskedQuestion, type JoinInput, type OneAnswer, type SeveralResult } from '@nexgile/spec-model/several-answers'
 import { noteFiles } from '../../knowledge/labels/kept.ts'
 import { agentModelsOf, namedModel, offersModel } from '../agent-chat/models.ts'
 import { readChat, readMessages } from '../agent-chat/store.ts'
@@ -29,10 +30,13 @@ export interface SeveralJob {
   userId: string
 }
 
-/** How long one may take for each step. All three together stay below four minutes. */
-const ANSWER_MS = 120_000
-const JUDGE_MS = 60_000
-const RESULT_MS = 55_000
+/**
+ * Until when each step may take, from the beginning: what a step does not need is left for the next one, and all of them stay below four minutes. An
+ * answer is waited for longer while there are not two: one alone can be judged by nobody.
+ */
+const UNTIL_MS = { answers: 120_000, twoAnswers: 150_000, judgements: 195_000, result: 205_000, lastResult: 235_000 } as const
+/** What a step gets at the least, when the ones before it took all of their time. */
+const LEAST_MS = { judgement: 40_000, result: 25_000 } as const
 /** One that failed so soon is asked again. */
 const SOON = 0.25
 
@@ -57,13 +61,29 @@ async function work(env: SeveralEnv, job: SeveralJob, turns: JobTurns): Promise<
   const keep = async (change: (now: SeveralRow) => SeveralChange) => {
     row = await write(env, job, change)
   }
-  const factor = (env.answerMs ?? ANSWER_MS) / ANSWER_MS
+  const factor = (env.answerMs ?? UNTIL_MS.answers) / UNTIL_MS.answers
+  const began = Date.now()
+  const left = (until: number, least: number): number => Math.max(least * factor, began + until * factor - Date.now())
 
   // each alone
-  await everyone(row.models.filter((m) => !row.course.answers[m.key]), async (model) => {
-    const said = await say(turns, { prompt: buildAnswerPrompt(asked), model: namedModel(model), timeoutMs: ANSWER_MS * factor }, parseAnswer, { again: true })
-    await keep(({ course }) => ({ course: { ...course, answers: { ...course.answers, [model.key]: said } } }))
-  })
+  const late = new AbortController()
+  let isLate = false
+  const goOn = () => {
+    if (isLate && answeredOf(row).length >= SEVERAL_ANSWERS_MODELS.least) late.abort()
+  }
+  const clock = setTimeout(() => {
+    isLate = true
+    goOn()
+  }, UNTIL_MS.answers * factor)
+  try {
+    await everyone(row.models.filter((m) => !row.course.answers[m.key]), async (model) => {
+      const said = await say(turns, { prompt: buildAnswerPrompt(asked), model: namedModel(model), timeoutMs: UNTIL_MS.twoAnswers * factor, signal: late.signal }, parseAnswer, { again: true })
+      await keep(({ course }) => ({ course: { ...course, answers: { ...course.answers, [model.key]: said } } }))
+      goOn()
+    })
+  } finally {
+    clearTimeout(clock)
+  }
   const keys = answeredOf(row)
   if (keys.length === 0) return ended(env, job, { state: 'failed', reason: worst(Object.values(row.course.answers)) })
   if (keys.length === 1) return ended(env, job, { state: 'done', text: linked(row.course.answers[keys[0]!]!.said!.text, row.sources.list) })
@@ -76,20 +96,31 @@ async function work(env: SeveralEnv, job: SeveralJob, turns: JobTurns): Promise<
     const clean = (words: string) => withoutModelNames(words, names, matter)
     return [key, { headline: clean(headline), points: points.map(clean), text: clean(text) }]
   }))
+  // it thinks in its answer (`looked`): with thinking of its own a slow model does not come to an end in this time
+  const judgeMs = left(UNTIL_MS.judgements, LEAST_MS.judgement)
   await everyone(row.models.filter((m) => without.has(m.key) && !row.course.judgements[m.key]), async (model) => {
     const order = orderFor(keys, model.key, row.id)
-    const said = await say(turns, { prompt: buildJudgePrompt(asked, order.map((key) => without.get(key)!)), model: namedModel(model), thinking: 'low', timeoutMs: JUDGE_MS * factor }, (reply) => parseJudgement(reply, order))
+    const said = await say(turns, { prompt: buildJudgePrompt(asked, order.map((key) => without.get(key)!)), model: namedModel(model), thinking: 'off', timeoutMs: judgeMs }, (reply) => parseJudgement(reply, order))
     await keep(({ course }) => ({ course: { ...course, judgements: { ...course.judgements, [model.key]: said } } }))
   })
 
   // what is left, from the strongest that can say it
   if (row.course.result === null) {
     const { judgements } = row.course
-    const prompt = buildResultPrompt(asked, { answers: keys.map((key) => ({ key, ...without.get(key)! })), judgements: keys.flatMap((key) => judgements[key]?.said ?? []) })
+    const said: JoinInput = { answers: keys.map((key) => ({ key, ...without.get(key)! })), judgements: keys.flatMap((key) => judgements[key]?.said ?? []) }
     let costUsd = 0
-    let last: Awaited<ReturnType<typeof say<NonNullable<ReturnType<typeof parseResult>>>>> | null = null
+    let last: Said<SeveralResult> | null = null
     for (const model of row.models.filter((m) => without.has(m.key))) {
-      last = await say(turns, { prompt, model: namedModel(model), thinking: 'low', timeoutMs: RESULT_MS * factor }, (reply) => parseResult(reply, keys))
+      // only the first one has the time to think before it writes
+      const isFirst: boolean = last === null
+      last = await say(
+        turns,
+        {
+          prompt: buildResultPrompt(asked, said, { thinksInAnswer: !isFirst }), model: namedModel(model), thinking: isFirst ? 'low' : 'off',
+          timeoutMs: left(isFirst ? UNTIL_MS.result : UNTIL_MS.lastResult, LEAST_MS.result),
+        },
+        (reply) => parseResult(reply, keys),
+      )
       costUsd += last.costUsd
       // what no other one can help with either
       if (last.said || last.reason === 'cost_limit' || last.reason === 'runner_unavailable') break

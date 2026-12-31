@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their requirements, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 13
+version: 14
 ---
 
 # Get started
@@ -41,7 +41,7 @@ First call `get_workflow_state` for the project with workflow `get_started`.
 
 Then end with a card holding one question: "Is this a new product, or an existing product with code?", with the options "A new product", "An existing product with code" and "Partly built, partly new", recommending the one the description and the notes support. Save the state at step `knowledge`.
 
-- **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.
+- **An existing product**: Get started is for a new product. When the answer of `get_workflow_state` has `wholeProduct`, say that an agent reads the code and the documents and writes all of it down once the person agreed to one plan, and give its address as a link with the words **Write down what the product does** (never an address you make up). Say that for one part of the product, or when the answer has no `wholeProduct`, the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box). Then save `product: existing`, and stop: write nothing.
 - **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.
 - **Partly built, partly new**: save `product: mixed` at step `areas`, and go on to step 1a in the same answer.
 
@@ -91,7 +91,7 @@ Then end with a card holding one question: "Which features should I write first?
 
 - Propose no document and write no requirements: step 4 is not yours.
 - Save step `requirements` with `scope: all` and the features of your list.
-- Say that they accept the suggestions in the product documents that are right first, because the tree is made of what stands there. Then give the address of `wholeProduct` as a link (never one you make up) and what they do there: look at what will be read, press **Make the tree**, change it and approve it. You cannot start it for them.
+- Say that they accept the suggestions in the product documents that are right first, because the tree is made of what stands there. Then give the address of `wholeProduct` as a link with the words **Write down what the product does** (never an address you make up) and what they do there: look at what will be read, press **Start reading**, change the tree and approve it. You cannot start it for them.
 - End with the sentence that "continue Get started" goes on with the design once the pages are written. This answer needs no card.
 
 ## 4. The page of each chosen feature

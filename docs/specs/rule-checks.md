@@ -140,7 +140,7 @@ Who may edit the project's documents presses **Draw a sample** and says two thin
 - **The goal**: "97 % right, sure within 3 points". The dialog says at once how many rules that takes, for example 151 of 8,420, and that
   it takes more when many of them are not right.
 - **Who grades**: up to 100 people who may suggest in the project's documents. Those who know the most of the rules are proposed. Guests are not asked.
-  Each gets one notice.
+  Each gets one notice. Nobody has to be chosen: experts without an account give their [verdicts in Excel](#verdicts-in-excel).
 
 A sample takes the words that stand in the documents. When a [check against the code](rule-verdicts.md) found new words for some of the rules and nobody
 accepted them yet, the dialog says for how many, with the way to them: experts would grade the old words. Drawing all the same is possible.
@@ -162,7 +162,7 @@ somebody confirmed it before. The draw follows from a number that is kept with t
 | Answer | For the figure | What becomes of it |
 | --- | --- | --- |
 | **Right** | Right | The rule is confirmed in the person's name, as in the queue |
-| **Nearly, let me correct it** | Not right, and shown apart | A suggestion in the person's name on the words that differ |
+| **Partly, let me correct it** | Not right, and shown apart | A suggestion in the person's name on the words that differ |
 | **Wrong** | Not right | Whoever sent rules or drew the sample sees it under **Progress of the checks** |
 | **The handbook is right** | Not right | An [open point](open-points.md#a-rule-that-looks-wrong): the code does it wrong, and this is how it is meant |
 | **I do not know** | Does not count | The rule goes to somebody else. When nobody knows it, the next rule of the draw takes its place |
@@ -181,6 +181,51 @@ somebody confirmed it before. The draw follows from a number that is kept with t
   of rules that it can give them now, and of how many ("40 of the 61 rules of a sample"). The card of the rule says
   the same: "22 of 61 · 40 left for you". Not counted are the ones that they answered, that others answered already, or that another person has in front of them.
   The line goes when nothing is left for them or the sample has ended.
+
+### Verdicts in Excel
+
+The person who knows whether a rule of 1994 is right may not want another account. The sample goes to them as an Excel file, and their verdicts come back with
+it (EAS-6). On the page of the experts, whoever may grade presses **Send as Excel**, and whoever may draw samples presses **Bring verdicts back**. The file goes
+out by hand: the platform sends no email.
+
+**The file** has two sheets. The first one says in five lines what to do and has a place for the name. The second one has a row for each rule, in the order in
+which chance drew them:
+
+| No. | Part | Rule | In our words | An example | The handbook says | Verdict | What is right instead | How sure | Remark | Filled in by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Orders | REQ-ORD-012 | An order below 15 euros costs 2.50 euros more. | An order of 12 euros → 14.50 euros | "…" (handbook.pdf, page 14) | *Partly right* | It is 3 euros since March. | *Sure* | | |
+
+- **Verdict** and **How sure** are lists to choose from. The verdicts are those of the page: Right, Partly right, Wrong, The handbook is right, I do not know.
+- A column that would be empty for every rule is left out: an example is a test case with numbers that a person accepted for the rule, and the handbook is quoted
+  for who may read it. When a source is restricted, whoever takes the file out is asked first, as before every download.
+- The **lines of the program** are in it only when somebody ticks that. Nothing says what others answered.
+- The headings and the lists are in English, German or French. **Only what nobody graded yet** leaves out the rules that have an answer.
+
+**What to write to the expert.** For example:
+
+> Dear Kim, we read these 60 rules in the old program, and you know how it is really done. Could you choose a verdict for each one in the yellow column? If you do
+> not know one, say so, that helps too. You may stop in the middle: the rules are in an order made by chance, so every row counts. It takes about an hour. Please
+> save the file and send it back to me.
+
+**Bringing it back** changes nothing at first. The page shows how many verdicts can be taken over, where two people disagree, which rules have changed since, what was
+not understood and what is still empty, and for each row what will happen. **Take over** does all of it, and one press takes all of it back.
+
+- **Who said it.** Whoever brings the file says who filled it in, or the name stands on the first sheet, or beside each row when several people shared the
+  file. The verdict is there in the expert's name, "brought by" the person who took it over, with the file as its source.
+- **What a verdict does** is what the same answer on the page does: Right confirms the rule, Partly right with other words makes a suggestion, The handbook is right
+  makes an open point. The figure is the same as if the answers had been given on the page. When two experts disagree about a rule, that is an open point too.
+- **Rows are found by a hidden key and by the words of the rule.** Sorting, filtering, moved or added columns, missing rows and other programs change
+  nothing. An Excel file and a CSV file can be read. A CSV file has only one sheet: open the sheet with the verdicts before you save. `.xls` and `.ods`
+  files, a file with a password and a photo are refused with a sentence that says what to do.
+- **What is not clear is asked, with its sheet and row**: a word that is on no list ("ok" is understood, "hmm" is not), two verdicts of one person for a rule,
+  words of a rule that somebody changed, "Right" beside something else that is right. You say what it means, or leave the row out.
+- **A rule that has other words by now** keeps the verdict as one about the old words: it counts for the figure, and nothing happens to the rule.
+- **The same file twice** changes nothing the second time. A newer file of the same expert takes the place of what they said before.
+- **After the sample has ended** the verdicts still go to the rules, but the figure stays as it was. A file of another sample is refused with the way to that sample.
+- **Taking it back** puts every verdict, confirmation, suggestion and open point back to what it was, and the sample is open again if this file had finished it. What
+  somebody decided meanwhile, such as an accepted suggestion, stays, and the page says how many. When a newer file of the same expert was taken over, its verdicts stay; the
+  rows of it that only said the same again count for nothing by themselves.
+- A file that was not taken over, or was taken back, can be deleted, with every name in it.
 
 ### When it is enough
 
@@ -245,8 +290,17 @@ The samples of [How sure can we be](#how-sure-can-we-be), all below `/api/v1/org
 | `POST …/:sampleId/next` | `document.suggest`, and asked to grade | the person's next rule, kept for them for 15 minutes |
 | `POST …/:sampleId/rules/:ruleId/grade` | the same, and the rule was given to them | `{ answer: right \| wrong \| unknown }` or `{ answer: nearly \| handbook, right }`. The answer has the next rule |
 | `GET …/:sampleId/rules?show=&cursor=&limit=` | `document.read` | what was graded: one's own (`mine`), or for who may edit `all`, `not_right`, `differ`, `unknown` |
+| `GET …/:sampleId/workbook?rules=&code=&language=&acceptRestricted=` | `document.suggest` | the Excel file. `rules=open`: only those without an answer; `code=true`: with the lines of the program. 409 `confirmation_required` when it rests on restricted sources |
+| `GET …/:sampleId/files` | `document.edit` | the files that came back, the newest first |
+| `POST …/:sampleId/files?name=&expert=` | `document.edit` | brings a file (its bytes are the body, at most 10 MB and 5,000 rows) and answers what it would do. 400 with `details.reason` `empty`, `unreadable`, `picture`, `not_verdicts`, `no_verdict_column`, `old_excel`, `open_document`, `locked`, `too_large`, `too_many_rows` or `other_sample` (`details.sampleId`, `details.sample`) |
+| `GET …/:sampleId/files/:fileId?show=&cursor=&limit=` | `document.edit` | the file and its rows: `take`, `differ`, `changed`, `problem`, `empty`, `changes`, `same`, `left_out` or `all` |
+| `PATCH …/:sampleId/files/:fileId` | `document.edit` | `{ expert }`, and `{ rows: [{ id, answer?, leftOut? }] }` for what unclear rows mean |
+| `POST …/:sampleId/files/:fileId/take` | `document.edit` | takes it over: `{ seen }`, the mark of what was looked at. 409 `file_changed` when it would do something else by now |
+| `POST …/:sampleId/files/:fileId/back` | `document.edit` | takes it back |
+| `DELETE …/:sampleId/files/:fileId` | `document.edit` | deletes a file that does not count (204) |
 
-409 `conflict` with `details.reason` `no_rules`, `sample_open`, `sample_ended` or `rule_not_given`.
+409 `conflict` with `details.reason` `no_rules`, `sample_open`, `sample_ended` or `rule_not_given`; of a file `file_changed`, `file_expert` (say who filled it in),
+`file_nothing`, `file_state`, `file_busy` or `file_many` (200 files of one sample).
 
 For the checks: 409 `conflict` with `details.reason` `reworded` when the rule has other words by now, `not_in_text` when its line is gone;
 404 for a check of somebody else; 422 `limit_reached` (`rule_checks_waiting` with `details.people`, `rule_checks_send`).
@@ -267,5 +321,10 @@ For the checks: 409 `conflict` with `details.reason` `reworded` when the rule ha
   gets which rule and when it is enough, `store.ts` has the rows. The tables `rule_samples`, `rule_sample_layers`, `rule_sample_rules`,
   `rule_sample_people` and `rule_sample_grades` are described in [database.md](../cloud/database.md). Kill switch `specs.rule_samples`; without
   `specs.rule_checks` or `specs.rule_certainty` there are no samples either.
+- Verdicts in Excel: `apps/platform-api/src/specs/rule-samples/verdict-files/`. `send.ts` writes the table, `read-file.ts` finds its columns and rows again,
+  `place.ts` says which rule a row is about and what it says (both without a database), `look.ts` what it would do now, `files.ts` keeps, takes over and takes back,
+  `effects.ts` does what the verdicts do at their rules, row by row, so that a server that stops goes on where it was (job `specs.verdict_files.finish`). The words of the
+  file in each language are in `packages/spec-model/src/verdict-words.ts`. Tables `rule_sample_files` and `rule_sample_file_rows`; the file itself is not kept. There is
+  no switch of its own: with `specs.rule_samples` off there is no file either.
 - The kill switch is `specs.rule_checks` ([kill-switches.md](../runbooks/kill-switches.md#specsrule_checks)); the limits are
   in [limits.md](../cloud/limits.md).

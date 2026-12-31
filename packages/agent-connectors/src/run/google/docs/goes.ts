@@ -51,7 +51,6 @@ export class Compared {
   private readonly all = new Map<Paragraph, { tab: Tab; before: string; title?: string }>()
   /** `at`: when it stands in a table. Without its row nobody could say which "9,400 EUR" it is. */
   add(paragraph: Paragraph, tab: Tab, at: { table: Table; row: Row } | null): void {
-    if (this.all.has(paragraph)) return
     const cell = at?.row.cells.find(({ blocks }) => blocks.includes(paragraph))
     this.all.set(paragraph, { tab, before: blockShown(paragraph, tab), ...(cell && { title: nameOfCell(at!.table, at!.row, cell) }) })
   }
