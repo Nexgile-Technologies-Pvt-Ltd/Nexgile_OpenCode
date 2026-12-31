@@ -253,6 +253,8 @@ ${collector ? `telemetry: { openTelemetry: { url: "${collector.url}" } }\n` : ''
     const { runId: again } = await ask(otto, 'POST', `/runs/${run}/repeat`, { step: 'think', release: digest, input: { number, words: `Now it is about ${wordOf('again')}.`, paper: file.id }, reason: `Because ${wordOf('whyagain')} was missing.` })
     // it ends at the action: the same key was sent with other words before
     await isOver(again)
+    // for a moment after it has failed, the run and the engine do not say the same yet
+    await until('its step can be tried again', async () => (await ask(otto, 'GET', `/runs/${again}`)).goesOnFrom?.step === 'send', 30_000)
     await ask(otto, 'POST', `/runs/${again}/retry-step`, { step: 'send', reason: `Somebody has looked after ${wordOf('trystep')}.` })
     await until('its step was tried again', async () => (exports.push(await ask(ada, 'GET', `/runs/${again}/export`)), JSON.stringify(exports.pop()).includes('step.retried')))
     await isOver(again)
@@ -302,8 +304,8 @@ ${collector ? `telemetry: { openTelemetry: { url: "${collector.url}" } }\n` : ''
     const { runId } = await ask(otto, 'POST', '/workflows/parcel/runs', { input: { questionId: number, question: `Where is my parcel for ${wordOf('told')}?` } })
     await isOver(runId)
     exports.push(await ask(ada, 'GET', `/runs/${runId}/export`))
-    // it ends last, and the traces go out in the order in which the runs end
-    if (collector) await until('its trace is there', () => traces().some((trace) => trace.includes(runId)), 30_000)
+    // it ends last, and what happens goes out in its order. The span of the run itself comes after those of its steps, and has what went in and out of it.
+    if (collector) await until('its trace is there', () => traces().some((trace) => trace.includes(runId) && trace.includes('"run parcel"')), 30_000)
   }
   const traces = () => (collector?.lines() ?? []).map((line) => JSON.stringify(line))
   const isOver = (run: string) => until('it is over', async () => (await ask(otto, 'GET', `/runs/${run}`)).endedAt !== null, 30_000)

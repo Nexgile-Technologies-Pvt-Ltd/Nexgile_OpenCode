@@ -74,6 +74,8 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/knowledge-base-page.test.ts', keeps: 'who may do what with a knowledge base, and what a setting of its search may be, are the same on the pages of the Console and in the Runtime' },
   { path: 'scripts/__tests__/agents-guide.test.ts', keeps: 'docs/agents/guide names buttons and pages by the words that stand on them, and no link in docs/agents leads nowhere' },
   { path: 'scripts/__tests__/agents-threat-model.test.ts', keeps: 'docs/security/agents-threat-model.md names tests that exist, by their name' },
+  { path: 'scripts/__tests__/agent-tries.test.ts', keeps: 'docs/security/agent-tries.md: each try to get around the walls of an agent names a test that exists' },
+  { path: 'scripts/__tests__/agent-lists.test.ts', keeps: 'docs/agents/database.md says of every table of the agent Runtime what it holds, who writes it and how long its rows stay' },
   { path: 'scripts/__tests__/python-kit-packages.test.ts', keeps: 'the kit for Python writes every field of the package format (sdks/python), with the same bytes' },
   { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },
   { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
