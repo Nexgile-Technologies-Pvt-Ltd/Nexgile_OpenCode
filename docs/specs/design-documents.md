@@ -771,8 +771,8 @@ system, such as the overview, stand below **Whole system**.
 - **Two of one name** are told apart by the short name of their document: "Checkout service" and "Checkout service (…-2)", on the
   map, in the list, at the left and where an arrow is drawn. The form that changes a box has its name as it is written.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
-  services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
-  in it differ.
+  services"), and a press shows them. What several parts share is joined first, so that what runs is seen without a press as long as
+  there is room. A box that differs from the code, or that somebody works on, is joined last; a group says how many in it differ.
 - **State, Work, Tests, Changes** (MAP-3): a switch under the picture and over the list says which of [the four](#what-each-box-says) the
   boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map. In a narrow window the list
