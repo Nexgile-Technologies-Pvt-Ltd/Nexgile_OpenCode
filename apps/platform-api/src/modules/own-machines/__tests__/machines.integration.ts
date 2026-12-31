@@ -3,6 +3,9 @@
  * program's side is the code of `nexgile-machine` itself (apps/own-machine/src/line.ts). What runs on a machine is in workspaces.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { MACHINE_LIMITS, type MachineSelf } from '@nexgile/platform-client'
 import { newKey, signedWith } from '../../../../../own-machine/src/identity.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
@@ -10,6 +13,7 @@ import { MachineAwayError, MachineCallError } from '../calls.ts'
 import { machineOfRequest } from '../origin.ts'
 import { peerAddress } from '../peers.ts'
 import { LINE_PATH, signedText } from '../wire/messages.ts'
+import { signRelease, type Release } from '../wire/release.ts'
 import { FAST, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 
@@ -551,6 +555,35 @@ describe('two copies of platform-api', () => {
       expect((await fetch(url, { headers: { upgrade: 'websocket', connection: 'Upgrade', ...(authorization ? { authorization } : {}) } })).status).toBe(401)
     }
   })
+})
+
+test('the release that this installation serves: whole, or without what is there already, and nothing else of its folder', async () => {
+  const dir = mkdtempSync('/tmp/nxm-served-')
+  try {
+    const name = 'nexgile-machine-linux-x64'
+    writeFileSync(join(dir, name), '0123456789')
+    writeFileSync(join(dir, 'other.txt'), 'not for anybody')
+    const text = JSON.stringify({ version: '1.0.0', protocol: 1, publishedAt: new Date().toISOString(), files: { [name]: { bytes: 10, sha256: 'a'.repeat(64) } }, images: { x64: null, arm64: null } } satisfies Release)
+    const { privateKey } = generateKeyPairSync('ed25519')
+    const copy = await m.copy({ config: { ownMachines: { dir, peerUrl: null } } })
+    const get = (path: string) => copy.app.call(null, 'GET', path)
+    // half of a release is none
+    writeFileSync(join(dir, 'release.json'), text)
+    expect((await get('/api/v1/machines/release')).status).toBe(404)
+    m.w.clock.now += 61_000
+    writeFileSync(join(dir, 'release.json.sig'), signRelease(text, privateKey.export({ format: 'pem', type: 'pkcs8' }).toString()))
+    expect((await get('/api/v1/machines/release')).body).toMatchObject({ release: text })
+    const whole = await fetch(`http://127.0.0.1:${copy.servers.public.port}/api/v1/machines/programs/${name}`)
+    expect([whole.status, await whole.text(), whole.headers.get('content-type'), whole.headers.get('content-disposition')]).toEqual([200, '0123456789', 'application/octet-stream', `attachment; filename="${name}"`])
+    expect((await get(`/api/v1/machines/programs/${name}?from=7`)).text).toBe('789')
+    for (const [path, status] of [[`${name}?from=10`, 404], [`${name}?from=-1`, 400], [`${name}?from=1.5`, 400], ['other.txt', 400], ['release.json', 400], ['nexgile-machine-linux-arm64', 404], ['..%2f..%2fetc%2fpasswd', 400]] as const) expect([path, (await get(`/api/v1/machines/programs/${path}`)).status]).toEqual([path, status])
+    // a file that is not what the release says is not served
+    writeFileSync(join(dir, name), '01234')
+    expect((await get(`/api/v1/machines/programs/${name}`)).status).toBe(404)
+    copy.stop()
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
 })
 
 test('a person who leaves the organisation is not trusted with its machines any more', async () => {

@@ -279,7 +279,7 @@ const GATEWAY_ENV_KEYS = ['NEXGILE_ENV', 'NEXGILE_EGRESS_ALLOWED_DOMAINS', 'NEXG
  * with these variables, these published ports and this door; false when it cannot be read.
  */
 async function gatewayMatches(name: string, image: string, env: Array<[string, string]>, published: Array<{ hostPort: number; runnerPort: number }>, bind: string, dns: string | null, door: string | null): Promise<boolean> {
-  const inspected = await docker(['container', 'inspect', '--format', '{{.Image}}\t{{json .Config.Env}}\t{{json .HostConfig.PortBindings}}\t{{json .HostConfig.Dns}}\t{{json .HostConfig.Mounts}}', name])
+  const inspected = await docker(['container', 'inspect', '--format', '{{.Image}}\t{{json .Config.Env}}\t{{json .HostConfig.PortBindings}}\t{{json .HostConfig.Dns}}\t{{json (index .HostConfig "Mounts")}}', name])
   const wanted = await docker(['image', 'inspect', '--format', '{{.Id}}', image])
   if (inspected.code !== 0 || wanted.code !== 0) return false
   const [imageId, envJson, bindingsJson, dnsJson, mountsJson] = inspected.out.split('\t')

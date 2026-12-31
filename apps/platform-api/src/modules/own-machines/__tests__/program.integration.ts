@@ -9,74 +9,18 @@
  * Skipped with a printed reason without Docker or without the image (`RUNNER_TEST_IMAGE`, default `nexgile/cloud-runner:dev`; `bun run runner:image`).
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { rmSync } from 'node:fs'
 import { contractSpec, runProviderContract } from '../../runners/provider-contract.ts'
-import { spawnDocker, VOLUME_PREFIX, containerName } from '../../runners/providers/docker.ts'
+import { VOLUME_PREFIX, containerName } from '../../runners/providers/docker.ts'
 import type { OwnMachineRunnerProvider } from '../../runners/providers/own-machines.ts'
 import { volumeSpec, type RunnerSpec } from '../../runners/provider.ts'
 import { runSnapshotContract } from '../../runners/volume-snapshots-contract.ts'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
+import { docker, heard, Program, STUB_IMAGE, stubImage } from './real-program.ts'
 
 setDefaultTimeout(180_000)
 
-const REAL = process.env.RUNNER_TEST_IMAGE?.trim() || 'nexgile/cloud-runner:dev'
-const IMAGE = 'nexgile/own-machine-test:dev'
-const STUB = resolve(import.meta.dir, '../../../../test/fixtures/runner-stub')
-const MAIN = resolve(import.meta.dir, '../../../../../own-machine/src/main.ts')
-const docker = (...args: string[]) => spawnDocker(args, { timeoutMs: 120_000 })
-
-const skipReason: Promise<string | null> = (async () => {
-  const info = await docker('info', '--format', '{{.ServerVersion}}')
-  if (info.code !== 0 || !info.stdout.trim()) return 'docker info failed'
-  if ((await docker('image', 'inspect', '--format', '{{.Id}}', REAL)).code !== 0) return `the image ${REAL} is not present (RUNNER_TEST_IMAGE)`
-  const context = mkdtempSync('/tmp/nxm-image-')
-  cpSync(join(STUB, 'stub.ts'), join(context, 'stub.ts'))
-  // refused by a platform, it would end: it calls a port of the gateway on which nobody listens, and tries again
-  writeFileSync(join(context, 'Dockerfile'), `FROM ${REAL}\nCOPY stub.ts /stub/stub.ts\nENTRYPOINT []\nCMD ["sh", "-c", "NEXGILE_PLATFORM_URL=http://platform.machine.internal:9 exec bun /stub/stub.ts"]\n`)
-  const built = await docker('build', '--pull=false', '-t', IMAGE, context)
-  rmSync(context, { recursive: true })
-  return built.code === 0 ? null : `the image for the test could not be built: ${built.stderr.trim().split('\n').at(-1)}`
-})()
-
-class Program {
-  readonly folder = mkdtempSync('/tmp/nxm-')
-  readonly settings = join(this.folder, 'settings.json')
-  machineId = ''
-  private child: ReturnType<typeof Bun.spawn> | null = null
-  readonly lines: Array<Record<string, unknown>> = []
-
-  constructor(server: string, settings: object = {}) {
-    writeFileSync(this.settings, JSON.stringify({ server, image: IMAGE, updates: { automatic: false }, ...settings }))
-  }
-
-  async run(...words: string[]): Promise<{ code: number; text: string }> {
-    const ran = Bun.spawn([process.execPath, MAIN, ...words, '--settings', this.settings, '--folder', this.folder], { stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH, HOME: process.env.HOME } })
-    const text = await new Response(ran.stdout).text()
-    return { code: await ran.exited, text }
-  }
-
-  start(): void {
-    this.child = Bun.spawn([process.execPath, MAIN, 'run', '--settings', this.settings, '--folder', this.folder], { stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH, HOME: process.env.HOME } })
-    void (async () => {
-      let rest = ''
-      const words = new TextDecoder()
-      for await (const part of this.child!.stdout as ReadableStream<Uint8Array> as unknown as AsyncIterable<Uint8Array>) {
-        const all = (rest + words.decode(part, { stream: true })).split('\n')
-        rest = all.pop()!
-        for (const line of all) this.lines.push(JSON.parse(line))
-      }
-    })()
-  }
-
-  async stop(signal: NodeJS.Signals = 'SIGTERM'): Promise<void> {
-    this.child?.kill(signal)
-    await this.child?.exited
-    this.child = null
-  }
-
-  status = async () => (await this.run('status')).text
-}
+const skipReason = stubImage()
 
 interface Real {
   m: MachinesWorld
@@ -90,22 +34,12 @@ async function real(): Promise<Real | { skip: string }> {
   if (skip) return { skip }
   if (made) return made
   const m = await machinesWorld('prog')
-  const program = new Program(m.network.url)
-  const { code, text } = await program.run('pair', (await m.key()).key, '--no-service')
-  if (code !== 0) throw new Error(text)
-  program.machineId = JSON.parse(readFileSync(join(program.folder, 'machine.json'), 'utf8')).machineId
-  program.start()
-  await until(async () => (await m.shown(program.machineId)).state === 'works', 30_000, 'the program is connected')
+  const program = new Program(m.network.url, { image: STUB_IMAGE })
+  await program.join(m)
   const provider = m.copies[0]!.machines.runners.providerFor({ orgId: m.ctx.orgA.id, machineId: program.machineId })
   made = { m, program, provider }
   return made
 }
-/** What the program said last, when a test waited in vain. */
-const heard = <T>(program: Program, waited: Promise<T>): Promise<T> =>
-  waited.catch((err: unknown) => {
-    console.log(program.lines.slice(-20).map((l) => JSON.stringify(l)).join('\n'))
-    throw err
-  })
 async function mustReal(): Promise<Real | null> {
   const r = await real()
   return 'skip' in r ? null : r
@@ -121,7 +55,7 @@ afterAll(async () => {
   await m.close()
 })
 
-const imageId = async () => (await docker('image', 'inspect', '--format', '{{.Id}}', IMAGE)).stdout.trim()
+const imageId = async () => (await docker('image', 'inspect', '--format', '{{.Id}}', STUB_IMAGE)).stdout.trim()
 const inside = async (ref: string, script: string, ...args: string[]) => docker('container', 'exec', ref, 'sh', '-c', script, 'sh', ...args)
 const healthOf = async (provider: OwnMachineRunnerProvider, ref: string): Promise<number | null> => {
   const { endpoint } = await provider.status(ref)
