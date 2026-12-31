@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import type { EndOfRun } from '@nexgile/agent-spec/make-tests'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { draftOf, endLines, endOfDraft, fieldsOfAction, mainField, markOfRun, otherLines, resultsOf, resultWord, wrongIn } from '../end'
+import { type Draft, draftOf, endLines, endOfDraft, fieldsOfAction, mainField, markOfRun, otherLines, resultsOf, resultWord, wrongIn } from '../end'
 import { aRun, CHOICES } from './made-up-runs'
 
 beforeAll(() => { setupI18n() })
@@ -56,14 +56,14 @@ describe('the form "right would be"', () => {
   })
   test('another result, an amount as a person writes it, something more that is done, and words', () => {
     const draft = draftOf(CAME, CHOICES)
-    const written = { result: 'result:refused', text: '  Ask for a photo first. ', actions: [{ ...draft.actions[0]!, typed: { ...draft.actions[0]!.typed, amount: '1.200,50 €', invoiceId: '' } }, { action: 'send-letter', times: '2', typed: {} }] }
+    const written = { result: 'result:refused', text: '  Ask for a photo first. ', actions: [{ ...draft.actions[0]!, typed: { ...draft.actions[0]!.typed, amount: '1.200,50 €', invoiceId: '' } }, { action: 'send-letter', times: '2', typed: {} }] } as Draft
     expect(wrongIn(written, CHOICES, CAME)).toEqual([])
     expect(endOfDraft(written, CHOICES, CAME)).toEqual({ result: 'refused', text: 'Ask for a photo first.', actions: [{ action: 'book-refund', times: 1, with: { amount: '1200.50' } }, { action: 'send-letter', times: 2 }] })
     expect(endOfDraft({ ...draft, result: 'state:done', actions: [] }, CHOICES, CAME)).toEqual({ state: 'done' })
   })
   test('what does not fit is named with its place', () => {
     const draft = draftOf(CAME, CHOICES)
-    const written = { ...draft, actions: [{ ...draft.actions[0]!, times: '0', typed: { invoiceId: 'INV-7001', amount: 'a lot' } }, { action: 'send-letter', times: '1.5', typed: {} }] }
+    const written = { ...draft, actions: [{ ...draft.actions[0]!, times: '0', typed: { invoiceId: 'INV-7001', amount: 'a lot' } }, { action: 'send-letter', times: '1.5', typed: {} }] } as Draft
     expect(wrongIn(written, CHOICES, CAME)).toEqual(['0.times', '0.amount', '1.times'])
   })
   test('what a run can end with: its own result first, also one that is gone', () => {

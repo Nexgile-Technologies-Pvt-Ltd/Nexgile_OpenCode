@@ -137,6 +137,7 @@ function Rows({ client, params, heading, set, list, search, onFound, mayDecide, 
   if (cases.length === 0) return <Section title={t('studio.tests.runs.title')} name="runs"><p className="text-secondary" data-cases={list} data-ready={reading ? undefined : ''}>{t(search === '' ? `studio.tests.runs.none.${list}` : 'studio.tests.search.none')}</p></Section>
   return (
     <section aria-label={t('studio.tests.runs.title')} className={CARD} data-tests-part="runs" data-cases={list} data-ready={reading ? undefined : ''} aria-busy={reading}>
+      <p className="text-label-sm text-secondary" data-run-keys="">{t(mayDecide ? 'studio.tests.runs.keys' : 'studio.tests.runs.keysOfReader')}</p>
       <div className="flex min-w-0 flex-col">
         <div aria-hidden="true" className="hidden min-w-0 gap-4 pb-2 text-label-sm text-secondary md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(10.5rem,1.2fr)]">
           <span dir="auto" className="ps-5.5">{main?.title ?? t('studio.tests.runs.column.input')}</span><span>{t('studio.tests.runs.column.result')}</span><span>{t('studio.tests.runs.column.right')}</span>
@@ -152,7 +153,6 @@ function Rows({ client, params, heading, set, list, search, onFound, mayDecide, 
         {error !== null && <Problem error={error} onRetry={more ? next : () => void again()} />}
         {more && <MoreButton onMore={next} reading={reading} className="mt-3 w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.runs.more')}</MoreButton>}
       </div>
-      <p className="text-label-sm text-secondary" data-run-keys="">{t(mayDecide ? 'studio.tests.runs.keys' : 'studio.tests.runs.keysOfReader')}</p>
     </section>
   )
 }
