@@ -234030,7 +234030,7 @@
                     {
                       "service": "Runs",
                       "name": "Start",
-                      "route": "POST /api/v1/areas/{area}/runs",
+                      "route": "POST /api/v1/areas/{area}/workflows/{workflow}/runs",
                       "rest": 10,
                       "grpc": 10,
                       "more": [],
