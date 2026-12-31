@@ -945,6 +945,7 @@ describe('the specs module sources', () => {
         'specs.pastWork.get specs.document.read spec_project',
         'specs.pastWork.items specs.document.read spec_project',
         'specs.pastWork.item specs.document.read spec_project',
+        'specs.pastWork.years specs.document.read spec_project',
         'specs.pastWork.leftOut specs.document.read spec_project',
         'specs.pastWork.start specs.document.edit spec_project',
         'specs.pastWork.stop specs.document.edit spec_project',
