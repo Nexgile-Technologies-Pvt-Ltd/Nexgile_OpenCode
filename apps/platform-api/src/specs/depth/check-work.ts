@@ -82,7 +82,9 @@ export async function endCheck(env: Pick<DepthCheckEnv, 'now'>, tx: OrgTx, by: P
   const [job] = check.agentJobId === null ? [] : await tx.named('specs.depth_check.cost')<{ costUsd: number | null }>`select cost_usd::float8 as "costUsd" from agent_jobs where org_id = ${tx.orgId} and id = ${check.agentJobId}`
   const rows = await requirementsOf(tx, check.id)
   const counts = rows.length === 0 ? check.counts : countsOf(rows, check.pages.length, check.counts.added)
-  await changeCheck(tx, check, { ...end, counts, costUsd: job?.costUsd ?? 0, endedAt: at })
+  // an agent that said nothing usable of anything did not look
+  const nobodyLooked = end.state === 'done' && counts.notLooked > 0 && counts.notLooked === rows.reduce((n, r) => n + Object.keys(r.course.cases).length, 0)
+  await changeCheck(tx, check, { ...(nobodyLooked ? { state: 'failed', reason: 'not_answered' } : end), counts, costUsd: job?.costUsd ?? 0, endedAt: at })
   for (const { documentId } of check.pages) if (documentId !== null) await askInDocument(tx, documentId, env.now())
   if (check.runId !== null) await enqueueWork(tx, check.runId, `depth:${check.id}`)
 }

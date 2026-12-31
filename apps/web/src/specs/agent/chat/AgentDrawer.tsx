@@ -38,6 +38,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { OnItsWay, partCode, useFetchedAhead, useOnDemand } from '../../components/on-demand'
 import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { ChatTabs } from './ChatHistory'
+import { pageSlot } from './page-slot'
 import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
@@ -461,6 +462,8 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
+        {/* DPH-5: a card of the page beside it */}
+        <div className="empty:hidden" ref={pageSlot.give} data-agent-page-slot="" />
         <Chat
           store={store}
           place={place}

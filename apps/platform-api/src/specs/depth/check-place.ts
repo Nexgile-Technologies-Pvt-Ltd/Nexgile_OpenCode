@@ -1,16 +1,16 @@
 /**
  * DPH-5: what a check leaves to people, in the document itself (docs/specs/checks.md#is-it-complete).
  *
- * - **An open question** is a comment at the requirement, with the reason, who might know, and up to three answers. An answer writes its criterion as
- *   a suggestion (RVW-5's questions). Nobody is told of it: whom to ask is for a person to decide.
- * - **What only a person can settle** (a statement that contradicts its source, a rule that stands twice) is a comment with the words of both, and
- *   the change that would settle it where there is one.
+ * - **An open question** is a flag at the requirement (SOU-2), with the reason, who might know, and up to three answers. An answer writes its
+ *   criterion as a suggestion. Nobody is told of it: whom to ask is for a person to decide.
+ * - **What only a person can settle** (a statement that contradicts its source, a rule that stands twice) is a flag at its line with the words of
+ *   the other side, and the change that would settle it where there is one.
  * - **The cases** of each requirement whose words are still the ones that were looked at are kept in its list of cases (DPH-3).
  *
  * Only a requirement that is written gets any of it: one that waits as a suggestion, or on a card, is not there yet. It is placed once it is.
  */
 import type { OrgTx } from '@nexgile/db'
-import { COMMENT_LIMITS, REVIEW_WALK_LIMITS, type CommentAnchor, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
+import { ANSWER_LIMITS, COMMENT_LIMITS, FLAG_LIMITS, type CommentAnchor, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
 import type { SpecAnchor } from '@nexgile/spec-editor'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { furtherCriteria } from '@nexgile/spec-model/depth-edit'
@@ -24,7 +24,6 @@ import { casesFor } from '../requirement-cases/list.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
 import { recordFoundCases, type FoundCase } from '../requirement-cases/states.ts'
 import { textWithAccepted } from '../requirement-sources.ts'
-import { writeQuestion } from '../review-walk/store.ts'
 import type { DepthCheckEnv } from './check-env.ts'
 import { criterionIn, requirementIn } from './check-lines.ts'
 import { agentOf, documentRow, waitingOf } from './check-pages.ts'
@@ -98,7 +97,7 @@ async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly C
   const at = new Date(env.now())
   const open = rows.filter((r) => r.placedAt === null)
   if (open.length > 0) {
-    const placed = await placeThreads(env, tx, p, open, language, at)
+    const placed = await placeThreads(env, tx, p, open, language)
     await writeCourses(tx, placed.map((r) => ({ id: r.id, course: r.course })))
     await setPlaced(tx, placed.map((r) => r.id), 'placed', at)
     for (const r of placed) rows.splice(rows.findIndex((o) => o.id === r.id), 1, r)
@@ -114,12 +113,20 @@ async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly C
 }
 
 /** The comments of these requirements; each comes back with its threads. When the document takes no more of them, those that got theirs. */
-async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: readonly CheckedRequirementRow[], language: SpecLanguage, at: Date): Promise<CheckedRequirementRow[]> {
+async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: readonly CheckedRequirementRow[], language: SpecLanguage): Promise<CheckedRequirementRow[]> {
   const out = rows.map((r) => ({ ...r, course: structuredClone(r.course) as RequirementCourse }))
-  const people = await namesOf(tx, out)
   const actor = agentOf(p)
-  const thread = async (anchor: SpecAnchor, body: string, more: { kind: FindingKind; offer?: CommentOffer | null; other?: StoredPlace | null }): Promise<string> => {
-    const made = await insertThread(env.comments, tx, { ...actor, userId: p.userId }, p.documentId, { anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor, body: cutChars(body, COMMENT_LIMITS.bodyChars), mentions: [], ...more })
+  const thread = async (anchor: SpecAnchor, body: string, said: { kind: FindingKind; says: string; from: string; line: string; who?: string | null; answers?: ReviewWalkAnswer[]; offer?: CommentOffer | null; other?: StoredPlace | null }): Promise<string> => {
+    const { kind, says, from, line, who, answers = [], offer, other } = said
+    const made = await insertThread(env.comments, tx, { ...actor, userId: p.userId }, p.documentId, {
+      anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor,
+      body: cutChars(body, COMMENT_LIMITS.bodyChars),
+      mentions: [],
+      kind,
+      offer: offer ?? null,
+      other: other ?? null,
+      flag: { said: { says: cutChars(says, FLAG_LIMITS.saysChars), wrote: '', ...(who ? { who } : {}) }, raisedFrom: from, line, ask: answers.length > 0 ? { question: cutChars(body, ANSWER_LIMITS.questionChars), answers, recommended: null } : null },
+    })
     return made.id
   }
   try {
@@ -130,21 +137,18 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       const { requirement, at: places } = p.of.get(out[row]!.title)!
       const anchor = places.get('')
       if (!there && !anchor) continue
-      const threadId = there ?? (await thread(anchor!, bodyOf(question, people, sourceOfQuestion(asked, out), p.check.sources), { kind: 'missing' }))
-      if (!there) {
-        const answers = answersOf(question, p, requirement.anchor, language)
-        await writeQuestion(tx, p.documentId, {
-          threadId, question: cutChars(question.question, REVIEW_WALK_LIMITS.questionChars), why: cutChars(question.why, REVIEW_WALK_LIMITS.whyChars), answers, recommended: null, afterIds: [], anchor: anchor!, otherAnchor: null, jobId: p.check.agentJobId, model: null, madeAt: at,
-        })
-      }
+      const source = sourceOfQuestion(asked, out)
+      const threadId = there ?? (await thread(anchor!, question.question, {
+        kind: 'missing', says: saysOfQuestion(question, source, p.check.sources), from: `depth:${out[row]!.id}:${question.key}`, line: requirement.title, who: question.who, answers: answersOf(question, p, requirement.anchor, language), other: placeOf([source], p.check.sources),
+      }))
       for (const q of about) q.threadId = threadId
     }
     for (const r of out) {
       const { at: places } = p.of.get(r.title)!
-      for (const f of r.course.findings) {
+      for (const [n, f] of r.course.findings.entries()) {
         if (f.is !== 'told' || f.threadId) continue
         const anchor = places.get(f.offer?.where ?? f.where) ?? places.get(f.where) ?? places.get('')
-        if (anchor) f.threadId = await thread(anchor, toldBody(f, r, p.check.sources), { kind: KINDS[f.kind], offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: otherOf(f, p.check.sources) })
+        if (anchor) f.threadId = await thread(anchor, f.why, { kind: KINDS[f.kind], says: saysOfFinding(f, r, p.check.sources), from: `depth:${r.id}:told:${n}`, line: anchor.quote.exact, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: placeOf([f.other, f], p.check.sources) })
       }
     }
   } catch (err) {
@@ -154,33 +158,26 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
   return out
 }
 
-/** The comment that asks this already, also one that somebody resolved: nobody is asked twice. */
+/** The comment of a check that asks this already, also one that somebody resolved: nobody is asked twice. */
 async function sameQuestion(tx: OrgTx, documentId: string, question: string): Promise<string | null> {
   const [row] = await tx.named('specs.depth_check.asked_already')<{ id: string }>`
-    select t.id from spec_comment_threads t join spec_review_questions q on q.org_id = t.org_id and q.thread_id = t.id
-    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and q.question = ${cutChars(question, REVIEW_WALK_LIMITS.questionChars)} limit 1`
+    select t.id from spec_comment_threads t join spec_comments c on c.org_id = t.org_id and c.thread_id = t.id
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.raised_from like 'depth:%' and c.body = ${cutChars(question, COMMENT_LIMITS.bodyChars)} limit 1`
   return row?.id ?? null
-}
-
-async function namesOf(tx: OrgTx, rows: readonly CheckedRequirementRow[]): Promise<Map<string, string>> {
-  const ids = [...new Set(questionsOf(rows).flatMap((q) => q.question.who ?? []))]
-  if (ids.length === 0) return new Map()
-  const found = await tx.named('specs.depth_check.people')<{ id: string; name: string }>`
-    select u.id, left(u.display_name, 200) as name from users u join memberships m on m.user_id = u.id where m.org_id = ${tx.orgId} and u.id = any(${`{${ids.join(',')}}`}::uuid[]) and u.display_name is not null and u.deleted_at is null`
-  return new Map(found.map((f) => [f.id, f.name]))
 }
 
 const cutChars = (text: string, max: number) => Array.from(text).slice(0, max).join('')
 
 const CHAT_SAYS = 'It was asked for otherwise in the chat in which this page was written.'
-const quoted = (words: string, name: string) => `> ${words.replace(/\s+/g, ' ')}\n>\n> ${name}`
+/** The words of a source, as a flag says them. */
+const quoted = (words: string, name: string) => `${name}: "${words.replace(/\s+/g, ' ').trim()}"`
 
-function bodyOf(q: AskedQuestion, people: ReadonlyMap<string, string>, at: { where: string; words: string } | null, sources: readonly CheckedSource[]): string {
-  const who = q.who && people.get(q.who)
+/** Why nobody but a person can answer it: what is known, or what each of the two agents says. */
+function saysOfQuestion(q: AskedQuestion, at: { where: string; words: string } | null, sources: readonly CheckedSource[]): string {
   const source = at && sourceOf(at.where, sources)
-  const reader = q.reasons?.reader ? `The other one says: ${q.reasons.reader}` : source ? (isChat(source) ? CHAT_SAYS : `The other one points at this:\n\n${quoted(at!.words, source.name)}`) : ''
-  const reasons = q.reasons ? [`Two agents do not agree. One wrote: ${q.reasons.writer}`, reader] : [q.why]
-  return [`**Open question.** ${q.question}`, ...reasons, ...(who ? [`${who} might know.`] : [])].filter(Boolean).join('\n\n')
+  if (!q.reasons) return q.why
+  const reader = q.reasons.reader || (source ? (isChat(source) ? CHAT_SAYS : quoted(at!.words, source.name)) : '')
+  return [`Two agents do not agree. One says: ${q.reasons.writer}`, reader && `The other one says: ${reader}`].filter(Boolean).join(' ')
 }
 
 /** The answers of a question, each with the criterion that it writes. */
@@ -188,7 +185,7 @@ function answersOf(q: AskedQuestion, p: Placing, requirement: string, language: 
   return q.answers.flatMap((a): ReviewWalkAnswer[] => {
     const further = furtherCriteria(p.markdown, p.kind, requirement, [a.text], language)
     if (!further) return []
-    return [{ title: cutChars(a.title, REVIEW_WALK_LIMITS.titleChars), pro: '', con: '', side: 'here', change: 'insert', text: `\n${further.lines.join('\n')}`, settles: [] }]
+    return [{ title: cutChars(a.title, ANSWER_LIMITS.titleChars), pro: '', con: '', side: 'here', change: 'insert', text: `\n${further.lines.join('\n')}`, settles: [] }]
   })
 }
 
@@ -199,22 +196,22 @@ const SOURCE = 'source:'
 const isChat = (source: CheckedSource | undefined) => source !== undefined && source.fileId === null && source.kind === 'message'
 const sourceOf = (where: string, sources: readonly CheckedSource[]) => (where.startsWith(SOURCE) ? sources.find((s) => s.name === where.slice(SOURCE.length)) : undefined)
 
-/** The words of a finding, and those that it does not fit with. */
-function toldBody(f: FindingCourse, r: CheckedRequirementRow, sources: readonly CheckedSource[]): string {
-  const said = (where: string, words: string) => {
+/** What stands on the other side of a finding: the words of its source, or of the other place on this page. */
+function saysOfFinding(f: FindingCourse, r: CheckedRequirementRow, sources: readonly CheckedSource[]): string {
+  const said = ({ where, words }: { where: string; words: string }) => {
     const source = sourceOf(where, sources)
-    if (isChat(source)) return CHAT_SAYS
-    return words ? quoted(words, source ? source.name : where === r.anchor ? r.title : where) : ''
+    return isChat(source) ? CHAT_SAYS : words && quoted(words, source ? source.name : where === r.anchor ? r.title : where)
   }
-  return [f.why, said(f.where, f.words), f.other ? said(f.other.where, f.other.words) : ''].filter(Boolean).join('\n\n')
+  // the words of the line itself stand above it
+  return f.other ? said(f.other) : sourceOf(f.where, sources) ? said(f) : ''
 }
 
 const offerOf = (f: FindingCourse): CommentOffer | null =>
   f.offer === null ? null : f.offer.text === null ? { change: 'delete', text: '', label: 'Take it out' } : { change: 'replace', text: cutChars(f.offer.text, COMMENT_LIMITS.offerChars), label: 'Take the new words' }
 
-/** The file that says otherwise, so that its words can be opened. */
-function otherOf(f: FindingCourse, sources: readonly CheckedSource[]): StoredPlace | null {
-  for (const at of [f.other, f]) {
+/** The file that says it, so that its words can be opened. */
+function placeOf(said: ReadonlyArray<{ where: string; words: string } | null | undefined>, sources: readonly CheckedSource[]): StoredPlace | null {
+  for (const at of said) {
     const source = at && sourceOf(at.where, sources)
     if (source?.fileId && at?.words) return { type: 'file', fileId: source.fileId, quote: at.words }
   }

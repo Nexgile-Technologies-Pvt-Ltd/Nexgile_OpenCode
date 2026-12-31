@@ -249,9 +249,10 @@ describe('the pages of an answer', () => {
     const [thread, ...others] = await comments(documentId)
     expect(others).toEqual([])
     expect(thread).toMatchObject({ kind: 'missing', status: 'open' })
-    const { body } = thread!.comments[0]!
-    expect(body).toStartWith('**Open question.** What happens at Redeem a voucher in the case done_twice?')
-    expect(body).toContain('No source says it.')
+    expect(thread!.comments[0]!.body).toBe('What happens at Redeem a voucher in the case done_twice?')
+    expect(thread!.flag).toMatchObject({ says: 'No source says it.', wrote: '', kept: false, question: { text: thread!.comments[0]!.body, recommended: null } })
+    // it stands at the last line of its requirement
+    expect((thread!.anchor as { quote: { exact: string } }).quote.exact).toBe(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.at(-1)!.text)
     const [states] = await cases(documentId)
     const state = Object.fromEntries(states!.cases.map((s) => [s.caseId, s]))
     expect(state.normal_way).toMatchObject({ state: 'answered', source: 'agent', criteria: ['1.1'] })
@@ -265,7 +266,12 @@ describe('the pages of an answer', () => {
     const walk = good(ReviewWalk, await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/review-walk`, { write: 'none' }))
     const { question } = walk.steps.find((s) => s.threadId === thread!.id)!
     expect(question!.answers.map((x) => x.title)).toEqual(['Refuse it', 'Take it'])
-    const pressed = await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/review-walk/answer`, { threadId: thread!.id, answer: { madeAt: question!.madeAt, n: 0 }, accept: true })
+    expect(thread!.flag!.question!.madeAt).toBe(question!.madeAt)
+    // the person who might know is named, and was told nothing
+    const { who } = (await detail((await checksOf(p.id))[0]!.id)).pages[0]!.questions[0]!
+    expect(thread!.flag!.who).toEqual(who!)
+    expect(thread!.comments[0]!.mentions).toEqual([])
+    const pressed = await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/comment-threads/${thread!.id}/decide`, { madeAt: question!.madeAt, n: 0, accept: true })
     expect([pressed.status, pressed.text.slice(0, 200)]).toEqual([200, expect.any(String)])
     expect(casedRequirementsOf(await liveText(documentId), 'requirements')[0]!.criteria.map((x) => x.text).at(-1)).toBe('IF it comes up THEN THE SYSTEM SHALL refuse it (case done_twice).')
     // somebody else opens the page: the same question is not asked again
@@ -288,8 +294,8 @@ describe('the pages of an answer', () => {
     expect(question!.reasons!.reader.length).toBeGreaterThan(0)
     const documentId = await takeOver(a)
     const [thread] = await comments(documentId)
-    expect(thread!.comments[0]!.body).toContain('Two agents do not agree. One wrote: Vouchers have no limit.')
-    expect(thread!.comments[0]!.body).toContain('The other one points at this:\n\n> For limits: take at most 3 vouchers.\n>\n> handbook.md')
+    expect(thread!.flag!.says).toBe('Two agents do not agree. One says: Vouchers have no limit. The other one says: handbook.md: "For limits: take at most 3 vouchers."')
+    expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
   })
 
   test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
@@ -362,7 +368,7 @@ describe('the pages of an answer', () => {
     const documentId = await takeOver(a)
     const all = await comments(documentId)
     expect(all.map((t) => t.kind)).toEqual(['contradicts'])
-    expect(all[0]!.comments[0]!.body).toContain('It was asked for otherwise in the chat')
+    expect(all[0]!.flag!.says).toContain('It was asked for otherwise in the chat')
     expect(JSON.stringify([all, await liveText(documentId), await cases(documentId)])).not.toContain('Hilda')
   })
 })
@@ -471,8 +477,9 @@ describe('a document', () => {
     const [thread, ...others] = await comments(documentId)
     expect(others).toEqual([])
     expect(thread).toMatchObject({ kind: 'contradicts', offer: { change: 'replace', text: says('normal_way', 'be closed on Sundays') } })
-    expect(thread!.comments[0]!.body).toContain('The shop is closed on Sundays')
-    expect(thread!.comments[0]!.body).toContain('handbook.md')
+    expect(thread!.comments[0]!.body).toBe('The handbook says closed.')
+    expect(thread!.flag).toMatchObject({ says: 'handbook.md: "The shop is closed on Sundays"', question: null })
+    expect(thread!.other).toMatchObject({ readable: true, type: 'file', name: 'handbook.md' })
   })
 
   test('nothing to look at is said', async () => {
@@ -603,8 +610,7 @@ describe('a check that ends early', () => {
     const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
     await settle()
     const { depth, cards } = await chatOf(a)
-    expect(depth!.state).toBe('done')
-    expect(depth!.notLooked).toBeGreaterThan(0)
+    expect(depth).toMatchObject({ state: 'failed', reason: 'not_answered', added: 0, questions: 0, notLooked: REQUIREMENT_CASE_IDS.length })
     expect(cards[0]!.markdown).toBe(pageOf(VOUCHERS))
     agent.script = () => ({ ok: false, error: { code: 'engine_error', message: 'broken' } }) as never
     const b = await answered(p.id, [card('p1', pageOf(requirement(1, 'Another one', [FULL[0]!])))])

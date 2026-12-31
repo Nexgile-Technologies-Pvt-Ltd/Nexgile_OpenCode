@@ -95,6 +95,8 @@ import { GoalsHost } from '../goals/GoalsHost'
 import { useDocumentGoals } from '../goals/useDocumentGoals'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
+import { OpenQuestions } from '../comments/OpenQuestions'
+import { CompleteCard } from '../depth-check/CompleteCard'
 import { attachComments } from '../comments/attach'
 import { PlaceFollower } from '../connections/PlaceFollower'
 import { useHasAgent } from '../agent/chat/drawer-state'
@@ -545,6 +547,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     <>
       {underTitle && underName && createPortal(underTitle.children, underName)}
       <CheckAtCaret editor={editor} />
+      <OpenQuestions ctx={ctx} client={platform} />
+      <CompleteCard ctx={ctx} client={platform} />
       {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}

@@ -315,7 +315,8 @@ export type FlagAnswerView = z.infer<typeof FlagAnswerView>
  * SOU-2: what an agent said of the difference that it raised with the page it wrote. `question` is null where it came without
  * answers to choose from; its `madeAt` says which one it is, so that an answer that was written again since is not taken. `kept`:
  * a person decided that the text stays. `alsoOn`: the other places, on this page or another one, where an open flag rests on the same words of
- * the same place, of those that the reader may open, with the words it is about (`quote`).
+ * the same place, of those that the reader may open, with the words it is about (`quote`). `who`: of an open question that a check of depth asks
+ * (DPH-5), the person who might know the answer; nobody has been told.
  */
 export const ThreadFlag = z.strictObject({
   /** What the other place says; of an open question what nobody says. */
@@ -332,6 +333,7 @@ export const ThreadFlag = z.strictObject({
     })
     .nullable(),
   kept: z.boolean(),
+  who: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
   alsoOn: z
     .array(z.strictObject({ threadId: Id, documentId: Id, name: z.string().max(400), quote: z.string().max(FLAG_LIMITS.alsoQuoteChars), projectKey: z.string().max(20), specSlug: z.string().max(200).nullable(), kind: z.string().max(40), docName: z.string().max(400).nullable() }))
     .max(FLAG_LIMITS.alsoOn),

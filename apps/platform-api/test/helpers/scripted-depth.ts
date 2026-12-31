@@ -7,6 +7,8 @@
 export interface DepthPlay {
   /** Cases that both agents find not needed, by a reason. */
   notNeeded?: Readonly<Record<string, string>>
+  /** What the reader says of a case, in place of what the words of the page say. */
+  looks?(requirement: ShownPageText['requirements'][number], caseId: string, page: ShownPageText): Record<string, unknown> | undefined
   /** What the reader finds beside the sources: rows of the answer, with keys as the prompt has them. */
   findings?(page: ShownPageText): unknown[]
   /** What the reading of the sources finds. */
@@ -36,6 +38,11 @@ const KINDS: ReadonlyArray<[string, DepthPromptKind]> = [
   ['do these sources say the same', 'compare'],
   ['where does each note belong', 'place'],
 ]
+/** The prompt in what the engine sends, which puts words of its own before it. */
+export const depthPromptIn = (text: string): string | null => {
+  const at = text.indexOf('# Specs agent job: ')
+  return at >= 0 && depthPromptKind(text.slice(at)) ? text.slice(at) : null
+}
 export const depthPromptKind = (prompt: string): DepthPromptKind | null => KINDS.find(([title]) => prompt.split('\n', 1)[0]!.includes(title))?.[1] ?? null
 
 export function shownPage(prompt: string): ShownPageText {
@@ -102,6 +109,8 @@ function looked(prompt: string, page: ShownPageText, play: DepthPlay): unknown[]
     return {
       requirement: key,
       cases: Object.fromEntries(ids.map((id) => {
+        const own = play.looks?.(requirement, id, page)
+        if (own) return [id, own]
         const by = requirement.criteria.find((c) => saysCase(c.text, id))
         const question = page.questions.find((q) => saysCase(q.text, id))
         const from = sourceOfCase(page, id)

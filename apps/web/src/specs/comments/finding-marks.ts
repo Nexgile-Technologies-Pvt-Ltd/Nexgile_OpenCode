@@ -10,6 +10,9 @@
  *
  * SOU-2: a flag that an agent raised with the page says under its line what the other place has, with **Decide**. On a page with many of them
  * (`FLAG_ROWS_MOST`), and in the cell of a table, only the chips stand at the margin, one for each kind of a line.
+ *
+ * DPH-5: an open question has a place of its own there, into which the page draws it (`OpenQuestions.tsx`). One at the end of a requirement stands under
+ * all of it, at its width, and says nothing against its last line.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Decoration } from '@tiptap/pm/view'
@@ -17,9 +20,10 @@ import type { FindingKind } from '@nexgile/platform-client'
 import { KIND_LOOK } from '../components/KindChip'
 import { kindIcon } from '../components/kind-icons'
 import { langOf } from '../text-lang'
-import { isFlagged, saysOf, type Flagged } from './flags'
+import { isFlagged, isOpenQuestion, saysOf, type Flagged } from './flags'
 import { heaviestFirst, inOrder, isDecided, type Finding } from './kinds'
 import type { Translate } from './model'
+import type { QuestionHosts } from './question-hosts'
 
 export interface PlacedFinding {
   finding: Finding
@@ -73,6 +77,8 @@ function piecesOf(doc: ProseMirrorNode, from: number, to: number): Piece[] {
 export interface FlagLook {
   hasRows: boolean
   mayDecide: boolean
+  /** Where the page draws the open questions; without it they are rows as the others. */
+  questions?: Pick<QuestionHosts, 'show' | 'hide'> | undefined
 }
 
 type PlacedFlag = PlacedFinding & { finding: Flagged }
@@ -84,13 +90,48 @@ function isInCell(doc: ProseMirrorNode, at: number): boolean {
   return Array.from({ length: place.depth }, (_, i) => place.node(i + 1)).some((node) => node.type.spec.tableRole !== undefined)
 }
 
+/** Where a question about the line `block` stands: under the whole list or passage that it is the last line of, else under the line. */
+function underPassage(doc: ProseMirrorNode, block: { from: number; to: number }): { at: number; isLast: boolean } {
+  const place = doc.resolve(block.from)
+  if (place.depth === 0) return { at: block.to, isLast: true }
+  const end = place.after(1)
+  let isLast = true
+  doc.nodesBetween(block.to, end, (node, pos) => {
+    if (node.isTextblock && pos >= block.to) isLast = false
+    return isLast
+  })
+  return isLast ? { at: end, isLast } : { at: block.to, isLast }
+}
+
+function questionPlace(id: string, questions: Pick<QuestionHosts, 'show' | 'hide'>): HTMLElement {
+  const host = document.createElement('div')
+  host.className = 'spec-open-question'
+  host.contentEditable = 'false'
+  host.dataset.openQuestion = id
+  questions.show(id, host)
+  return host
+}
+
 /** The marks of `findings`; `active` is the open one. */
 export function findingDecorations(doc: ProseMirrorNode, findings: readonly PlacedFinding[], active: string | null, t: Translate, onOpen: (id: string) => void, look: FlagLook = { hasRows: false, mayDecide: false }): Decoration[] {
   const decorations: Decoration[] = []
   const pieces = new Map<string, { piece: Piece; kinds: FindingKind[]; chips: PlacedFinding[] }>()
+  const { questions } = look
   for (const placed of findings) {
     const { finding, from, to } = placed
     const touched = piecesOf(doc, from, to)
+    const block = touched[0]?.node
+    if (questions && look.hasRows && block && isPlacedFlag(placed) && isOpenQuestion(placed.finding) && !isInCell(doc, block.from)) {
+      const { at, isLast } = underPassage(doc, block)
+      const { id } = finding
+      decorations.push(
+        Decoration.widget(at, () => questionPlace(id, questions), { side: -1, key: `open-question:${id}`, ignoreSelection: true, stopEvent: () => true, destroy: (node) => questions.hide(id, node as HTMLElement) }),
+        Decoration.inline(from, to, { class: finding.id === active ? 'spec-question-words spec-finding-active' : 'spec-question-words', 'data-finding-kind': finding.kind, 'data-comment-thread': id }),
+      )
+      // what is asked about the whole requirement does not mark its last line
+      if (!isLast) for (const piece of touched) if (piece.node) decorations.push(Decoration.node(piece.node.from, piece.node.to, { class: 'spec-finding-block', 'data-finding-worst': finding.kind }))
+      continue
+    }
     touched.forEach((piece, i) => {
       const key = `${piece.from}-${piece.to}`
       const at = pieces.get(key) ?? { piece, kinds: [], chips: [] }

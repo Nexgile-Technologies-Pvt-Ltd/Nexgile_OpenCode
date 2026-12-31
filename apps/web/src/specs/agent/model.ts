@@ -180,6 +180,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // SOU-3: the agent says which places of a value that changed mean the same
   same_value: 'specs.agent.panel.kindSameValue',
   reword_rules: 'specs.agent.panel.kindRewordRules',
+  // DPH-5: a second agent looks whether a page is complete
+  check_depth: 'specs.agent.panel.kindCheckDepth',
   check_new_words: 'specs.agent.panel.kindCheckNewWords',
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',

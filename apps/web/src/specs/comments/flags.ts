@@ -28,6 +28,12 @@ export function answersOf(finding: Flagged): readonly WalkChoice[] {
   return choicesOf(finding, { madeAt, question: text, why: '', recommended, anchor: finding.anchor, answers: answers.map((answer) => ({ ...answer, settles: [] })) })
 }
 
+/** DPH-5: something that nobody says, with answers to choose from: it stands as a question under its line, and one press answers it. */
+export const isOpenQuestion = (finding: Flagged): boolean => finding.kind === 'missing' && (finding.flag.question?.answers.length ?? 0) > 0
+
+/** Whether the person who might know was asked already, in a comment under the question. */
+export const wasAsked = (finding: Flagged, userId: string): boolean => finding.comments.slice(1).some((one) => one.deletedAt === null && one.mentions.includes(userId))
+
 /** What the other place says. A review says it in the comment itself, whose words stand here as plain text. */
 export const saysOf = (finding: Flagged): string => finding.flag.says || plainSnippet(finding.comments[0]?.body ?? '', FLAG_LIMITS.saysChars)
 
