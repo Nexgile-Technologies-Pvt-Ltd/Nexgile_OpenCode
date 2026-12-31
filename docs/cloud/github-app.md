@@ -258,13 +258,14 @@ for before an event does not take the event back (`store.ts`, #1183).
 
 **What GitHub could not deliver.** GitHub sends each webhook once. While platform-api or the way to it is down, a push, a
 merged pull request or an uninstalled App would be lost until somebody presses **Redeliver**. So the job
-`github.deliveries.lost` (`github/lost-deliveries.ts`, every 15 minutes, worker role) reads the App's list of deliveries
+`github.deliveries.lost` (`github/lost-deliveries.ts`, every three minutes, worker role) reads the App's list of deliveries
 (`GET /app/hook/deliveries`) and asks GitHub again for each that was never answered with 2xx or 3xx and is not in
 `webhook_deliveries`:
 
 - at most 100 a run, the oldest first, the rest a minute later; while the newest delivery of all failed too, only one, to
   see whether the way is open;
-- one that fails again waits 15 minutes, then twice as long each time (12 hours at most), and is given up after 10 attempts;
+- one that fails again waits three minutes, then twice as long each time (12 hours at most), and is given up after 12 attempts,
+  some 36 hours later;
 - not one that platform-api refused as it is (400, 413), and of the `installation` events of one installation only the last;
 - three minutes later the repositories of the installations concerned are synced, because an event that comes late says
   how it was then.
@@ -552,6 +553,8 @@ Where the code differs from the first plan of PLT-05, and why:
 - **GitHub's clock is the wall clock.** The App JWT's `iat`/`exp`, token expiry and rate-limit
   resets always use the real time; tests move their own clock for attempts and sessions only, so a
   test never signs a JWT GitHub would refuse.
+  When the clock of a machine is wrong by more than 30 seconds, GitHub refuses the JWT with 401 and says its own time in the header `Date`:
+  the JWT is then signed once more by that time, and the next ones too, until the clock is right again (`AppJwtSigner.auth`, LST-4).
 - **The removal hooks run in a job** (`git.repositories.removed`), after the rows are committed, so a
   slow or failing hook never blocks a webhook, a detach or a sync, and is retried.
 - **The 5-minute sync limit is a column** (`git_installations.sync_requested_at`), claimed by an

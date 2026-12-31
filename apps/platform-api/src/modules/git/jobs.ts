@@ -7,7 +7,7 @@
  * - `github.repositories.sync_all`, every 6 hours: a sync of every attached, unsuspended installation (missed webhooks);
  * - `git.repositories.removed` (payload `{ installation_id, removed_at, reason, by_user_id }`): the `registerRepositoriesRemovedHook`
  *   hooks (PLT-07) for the repositories one change marked removed;
- * - `github.deliveries.lost`, every 15 minutes: asks GitHub again for the webhooks that it could not deliver (github/lost-deliveries.ts);
+ * - `github.deliveries.lost`, every three minutes: asks GitHub again for the webhooks that it could not deliver (github/lost-deliveries.ts);
  * - `github.deliveries.cleanup`, daily: deletes delivery rows older than 14 days and install attempts that expired
  *   more than a day ago.
  *

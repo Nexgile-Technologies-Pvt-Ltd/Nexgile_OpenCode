@@ -49,6 +49,7 @@ describe('worker', () => {
       enqueue: async () => 'job',
       putOff: async () => true,
       enqueueDue: async () => {},
+      now: async () => new Date(),
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
         if (kinds.includes('quick.job')) while (jobs.length < limit && next < waiting) jobs.push({ id: `job-${next++}`, orgId: null, kind: 'quick.job', payload: {}, attempt: 1, maxAttempts: 8 })

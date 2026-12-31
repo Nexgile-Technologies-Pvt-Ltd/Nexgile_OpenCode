@@ -80,7 +80,7 @@ export function isGitHubUnavailable(err: unknown): err is GitHubRateLimitError |
   return err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.retryable)
 }
 
-export type GitHubAuth = { kind: 'jwt'; jwt: string } | { kind: 'token'; token: string } | /** The App's own client id and secret, for what it does with a person's token. */ { kind: 'app'; clientId: string; clientSecret: string } | { kind: 'none' }
+export type GitHubAuth = { kind: 'jwt'; jwt: string; /** Another one by the host's time, when it refused this one (`AppJwtSigner.auth`). */ again?: (hostTime: number) => Promise<string | null> } | { kind: 'token'; token: string } | /** The App's own client id and secret, for what it does with a person's token. */ { kind: 'app'; clientId: string; clientSecret: string } | { kind: 'none' }
 
 export interface GitHubRequest {
   /** Stable id for metrics and errors ('app.installation', 'installation.repositories', ...). */
@@ -220,6 +220,10 @@ export class GitHubClient {
     if (res.status >= 200 && res.status < 300) {
       if (body === undefined && text && res.status !== 204) throw new GitHubRequestError(req.endpoint, res.status, 'GitHub answered with a body that is not JSON', true)
       return { status: res.status, data: body as T, headers: res.headers }
+    }
+    if (res.status === 401 && req.auth.kind === 'jwt' && req.auth.again) {
+      const jwt = await req.auth.again(Date.parse(res.headers.get('date') ?? ''))
+      if (jwt !== null) return this.request<T>({ ...req, auth: { kind: 'jwt', jwt } })
     }
     const message = (body as GitHubErrorBody | undefined)?.message ?? `HTTP ${res.status}`
     const resetAt = rateLimitOf(res.status, res.headers, this.now())

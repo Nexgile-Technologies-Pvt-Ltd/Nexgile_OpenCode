@@ -2948,6 +2948,10 @@ server has none, and fail in CI if they would be.
 - Delivery is at least once. A handler must be safe to run twice.
 - Recurring kinds: `schedule({ kind, everySeconds })`. Each poll enqueues every due kind with the dedupe key
   `schedule:<kind>:<floor(epoch seconds / everySeconds)>`, so all instances together enqueue it once per period.
+- The database's clock decides when a job is due (LST-4). A job without `runAt` is due by `now()`. A `runAt` or `retryAt` is worked out
+  by the clock of a program; when that one differs from the database's by more than 5 seconds, the difference is taken out of
+  it. The periods of the recurring kinds are the database's too: a worker asks for its time once a minute and counts itself in between. So a
+  machine whose clock is wrong for a while leaves no job behind that waits for a time to come.
 - Kinds are registered in `apps/platform-api/src/jobs/registry.ts` with
   `registerJobKind(kind, { handler: (payload, ctx) => Promise<void>, samplePayload, schedule?, maxAttempts? })`.
   Payloads hold ids, never secrets. `registry.test.ts` passes each sample payload through `redactSensitiveValues` and

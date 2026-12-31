@@ -3,7 +3,7 @@
  * completes it when the lock passes; SIGTERM stops claiming and lets the running job finish; failing jobs are retried
  * and end dead with their log lines and metrics; the retention sweep (fake clock).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { createJobQueue, PostgresRateLimitStore, type JobQueue } from '@nexgile/db'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry, type JobContext, type JobPlaces } from '../src/jobs/registry.ts'
@@ -138,6 +138,34 @@ describe('worker processes', () => {
     a.kill('SIGTERM')
     b.kill('SIGTERM')
     expect(await Promise.all([a.exited, b.exited])).toEqual([0, 0])
+  }, 30_000)
+})
+
+describe('a worker whose clock jumps an hour ahead, and back', () => {
+  afterEach(() => void setSystemTime())
+  test('runs the recurring jobs all the while, once in a period, and takes none of the periods to come', async () => {
+    const registry = new JobRegistry()
+    const ran: number[] = []
+    registry.register('test.every_second', { samplePayload: {}, schedule: { everySeconds: 1 }, handler: async () => void ran.push(performance.now()) })
+    const { logger } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: t.db, jobs: { pollMs: 20, concurrency: 2, lockSeconds: 60 }, registry })
+    const runs = async (n: number) => {
+      const before = ran.length
+      expect(await within(n * 1_000 + 3_000, async () => ran.length >= before + n)).not.toBeNull()
+    }
+    await runs(1)
+    setSystemTime(new Date(Date.now() + 3_600_000))
+    await runs(2)
+    setSystemTime()
+    await runs(2)
+    await w.stop()
+    const rows = (await t.admin`
+      select dedupe_key, extract(epoch from created_at)::float8 as made, extract(epoch from run_at - created_at)::float8 as later from jobs where kind = 'test.every_second'`) as unknown as Array<{ dedupe_key: string; made: number; later: number }>
+    expect(rows.length).toBeGreaterThanOrEqual(ran.length)
+    for (const row of rows) {
+      expect(Math.abs(Number(row.dedupe_key.split(':').at(-1)) - row.made)).toBeLessThan(2)
+      expect(row.later).toBeLessThan(1)
+    }
   }, 30_000)
 })
 
