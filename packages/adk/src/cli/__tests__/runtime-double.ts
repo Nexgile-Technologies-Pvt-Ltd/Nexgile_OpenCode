@@ -47,6 +47,7 @@ export class Contents {
   warnings: Array<{ code: string; message: string }> = []
   /** Not there in a Runtime of an older version. */
   missingAccess: MissingAccess[] | undefined = undefined
+  missingKeys: string[] | undefined = undefined
   missingAccounts: MissingAccount[] | undefined = undefined
   missingBases: MissingBase[] | undefined = undefined
   /** Null: they are switched off in the area. */
@@ -90,7 +91,7 @@ function answerReleases(contents: Contents, path: string, { method, json }: Aske
   }
   if (path === '' && method === 'POST') {
     if (bytes[0] !== 0x1f) return refused(400, 'bad_request', 'not_a_release', 'This file is no release.')
-    return { status: 201, body: { release: releases[0], missingConnections: [], missingModels: [], missingReserves: ['reserve'], missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
+    return { status: 201, body: { release: releases[0], missingConnections: [], missingModels: [], missingReserves: ['reserve'], missingKeys: contents.missingKeys, missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
   }
   const [, id, what] = path.split('/')
   const release = releases.find((one) => one.id === id)
@@ -100,7 +101,7 @@ function answerReleases(contents: Contents, path: string, { method, json }: Aske
   const before = releases.find(({ isActive }) => isActive)
   if (json.instead !== undefined && json.instead !== (before?.id ?? null)) return refused(409, 'conflict', 'another_is_active', `Somebody else has activated refund ${before?.version} in the meantime. Look at it, and decide again.`)
   for (const one of releases) one.isActive = one === release
-  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings, missingAccess: contents.missingAccess, missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
+  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings, missingAccess: contents.missingAccess, missingKeys: contents.missingKeys, missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
 }
 
 /** Each change makes a version, and a text of a comment alone cannot be read. Everything else is as in the real one, for a key with the role builder. */

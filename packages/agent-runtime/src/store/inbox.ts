@@ -586,6 +586,15 @@ export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: 
     where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
 }
 
+/** The approvals that show this file (`listFilesBehind`), the 100 newest. `runId`: the run that began with it, or has made it. */
+export async function listApprovalsWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with recursive ${runFamily(tx, runId)}
+    select a.id from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0 order by a.created_at desc, a.id desc limit 100`
+  return rows.map(({ id }) => id)
+}
+
 /**
  * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
  * also when the clockwork is late.

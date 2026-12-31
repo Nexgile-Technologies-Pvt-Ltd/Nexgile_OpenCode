@@ -2378,6 +2378,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.projects.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.list` (GET /api/v1/orgs/:orgId/studio/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.update` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.protect.try` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/protect/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STP-1 |
 | `studio.readySkills.get` (GET /api/v1/orgs/:orgId/studio/ready-skills/:readyId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
 | `studio.readySkills.inProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/ready-skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
 | `studio.readySkills.list` (GET /api/v1/orgs/:orgId/studio/ready-skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BLD-6 |
@@ -2959,6 +2960,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.pipeline.check` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.pipeline.send` | request | 32 MiB | — | 413 `payload_too_large` | OPN-1 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studio.protect.try` | request | 1 MiB | — | 413 `payload_too_large` | STP-1 |
 | A request body of `studio.registry.lookValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |

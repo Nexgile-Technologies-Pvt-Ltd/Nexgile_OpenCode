@@ -34,10 +34,11 @@ import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import type { BaseDesk, PlaceOfStep } from '../../knowledge-bases/from-runs.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { StoredOthers } from '../../others/index.ts'
-import { known, MemoryComputers, MemoryGateway, MemoryWorkbenches, ScriptedModel } from '../../testing/index.ts'
+import { known, MadeUpProtectKeys, MemoryComputers, MemoryGateway, MemoryWorkbenches, ScriptedModel } from '../../testing/index.ts'
 import { MemoryBases } from '../../testing/memory-bases.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
+import { type ProtectKeys, StoredProtectedFiles } from '../../protect/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
 import { StoredCallsAtWork, StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
@@ -93,6 +94,10 @@ export interface Outside {
   /** Which topics an agent speaks about, and whether a text has to say something (GRD-5). Left out: no rule. */
   fitRules?: NonNullable<ContentChecks['fitRules']>
   reveal: ContentChecks['reveal']
+  /** Left out: no step can open anything. */
+  keepOpened?: NonNullable<ContentChecks['keepOpened']>
+  /** The keys of the area. Left out: made-up ones for every step of the packages. */
+  protectKeys?: ProtectKeys
   settledTo: NonNullable<ContentChecks['settledTo']>
   shownToPeople?: readonly ContentKind[]
   harm: HarmDesk
@@ -182,7 +187,7 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry), onNotice: notice => void this.notices.push(notice),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args), fitRules: async (...args) => (await this.outside.fitRules?.(...args)) ?? null }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), keepOpened: (...args) => this.outside.keepOpened!(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args), fitRules: async (...args) => (await this.outside.fitRules?.(...args)) ?? null }
     const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
     this.live = this.newLive(content)
@@ -215,6 +220,7 @@ export class RunsWorld {
     const files = (this.files = new Files({ store, keys: KEYS, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, scanner: this.outside.scanner ?? null }), onError: (error) => void this.warnings.push(String(error)) }))
     this.services = {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, given: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: this.observations }),
+      protectedFiles: new StoredProtectedFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true }), protectKeys: { read: (...args) => (this.outside.protectKeys ?? this.madeUpKeys()).read(...args) },
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
       rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, callsAtWork: new StoredCallsAtWork({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
@@ -325,6 +331,10 @@ export class RunsWorld {
 
   cancel(runId: string, reason = 'A person canceled it.'): Promise<boolean> {
     return cancelRun({ ...this.services, engine: this.engine }, { areaId: 'finance', runId, parentRunId: null, reason })
+  }
+
+  private madeUpKeys(): MadeUpProtectKeys {
+    return new MadeUpProtectKeys({ workflows: Object.fromEntries([...this.packages.values()].flatMap(({ pkg }, nth) => Object.entries(pkg.workflows).map(([id, workflow]) => [`${nth}-${id}`, workflow]))) })
   }
 
   /** A file that a person has given, and into which the Runtime has looked. */

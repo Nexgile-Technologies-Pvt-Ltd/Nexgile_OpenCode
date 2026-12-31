@@ -1,11 +1,17 @@
 /** Each kind of step: done, failed, skipped, done again after a stop at every place, and canceled in the middle. */
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { MemoryBases, MemoryComputers, MemoryGateway, MemoryWorkbenches, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { NotKept } from '../../knowledge-bases/from-runs.ts'
+import { lockValue, utf8 } from '@nexgile/protect'
+import { madeUpRing } from '../../protect/index.ts'
+import { StepProblem } from '../problems.ts'
 import { packageWith, workflowFile } from './made-up.ts'
+
+const LOCKED = (await lockValue(utf8('R-1'), { way: 'aes-256-gcm', rings: [await madeUpRing('bank-box', 'aes-256-gcm')], layout: null, boundTo: null, signer: null, now: new Date() })).text
 
 type React = (workflows: MemoryWorkflows) => Promise<boolean>
 
@@ -182,6 +188,18 @@ const KINDS: Record<string, Kind> = {
     steps: '- { id: it, title: It, kind: write-file, name: "Letter ${input.invoiceId}", content: "Dear **{{who}}**", with: { who: "${input.invoiceId}" } }',
     output: { file: 'file-case-1-Letter R-1.docx-1', name: 'Letter R-1.docx', version: 1 },
     fails: { steps: '- { id: it, title: It, kind: write-file, name: Letter, content: "Dear **{{who}}**", with: { who: "${input.amount}" } }', code: 'file_not_written' },
+  },
+  protect: {
+    steps: '- { id: it, title: It, kind: protect, do: sign, way: hmac-sha256, key: bank-box, value: "${input.invoiceId}" }',
+    output: { key: 'bank-box.91576f9d1066386d', signature: 'RVQcuDD7P7swMoGG29bgC7d7y/eUHcHWb5voH1lcc+I=' },
+    fails: { options: () => ({ protectKeys: { read: async () => { throw new StepProblem('no_key', 'This area has no such key.') } } }), code: 'no_key' },
+  },
+  'protect that opens': {
+    steps: `- { id: it, title: It, kind: protect, do: decrypt, way: aes-256-gcm, key: bank-box, value: '"${LOCKED}"' }`,
+    options: () => ({ content: createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => DEFAULT_CONTENT_POLICY }) }),
+    // it stands nowhere in the record
+    output: { value: '[opened 1 kfzqt]', key: 'bank-box.91576f9d1066386d' },
+    fails: { steps: '- { id: it, title: It, kind: protect, do: decrypt, way: aes-256-gcm, key: bank-box, value: "${input.invoiceId}" }', code: 'not_locked' },
   },
   classify: {
     steps: '- { id: it, title: What is it about?, kind: classify, of: "${input.invoiceId}", classes: [{ id: order, title: Order, description: Somebody orders. }, { id: other, title: Other, description: Everything else. }], model: small, budget: { money: { amount: "1.00", currency: EUR } } }',
