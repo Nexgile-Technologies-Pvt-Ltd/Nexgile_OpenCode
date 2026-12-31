@@ -190,6 +190,8 @@ test('the services of a cloud beside our own check: both numbers and what holds,
   await shot(page, 'beside')
   await page.setViewportSize({ width: 320, height: 700 })
   await expectNoSidewaysScroll(page, '320')
+  // on a phone the page alone scrolls, and no row is cut off
+  expect(await azure.getByRole('region').evaluate((it) => it.scrollHeight - it.clientHeight)).toBeLessThanOrEqual(1)
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // Another language, or another rule: what stands there is about something else
