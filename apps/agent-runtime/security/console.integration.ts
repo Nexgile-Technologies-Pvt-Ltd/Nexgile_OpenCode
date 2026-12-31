@@ -170,6 +170,8 @@ test('R4 the numbers of things of another area, on every route: they are not the
     else if (id === 'secrets.drop' || id === 'secrets.end_old') expect([foreign!.status, ...(await t.owner`select area_id as area from named_secrets where name = ${thing}`)]).toEqual([409, { area: 'finance' }])
     else if (id === 'schedules.remove_call') expect([foreign!.status, ...(await t.owner`select distinct on (area_id) area_id as area, value is null as "isGone" from area_settings where name = ${`schedules.${thing}`} order by area_id, number desc`)]).toEqual([409, { area: 'finance', isGone: false }])
     else if (id === 'memory.repair') expect([foreign!.status, [...(await t.owner`select state from agent_memory_findings where id = ${thing}`)]]).toEqual([409, [{ state: 'open' }]])
+    // where the part is on and the area of the neighbour has no rules for classes, it says so before it looks for the case
+    else if (['runs.raise_class', 'runs.ask_lower_class'].includes(id) && foreign!.status === 409) expect([id, foreign!.said]).toEqual([id, expect.stringContaining('This area has no rules for classes of information.')])
     else if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
   }
   expect(tried).toBeGreaterThan(20)

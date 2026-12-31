@@ -671,7 +671,7 @@ test('with a finger at 390 and 320 pixels: everything that can be pressed is lar
   const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
   try {
     const touched = await phone.newPage()
-    for (const query of ['?view=sets&set=pci-dss', '?set=pci-dss', `?view=report&from=${day(3)}&to=${day(1)}`]) {
+    for (const query of ['', '?view=personal', '?view=models', '?view=sets&set=pci-dss', '?set=pci-dss', `?view=report&from=${day(3)}&to=${day(1)}`]) {
       await open(touched, org, query)
       if (query.includes('report')) await expect(touched.locator('[data-time-ready]')).toBeVisible()
       for (const width of [390, 320]) {
