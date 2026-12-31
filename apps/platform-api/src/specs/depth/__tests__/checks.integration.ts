@@ -33,6 +33,7 @@ import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts
 import { startForAnswer } from '../check-start.ts'
 import { checksOfRun, takeCostOfRun } from '../check-store.ts'
 import { DEPTH_WATCHER, registerDepthCheckJobs } from '../check-watch.ts'
+import { recordNamedCases } from '../../requirement-cases/record.ts'
 
 setDefaultTimeout(60_000)
 
@@ -478,6 +479,26 @@ describe('a document', () => {
     good(DepthCheck, await start(documentId))
     await settle()
     expect(agent.requests.length).toBeGreaterThan(n)
+  })
+
+  test('what a draft asked at a case and nobody answered yet is not asked again, and the case still names its comment (DPH-4)', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(VOUCHERS))
+    const asked = 'What shall happen when a voucher comes a second time (case done_twice)?'
+    expect((await w.call(P.eddie, 'POST', `${org()}/documents/${documentId}/comment-threads`, { anchor: { type: 'document' }, body: asked })).status).toBe(201)
+    const [thread] = await comments(documentId)
+    const drafted = { requirement: 'Redeem a voucher', case: 'done_twice', state: 'question', reason: asked, threadId: thread!.id } as const
+    await w.t.db.withOrg(A, (tx) => recordNamedCases(tx, sctx, { userId: P.eddie.userId, source: 'agent' }, documentId, [], [drafted]), { userId: P.eddie.userId })
+    const ofCase = async () => (await cases(documentId))[0]!.cases.find((x) => x.caseId === 'done_twice')
+    good(DepthCheck, await start(documentId))
+    await settle()
+    expect(await ofDocument(documentId)).toMatchObject({ check: { state: 'done', questions: 0, added: 1 } })
+    expect(await comments(documentId)).toHaveLength(1)
+    expect(await ofCase()).toMatchObject({ state: 'question', threadId: thread!.id })
+    // somebody closed it: the next one who finds it open names no comment that nobody looks at any more
+    expect((await w.call(P.eddie, 'POST', `${org()}/comment-threads/${thread!.id}/resolve`, {})).status).toBe(200)
+    await w.t.db.withOrg(A, (tx) => recordNamedCases(tx, sctx, { userId: P.eddie.userId, source: 'agent' }, documentId, [], [{ ...drafted, threadId: undefined }]), { userId: P.eddie.userId })
+    expect((await ofCase())?.threadId).toBeNull()
   })
 
   test('a case that a person said is not needed is not asked again', async () => {

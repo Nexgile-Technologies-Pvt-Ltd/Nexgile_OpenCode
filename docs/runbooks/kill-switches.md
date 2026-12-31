@@ -1039,6 +1039,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **How complete a page is**, over its text, in the panel **Depth**, in the tree, on the home of the project and before an approval
   ([../specs/features.md](../specs/features.md#on-the-page)), and the agent's tool `record_requirement_cases`. Off, none of it is shown, the tool is not listed and answers
   `feature_disabled`, and what people and the agent said of a case is kept.
+- **The agent writes requirements in full depth**, however somebody asks for them: its writing rules have a part for it
+  ([../specs/skills.md](../specs/skills.md#requirements-in-full-depth)), and Draft and Refine write a long document in parts, with its open questions as comments
+  ([../specs/agent-jobs.md](../specs/agent-jobs.md#a-person-always-decides)). Off, the rules and the prompts are the ones of before, word for word. A job at work
+  then still suggests its text, without the questions; the comments that are there stay. A draft in full depth takes longer and costs more, within the same limits.
 - **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
   workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
   moment keeps its place and still begins by itself; nothing new joins it.

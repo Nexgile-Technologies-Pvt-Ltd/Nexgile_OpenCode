@@ -318,7 +318,7 @@ rules, however somebody asked for it (DPH-4, issue #2239):
 | A question in the chat, also with a picture or a file | It reads them before it may write (`rules_not_read`) |
 | A question about the page that is open beside the chat | In front of the question |
 | A new change, from one or two sentences | In front of the first draft |
-| Draft and Refine, also of a spec made from feedback | In the prompt |
+| Draft and Refine, also of a spec made from feedback | In the prompt; a long document in [parts, with its open questions](agent-jobs.md#a-person-always-decides) |
 | A part of the code in a long run, and a branch of its approved tree | In the prompt |
 | What a decision of a [meeting](knowledge.md#what-a-decision-needs) needs besides its own sentence | Its own words, with the same list |
 | The second agent that [checks how complete a page is](checks.md#is-it-complete) | Its own words, with the same list |

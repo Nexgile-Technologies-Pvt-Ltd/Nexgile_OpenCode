@@ -8,7 +8,8 @@
  * GRN-6.2: Draft with agent opens the same box (its words say Draft), and the box of Draft and Refine has "Use these
  * sources" (SourcesPicker.tsx) while `specs.agent_job_sources` is on. A finished draft or refine that had to guess
  * says how many guesses it left as comments next to its suggestions ("Draft: Done, 3 suggestions, 2 guesses"), with
- * a button that opens the Comments tab.
+ * a button that opens the Comments tab. DPH-4: one in full depth says how many questions it left at their requirements,
+ * and which requirements of its plan the text does not have.
  *
  * Nothing here changes the document: the agent's answer becomes SPC-04 suggestions, which reach the editor through
  * SPC-02's sync, and a person accepts or rejects them.
@@ -17,7 +18,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { formatNumber } from '../../format'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJob, DraftJobReport, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useJobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import type { LineOfWork } from '../../cloud/line/WorkInLine'
@@ -142,6 +143,33 @@ export function statusLine(job: AgentJob, t: (key: string, values?: Record<strin
   return t('specs.agent.panel.statusLine', { kind, status })
 }
 
+/** DPH-4: what a page in full depth left to people: the questions that nobody answered, and the requirements of its plan that it does not have. */
+function LeftToPeople({ report, onOpenComments }: { report: DraftJobReport; onOpenComments: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {report.questions > 0 && (
+        <div className="flex flex-col items-start gap-1" data-agent-questions={report.questions}>
+          <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.questions', { count: report.questions })}</p>
+          {onOpenComments && (
+            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onOpenComments} data-agent-open-questions="">
+              {t('specs.agent.panel.openComments')}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+      {report.missing.length > 0 && (
+        <div className="flex flex-col gap-0.5" data-agent-missing={report.missing.length}>
+          <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.missing', { count: report.missing.length })}</p>
+          <ul className="list-disc pl-4 text-label-sm">
+            {report.missing.map((title) => <li key={title} className="break-words">{title}</li>)}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** The words of the box: Draft's, or Refine's (Ask agent's names the passage). */
 function composerKeys(composing: Composing): { label: string; hint: string; submit: string } {
   if (composing.kind === 'draft') return { label: 'specs.agent.instruction.labelDraft', hint: 'specs.agent.instruction.hintDraft', submit: 'specs.agent.instruction.submitDraft' }
@@ -152,6 +180,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
   const { t } = useTranslation()
   const { job, composing } = props
   const errorKey = job ? jobErrorKey(job) : null
+  const left = job?.status === 'succeeded' ? DraftJobReport.safeParse(job.result).data : undefined
   const tooLong = props.instruction.length > AGENT_JOB_LIMITS.instructionChars
   const words = composing ? composerKeys(composing) : null
   const composerOpen = composing !== null && !props.setup
@@ -247,6 +276,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               )}
             </div>
           )}
+          {left && <LeftToPeople report={left} onOpenComments={props.onOpenComments} />}
           {job.skippedCount > 0 && (
             <p className="text-label-sm text-foreground/80" data-agent-skipped={job.skippedCount}>
               {t('specs.agent.panel.skipped', { count: job.skippedCount })}
