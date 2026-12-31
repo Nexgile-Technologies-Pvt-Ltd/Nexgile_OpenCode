@@ -9,7 +9,7 @@ import { countRuns } from './count-runs.ts'
 import { AGREE_AT_LEAST, judgeCheck, sayJudgeCheck } from './judge-check.ts'
 import type { Judge } from './judge.ts'
 import { JUDGE_MODEL, JUDGE_MODELS, modelJudge, type JudgeModel } from './model.ts'
-import { sayValue } from './say.ts'
+import { sayExpected, sayValue } from './say.ts'
 import { readExport, readSheet, ShapeError, type AnswerSheet } from './shape.ts'
 import { NUMBER_IDS, type NumberId } from './targets.ts'
 
@@ -83,7 +83,7 @@ export function sayCounted(counted: Counted): string {
 export function sayEvidence(number: DepthNumber, all = false): string {
   const line = (e: Evidence) => {
     const place = [e.pageName ?? '', e.line === undefined ? '' : `line ${e.line}`].filter(Boolean).join(', ')
-    return [`${e.counts ? '+' : '-'} ${e.id ? `${e.id} ` : ''}${e.words}${place ? `  [${place}]` : ''}${e.why ? `  (${e.why})` : ''}`, ...(e.restsOn ? [`    ${e.restsOn.where}: "${e.restsOn.words}"`] : [])].join('\n')
+    return [`${e.counts ? '+' : '-'} ${e.id ? `${e.id} ` : ''}${e.words}${place ? `  [${place}]` : ''}${e.why ? `  (${e.why})` : ''}`, ...(e.restsOn ? [`    ${e.restsOn.where}: "${e.restsOn.words}"`] : []), ...(e.planted ? [...e.planted.sources.map((s) => `    planted in ${s.where}: "${s.words}"`), ...(e.planted.pages ? [`    ${sayExpected(e.planted)}`] : [])] : [])].join('\n')
   }
   // of a share the reader wants the sentences on both sides: "criteria with a source" without one are the work to do
   const shown = number.evidence.filter((e) => all || e.counts)

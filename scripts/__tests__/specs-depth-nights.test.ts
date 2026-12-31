@@ -97,6 +97,19 @@ describe('the nights that are kept', () => {
     expect(unpack(nights[0]!.evidence!, 'criteria')[0]).toMatchObject({ words: 'WHEN the invoice has case 1 THEN THE system SHALL answer it', run: 'invoice', pageName: 'Refunds', line: 10, restsOn: { where: 'handbook/09-paying.md' } })
   })
 
+  test('a mistake keeps where it was planted, and a night from before that was kept is read all the same', () => {
+    const night = madeUpNight({ at: AT })
+    keepNight(night, dir)
+    const [first] = unpack(readNights(dir).nights[0]!.evidence!, 'mistakesFound')
+    expect(first!.planted).toEqual({ sources: [{ where: 'handbook.md, line 9', words: 'The reminder comes <b>after three</b> days' }], on: 'Reminders and deputies' })
+    const { evidence } = night
+    const older = { ...night, id: `${night.id}-older`, evidence: { words: evidence!.words, rows: Object.fromEntries(Object.entries(evidence!.rows).map(([id, rows]) => [id, rows!.map((r) => r.slice(0, 9))])) } }
+    keepNight(older as unknown as Night, dir)
+    const { nights, broken } = readNights(dir)
+    expect([nights.length, broken]).toEqual([2, []])
+    expect(unpack(nights.find((n) => n.id === older.id)!.evidence!, 'mistakesFound')[0]).not.toHaveProperty('planted')
+  })
+
   test('one that is broken is left out and named, and the others stay', async () => {
     const [a, b] = two({}, {})
     keepNight(a, dir)

@@ -133,7 +133,7 @@ const Mistake = z.object({
   title: Text.default(''),
   /** What is wrong, or what counts instead; of a trap, why it is no mistake */
   what: Text.min(1),
-  sources: z.array(z.object({ file: Text, line: z.number().int().positive().nullish(), words: Text })).default([]),
+  sources: z.array(z.object({ file: Text, line: z.number().int().positive().nullish(), sheet: Text.nullish(), cell: Text.nullish(), time: Text.nullish(), words: Text })).default([]),
   expected: z.enum(EXPECTED),
   /** The feature it belongs to, as the business names it */
   feature: Text.default(''),

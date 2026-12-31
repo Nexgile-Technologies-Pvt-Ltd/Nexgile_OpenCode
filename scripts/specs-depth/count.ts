@@ -30,6 +30,8 @@ export interface Evidence {
   why?: string
   /** What it rests on: the words of a source, a comment or a criterion, and where they stand */
   restsOn?: { where: string; words: string }
+  /** Of a planted mistake: where it was planted, the feature that the answer sheet expects it on, and, when nobody noticed it, the pages of the run that are nearest to it */
+  planted?: { sources: Array<{ where: string; words: string }>; on: string; pages?: string[] }
 }
 
 /** A number of one run, or of all. */

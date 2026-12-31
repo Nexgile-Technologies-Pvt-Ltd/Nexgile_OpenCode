@@ -367,6 +367,24 @@ describe('a judge that fails', () => {
     expect(counted.numbers.casesAnswered.why).toContain('the budget of $0.01 for judging is used up')
   })
 
+  test('a mistake that nobody noticed leads to where it was planted and to the nearest pages of the run', async () => {
+    const pages = [page('Paying an invoice', '## Requirements\n### Requirement 1: Pay\n1. WHEN the bank answers THEN the system SHALL mark it as paid.\n'), page('Approving small invoices', '## Requirements\n### Requirement 1: Approve\n1. IF the amount is above 5,000 euros THEN the system SHALL ask a second person for the approval.\n'), page('Approving design', 'The approval above 5,000 euros asks a second person.', { kind: 'system_design' })].map((p, i) => (i < 2 ? { ...p, kind: 'feature' } : p))
+    const { numbers } = await countRuns([run({ pages })], { judge: madeUp({}), sheet: sheet([{ ...FLAG, feature: 'Approve an invoice', sources: [{ file: 'handbook.md', line: 4, words: 'above 5,000 euros' }, { file: 'limits.xlsx', sheet: 'Approvals', cell: 'A2', words: 'up to 5000 euros' }, { file: 'meeting.vtt', line: 21, time: '04:10', words: 'one approval is enough' }] }, TRAP]) })
+    const [missed] = numbers.mistakesFound.evidence
+    expect(missed!.planted).toEqual({
+      sources: [{ where: 'handbook.md, line 4', words: 'above 5,000 euros' }, { where: 'limits.xlsx, Approvals A2', words: 'up to 5000 euros' }, { where: 'meeting.vtt, 04:10', words: 'one approval is enough' }],
+      on: 'Approve an invoice',
+      pages: ['Approving small invoices', 'Paying an invoice'],
+    })
+    expect(sayEvidence(numbers.mistakesFound, true)).toContain('    planted in limits.xlsx, Approvals A2: "up to 5000 euros"\n')
+    expect(sayEvidence(numbers.mistakesFound, true)).toContain('Nearest to it in this run: "Approving small invoices", "Paying an invoice"')
+    // nobody expects a page to notice a trap
+    expect(numbers.wrongStatements.evidence.find((e) => e.id === '2')!.planted).not.toHaveProperty('pages')
+    const found = await countRuns([run({ pages })], { judge: madeUp({ mistake: () => ({ noticed: true, where: 'P1', words: 'the system SHALL ask a second person for the approval' }) }), sheet: sheet([FLAG]) })
+    expect(found.numbers.mistakesFound.evidence[0]).toMatchObject({ counts: true, planted: { sources: [{ where: 'handbook.md', words: 'above 5,000 euros' }] } })
+    expect(found.numbers.mistakesFound.evidence[0]!.planted).not.toHaveProperty('pages')
+  })
+
   test('when the money ends among the cases of many requirements, the mistakes and the sentences have their value all the same', async () => {
     const judge = madeUp({ mistake: () => ({ noticed: true, where: '1.2', words: 'ask a second person', why: 'it asks' }) })
     const big = run({ pages: Array.from({ length: 30 }, (_, i) => page(`Page ${i}`)) })

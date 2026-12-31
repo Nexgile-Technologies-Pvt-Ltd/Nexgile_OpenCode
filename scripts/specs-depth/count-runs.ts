@@ -5,7 +5,8 @@
 import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeReasons, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
-import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
+import { nearestPages } from './nearest.ts'
+import type { AnswerSheet, Mistake, RunExport, RunPage } from './shape.ts'
 import { TARGETS, type NumberId, type Target } from './targets.ts'
 
 /** When more than this share of a number's judgements was thrown away or not given, the number has no value. */
@@ -68,12 +69,19 @@ async function caseRows(asking: Asking, runs: readonly RunExport[], keys: readon
   return { answered: all.flatMap((x) => x.rows), settled: settled.flat() }
 }
 
+/** `brief.md, line 9`, `limits.xlsx, Approvals A2`, `meeting-10-december.vtt, 04:10` */
+const sourceOf = (s: Mistake['sources'][number]): string => `${s.file}${s.cell ? `, ${[s.sheet, s.cell].filter(Boolean).join(' ')}` : s.time ? `, ${s.time}` : s.line ? `, line ${s.line}` : ''}`
+
 /** The planted mistakes, and the traps among them on their own. */
 async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<{ mistakes: Row[]; traps: Row[] }> {
   const all = await Promise.all(runs.map(async (run, r) => (await judgeMistakes(asking, run, sheets[r]?.mistakes ?? [])).map((j) => ({ r, j }))))
   const rows = all.flat().map(({ r, j }) => ({
     isTrap: j.mistake.expected === 'nothing',
-    row: { r, judged: j.found !== null, evidence: { counts: j.found === true, words: j.mistake.what, run: keys[r]!, id: String(j.mistake.number), ...(j.why ? { why: j.why } : {}), ...rests(j.where, j.words) } } satisfies Row,
+    row: { r, judged: j.found !== null, evidence: { counts: j.found === true, words: j.mistake.what, run: keys[r]!, id: String(j.mistake.number), ...(j.why ? { why: j.why } : {}), ...rests(j.where, j.words), planted: {
+      sources: j.mistake.sources.map((s) => ({ where: sourceOf(s), words: s.words })),
+      on: j.mistake.feature,
+      ...(j.found === true || j.mistake.expected === 'nothing' ? {} : { pages: nearestPages(runs[r]!.pages, j.mistake, sheets[r]!.features.find((f) => f.name === j.mistake.feature)?.alsoCalled) }),
+    } } } satisfies Row,
   }))
   return { mistakes: rows.filter((x) => !x.isTrap).map((x) => x.row), traps: rows.filter((x) => x.isTrap).map((x) => x.row) }
 }
