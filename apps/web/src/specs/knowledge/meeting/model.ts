@@ -3,8 +3,8 @@
  * words of a card, what one press suggests, which lines of the text decided something, and the pages a decision can be put on.
  */
 import type { TFunction } from 'i18next'
-import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, OPEN_POINT_LIMITS, type CreateOpenPointBody, type KnowledgeFile, type MeetingPlace, type MeetingPoint, type MeetingPointProblem, type SpecTree } from '@nexgile/platform-client'
-import { clockOf, type ShownLine } from '@nexgile/file-readers/transcript-text'
+import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, OPEN_POINT_LIMITS, type CreateOpenPointBody, type KnowledgeFile, type KnowledgeText, type MeetingPlace, type MeetingPoint, type MeetingPointProblem, type SpecTree } from '@nexgile/platform-client'
+import { clockOf, saidIn, type ShownLine } from '@nexgile/file-readers/transcript-text'
 import { isDecision } from '@nexgile/spec-model/meeting-points'
 import { folderPath } from '@nexgile/spec-model/spec-contents'
 import { treeItems } from '../../contents/spec-tree'
@@ -217,6 +217,18 @@ const TIME = /^(\d{2,}):(\d{2}):(\d{2})(?: |$)/
 export function secondOfHeading(heading: string): number | null {
   const at = TIME.exec(heading)
   return at ? Number(at[1]) * 3600 + Number(at[2]) * 60 + Number(at[3]) : null
+}
+
+/**
+ * Who said the marked words, and when: the heading above them names everybody who speaks in the block, and the time at which it begins.
+ * Null where the text is no transcript, or the words are not on the page.
+ */
+export function saidPassage({ parts, passage }: Pick<KnowledgeText, 'parts' | 'passage'>, t: TFunction): string | null {
+  const heading = passage?.headingPath.at(-1)
+  const part = parts.find((p) => p.part === passage?.start?.part)
+  if (passage?.state !== 'marked' || passage.quote === null || heading === undefined || !part) return null
+  const said = saidIn(heading, part.text, passage.quote)
+  return said && t('specs.knowledge.meeting.saidBy', { name: said.speaker ?? t('specs.knowledge.meeting.participant'), time: clockOf(said.second) })
 }
 
 /** The part of the text in which somebody speaks at `second`: that of the last block that begins before. */

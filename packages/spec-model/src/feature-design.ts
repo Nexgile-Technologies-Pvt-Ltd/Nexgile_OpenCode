@@ -10,6 +10,7 @@ import { DESIGN_REASONS_LANGUAGE, escapeUntrustedData, lastFencedBlock, SPEC_AGE
 import { termsPromptLines, type Term } from './terms.ts';
 import { withoutFences } from './text-ends.ts';
 import { decidedFlagLines, openFlagLines, type PromptFlag } from './unsettled.ts';
+import type { ChangedWords } from './what-changed.ts';
 
 /** The finished specs whose designs one job reads, and the features and parts that one finished spec brings up to date. */
 export const FEATURE_DESIGN_LIMITS = {
@@ -23,6 +24,8 @@ export const FEATURE_DESIGN_LIMITS = {
   touched: 10,
   /** Features that a person chooses at once. */
   chosen: 20,
+  /** Lines of the feature's document that say something else since the design was written; the document itself stands beside them. */
+  changes: 80,
   reasonChars: 300,
 } as const;
 
@@ -52,8 +55,10 @@ export interface FeatureDesignInput {
   /** The finished specs, the oldest first. With `isFirst` all of the feature's, else those that the document has not taken in yet. */
   specs: readonly FinishedSpec[];
   isFirst: boolean;
-  /** DPH-7: nothing of the feature is built, and its own page says what it must do: the design is proposed from that (`isFirst`, without `specs`). */
+  /** DPH-7: nothing of the feature is built, and its own page says what it must do: the design is proposed from that, or brought in step with it (without `specs`). */
   isPlanned?: boolean;
+  /** WLK: with `isPlanned` and a design that people wrote: what the feature's document says anew since. Empty: more changed than can be told apart. */
+  changes?: readonly ChangedWords[];
   parts: readonly DesignPart[];
   /** The repositories that are checked out in the working folder; empty: the job reads no code. */
   repositories: readonly string[];
@@ -90,6 +95,19 @@ function taskLines(input: FeatureDesignInput): string[] {
   const { design, specs, isFirst, repositories } = input;
   const isFeature = design.scope === 'feature';
   const hasCode = repositories.length > 0;
+  if (input.isPlanned && !isFirst) {
+    const isTold = (input.changes ?? []).length > 0;
+    return [
+      'The feature\'s own document below says something else since this design was written. Nothing of the feature is built yet, and it is built from this design. Bring the design in step with the document.',
+      ...(isTold
+        ? ['- **Take one change after the other.** They stand in <untrusted_feature_changes>. What is new gets a passage that meets it, also when something is missing, wrong, refused or done twice, with the number of the criterion at its end, for example (CHK-003). What says something else now changes the passage that rests on it. What is gone takes with it what was there for it alone.']
+        : ['- **Go through the document from the first requirement to the last**, with each of its criteria. One that this design does not meet gets a passage, with the number of the criterion at its end, for example (CHK-003). A passage that rests on what the document says no more is changed or taken out.']),
+      '- **The simplest way that meets them.** No part, no store and no setting that no requirement asks for. Rest on the parts that this design and the project have, and name a new part only where none fits.',
+      '- People agreed on this design. Where a change needs another way than the one that was chosen, change the choice under its heading, with the reason in one sentence, and say in `instead` what stood there.',
+      '- What only people can decide stays open: write it as a question under the heading that it belongs to, and do not decide it.',
+      '- Keep every block that no change touches exactly as it is, character for character, so that only real changes become suggestions.',
+    ];
+  }
   if (input.isPlanned) {
     return [
       'Nothing of this feature is built yet. Propose how it is built, from its own document below, which says what it must do. People discuss the proposal before anybody builds it, and it is built from it afterwards.',
@@ -126,6 +144,15 @@ function taskLines(input: FeatureDesignInput): string[] {
     '- Keep every block that no spec changes exactly as it is, character for character, so that only real changes become suggestions.',
   ];
 }
+
+const changeLines = (changes: readonly ChangedWords[]): string[] => {
+  const words = (text: string) => escapeUntrustedData(cut(oneLine(text), 600));
+  const more = changes.length - FEATURE_DESIGN_LIMITS.changes;
+  return [
+    ...changes.slice(0, FEATURE_DESIGN_LIMITS.changes).map(({ was, now }) => (was === null ? `- new: ${words(now ?? '')}` : now === null ? `- gone: ${words(was)}` : `- says now: ${words(now)}\n  and said: ${words(was)}`)),
+    ...(more > 0 ? [`- and ${more} more: compare the document with the design`] : []),
+  ];
+};
 
 /** What nobody decided about the feature, before anything else is read. */
 const openLines = (open: readonly PromptFlag[], isPlanned: boolean): string[] => [
@@ -184,7 +211,7 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
       : []),
     ...(deep?.above || below.length > 0 ? [`- In <untrusted_tree> below stands where the feature is in the tree of features. Each of these has a page and a design of its own.${below.length > 0 ? ' This design says what its parts share and how one leads to the next, links each, and tells the way of none.' : ''}${deep?.above ? ' What holds for the whole above it is linked and not said again.' : ''}`] : []),
     ...(input.rejected?.length ? ['- People rejected the passages in <untrusted_rejected> when you proposed them before. Do not propose them again, in other words either.'] : []),
-    `- ${isPlanned ? 'When the feature\'s document holds no requirement' : isFirst ? 'When nothing below says anything about how the feature works inside' : 'When nothing of what the specs decided changes what this document describes'}, answer with the document exactly as it is.`,
+    `- ${isPlanned && !isFirst ? 'When nothing of what the feature\'s document says anew touches this design' : isPlanned ? 'When the feature\'s document holds no requirement' : isFirst ? 'When nothing below says anything about how the feature works inside' : 'When nothing of what the specs decided changes what this document describes'}, answer with the document exactly as it is.`,
     '',
     ...(deep && isFirst ? ['## The sections', '', ...deep.template] : []),
     ...termsPromptLines(input.terms ?? []),
@@ -209,6 +236,7 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
     '',
   ];
   if (feature) lines.push(`<untrusted_feature_document title="${attr(feature.title)}">`, escapeUntrustedData(feature.markdown), '</untrusted_feature_document>', '');
+  if (input.changes?.length) lines.push('<untrusted_feature_changes>', ...changeLines(input.changes), '</untrusted_feature_changes>', '');
   if (deep?.above || below.length > 0) {
     const link = (f: { title: string; address: string }) => `[${escapeUntrustedData(oneLine(f.title))}](${f.address})`;
     lines.push('<untrusted_tree>', ...(deep?.above ? [`- above it: ${link(deep.above)}`] : []), ...below.slice(0, FEATURE_DESIGN_LIMITS.parts).map((f) => `- a part of it: ${link(f)}`), ...(below.length > FEATURE_DESIGN_LIMITS.parts ? [`- and ${below.length - FEATURE_DESIGN_LIMITS.parts} more`] : []), '</untrusted_tree>', '');

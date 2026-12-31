@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { CreateOpenPointBody, OPEN_POINT_LIMITS, type KnowledgeFile, type MeetingPoint, type SpecTree } from '@nexgile/platform-client'
 import { shownLines } from '@nexgile/file-readers/transcript-text'
 import { en } from '../../../__tests__/fixtures'
-import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isMeeting, isTranscript, matchingPages, mayBeMeeting, openPointOf, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
+import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isMeeting, isTranscript, matchingPages, mayBeMeeting, openPointOf, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, saidPassage, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
 import { countWords, takenWords } from '../MeetingPanel'
 import { ADDRESS, ME, OLIVIA, page, point } from './fixtures'
 
@@ -204,5 +204,21 @@ describe('what nobody decided, kept as an open point', () => {
     const body = openPointOf(t, { ...asked, text: '\u{1F9FA}'.repeat(2000), quote: 'x'.repeat(1000) }, 'a'.repeat(255))
     expect(Array.from(body.title)).toHaveLength(OPEN_POINT_LIMITS.titleChars)
     expect(CreateOpenPointBody.safeParse(body).success).toBe(true)
+  })
+})
+
+describe('the marked words of a transcript', () => {
+  const text = '**Petra Pine** (00:00:05): Let us look at the ledger.\n**Hana Holt** (00:00:40): It is slower.\n**Petra Pine** (00:01:10): We show the number within ten seconds.\n'
+  const part = { part: 1, text, headings: [], page: null, leftOut: [] } as never
+  const passage = (over: object = {}) => ({ state: 'marked', quote: 'We show the number within ten seconds.', headingPath: ['00:00:05 Petra Pine, Hana Holt'], page: null, pageTo: null, start: { part: 1, at: 100 }, end: { part: 1, at: 138 }, ...over }) as never
+
+  test('say who said them and when, not when the block began', () => {
+    expect(saidPassage({ parts: [part], passage: passage() }, t)).toBe('Petra Pine, at 1:10')
+    // one voice that nobody named stands with the time of the block
+    expect(saidPassage({ parts: [{ part: 1, text: 'We show it.' } as never], passage: passage({ quote: 'We show it.', headingPath: ['Quarter', '01:02:03'] }) }, t)).toBe('A participant, at 1:02:03')
+  })
+  test('nothing of it where no words are marked, the text is no transcript, or its part is not here', () => {
+    for (const over of [{ state: 'changed' }, { state: 'heading', quote: null }, { headingPath: ['Payments'] }, { headingPath: [] }, { start: { part: 7, at: 0 } }]) expect([over, saidPassage({ parts: [part], passage: passage(over) }, t)]).toEqual([over, null])
+    expect(saidPassage({ parts: [], passage: null }, t)).toBeNull()
   })
 })
