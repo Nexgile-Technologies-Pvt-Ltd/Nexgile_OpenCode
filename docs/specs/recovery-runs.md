@@ -214,7 +214,8 @@ page was made of it (in the report of the run: *Known since the last run, withou
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
-The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. Of a repository with more than 200 files that
+The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
+repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
 are other than before, each of these counts as changed. With *Read files again that a document
 describes already* nothing is compared.
 
