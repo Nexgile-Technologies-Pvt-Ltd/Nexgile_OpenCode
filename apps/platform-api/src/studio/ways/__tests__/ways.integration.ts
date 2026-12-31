@@ -237,6 +237,17 @@ describe('what a step asks for', () => {
     expect((await s.p.bring(test, main, ada)).state).toBe('done')
   })
 
+  test('somebody who may not release asks for it: only a yes that brings it on is offered and taken', async () => {
+    const { main, test } = await s.project(three({}, { people: [ada.userId], title: null }))
+    await s.p.save(test, [doc('one')], adam)
+    const promotion = await s.p.bring(test, main)
+    // the branch is protected and the step names Ada: her yes is both, and one of Olivia would be neither
+    expect(await s.p.get(test, promotion.id, olivia)).toMatchObject({ needs: { yes: { because: ['protected', 'people'] } }, may: { answer: true, yes: false } })
+    expect(refused(await s.p.step(test, promotion.id, 'answer', olivia, { said: 'yes', note: '', target: 1 }), 409, 'conflict')).toMatchObject({ reason: 'not_yours' })
+    expect(await s.p.get(test, promotion.id, ada)).toMatchObject({ promotion: { answers: [] }, may: { yes: true } })
+    expect(await s.good(s.p.step(test, promotion.id, 'answer', ada, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'done' })
+  })
+
   /** Who hears that it waits for them, since the last look (BLD-9). */
   const told = async (promotionId: string): Promise<string[]> => {
     const rows = (await s.r.m.w.t.admin`delete from notifications where type = 'studio.promotion.waits' and payload->>'promotionId' = ${promotionId} returning user_id as id`) as Array<{ id: string }>
@@ -322,6 +333,8 @@ describe('which areas get a release', () => {
     expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant two', 'finance']])
     await s.choose(id, { choice: 'own', wayId: way.id })
     expect(await goesTo()).toEqual([['Plant one', 'finance'], ['Plant one', 'try-out']])
+    // the clock goes on with every test, and a key wants somebody who has just signed in
+    await s.r.m.w.t.admin`update user_sessions set authenticated_at = ${new Date(s.r.m.w.clock.now)}`
     await s.r.haveKey()
     const release = async (version: string) => {
       await s.r.number(id, version, adam)
