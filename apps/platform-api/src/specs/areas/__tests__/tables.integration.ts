@@ -108,6 +108,10 @@ const WITHOUT: Record<string, string> = {
   ticket_agent_comments: 'what the agent wrote into a ticket (DOR-7): read by the same jobs, and by the page of a ticket only to leave these comments out',
   security_source_pages: 'what another scanner answered, until it is read (SCN-3); its project is one of that scanner and no project of Specs, and no route of the findings is in AREA_ROUTES',
   security_source_entries: 'which finding each entry of the scanner became: the same',
+  incidents: 'alarms of a project that an agent of Cowork looks into (AUT-6): only who sees the whole project reads one (`viewable` in incidents/view.ts), and no such route is in AREA_ROUTES',
+  incident_alarms: 'which alarms such an incident is about: read together with it',
+  hosted_code_files: 'the sealed index of the code of a connected repository (WIS-1): `object_id` is the stored file; it names nothing of a project, and no route in AREA_ROUTES reads it',
+  settings_marks: 'which setting of the organisation a token keeps in code (CLI-10): read by its settings alone; `item_id` is the id of a setting and names nothing of a project',
   workspace_line: 'which work waits for a workspace or runs in one, by ids (TIM-4): the line shows the name of a project only to whoever may open it (modules/runners/line/)',
   spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
 }
@@ -159,6 +163,8 @@ const AS_OWNER: Record<string, string> = {
   attached_in_labels: 'the files attached to one with such a label, by id, for the same policy',
   kept_file: 'whether a label keeps a file from a model, asked with an id by the same policy on the tables that quote files',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
+  count_knowledge_principals: 'lets PostgreSQL count the table of readers while a large group is stored (SRC-7): takes nothing and answers nothing',
+  count_knowledge_principal_members: 'the same for who is in these groups',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
   // the area only for one person (KNW-3)
   private_area_shut: 'whether a project is the private area of somebody else, by its id: yes or no, for the searches that read as their owner',
