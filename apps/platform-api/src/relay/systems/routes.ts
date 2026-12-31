@@ -11,6 +11,7 @@
  */
 import type { NETWORK_ROUTES, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef, Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -34,8 +35,7 @@ export function networkHandlers(deps: AppDeps): Handlers<typeof NETWORK_ROUTES> 
       rateLimit: WRITES,
       audit: { none: 'relay/systems/service.ts writes network.system_access_changed in the transaction of the change' },
       async handle(ctx, { params, body }) {
-        if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-        const by = { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }
+        const by = { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent') }
         return { system: await systems().setAccess(orgScope(ctx).tx, by, params.systemId, body) }
       },
     },

@@ -21,6 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { ShownTaskTrigger, TASK_TRIGGER_LIMITS, TaskMessageTrigger } from './task-triggers.ts'
 
 export const TASK_START_LIMITS = {
   /** A message at most: 413 beyond. */
@@ -73,11 +74,12 @@ export const TASK_FULL_BY = ['hour', 'day', 'month', 'at_once', 'zero', 'unknown
 export type TaskFullBy = (typeof TASK_FULL_BY)[number]
 /**
  * Why a message is `refused`, `skipped` or `expired`. `limit_…`: a limit of the task skipped it, `limit_zero` one that somebody set to 0.
- * `not_readable` and `other`: `detail` says it in words.
+ * `not_readable` and `other`: `detail` says it in words. `loop_guard` (AUT-2): what happened came from a run of the task itself, from a chain of tasks
+ * and automations that is too long, or from the same thing again and again.
  */
 export const TASK_MESSAGE_REASONS = [
   'signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'rights',
-  'limit_hour', 'limit_day', 'limit_month', 'limit_zero', 'limit_unknown', 'other',
+  'limit_hour', 'limit_day', 'limit_month', 'limit_zero', 'limit_unknown', 'loop_guard', 'other',
 ] as const
 export type TaskMessageReason = (typeof TASK_MESSAGE_REASONS)[number]
 /**
@@ -140,6 +142,8 @@ export const TaskMessage = z.strictObject({
   lastCameAt: Timestamp.nullable(),
   /** Its first words. */
   title: z.string().max(200).nullable(),
+  /** AUT-2: the trigger that it came through and why it matched; null for a message to the address. */
+  trigger: TaskMessageTrigger.nullable(),
   state: z.enum(TASK_MESSAGE_STATES),
   reason: z.enum(TASK_MESSAGE_REASONS).nullable(),
   /** The reason in the words of the workspace. */
@@ -161,6 +165,8 @@ export type TaskMessage = z.infer<typeof TaskMessage>
 export const TaskOverview = z.strictObject({
   task: CoworkTask,
   address: TaskAddress.nullable(),
+  /** AUT-2: what else starts it, in the order in which it was added. */
+  triggers: z.array(ShownTaskTrigger).max(TASK_TRIGGER_LIMITS.perTask),
   /** Messages that wait, and why; null when none does. */
   waiting: z.strictObject({ count: z.int().min(1), reason: z.enum(TASK_WAIT_REASONS), since: Timestamp, nextTryAt: Timestamp.nullable() }).nullable(),
   /** Messages that were skipped here because a limit of the task was reached, since it began: the workspace hears of them when it is up. */

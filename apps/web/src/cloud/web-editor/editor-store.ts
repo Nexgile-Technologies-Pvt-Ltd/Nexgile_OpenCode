@@ -27,6 +27,8 @@ const RESTARTS = 3
 export const AWAY_MS = 60_000
 /** The editor writes what was typed one second after the last key. */
 export const LAST_WORDS_MS = 1_500
+/** The editor writes down once a minute which files are open. */
+const WRITTEN_MS = 75_000
 
 /**
  * `asks`: what it needs, before it starts. `waits`: it starts, or its page loads. `shows`: it is on the screen. `apart`: it runs, and this browser does not
@@ -129,6 +131,7 @@ export function createEditorStore({ client, orgId, workspaceId, framesBelow, the
   const listeners = new Set<() => void>()
   let state = CLOSED
   let place: HostEditorPlace = {}
+  let placedAt = 0
   /** Every new wish of the person: an answer to an older one says nothing any more. */
   let turn = 0
   let frames = 0
@@ -184,9 +187,9 @@ export function createEditorStore({ client, orgId, workspaceId, framesBelow, the
 
   /** The editor of the page on the screen has ended: with its runner, or because nobody looked at it for a long time. */
   const over = (editor: WebEditorStatus, mine: number, isAsked = false): void => {
-    // With the files that were open, which it brings when it is asked for none
+    // With the files that were open, which it brings when it is asked for none. It writes them down once a minute: until then with the one that was asked for
     const folder = state.status?.folder ?? place.folder
-    if (!isAsked) place = folder === undefined ? {} : { folder }
+    if (!isAsked) place = { ...(now() - placedAt < WRITTEN_MS && place), ...(folder !== undefined && { folder }) }
     if (holdsText) {
       rest()
       return set({ isOver: true, status: editor })
@@ -290,6 +293,7 @@ export function createEditorStore({ client, orgId, workspaceId, framesBelow, the
     },
     async open(at = {}) {
       place = at
+      placedAt = now()
       turn += 1
       const mine = turn
       awaySince = null

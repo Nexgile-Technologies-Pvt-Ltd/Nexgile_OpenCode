@@ -1,6 +1,7 @@
 /** What an item is drawn from (`ItemScreen.tsx`), read and saved by `WorkItemContent.tsx`. */
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemPhase, WorkItemStatusList } from '@nexgile/platform-client'
 import type { WorkItemProblem } from './errors'
+import type { ItemKeyChoice } from './ItemKeyChoices'
 import type { ItemChange } from './model'
 
 export interface Person {
@@ -33,6 +34,8 @@ export interface ItemViewProps {
   /** `done` of this and of the next ones: it is stored, so what was typed may go (it stays when it was refused). */
   onAddDependency(key: string, done: () => void): void
   onRemoveDependency(key: string): void
+  /** The items that a field for a key offers while it is written (`ItemKeyChoices`). */
+  findItems(words: string): Promise<readonly ItemKeyChoice[]>
   onAddLink(url: string, done: () => void): void
   /** WI-7: link an `https` address outside Nexgile, with an optional title. */
   onAddExternalLink(url: string, title: string | null, done: () => void): void

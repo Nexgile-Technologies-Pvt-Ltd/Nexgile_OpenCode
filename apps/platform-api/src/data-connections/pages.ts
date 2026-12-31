@@ -85,11 +85,11 @@ export async function keepNumbers(tx: OrgTx, id: string, to: { kept: KeptCard; k
 }
 export const deletePage = (tx: OrgTx, id: string) => tx.named('data.page_out')`delete from data_pages where org_id = ${tx.orgId} and id = ${id}`
 
-/** Whether somebody may look into a workspace: its chats and what was asked in them. */
+/** Whether somebody may look into a workspace: its chats and what was asked in them. Into one that is deleted nobody can. */
 export async function seesWorkspace(tx: OrgTx, workspaceId: string, userId: string): Promise<boolean> {
   const rows = await tx.named('data.sees_workspace')`
     select 1 from memberships m join workspaces pw on pw.org_id = m.org_id and pw.id = ${workspaceId} left join workspace_access a on a.workspace_id = pw.id and a.user_id = m.user_id
-    where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid and (pw.kind <> 'interactive' or a.role is not null)`
+    where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid and pw.desired_state <> 'deleted' and (pw.kind <> 'interactive' or a.role is not null)`
   return rows.length > 0
 }
 
@@ -135,7 +135,7 @@ export async function scheduleById(tx: OrgTx, id: string, { lock = false } = {})
   return row ? { ...row } : null
 }
 export async function schedulesOf(tx: OrgTx, pageId: string, personId: string): Promise<ScheduleRow[]> {
-  const rows = await tx.named('data.schedules')<ScheduleRow>`select ${scheduleColumns(tx)} from data_schedules s where s.org_id = ${tx.orgId} and s.page_id = ${pageId} and s.person_id = ${personId} order by s.id`
+  const rows = await tx.named('data.schedules')<ScheduleRow>`select ${scheduleColumns(tx)} from data_schedules s where s.org_id = ${tx.orgId} and s.page_id = ${pageId} and s.person_id = ${personId} order by s.created_at, s.id`
   return rows.map((row) => ({ ...row }))
 }
 export async function countSchedules(tx: OrgTx, pageId: string, personId: string): Promise<{ ofPage: number; ofPerson: number }> {

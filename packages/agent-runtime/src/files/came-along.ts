@@ -13,6 +13,7 @@ import { type FileGiver, type FileRow, findCameFile, getFile, giveFilesToRun, ty
 import { sha256 } from '../store/objects.ts'
 import type { Files } from './files.ts'
 import { kindsIn, mostOf, whyRefused } from './in-input.ts'
+import { mostFor } from './rules.ts'
 
 export interface CameAlongOptions {
   store: Store
@@ -33,7 +34,7 @@ export interface CameFrom {
 interface FieldOfAnswer {
   field: string
   types?: readonly string[]
-  maxBytes?: number
+  maxBytes?: number | null
 }
 export type FileOfAnswer = CameAlong & FieldOfAnswer
 
@@ -43,12 +44,17 @@ const LOOK_MS = 5_000
 export class StoredCameAlong {
   constructor(private readonly options: CameAlongOptions) {}
 
+  mostIn(areaId: string): number {
+    return this.options.files.mostOf(areaId, false)
+  }
+
   /**
    * A file that is still on its way, part by part. It has a number of its own from now on, and belongs to nobody until `keep` gets this number: what
    * no answer names is deleted with the other files that nobody has begun with.
    */
-  async take(areaId: string, connection: string, { name, mediaType }: Pick<CameAlong, 'name' | 'mediaType'>, bytes: AsyncIterable<Uint8Array>, most: number): Promise<CameAlong | { why: string }> {
+  async take(areaId: string, connection: string, { name, mediaType }: Pick<CameAlong, 'name' | 'mediaType'>, bytes: AsyncIterable<Uint8Array>, allowed: number): Promise<CameAlong | { why: string }> {
     const { files } = this.options
+    const most = Math.min(allowed, this.mostIn(areaId))
     const by: FileGiver = { kind: 'connection', id: connection }
     const begun = await files.begin({ areaId, by, name: name ?? 'file', type: mediaType ?? undefined, size: most })
     if (begun.kind === 'refused') return { why: begun.reason === 'too_many_files' ? `Too many files of "${connection}" are on their way.` : begun.message }
@@ -124,7 +130,7 @@ export class StoredCameAlong {
       if (file?.state === 'waiting') file = await files.whenLookedAt(areaId, file, LOOK_MS)
       if (file?.state === 'refused') return { why: whyRefused(file) }
       if (file?.state === 'ready') {
-        const why = whyNotThere(file, types, maxBytes)
+        const why = whyNotThere(file, types, maxBytes === undefined ? undefined : mostFor(maxBytes, this.mostIn(areaId)))
         if (why !== null) return { why }
         const before = await earlier()
         if (before !== null) return { id: before }

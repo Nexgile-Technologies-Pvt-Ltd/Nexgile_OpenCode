@@ -25,7 +25,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 import { expectBackAt, hasTool, openFilters, pressTool, tool, toolOrMenu } from './support/own-bar.ts'
 
@@ -377,7 +377,7 @@ test('RUL-8: Draft test cases on a feature opens the agent with its request; Cre
   const drawer = editor.locator('[data-agent-drawer]')
   await expect(drawer.locator('[data-chat-skill="draft-test-cases"]')).toBeVisible()
   await expect(drawer.locator('[data-agent-chip]')).toContainText('Shipping')
-  await expect(drawer.locator('[data-chat-question]')).toHaveValue(T('tests.draft.featureRequest'))
+  await expect(drawer.locator('[data-chat-question]')).toHaveValue((await isInDepth(team)) ? T('tests.draft.featurePageRequest', { feature: 'Shipping' }) : T('tests.draft.featureRequest'))
 
   // what the agent proposes in its turn (its tools are tested with the platform's own tests)
   const chatId = randomUUID()

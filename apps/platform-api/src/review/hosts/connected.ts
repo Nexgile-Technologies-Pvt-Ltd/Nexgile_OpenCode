@@ -142,10 +142,13 @@ export function connectedReviewHost(host: TalkHost, rights?: RightNotes): Review
     return done
   }
   let me: ReturnType<TalkHost['me']> | null = null
-  const isOurs = async (): Promise<(c: TalkComment | undefined) => boolean> => {
+  const whoWeAre = (): ReturnType<TalkHost['me']> => {
     me ??= host.me()
     me.catch(() => (me = null))
-    const isMe = await me
+    return me
+  }
+  const isOurs = async (): Promise<(c: TalkComment | undefined) => boolean> => {
+    const isMe = await whoWeAre()
     return (c) => c !== undefined && (isMe === null || (c.writer !== null && isMe(c.writer)))
   }
 
@@ -242,7 +245,13 @@ export function connectedReviewHost(host: TalkHost, rights?: RightNotes): Review
         const comment = talk?.comments.find((c) => c.id === commentId)
         if (!talk || !comment) return null
         const first = talk.comments[0]!.id
-        return { body: comment.body, conversation: first === commentId ? null : first, writer: comment.writer && !comment.writer.isProgram ? { login: comment.writer.login, accountId: comment.writer.accountId } : null }
+        const isMe = await whoWeAre()
+        return {
+          body: comment.body, conversation: first === commentId ? null : first,
+          writer: comment.writer && !comment.writer.isProgram ? { login: comment.writer.login, accountId: comment.writer.accountId } : null,
+          // the token of Bitbucket Cloud is a program's, which writes under a name of its own
+          isOurs: comment.writer === null ? null : isMe ? isMe(comment.writer) : host.product === 'bitbucket_cloud' ? comment.writer.isProgram : null,
+        }
       }),
     openPullRequests: (max) => guarded('open', () => host.open(max)),
     unanswered: (number, markOf) =>

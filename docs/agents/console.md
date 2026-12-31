@@ -45,7 +45,7 @@ The first time somebody opens Knowledge bases, Cost, Quality or the pages for em
 
 ## Runs
 
-The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
+The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first (for somebody who has only a role that a package names, the runs in their own name, and the page says so): the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. While the pages of [a long scan](files.md#a-long-scan) are read, it says how many are done, and the page of the run has a bar. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
 
 With the switch `run_questions`, **Ask about runs** stands beside the list, and folded above it where the window is narrower than 1,280 pixels: somebody asks in their own words, and each number in the answer opens the runs behind it ([Ask about runs in plain language](run-questions.md)).
 
@@ -556,6 +556,14 @@ Where the settings turn on the [gRPC interface](grpc.md), the page has the card 
 ### Guardrails as a service
 
 In an area with the part `organization_rules` the page **For programs** has the card **Guardrails as a service**, also where the part `programs` is off. `areas/<area>/programs/guard` is for [programs with a model of their own](checks-for-programs.md): the request in cURL, Python, TypeScript, Java and C# with the names of the area, **Try it**, how much was asked today, and the policies. Administrators write a policy with fields or as text, and see all of its versions under `policies/<name>`. `calls` lists each request without its text. The same numbers stand under **Content rules**. Builders and operators see everything but the names of the people who have tried one.
+
+## Public agents
+
+The page **Public agents** (`areas/<area>/public-agents`) is there when the area has the part [`public_agents`](public-agents.md): people without an account talk with these agents. Administrators, operators and auditors see for each one where it stands, how many talks there were today and how many questions had no answer, what they cost of the amount for the day, who was refused and why, how many cases went to a person, which walls hold, and what the agent may use. More than six agents have a search.
+
+- **Administrators open an agent** of an active release, with a reason: in a window on the websites that they name, on a page of its own with a link, or both. They change its limits, and what somebody else has changed in the meantime is not overwritten.
+- **Close now** closes it for everybody in the same second. Nobody has to say why first. **Open it again** has the terms of before.
+- **`public-agents/<id>`** is one agent: the line of script for the website, the websites that wanted the window today and may not show it, the address of the page, and the questions without an answer. What a visitor wrote is shown one question at a time, to the roles that may read talks (`conversations.textsFor`), and each look stands in the [record of the area](record.md).
 
 ## People outside
 

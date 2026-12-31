@@ -23,9 +23,9 @@ export interface CasesOfRelease {
 }
 
 /** The rows by their numbers in this report. None when its tests are not those of now: a number would be another case then. */
-export async function rowsIn(report: TestReportFile, pkg: Pick<AgentPackage, 'tests' | 'judges'>, { locked, rows }: CasesOfRelease): Promise<ReadonlyMap<string, RowOfRelease>> {
+export async function rowsIn(report: TestReportFile, pkg: Pick<AgentPackage, 'tests' | 'judges'> & Partial<AgentPackage>, { locked, rows }: CasesOfRelease): Promise<ReadonlyMap<string, RowOfRelease>> {
   const outside = locked as PackageTest[]
-  if (rows.length === 0 || report.test_set.locked !== outside.length || (await testSetDigest(casesOf(pkg, outside), pkg.judges)) !== report.test_set.digest) return new Map()
+  if (rows.length === 0 || report.test_set.locked !== outside.length || (await testSetDigest(casesOf(pkg, outside), pkg)) !== report.test_set.digest) return new Map()
   const numbers = numbersOutside(outside.map(({ id }) => id))
   return new Map(rows.map((row) => [numbers.get(row.test)!, row]))
 }

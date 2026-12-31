@@ -26,11 +26,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { DESIGN_MAP_LIMITS, TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
 import { LONG_WORK_KINDS, LONG_WORK_STEPS } from './long-work.ts'
 import { ModelWordChoice } from './model-words.ts'
-import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
 export const RECOVERY_LIMITS = {
@@ -541,6 +540,8 @@ export type RecoveryReadState = (typeof RECOVERY_READ_STATES)[number]
 
 /** Why a file was not read. */
 export const RECOVERY_NOT_READ = [
+  /** Whoever started the run left it out, or the agent of the tree saw that it is about another product. */
+  'left_out',
   /** The run has not come to it yet. */
   'waiting',
   /** It says nothing about now: a newer file is in its place, somebody withdrew it, its time is over or has not begun. */

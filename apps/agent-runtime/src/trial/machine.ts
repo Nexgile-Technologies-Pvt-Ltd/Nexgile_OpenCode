@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import type { JWK } from 'jose'
 import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import { z } from 'zod'
+import { MOST_OF_ANY_BODY } from '../http/body.ts'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
@@ -143,7 +144,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   let server: Server | null = null
   const ending = new AbortController()
   const gate = Bun.serve({
-    hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
+    hostname: listen.host, port: listen.port, idleTimeout: 0, maxRequestBodySize: MOST_OF_ANY_BODY, ...(listen.tls && { tls: listen.tls }),
     fetch: createGate({ doorKey: given.door, state, signIn, runtime: () => (state.answers && !isChanging ? (program?.url ?? null) : null), send }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })

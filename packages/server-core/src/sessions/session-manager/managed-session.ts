@@ -35,6 +35,7 @@ import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
 import type { FarChatState } from './far-sessions'
+import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
 import { sessionLog } from './runtime'
 
@@ -343,6 +344,8 @@ export interface ManagedSession {
   // Original host payloads for backends that can return undelivered text steers.
   // Runtime-only; Pi's native steering does not opt into an acknowledgement protocol.
   acceptedSteers?: Map<string, ManagedSession['messageQueue'][number]>
+  /** CTL-13: messages with something in it that a rule asks about, by their ids: as they were given, until their turn begins. In memory only. */
+  heldMessages?: Map<string, HeldMessage>
   // Map of taskId -> output info for background task results
   backgroundTaskOutputs: Map<string, { outputFile: string; summary: string; status: string; completedAt: number }>
   // Registry of background tasks (running + recently-terminal) for this session.

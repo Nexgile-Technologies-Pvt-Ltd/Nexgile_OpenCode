@@ -2,9 +2,9 @@
   "budgetPercent": 10,
   "platforms": {
     "linux/amd64": {
-      "bytes": 4839845888,
+      "bytes": 5063241728,
       "recorded": "2026-12-31",
-      "revision": "c30a6aea6bb737d88aecd8c214668e106dcebc16"
+      "revision": "39cb87b68bab1986a25e0b7d1cd09b11b2b0a7e0"
     },
     "linux/arm64": {
       "bytes": 3701015122,

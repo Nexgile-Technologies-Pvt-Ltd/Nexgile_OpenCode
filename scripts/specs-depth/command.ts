@@ -9,21 +9,21 @@ import { countRuns } from './count-runs.ts'
 import { AGREE_AT_LEAST, judgeCheck, sayJudgeCheck } from './judge-check.ts'
 import type { Judge } from './judge.ts'
 import { JUDGE_MODEL, JUDGE_MODELS, modelJudge, type JudgeModel } from './model.ts'
-import { sayValue } from './say.ts'
+import { sayExpected, sayValue } from './say.ts'
 import { readExport, readSheet, ShapeError, type AnswerSheet } from './shape.ts'
 import { NUMBER_IDS, type NumberId } from './targets.ts'
 
 /** The answer sheet of the made-up products (MSR-1) */
 export const ANSWERS = resolve(import.meta.dir, '..', '..', 'docs', 'test-scenarios', 'depth', 'answers.json')
-/** US dollars that judging one night may cost, when nobody says otherwise */
-const BUDGET_USD = 1.5
+/** US dollars that judging one night may cost, when nobody says otherwise: about 2.50 for 220 requirements */
+export const JUDGE_BUDGET_USD = 3
 
 export const COUNT_HELP = `  count <folder> ...  counts the exports of one night and writes numbers.json into the first folder
       --out=<file>        writes the numbers there instead
       --sheet=<file>      another answer sheet than docs/test-scenarios/depth/answers.json
       --no-judge          only what rules can count; it needs no key
       --judge=<model>     ${JUDGE_MODELS.join(' or ')} (default ${JUDGE_MODEL})
-      --budget=<dollars>  the most that judging may cost (default ${BUDGET_USD})
+      --budget=<dollars>  the most that judging may cost (default ${JUDGE_BUDGET_USD})
   show <file> <number>  the sentences that a number of a numbers.json was made of; --all also those that do not count
   judge-check         how often the judge (--judge=<model>) agrees with 40 judgements made by hand
 
@@ -83,7 +83,7 @@ export function sayCounted(counted: Counted): string {
 export function sayEvidence(number: DepthNumber, all = false): string {
   const line = (e: Evidence) => {
     const place = [e.pageName ?? '', e.line === undefined ? '' : `line ${e.line}`].filter(Boolean).join(', ')
-    return [`${e.counts ? '+' : '-'} ${e.id ? `${e.id} ` : ''}${e.words}${place ? `  [${place}]` : ''}${e.why ? `  (${e.why})` : ''}`, ...(e.restsOn ? [`    ${e.restsOn.where}: "${e.restsOn.words}"`] : [])].join('\n')
+    return [`${e.counts ? '+' : '-'} ${e.id ? `${e.id} ` : ''}${e.words}${place ? `  [${place}]` : ''}${e.why ? `  (${e.why})` : ''}`, ...(e.restsOn ? [`    ${e.restsOn.where}: "${e.restsOn.words}"`] : []), ...(e.planted ? [...e.planted.sources.map((s) => `    planted in ${s.where}: "${s.words}"`), ...(e.planted.pages ? [`    ${sayExpected(e.planted)}`] : [])] : [])].join('\n')
   }
   // of a share the reader wants the sentences on both sides: "criteria with a source" without one are the work to do
   const shown = number.evidence.filter((e) => all || e.counts)
@@ -97,7 +97,7 @@ async function count({ words, options }: Arguments): Promise<number> {
   if (commits.size > 1) throw new UsageError(`these exports are of ${commits.size} commits (${[...commits].join(', ')}): count them one by one`)
   const switches = new Set(runs.map((r) => r.switches.toSorted().join(', ') || 'none'))
   if (switches.size > 1) throw new UsageError(`these exports were written with other switches on (${[...switches].join(' / ')}): count them one by one`)
-  const budgetUsd = options.budget === undefined ? BUDGET_USD : Number(options.budget)
+  const budgetUsd = options.budget === undefined ? JUDGE_BUDGET_USD : Number(options.budget)
   if (!(budgetUsd > 0)) throw new UsageError('--budget is a number of dollars')
   const file = options.sheet ? resolve(options.sheet) : ANSWERS
   if (options.sheet && !existsSync(file)) throw new UsageError(`there is no file ${file}`)

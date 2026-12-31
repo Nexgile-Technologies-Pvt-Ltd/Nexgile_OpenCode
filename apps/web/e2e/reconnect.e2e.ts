@@ -783,8 +783,26 @@ test.describe('coming back', () => {
     await send.click()
     await expect(page.getByText(/^Read: /)).toHaveCount(2, { timeout: 60_000 })
     await expect(sent).toHaveCount(2)
+
+    // The service hangs: nobody answers in time, and only later the connection goes
+    const third = 'And on the way back?'
+    sockets.swallow(third)
+    await composer.click()
+    await page.keyboard.type(third)
+    await send.click()
+    await expect(page.getByText(/^Failed to send message: Request timeout/)).toBeVisible({ timeout: 45_000 })
+    sockets.refuse(4108)
+    await sockets.closeOpen(4108, 'gateway_restarting')
+    await expect(transportBanner(page)).toBeVisible({ timeout: 15_000 })
+    sockets.swallow(null)
+    sockets.refuse(null)
+    await connected()
+    await expect(composer).toContainText(third, { timeout: 30_000 })
+    await expect(sent).toHaveCount(2)
+    await send.click()
+    await expect(page.getByText(/^Read: /)).toHaveCount(3, { timeout: 60_000 })
     await page.reload()
-    await expect(sent).toHaveCount(2, { timeout: 60_000 })
+    await expect(sent).toHaveCount(3, { timeout: 60_000 })
   })
 
   test('a reload while the coordinator answers: still working after it, the project claimed again, and the answer once', async ({ page, org, fakeGithub, scriptedModel }) => {

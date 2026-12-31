@@ -41,10 +41,32 @@ export interface ReconcileResult {
   written: number
 }
 
-/** See the file comment. Throws when the document or the database fails (the caller logs or retries). */
+/** The syncs that still wait for their turn, by spec: they will read what was changed until then. */
+const notBegun = new WeakMap<WorkItemsEnv, Map<string, Promise<ReconcileResult>>>()
+
+/**
+ * See the file comment. Throws when the document or the database fails (the caller logs or retries). One that has not begun yet does for
+ * everybody who asks for the same spec meanwhile: it compares the whole document, so thirty changes in a row need two syncs and not thirty.
+ */
 export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: string): Promise<ReconcileResult> {
+  const those = notBegun.get(env) ?? new Map<string, Promise<ReconcileResult>>()
+  notBegun.set(env, those)
+  const there = those.get(specId)
+  if (there) return there
+  const run = syncOf(env, orgId, specId, () => those.delete(specId))
+  those.set(specId, run)
+  try {
+    return await run
+  } finally {
+    // it never got its turn
+    if (those.get(specId) === run) those.delete(specId)
+  }
+}
+
+async function syncOf(env: WorkItemsEnv, orgId: string, specId: string, begins: () => void): Promise<ReconcileResult> {
   const started = performance.now()
   const out = await underSpecLock(env, orgId, specId, async () => {
+    begins()
     const found = await env.db.withOrg(orgId, async (tx) => {
       const spec = await specTasksOf(tx, specId)
       return spec ? { spec, items: await planItemsOf(tx, spec) } : null

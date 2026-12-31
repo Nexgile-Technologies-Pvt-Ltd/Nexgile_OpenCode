@@ -156,7 +156,7 @@ function InList({ area, file, files, to, isChosen }: { area: string; file: FileO
         </span>
         {standing && <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 font-medium ${LOOKS[standing]}`}>{texts.t(`files.standing.${standing}`)}</span>}
       </Link>
-      {isMade && file.state === 'ready' && (
+      {isMade && file.state === 'ready' && !file.isShut && (
         <a href={address.base + addressOf('files.content', { area, file: file.id })} target="_blank" rel="noopener" aria-label={texts.t('written.download.of', { name: visible(file.name) })} className="flex min-w-11 shrink-0 items-center justify-center text-secondary hover:bg-fill-hover hover:text-primary">
           <Icon name="download" />
         </a>
@@ -222,6 +222,16 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
     </h2>
   )
   const goTo = (to: number): void => address.go(areaPath(area, 'runs', run, 'files', version, String(to)))
+  if (file.isShut)
+    return (
+      <Box>
+        {title}
+        <div className="mb-3">
+          <Facts file={file} words={words} times={times} />
+        </div>
+        <Notice>{t('files.shut')}</Notice>
+      </Box>
+    )
   if (file.written && file.state === 'ready')
     return (
       <Box>

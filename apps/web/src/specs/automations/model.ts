@@ -32,10 +32,8 @@ import {
   AUTOMATION_PERMISSION_MODES,
   AUTOMATION_RUN_ERROR_CODES,
   AGENT_WORKS_LABEL,
-  AUTOMATION_APPROVAL_TRIGGER_TYPES,
   AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_PHASES,
-  AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
   AutomationAction,
@@ -81,6 +79,7 @@ import {
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, formatDollars, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
+import { DOCUMENT_KIND_KEYS, TRIGGER_NAMES } from '../../shell/trigger-names'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { everyPage, pageAt } from '../every-page'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
@@ -140,31 +139,8 @@ export const releaseBranchesHostHintKey = (provider: GitProvider | undefined): s
 export const branchesHintKey = (provider: GitProvider | undefined): string =>
   (provider && HOST_HINTS[provider]?.branches) ?? 'specs.automations.editor.branchesHint'
 
-export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
-  schedule: 'specs.automations.triggerType.schedule',
-  once: 'specs.automations.triggerType.once',
-  code_push: 'specs.automations.triggerType.codePush',
-  document_created: 'specs.automations.triggerType.documentCreated',
-  document_edited: 'specs.automations.triggerType.documentEdited',
-  work_item_created: 'specs.automations.triggerType.workItemCreated',
-  work_item_labeled: 'specs.automations.triggerType.workItemLabeled',
-  work_item_status: 'specs.automations.triggerType.workItemStatus',
-  knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
-  knowledge_file_changed: 'specs.automations.triggerType.knowledgeFileChanged',
-  feedback_created: 'specs.automations.triggerType.feedbackCreated',
-  test_case_created: 'specs.automations.triggerType.testCaseCreated',
-  test_case_edited: 'specs.automations.triggerType.testCaseEdited',
-  test_run_completed: 'specs.automations.triggerType.testRunCompleted',
-  bug_reported: 'specs.automations.triggerType.bugReported',
-  review_requested: 'specs.automations.triggerType.reviewRequested',
-  phase_approved: 'specs.automations.triggerType.phaseApproved',
-  phase_reopened: 'specs.automations.triggerType.phaseReopened',
-  release_frozen: 'specs.automations.triggerType.releaseFrozen',
-}
-
-/** Whether the editor lists a trigger in a group of its own: a project's Tests (TST-6), and its approvals and releases. */
-export const isGroupedTrigger = (type: AutomationTriggerType): boolean =>
-  (AUTOMATION_TESTS_TRIGGER_TYPES as readonly string[]).includes(type) || (AUTOMATION_APPROVAL_TRIGGER_TYPES as readonly string[]).includes(type)
+/** The names of the triggers that Specs has, out of the one list for both products (AUT-2). */
+export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = TRIGGER_NAMES
 
 /** The phases an approval trigger's draft names (`kinds` may hold a kind that another trigger was given before it). */
 export const phasesOf = (kinds: readonly DocumentKind[]) => AUTOMATION_PHASES.filter((p) => kinds.includes(p))
@@ -352,16 +328,7 @@ export const JOB_TARGET_KEYS: Readonly<Record<(typeof JOB_TARGETS)[number], stri
   'steering-structure': 'specs.automations.documentKind.steeringStructure',
 }
 
-export const DOCUMENT_KIND_KEYS: Readonly<Record<DocumentKind, string>> = {
-  requirements: 'specs.automations.documentKind.requirements',
-  bugfix: 'specs.automations.documentKind.bugfix',
-  design: 'specs.automations.documentKind.design',
-  tasks: 'specs.automations.documentKind.tasks',
-  product: 'specs.automations.documentKind.product',
-  steering: 'specs.automations.documentKind.steering',
-  system_design: 'specs.automations.documentKind.systemDesign',
-  feature: 'specs.automations.documentKind.feature',
-}
+export { DOCUMENT_KIND_KEYS }
 
 export const MODE_KEYS: Readonly<Record<AutomationPermissionMode, string>> = {
   safe: 'specs.automations.mode.safe',
@@ -574,7 +541,7 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
     case 'test_case_edited':
       return { key: 'specs.automations.trigger.testCaseEdited', values: { minutes: trigger.quietMinutes } }
     case 'test_run_completed':
-      return { key: TRIGGER_TYPE_KEYS.test_run_completed }
+      return { key: trigger.failedOnly ? 'specs.automations.trigger.testRunFailed' : TRIGGER_TYPE_KEYS.test_run_completed }
     case 'bug_reported':
       return { key: TRIGGER_TYPE_KEYS.bug_reported }
     case 'review_requested':
@@ -984,6 +951,8 @@ export interface TriggerDraft {
   branches: string
   /** SYNC-1.1: a code push trigger runs only for pushes that change a file a document links. */
   linkedFilesOnly: boolean
+  /** AUT-2: a run of tests starts it only when a case failed or was blocked. */
+  failedOnly: boolean
   /** RPO-14: release branches are checked as well: those the project's releases name, and those a pattern matches (one per line). */
   releaseBranches: boolean
   ofReleases: boolean
@@ -1201,6 +1170,7 @@ export function triggerDraftOf(t: AutomationTrigger | undefined, timezone: strin
     repositoryId: t?.type === 'code_push' ? t.repositoryId : '',
     branches: t?.type === 'code_push' ? t.branches.join('\n') : '',
     linkedFilesOnly: t?.type === 'code_push' ? t.linkedFilesOnly === true : false,
+    failedOnly: t?.type === 'test_run_completed' && t.failedOnly === true,
     releaseBranches: t?.type === 'code_push' && t.releaseBranches !== undefined,
     ofReleases: t?.type === 'code_push' ? (t.releaseBranches?.ofReleases ?? true) : true,
     releasePatterns: t?.type === 'code_push' ? (t.releaseBranches?.patterns ?? []).join('\n') : '',
@@ -1345,8 +1315,9 @@ function triggerInput(d: TriggerDraft, builds: boolean): unknown {
       return { type: d.triggerType }
     case 'feedback_created':
       return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
-    case 'test_case_created':
     case 'test_run_completed':
+      return { type: 'test_run_completed', ...(d.failedOnly ? { failedOnly: true } : {}) }
+    case 'test_case_created':
     case 'bug_reported':
       return { type: d.triggerType }
     case 'test_case_edited':

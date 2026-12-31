@@ -4,6 +4,9 @@ People mention the bot below a message in Slack, and it repairs what the message
 brings a pull request. This page is for the person who connects Slack. It takes about 10 minutes, and you do it once. You need to be
 allowed to install apps in your workspace of Slack, and to be an Owner or Admin in Nexgile.
 
+**How far this was tried:** everything ran against a made-up Slack that answers and refuses as the documents of Slack say. A real workspace has not
+been tried yet.
+
 You make one app in your own workspace, from a file that Nexgile writes for you. The app belongs to you alone, and you can take it
 away at any time.
 

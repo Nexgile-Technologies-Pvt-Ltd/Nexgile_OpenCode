@@ -70,7 +70,9 @@ function mcpSourceWords(toolName: string): Set<string> {
  * be a write verb, and the read verb must be where the action is named:
  * - first (`get_issue`, `listIssues`, `status`);
  * - right after the source's own name (`slack_get_channel_history` from source `slack`);
- * - last in a two-word `resource_verb` name (`issue_read`, `notion-search`).
+ * - last in a two-word `resource_verb` name (`issue_read`, `notion-search`);
+ * - `read` last in a longer one, as in servers that have a tool to read and one to write for each
+ *   resource (`pull_request_read` of GitHub, `alerting_rules_read` of Grafana).
  * A read verb elsewhere is usually a noun (`rebuild_search_index`,
  * `refresh_materialized_view`) and does not count.
  */
@@ -85,7 +87,7 @@ export function isReadOnlyMcpToolName(toolName: string, readVerbs: readonly stri
     if (mcpSourceWords(toolName).has(first)) return true;
     if (words.length === 2 && TRAILING_READ_VERBS.has(second)) return true;
   }
-  return false;
+  return words.length > 2 && words.at(-1) === 'read' && verbs.has('read');
 }
 
 /** Plain lowercase words in a permissions file are verbs; anything else is a regex. */

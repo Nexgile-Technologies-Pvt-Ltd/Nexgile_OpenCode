@@ -826,7 +826,7 @@ describe('what stands in a page', () => {
     const { files } = w
     const looked = w.reader({
       files: {
-        begin: (file) => files.begin(file), drop: (...file) => files.drop(...file),
+        begin: (file) => files.begin(file), drop: (...file) => files.drop(...file), mostOf: (area) => files.mostOf(area),
         receive: async (sent) => { const received = await files.receive(sent); return received.kind === 'received' ? { ...received, file: await files.whenLookedAt(AREA, received.file, 10_000) } : received },
       },
     })

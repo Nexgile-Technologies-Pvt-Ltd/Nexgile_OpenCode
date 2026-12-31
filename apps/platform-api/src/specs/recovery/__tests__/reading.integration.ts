@@ -581,7 +581,7 @@ describe('a project that is there already', () => {
     test('several repositories, the one of an old system with its name, and where the last run ended; who may start none learns who may', async () => {
       const s = await scene(APP, WEB)
       const first = await startOf(s)
-      expect(first.start).toMatchObject({ read: [], hasSource: true, agent: null, hasMachines: true, last: null })
+      expect(first.start).toMatchObject({ read: [], hasSource: true, hasPages: false, agent: null, hasMachines: true, last: null })
       expect(first.start!.repositories.map((r) => [r.fullName, r.oldSystem])).toEqual([[APP, null], [WEB, null]])
       const system = Bun.randomUUIDv7()
       await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${s.projectId}, 'Order desk', ${P.owner.userId})`
@@ -856,9 +856,10 @@ describe('a second run says only what is new (WLK-3)', () => {
     return id
   }
   /** A first run that wrote two pages of its five features, and did not get to the payments. */
-  async function wroteOnce() {
+  async function wroteOnce(before?: (s: Scene) => Promise<unknown>) {
     await fill(OWN, SHOP[SERVICE])
     const s = await scene(OWN)
+    await before?.(s)
     const first = await readAll(s)
     const pages = { CAT: await pageOf(s, 'Catalogue', { 'src/catalogue/search.ts': 3, 'src/catalogue/reviews.ts': 2 }), ORD: await pageOf(s, 'Orders', { 'src/orders/place.ts': 4, 'src/orders/returns.ts': 1, 'src/orders/returns-label.ts': 1, 'src/payments/charge.ts': 1, 'src/catalogue/reviews.ts': 1 }) }
     await w.t.admin`update recovery_features set page_name = lower(code), document_id = case code when 'ORD-PAY' then null else (${pages}::jsonb ->> left(code, 3))::uuid end where run_id = ${first}`
@@ -950,6 +951,70 @@ describe('a second run says only what is new (WLK-3)', () => {
     // a page that somebody deleted is named nowhere
     await w.t.admin`update spec_documents set deleted_at = case id when ${pages.ORD} then now() end where id in (${pages.CAT}, ${pages.ORD})`
     expect(seen(await treeOf(await readAll(s)))).toEqual({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue', ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'in' })
+  })
+
+  test('a chapter of a document that the last run read, and made no page of, is known: left out without a page to name, until the document changes', async () => {
+    const text = (hours: string) => [{ path: [], text: `When is the shop open? ${hours}` }]
+    let questions = ''
+    const reads = (features: object[], leftOut: object[] = []) => `\`\`\`product-part\n${JSON.stringify({ features, shared: [], leftOut })}\n\`\`\``
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      return asked.step === 'documents' ? reads([], [{ why: 'no_code', text: 'Questions of customers', from: asked.items.map((i) => i.key) }]) : undefined
+    }
+    const { s, first } = await wroteOnce(async (s) => (questions = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Questions.md', createdBy: P.owner.userId, chunks: text('Always.') })))
+    // the next reader calls it a feature, and so does the agent of the tree
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step === 'documents') return reads(asked.items.map((i) => ({ name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: [i.key], says: ['The shop is always open.'] })))
+      if (asked.step !== 'tree') return undefined
+      const hours = { code: 'HRS', name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: asked.findings.filter((f) => f.name === 'Opening hours').map((f) => f.id) }
+      return makesTree(asked).replace(/"features":\[/, `"features":[${JSON.stringify(hours)},`)
+    }
+    // the last run did not get to the payments, so it did not get to everything that it found
+    const stays = await readAll(s)
+    expect(byCode(await treeOf(stays)).get('HRS')).toMatchObject({ state: 'in', sources: [{ title: 'Questions.md' }, { title: 'README.md' }] })
+    ok(await act(s, stays, 'stop'), RecoveryRun)
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    const id = await readAll(s)
+    expect(byCode(await treeOf(id)).get('HRS')).toMatchObject({ state: 'left_out', reason: null, changed: [], changedBy: null })
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'known')).toMatchObject([{ text: null, files: 0 }])
+    await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+    // a new version of it
+    const object = Bun.randomUUIDv7()
+    await w.t.admin`insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, ready_at) values (${object}, ${A}, 'knowledge', 'objects', ${`${A}/${object}`}, ${`knowledge_file:${questions}`}, 'Questions.md', 'text/markdown', 9, 'ready', now())`
+    await w.t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, sha256, size_bytes, content_type, uploaded_at) values (${A}, ${questions}, 2, ${object}, ${'0'.repeat(64)}, 9, 'text/markdown', (select max(created_at) + interval '1 hour' from recovery_runs where org_id = ${A}))`
+    expect(byCode(await treeOf(await readAll(s))).get('HRS')).toMatchObject({ state: 'in' })
+  })
+
+  test('what a person left out of the last run, a document or a repository, is known from the run before it, when that one has all its pages', async () => {
+    let handbook = ''
+    const { s, first } = await wroteOnce(async (s) => (handbook = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Handbook.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'Back within 30 days.' }] })))
+    const later = async (body: object = {}, end: 'done' | 'stopped' = 'done') => {
+      const id = await readAll(s, body)
+      await w.t.admin`update recovery_runs set state = ${end}, ended_at = now(), started_at = now() where id = ${id}`
+      return { id, tree: seen(await treeOf(id)) }
+    }
+    // the first run did not get to the payments: what the last one did not read is as good as new
+    const without = await later({ leaveOut: { files: [handbook], sources: [] } })
+    expect(without.tree).toMatchObject({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders' })
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id in (${first}, ${without.id}) and document_id is null and state = 'in' and code = 'ORD-PAY'`
+    await w.t.admin`update recovery_features set state = 'left_out' where run_id = ${without.id} and document_id is null`
+    const all = { CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'Orders', 'ORD-RET': 'Orders', 'ORD-PAY': 'Orders' }
+    const { id, tree } = await later({}, 'stopped')
+    expect(tree).toEqual(all)
+    expect(byCode(await treeOf(id)).get('ORD-RET')!.sources.map((x) => x.title)).toContain('Handbook.md')
+    // a feature of the first run without its page: nobody can say what else it did not get to, so what the document speaks of stays
+    await w.t.admin`update recovery_features set document_id = null where run_id = ${first} and code = 'ORD-PAY'`
+    expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    // the last run was about another repository, which is as if this one was left out
+    await w.t.admin`update recovery_runs set repositories = '[]'::jsonb, tree = '{}'::jsonb where id = ${without.id}`
+    expect((await later({}, 'stopped')).tree).toEqual(all)
+    // and since the run that read it, a file of it changed
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
   })
 
   test('a document that came after the last run keeps the feature that it speaks of', async () => {
@@ -1722,9 +1787,14 @@ describe('a product without code', () => {
   test('before: nothing written, and a product with a repository', async () => {
     const [s, coded] = [await written(), await written({ repos: [OWN], description: 'There is a list of suppliers.' })]
     const of = async (x: Scene) => ok(await app.call(P.editor, 'GET', `${org()}/spec-projects/${x.projectId}/recovery-start`), RecoveryStartAnswer).start
-    expect(await of(s)).toMatchObject({ repositories: [], read: [], hasSource: false })
+    expect(await of(s)).toMatchObject({ repositories: [], read: [], hasSource: false, hasPages: false })
     // of a product that has code its own pages and its description are no source: they are what the run writes
-    expect(await of(coded)).toMatchObject({ repositories: [{ fullName: OWN, oldSystem: null }], read: [], hasSource: true })
+    expect(await of(coded)).toMatchObject({ repositories: [{ fullName: OWN, oldSystem: null }], read: [], hasSource: true, hasPages: false })
+    // a page that a person wrote is one whose rules can be checked; one that was deleted is not, and those of another project are not ours
+    const page = await inOrg((tx) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, coded.projectId, { kind: 'feature', name: 'suppliers', title: 'Suppliers', markdown: '# Suppliers\n' } as never))
+    expect([(await of(coded))!.hasPages, (await of(s))!.hasPages]).toEqual([true, false])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${page.id}`
+    expect((await of(coded))!.hasPages).toBe(false)
   })
 
   test('nothing to read: the run says so, and nobody was asked', async () => {

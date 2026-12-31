@@ -76,6 +76,11 @@ if (import.meta.main) {
   }
   const node = `${cluster}-control-plane`
   const kubectl = kubectlIn(node)
+  // The kernel gives a pod with users of its own (hostUsers: false) a /sys only where its machine has one that nothing covers. On a computer that names its model, kind lays a file over
+  // /sys/class/dmi/id/product_name (https://github.com/kubernetes-sigs/kind/issues/426), and no Runtime would begin: "error mounting sysfs ... operation not permitted". So a whole one stands beside it,
+  // as open as the first one: the kernel refuses also beside one that can only be read
+  const whole = '/run/nexgile-whole-sys'
+  run(['docker', 'exec', node, 'sh', '-c', `mountpoint -q ${whole} || { mkdir -p ${whole} && mount -t sysfs sysfs ${whole}; }`])
   mkdirSync(PLACE_AT, { recursive: true })
   const at = (name: string): string => join(PLACE_AT, name)
 

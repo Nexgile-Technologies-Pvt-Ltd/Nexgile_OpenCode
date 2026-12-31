@@ -120,7 +120,8 @@ describe('the log of a build', () => {
         expect([shift, holdsNone(lines.join('\n'))]).toEqual([shift, null])
         expect(lines.some((l) => l.includes('lines are left out here'))).toBe(true)
       }
-    })
+      // 14 floods of 2 MB: seconds, on a computer that has other things to do
+    }, 30_000)
 
     test('costs next to nothing: 100,000 lines with ten secrets', () => {
       const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`S${i}`, `${i}-${TOKEN}-${TOKEN}`]))

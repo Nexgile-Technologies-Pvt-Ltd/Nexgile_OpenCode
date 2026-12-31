@@ -1,5 +1,5 @@
 /** What the packages of an area ask of its texts (SAF-1), beyond what holds in the area anyway: `content_rules` in the head of a package. */
-import { addedRules, type AddedRules, addsNothing, asksForHarm, asksForMeanings, type ContentPolicy, policyOfPackage, type WhyAway, withPackage } from '@nexgile/agent-runtime/content-checks'
+import { addedRules, type AddedRules, addsNothing, asksForHarm, asksForMeanings, type ContentPolicy, rulesOfRelease, type WhyAway, withPackage } from '@nexgile/agent-runtime/content-checks'
 import { errorWords } from './log.ts'
 import type { Runtime } from './runtime.ts'
 
@@ -22,9 +22,11 @@ export async function rulesOfPackages({ releases, areaSettings, meanings, log }:
   })
   if (active === null) return null
   const ofArea = areaSettings.of(area, 'content')
-  const adding = active.flatMap(({ pkg: { manifest } }) => {
-    if (!manifest.content_rules) return []
-    const joined = withPackage(ofArea, policyOfPackage(manifest.content_rules))
+  const adding = active.flatMap(({ pkg }) => {
+    const { manifest } = pkg
+    const asks = rulesOfRelease(pkg)
+    if (!asks) return []
+    const joined = withPackage(ofArea, asks)
     const added = addedRules(ofArea, joined)
     return addsNothing(added) ? [] : [{ name: manifest.name, title: manifest.title, version: manifest.version, ...added, needs: needsMeanings(joined) && !needsMeanings(ofArea) }]
   })

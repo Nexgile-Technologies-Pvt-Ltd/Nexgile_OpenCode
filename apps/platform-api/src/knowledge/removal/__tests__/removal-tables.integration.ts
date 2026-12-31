@@ -105,7 +105,7 @@ const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
@@ -118,8 +118,11 @@ const HOLDS_NONE: Record<string, string> = {
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'which comments of pull requests were taken as commands, by the numbers that the code host gave them, without their words': `comment_commands`,
+  'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
+  'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the settings files and the extensions that a person has in the editor in the browser, encrypted': `web_editor_profiles`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
@@ -158,7 +161,9 @@ const HOLDS_NONE: Record<string, string> = {
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,
+  'which agents look into alarms, what they found out about incidents in words of an agent, what a channel was told, and a report that people write, and no knowledge file': `incident_agents incidents incident_alarms incident_events incident_messages`,
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
+  'which new lines of a branch are like public code, two lines of each of them, and what the organisation wants to happen then, and no knowledge file': `public_code_checks public_code_settings`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
@@ -187,6 +192,7 @@ const HOLDS_NONE: Record<string, string> = {
   'how many tries of a draft somebody asked for on a day, and what they cost': `studio_try_days`,
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
   'how a chat went from a computer into a workspace or back: who sent it, how large it was and which chat it is there': `chat_moves`,
+  'the chats and threads of workspaces as their runners say they are now, each with its name, its question and its last words, and only for as long as the workspace has it': `work_entries`,
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
@@ -587,6 +593,9 @@ describe('what the report reads', () => {
     // the reason and the words are read
     studio_project_locks: 'path',
     studio_unlock_asks: '',
+    // the names, the message, the decisions and the address at the Git host are read
+    studio_promotions: 'way state approved_before',
+    studio_promotion_answers: 'said',
     studio_versions: 'made_by kept_for',
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',

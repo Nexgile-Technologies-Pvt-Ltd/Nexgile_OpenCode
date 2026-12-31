@@ -584,6 +584,7 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   abstract findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
   abstract openPullRequest(repo: RepoRef, pr: PullRequestText): Promise<{ number: number; url: string }>
   abstract updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
+  abstract closePullRequest(repo: RepoRef, number: number): Promise<void>
   abstract readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>

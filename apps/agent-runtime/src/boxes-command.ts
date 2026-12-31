@@ -9,6 +9,7 @@ import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage,
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { byWay, type OpenNetwork, wayTo } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
+import { readTemplateCommand, TEMPLATE_USAGE, type TemplateCommand, templateCommand } from './boxes-template.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
 import { openOutside } from './models-part.ts'
@@ -21,11 +22,13 @@ export const BOXES_USAGE = `Usage: boxes serve [--settings <boxes.yaml>]
        boxes state [--settings <runtime.yaml>]
                 asks the service that the settings of the Runtime name how it is
        boxes try <program.py | program.js> [--file <file>]… [--site <host>]… [--out <folder>] [--settings <runtime.yaml>]
-                runs a program in a box. It finds the files in its folder, and what it writes there comes into <folder>`
+                runs a program in a box. It finds the files in its folder, and what it writes there comes into <folder>
+       ${TEMPLATE_USAGE}`
 
 export type BoxesCommand =
   | { what: 'serve' | 'check' | 'state'; settings?: string }
   | { what: 'try'; settings?: string; program: string; language: BoxLanguage; files: string[]; sites: string[]; out: string | null }
+  | TemplateCommand
 
 const LANGUAGES: Record<string, BoxLanguage> = { '.py': 'python', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript' }
 const text = { type: 'string' } as const
@@ -39,6 +42,7 @@ export function readBoxesCommand(args: string[]): BoxesCommand | null {
       const { settings } = parseArgs({ args: rest, options: { settings: text }, allowPositionals: false }).values
       return settings === '' ? null : { what, ...(settings !== undefined && { settings }) }
     }
+    if (what === 'template') return readTemplateCommand(rest)
     if (what !== 'try') return null
     const { values, positionals } = parseArgs({ args: rest, options: { settings: text, file: many, site: many, out: text }, allowPositionals: true })
     const [program, ...more] = positionals
@@ -115,7 +119,7 @@ export function startBoxes(settings: BoxesSettings, env: Record<string, string |
 }
 
 const LIMITS: Record<BoxLimit, string> = { time: 'took too long', memory: 'needed too much memory', processes: 'started too many processes', disk: 'wrote too much', output: 'printed too much', files: 'wrote too many files' }
-const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it' }
+const WAYS = { gvisor: 'gVisor, a kernel of its own', container: 'a container without rights. Code that an agent has written does not run in it', e2b: 'a machine of its own at E2B' }
 
 function sayState({ way, why, atWork, most, waiting, startMs, trials, triedAt }: BoxState): string[] {
   const open = trials.filter(({ refused }) => !refused)
@@ -140,6 +144,7 @@ function sayEnd(end: BoxEnd): string {
 
 /** Runs the command; the answer is the exit code. */
 export async function boxesCommand(command: BoxesCommand, output: Output, env: Record<string, string | undefined>, untilStopped: (endsWithInput?: boolean) => AbortSignal): Promise<number> {
+  if (command.what === 'template') return templateCommand(command, output, env, untilStopped())
   const path = command.settings ?? (command.what === 'serve' || command.what === 'check' ? env.NEXGILE_AGENTS_BOXES_SETTINGS || BOXES_SETTINGS : env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS)
   try {
     if (command.what === 'serve' || command.what === 'check') {

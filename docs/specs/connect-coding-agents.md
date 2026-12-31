@@ -24,6 +24,10 @@ address to copy, no key to make and no file to add to the repository.
 - The skill `nexgile-work-item` and the project's own skills are there without being copied into the repository.
 - An automation or a schedule that starts by itself works for nobody, so it has no specs.
 
+**In a chat without a repository**, the first thing that **Cowork** in the top bar opens, the agent knows every project that you can
+open, the last worked on first. Ask what an item says, let it write a requirement, or ask what comes next. It does not
+build there, since the code is not in that workspace: it says which item it is and gives you the page on which Cowork builds it.
+
 **In the desktop app** you sign in to Nexgile Cloud once, in **Settings, Account, Nexgile Cloud**. In a folder that is a
 clone of a project's repository, and that you trust, the same line then says **This folder has specs**. Press **Use them
 here**: that is one press for each workspace, and **Not now** ends the question. The app compares the folder's `origin` with

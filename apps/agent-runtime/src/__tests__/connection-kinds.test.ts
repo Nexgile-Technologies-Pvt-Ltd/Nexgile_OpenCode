@@ -65,6 +65,14 @@ describe('a service account that works in the name of people', () => {
   })
 })
 
+test('another authority for the certificate of a server of the company leads elsewhere, as another server does', () => {
+  const n8n = (more: JsonObject = {}): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'n8n', sign_in: 'key', fields: { host: 'flows.acme.test' }, ...more } })
+  const ca = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'
+  expect(placesOf(otherWay(n8n(), n8n({ ca })))).toEqual(['settings.ca'])
+  expect(placesOf(otherWay(n8n({ ca }), n8n({ fields: { host: 'other.acme.test' }, ca })))).toEqual(['settings.fields'])
+  expect(otherWay(n8n({ ca }), n8n({ ca, at_once: 3 }))).toEqual([])
+})
+
 test('what waits for the yes of a person now goes out without it only when a second administrator agrees', () => {
   const github = (asks_nobody?: string[]): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'github', ...(asks_nobody && { asks_nobody }) } as JsonObject })
   const more = allowsMore(github(), github(['publish-release']))

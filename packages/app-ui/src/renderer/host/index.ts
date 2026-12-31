@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostComputer, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskStarts, HostThreadMachines, HostWebEditor, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnUse, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostComputer, HostDatabases, HostEditorPlace, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostOwnStart, HostOwnUse, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostRules, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWebEditor, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -154,16 +154,18 @@ export function useBrowserPageView(): HostCapabilities['browserPageView'] {
 
 const ALWAYS_ON: HostFeatureFlags = { useOn: () => true }
 const ALWAYS_OFF: HostFeatureFlags = { useOn: () => false }
+/** New parts: on in the web app only once somebody turned them on, always there on the desktop. */
+export const OFF_UNTIL_SET: ReadonlySet<HostFeatureKey> = new Set(['cloud.prompt_hints', 'cloud.page_edits'])
 
 /**
  * Whether OPS-16's switch leaves `key` on for the person (WEB-08): the host's `featureFlags`, always on when it gives
  * none (the desktop) or before a host is installed. The host never changes once installed, so a screen always calls
- * the same hook. `cloud.prompt_hints` waits for somebody to turn it on: a page of the web app that reads no switches has
- * it off.
+ * the same hook. Those of `OFF_UNTIL_SET` wait for somebody to turn them on: a page of the web app that reads no switches
+ * has them off.
  */
 export function useFeatureOn(key: HostFeatureKey): boolean {
   const host = peekAppHost()
-  const flags = host?.featureFlags ?? (key === 'cloud.prompt_hints' && host?.capabilities.kind === 'web' ? ALWAYS_OFF : ALWAYS_ON)
+  const flags = host?.featureFlags ?? (OFF_UNTIL_SET.has(key) && host?.capabilities.kind === 'web' ? ALWAYS_OFF : ALWAYS_ON)
   return flags.useOn(key)
 }
 
@@ -262,6 +264,13 @@ export function useWebEditor(): HostWebEditor | null {
 export function useHostPaneIsBeside(): boolean {
   const useIsBeside = peekAppHost()?.webEditor?.useIsBeside ?? neverOffered
   return useIsBeside()
+}
+
+/** CTL-6: the list of the rules that hold in this workspace; undefined on desktop and with the switch off. The host is set once, before the app mounts. */
+export function useRulesOfHost(): HostRules | undefined {
+  const rules = peekAppHost()?.rules
+  const useIsOffered = rules?.useIsOffered ?? neverOffered
+  return useIsOffered() ? rules : undefined
 }
 
 /** CTL-7: what draws a person's own sign-in at a source; undefined on desktop. The host is set once, before the app mounts. */

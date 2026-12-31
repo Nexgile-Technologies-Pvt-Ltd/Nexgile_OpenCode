@@ -13,6 +13,7 @@ export const START = new Date('2027-03-31T09:00:00Z')
 const PER_SECOND = 1_000
 
 type Service = Parameters<FakeApps['state']>[0]
+type OnTheWay = (call: [method: string, address: URL, init: RequestInit], send: () => Promise<Response>) => Promise<Response>
 export interface World {
   app: string
   service: Service
@@ -37,7 +38,9 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const connect = (sign_in: JsonObject | 'key' | 'none', secret: string | null, who = person): void => void (connector = createAppConnector({ paces: NO_PAUSES, now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }) }, secret }) }))
+  let onTheWay: OnTheWay = (_, send) => send()
+  const sent = ((address: string, init: RequestInit = {}) => onTheWay([init.method ?? 'GET', new URL(address), init], () => fetch(address, init))) as unknown as typeof fetch
+  const connect = (sign_in: JsonObject | 'key' | 'none', secret: string | null, who = person): void => void (connector = createAppConnector({ paces: NO_PAUSES, now: () => time, fetch: sent, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }) }, secret }) }))
   const as = (who: string) => connect(signIn ?? 'key', secretOf(who), who)
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
@@ -46,6 +49,7 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
     apps.reset()
     apps.clearFaults()
     kept.clear()
+    onTheWay = (_, send) => send()
     as(person)
   })
 
@@ -94,15 +98,26 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
     get time() { return time },
     as, call, write, answered, good, happened, inOneRun,
     later: (ms: number) => { time = new Date(time.getTime() + ms) },
+    /** What happens to a call between here and the system. */
+    onTheWay: (what: OnTheWay) => { onTheWay = what },
+    /** The answers of these addresses come otherwise. */
+    instead(of: RegExp, change: (body: any) => unknown) {
+      onTheWay = async ([, { pathname }], send) => {
+        const answer = await send()
+        return of.test(pathname) ? Response.json(change(await answer.json().catch(() => null)), { status: answer.status }) : answer
+      }
+    },
     read: async <T = any>(action: string, input: JsonObject, more: JsonObject & { limit?: number } = {}): Promise<T> => (await answered(action, input, more)).output as T,
     done: async (action: string, input: JsonObject, more: JsonObject = {}): Promise<any> => (await good(action, input, more)).output,
     /** A question that is refused, and nobody was asked in vain. */
     notRead: async (action: string, input: JsonObject, words: string | RegExp, code = 'bad_input') => held(await connector.read(call(action, input)), words, code),
     /** A change that is refused, with nothing changed. */
     async notDone(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input', more: JsonObject = {}) {
-      const before = JSON.stringify(apps.state(service))
+      // which rights were asked for is a note of the copy about its callers, and no change over there
+      const there = () => JSON.stringify({ ...apps.state(service), rights_used: null })
+      const before = there()
       held(await write(action, input, more), words, code)
-      expect(JSON.stringify(apps.state(service))).toBe(before)
+      expect(there()).toBe(before)
     },
     /** The answer of a change is lost. What the system says about it afterwards, and the call itself. */
     async lost(action: string, input: JsonObject, fault: JsonObject = {}): Promise<{ found: FoundWrite; again(): Promise<FoundWrite> }> {

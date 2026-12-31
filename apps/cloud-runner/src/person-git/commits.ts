@@ -1,6 +1,7 @@
 /**
  * PRQ-6: the platform hears which commits a chat made and pushed, and whose name stands on each, so that an organisation sees it under
- * Settings, Git (the event `session.committed`, docs/security/person-git-tokens.md). Only while the organisation has names of people.
+ * Settings, Git (the event `session.committed`, docs/security/person-git-tokens.md). Only while the organisation has names of people, or
+ * signs commits: then it says of each whether it has a signature (PRQ-7), and the platform asks the server what it is worth.
  *
  * What was committed is read from the checkout when a turn ended, and again `GRACE_MS` later: the places where HEAD of the chat's own
  * checkout was since the turn began (its reflog, so a branch that was left again counts, and another chat's worktree does not). A
@@ -46,7 +47,7 @@ const Turn = z.object({
   why: z.record(Text, Text),
 })
 type Turn = z.infer<typeof Turn>
-const Commit = z.object({ sha: Text, at: z.number(), as: z.enum(['person', 'bot', 'bot_with_person']), personId: Text.optional(), why: Text.optional(), git: Text, repositoryId: Text, chat: Turn.shape.chat })
+const Commit = z.object({ sha: Text, at: z.number(), as: z.enum(['person', 'bot', 'bot_with_person']), personId: Text.optional(), why: Text.optional(), signed: z.boolean().optional(), git: Text, repositoryId: Text, chat: Turn.shape.chat })
 type Commit = z.infer<typeof Commit>
 const Kept = z.object({ turns: z.record(z.string(), Turn), waiting: z.array(Commit) })
 
@@ -71,6 +72,8 @@ export interface CommitBookOptions {
   emit: (events: RunnerEventEntry[]) => void
   now: () => number
   graceMs: number
+  /** Whether the platform takes `signed` with a commit: one from before PRQ-7 refuses the word. */
+  saysSigned: () => boolean
   timeScale?: number
 }
 
@@ -139,6 +142,7 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
       ])
       const repository = options.repositoryAt(origin.stdout.trim())
       if (!repository || log.code !== 0) continue
+      const found: Array<Omit<Commit, 'signed'>> = []
       for (const entry of log.stdout.split('\x1e')) {
         const [sha = '', time = '', author = '', beside = ''] = entry.trim().split('\0')
         const at = Number(time)
@@ -146,11 +150,23 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
         if (at >= until) seen.push(sha)
         if (turn.seen.includes(sha) || kept.waiting.some((one) => one.sha === sha)) continue
         const name = nameOn(turn, repository.server, author.toLowerCase(), beside.toLowerCase(), bot.stdout.trim().toLowerCase())
-        if (name) kept.waiting.push({ sha, at: at * 1000, ...name, git: place.stdout.trim(), repositoryId: repository.id, chat: turn.chat })
+        if (name) found.push({ sha, at: at * 1000, ...name, git: place.stdout.trim(), repositoryId: repository.id, chat: turn.chat })
       }
+      const signed = await signedOf(folder, found.map((one) => one.sha))
+      kept.waiting.push(...found.map((one) => ({ ...one, ...(signed.has(one.sha) && { signed: true }) })))
     }
     kept.waiting.splice(0, kept.waiting.length - WAITING_KEPT)
     Object.assign(turn, { since: Math.max(turn.since, until), seen })
+  }
+
+  /** Which of these commits have a signature. Whether it is a good one is the Git server's to say. */
+  async function signedOf(folder: string, shas: readonly string[]): Promise<Set<string>> {
+    const signed = new Set<string>()
+    if (shas.length === 0) return signed
+    const raw = await gitIn(folder, ['rev-list', '--no-walk=unsorted', '--header', ...shas, '--'])
+    // each begins with its id; the lines before the first empty one are Git's own
+    for (const commit of raw.stdout.split('\0')) if (/\ngpgsig(?:-sha256)? /.test(commit.slice(0, commit.indexOf('\n\n')))) signed.add(commit.slice(0, commit.indexOf('\n')))
+    return signed
   }
 
   function nameOn(turn: Turn, server: string, author: string, beside: string, bot: string): Pick<Commit, 'as' | 'personId' | 'why'> | null {
@@ -186,7 +202,7 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
           sessionId: chat.id,
           ...(personId && { userId: personId }),
           ...(title && { title }),
-          data: { repositoryId, as, ...(why && { why }), commits: some.map(({ sha, at }) => ({ sha, at: new Date(at).toISOString() })) },
+          data: { repositoryId, as, ...(why && { why }), commits: some.map(({ sha, at, signed }) => ({ sha, at: new Date(at).toISOString(), ...(signed && options.saysSigned() && { signed: true as const }) })) },
         })
       }
     }

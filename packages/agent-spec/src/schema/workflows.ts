@@ -24,6 +24,7 @@ import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
+import { type ProtectFields, protectFields, protectProblems } from './protect-step.ts'
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
@@ -357,6 +358,8 @@ export interface KeepStep extends Failing {
 /** Whether the step changes the base, or only looks. */
 export const changesBase = (step: Pick<KeepStep, 'look'>): boolean => step.look === undefined
 export const waitsForBase = (step: Pick<KeepStep, 'look' | 'then'>): boolean => changesBase(step) && step.then !== 'go_on'
+/** Encrypts, decrypts, signs or checks a signature, with a key that the area keeps (docs/agents/protect.md). What was decrypted is hidden from people, from agents and in the record. */
+export interface ProtectStep extends Failing, ProtectFields { kind: 'protect' }
 interface WorkflowStepBase extends Failing { kind: 'workflow'; workflow: string; connections?: Record<string, string>; with?: StepInput }
 /** A workflow of this package. */
 export interface OwnWorkflowStep extends WorkflowStepBase, OfOwn {}
@@ -367,7 +370,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | WorkbenchStep | RememberStep | KeepStep | ProtectStep | WorkflowStep | EndStep
 
 /** A fixed word and never a reference: neither an agent nor a text of the case chooses an account. */
 const ChosenConnectionsSchema = z.record(IdSchema, IdSchema).refine((all) => Object.keys(all).length > 0, 'Name at least one connection, or take it out.')
@@ -878,6 +881,7 @@ const STEP_SCHEMAS = [
       for (const field of ['then', 'deadline'] as const) if (value.look !== undefined && value[field] !== undefined) ctx.addIssue({ code: 'custom', message: `Who only looks has the answer at once. Take "${field}" out.`, path: [field] })
       if (value.then === 'go_on' && value.deadline !== undefined) ctx.addIssue({ code: 'custom', message: 'A step that goes on at once waits for nothing. Take "deadline" out, or write "then: wait".', path: ['deadline'] })
     }),
+  z.strictObject({ ...head('protect'), ...protectFields, on_failure }).superRefine(protectProblems),
   z
     .strictObject({
       ...head('workflow'),

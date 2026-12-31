@@ -528,8 +528,10 @@ export const memoryRoutes = [
       count: z.number(),
       held: z.number(),
       agents: z.number(),
-      /** The memory service of another company that has the entries too, by its name, or two of them while the area moves from one to the other. Null: they are in the database of the Runtime alone. */
+      /** The memory service that has the entries too, by its name, or two of them while the area moves from one to the other. Null: they are in the database of the Runtime alone. */
       alsoAt: z.string().nullable(),
+      /** The same services one by one. The kind `own` is a service of the company itself, `mcp` an MCP server, and every other one a service of another company. */
+      alsoAtServices: z.array(z.object({ kind: z.string(), title: z.string() })),
       /** Since when nothing new is remembered about them, because they objected. */
       objectedAt: ObjectedAt,
       next: z.string().nullable(),
@@ -544,7 +546,7 @@ export const memoryRoutes = [
       const last = page.at(-1)
       const names = await namesIn(runtime, area, peopleIn(page))
       return {
-        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents, alsoAt: alsoAt.length === 0 ? null : alsoAt.join(', '), objectedAt: found.objectedAt,
+        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents, alsoAt: alsoAt.length === 0 ? null : alsoAt.map(({ title }) => title).join(', '), alsoAtServices: alsoAt, objectedAt: found.objectedAt,
         next: last && found.entries.length > LIMIT ? entryCursor(last.at, { memory: last.id, number: last.number }) : null, timeZone: zoneOf(runtime, area),
       }
     },

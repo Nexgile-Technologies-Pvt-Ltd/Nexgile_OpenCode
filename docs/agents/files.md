@@ -20,7 +20,7 @@ input:
 | In the field | Meaning |
 | --- | --- |
 | `types` | The kinds that are taken, as media types; `image/*` takes every picture. Without it, every file that holds no program is taken |
-| `max_bytes` | The largest file. Without it 25 MB, and never more than 50 MB |
+| `max_bytes` | The largest file, up to 104857600 (100 MB). Without it 25 MB, or as much as the area takes when that is more than 50 MB. [The area](#how-large-files-can-be) has the last word: a field never gets a larger file than the area takes, which is 50 MB until somebody changes it |
 
 What a file is, the Runtime finds in its content. Neither its name nor what the sender says about it counts: a program that is called `invoice.pdf` is refused as a program, and a PDF without an ending is a PDF. A drawing (SVG) and a web page can hold a program, so `image/*` does not take a drawing; name `image/svg+xml` when you want one. A file that is two kinds at once, such as a PDF that is a ZIP too, is always refused, because two programs would read two different things in it.
 
@@ -60,7 +60,7 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `error.reason` | Status | What to do |
 | --- | --- | --- |
 | `file_empty`, `file_name` | 400 | Send a file with something in it, under a name that is one |
-| `file_too_large` | 413 | It has more than 50 MB. Send less |
+| `file_too_large` | 413 | It has more than [the area takes](#how-large-files-can-be), which is 50 MB until somebody changes it. Send less |
 | `more_than_said` | 400 | More bytes came than `size` said. Begin with a new file |
 | `other_place` | 409 | Go on at `received` |
 | `area_full` | 409 | The files of the area take [all the room](#how-much-room-they-take) that its settings give them |
@@ -68,6 +68,47 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `file_used` | 409 | A run has begun with it, so it belongs to its case now |
 | `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
 | `file_lost` | 404 | Its bytes are not in the object store any more. Whoever runs the Runtime can look in the backup |
+
+## How large files can be
+
+An area takes files of up to 50 MB. An administrator changes that on the page **Files**, in the card **How much this area takes**, or you write it into the settings file:
+
+```yaml
+areas:
+  engineering:
+    features: [files]
+    fileSizes: { file: 100, start: 500 }   # in MB
+```
+
+| | Without it | The most | Meaning |
+| --- | --- | --- | --- |
+| `file` | 50 | 100 | One file, wherever it comes from: a form, a program, an event, a system, an agent of another company |
+| `start` | Nobody counts; 500 where `file` is more than 50 | 500 | All files of one start together. It is at least `file` |
+
+What stands in the settings file is the most that a person can choose on the page. A change holds within five seconds for every file that comes from then on, needs no second administrator, and stands in the record of the area. Files that are here stay. A field of a form asks for less with [`max_bytes`](#a-field-for-a-file), and never gets more. An area that says nothing refuses 51 MB as it always did.
+
+**What stays at 50 MB:** a file in an [answer to a question](approvals.md), and a file that the Runtime [makes itself](written-files.md). **What stays at 25 MB:** what comes in by a [chat program](conversations.md).
+
+### What it takes to read one
+
+The Runtime never has a large file in its memory. It lies in the object store in parts of 1 MB, and the process that reads it asks for the places that it needs. Measured on one machine with 4 processors, each file made for this test:
+
+| Kind | Size | What is in it | Memory of the process that reads | Time |
+| --- | --- | --- | --- | --- |
+| PDF | 100 MB | 2,000 pages of text | 264 MB | 2 s |
+| Scan (PDF) | 100 MB | 500 pages of pictures | 228 MB, and what [reads the pictures](#scans-and-photos) | 1 s, and the reading of its pages |
+| Excel | 33 MB | 1 million rows | 186 MB | 10 s |
+| CSV | 100 MB | 1.3 million rows | 159 MB | 5 s |
+| Word | 100 MB | 400 pages with pictures | 197 MB | 1 s |
+| PowerPoint | 100 MB | 300 slides with pictures | 129 MB | 1 s |
+| ZIP | 100 MB | 40 PDFs | 277 MB | 8 s |
+| Email | 100 MB | a PDF as its attachment | 280 MB | 3 s |
+
+The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of it: for a table of a million rows it [asks for rows](#files-that-an-agent-opens).
+
+**What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason: ask for rows by their numbers, or split the file.
+
+**In front of the Runtime.** The Console and the [four libraries](program-libraries.md#files) send a file in pieces of 1 MB, which every proxy lets through. Only a program that sends a whole file in one request, or [a start with its files](#a-start-with-its-files-in-one-request), needs [a proxy that takes that much](runtime.md#behind-a-proxy).
 
 ## In the Console
 
@@ -166,7 +207,7 @@ areas:
 
 | Setting | Meaning |
 | --- | --- |
-| `clamd` | [ClamAV](https://docs.clamav.net), over its own protocol. Its `StreamMaxLength` has to be at least 50 MB, or it does not take large files |
+| `clamd` | [ClamAV](https://docs.clamav.net), over its own protocol. Its `StreamMaxLength` and `MaxFileSize` have to be at least as large as the [largest file of the area](#how-large-files-can-be): both are 100 MB in ClamAV 1.x, less in older ones. Set `AlertExceedsMax yes` too. Without it ClamAV calls a file clean of which it has not looked at everything, such as an archive with more in it than `MaxScanSize`; with it, that file is refused as `not_taken` |
 | `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
@@ -336,6 +377,18 @@ areas:
 
 **How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
 
+### A long scan
+
+Of each file 30 pages that are pictures are read, and in an area that [takes more than 50 MB for a file](#how-large-files-can-be) 500. The rest is named as not read, so the agent never takes the part for the whole.
+
+With five pages or more that nobody has read yet, the run does not hold a worker while they are read:
+
+1. The step says which pages it needs, and the run waits. It takes no memory meanwhile, and a stop, a new version or a restart of the Runtime does it no harm.
+2. Every copy of the Runtime reads pages of it, eight of one file before the next file has its turn. Each page is kept as soon as it is read, so after a crash only the pages go again that somebody had in hand.
+3. When all are read, the run goes on by itself. A stop of the area holds the reading too. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
+
+Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
+
 ### A person says what a word is
 
 **Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
@@ -373,7 +426,7 @@ A stamp, a ticked box, a drawing or the form of a table says something that no t
 
 **What a black place does not cover.** The program covers words that it has recognised. A signature, a face, a logo or a note by hand beside the print is no word for it, so a model sees them. In an area in which nobody outside may see those, leave `toModels` off.
 
-**What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
+**What it does not do.** Of one file, 30 such pages are read, or 500 in an area that takes large files ([a long scan](#a-long-scan)), and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ### Everything on a page
 

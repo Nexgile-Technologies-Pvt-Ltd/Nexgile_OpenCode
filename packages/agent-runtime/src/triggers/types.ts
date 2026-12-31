@@ -211,7 +211,7 @@ export interface StartsOptions {
   /** The headers that the connections of an area pass on from the start of a run (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
-  files?: Pick<Files, 'whenAllLookedAt'> & {
+  files?: Pick<Files, 'sizesOf' | 'whenAllLookedAt'> & {
     isOn(areaId: string): boolean
     /** For the files that one event brings along. */
     broughtBy(areaId: string, by: FileGiver): BroughtFiles

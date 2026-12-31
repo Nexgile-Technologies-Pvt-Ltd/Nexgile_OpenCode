@@ -10,11 +10,10 @@
 import { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { Columns3, Layers3, ListFilter, Plus } from 'lucide-react'
+import { Columns3, ListFilter } from 'lucide-react'
 import { SPEC_FEATURE_LIMITS, type FeaturesNumbers, type FeatureTreeNode, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber } from '../../../format'
-import { PrimaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
@@ -24,7 +23,6 @@ import { FoundSaid } from '../../components/FoundSaid'
 import { useKeptRoom } from '../../components/kept-room'
 import { LineSearch } from '../../components/ListSearch'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
-import { ProjectEmpty } from '../../components/ProjectEmpty'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { closeSheet, keepSheet, openSheet, sheetName, useSheet, type SheetRef } from '../../components/sheet-address'
 import { useProjectPlaces } from '../../components/use-project-places'
@@ -36,7 +34,6 @@ import { nearOf, useFeatureTools } from '../../menu/menu-choices'
 import { useFeaturePairs } from '../../one-page/useFeaturePairs'
 import { toolsPath } from '../../paths'
 import { mayChangeFeatures, projectAllows, seesLess } from '../../permissions'
-import { WholeProductLink } from '../../recovery/WholeProductLink'
 import { RetiredFeatures, retiredShown } from '../../retirement/RetiredFeatures'
 import { RoomNotice } from '../../room/RoomNotice'
 import { specsProblem } from '../../specs-errors'
@@ -49,6 +46,7 @@ import { ChecksMenu } from './ChecksMenu'
 import { CameToBe } from '../../items/past/CameToBe'
 import { FeatureDetails } from './FeatureDetails'
 import { countsOf, depthQuerySearch, DEPTH_VIEWS, factsOf, hitsOf, MENU_FILTERS, openFirst, readDepthQuery, sentenceOf, toggled, type DepthQuery, type DepthView, type FeatureFacts, type FeatureFilter } from './model'
+import { NoFeatures } from './NoFeatures'
 import { FEATURE_COLUMNS, useFeatureColumns, type FeatureColumn } from './show'
 import { countsWords, criteriaWords, flagsWords, requirementsWords, WORK_WORDS } from './words'
 import './in-depth.css'
@@ -175,14 +173,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
     if (!isStarted) {
       return (
         <div className="flex flex-col gap-4">
-          <ProjectEmpty icon={Layers3} data-features-empty="">
-            <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
-            <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.onePage.noFeatures') : t('specs.features.page.emptyReadOnly')}</p>
-            <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 empty:hidden">
-              {mayCreate && <PrimaryButton className="gap-2" onClick={() => page.open('new')} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</PrimaryButton>}
-              <WholeProductLink org={org} project={project} client={client} />
-            </div>
-          </ProjectEmpty>
+          <NoFeatures org={org} project={project} client={client} onNew={mayCreate ? () => page.open('new') : null} />
           {gone}
         </div>
       )

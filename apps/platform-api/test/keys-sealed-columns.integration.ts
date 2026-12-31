@@ -19,7 +19,7 @@ const NOT_SEALED = new Set([
   ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_address_ways_back.token_hash', 'org_domains.token_hash', 'outside_actions.approved_digest', 'person_git_sign_ins.state_hash', 'person_source_tries.state_hash', 'own_machine_keys.key_hash'],
   ...['relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],
   ...['plan_tickets.seen', 'studio_runtimes.code_hash', 'studio_hosted.list_hash', 'studio_trial_passes.hash', 'preview_passes.hash', 'preview_guest_passes.hash', 'studio_try_pins.place_hash', 'studio_answer_marks.tool_hash', 'studio_try_steps.key_hash', 'tracker_items.aside_digest', 'tracker_items.digest', 'tracker_links.seen', 'tracker_links.sent_seen'],
-  ...['user_git_link_attempts.state_hash', 'user_sessions.csrf_token_hash', 'user_sessions.token_hash', 'approval_signatures.seal'],
+  ...['cowork_chat_installs.state_hash', 'user_git_link_attempts.state_hash', 'user_sessions.csrf_token_hash', 'user_sessions.token_hash', 'approval_signatures.seal'],
   ...['code_import_objects.data', 'repository_trees.data', 'cowork_thread_files.bytes', 'spec_document_snapshots.state', 'spec_document_updates.update', 'spec_document_versions.state'],
   ...['studio_mail_design_versions.file', 'studio_release_files.archive', 'studio_releases.statement', 'studio_test_reports.report'],
   ...['org_keys.wrapped', 'org_keys.iv', 'org_keys.tag', 'signing_keys.private_wrapped', 'signing_keys.iv', 'signing_keys.tag'],

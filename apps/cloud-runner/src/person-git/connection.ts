@@ -4,25 +4,15 @@
  * of the platform's own address for some minutes, and a pull request is opened by the platform. An access for fetching from there is
  * the same for everybody in the workspace, and is used until a minute before its end.
  *
- * An answer is used for 30 seconds: it says which name a commit gets. Whether something may be done in that name is asked at the
- * platform each time. What the organisation chose is the same for everybody, so an answer about one person that says another choice
- * ends the answers from before it about all the others.
- *
- * While the platform does not answer, the last answer holds. For somebody about whom it said nothing yet, what the organisation
- * chose holds, as it was last heard, also after a restart (`CHOICE_FILE`, which has nothing of a person): a commit in the wrong name stays wrong.
+ * An answer is used for 30 seconds: it says which name a commit gets, and a commit in the wrong name stays wrong, so while the
+ * platform does not answer the last one holds (answers.ts). Whether something may be done in that name is asked at the platform each time.
  */
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonPull, RunnerPersonPush, type RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
-import { atomicWriteJson } from '../atomic-json.ts'
-import { logEvent, registerSecretValue } from '../log.ts'
+import { registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+import { ANSWER_MS, createAnswers } from './answers.ts'
 
-export const ANSWER_MS = 30_000
-/** After an answer that did not come, nobody waits for another one this long. */
-export const AWAY_MS = 10_000
-
-/** In the runner's config folder, where no command of a session reaches. */
 export const CHOICE_FILE = 'person-git-choice.json'
 
 /** An access for fetching is not used in its last minute. */
@@ -63,65 +53,23 @@ export interface PersonGitConnectionOptions {
   configDir: string
 }
 
-const choiceIn = ({ identity, required }: RunnerPersonGit): string => `${identity} ${required}`
-/** What an answer says of everybody. */
-const ofNobody = (answer: RunnerPersonGit): RunnerPersonGit => ({ ...answer, isHere: false, servers: answer.servers.map((server) => ({ ...server, person: null, needs: null })) })
-
 export function createPersonGitConnection({ api, pullApi, token, now = Date.now, answerMs = ANSWER_MS, configDir }: PersonGitConnectionOptions): PersonGitConnection {
-  const file = join(configDir, CHOICE_FILE)
-  const known = new Map<string | null, { at: number; answer: RunnerPersonGit }>()
-  const asking = new Map<string | null, Promise<RunnerPersonGit | null>>()
   const reading = new Map<string, Promise<RunnerPersonPush>>()
-  let awayUntil = 0
-  /** The last answer, whoever it was about, without the person. */
-  let newest: { at: number; answer: RunnerPersonGit } | null = null
-  let written = ''
-  try {
-    newest = { at: Number.NEGATIVE_INFINITY, answer: RunnerPersonGit.parse(JSON.parse(readFileSync(file, 'utf8'))) }
-    written = JSON.stringify(newest.answer)
-  } catch {
-    // none yet
-  }
-
-  function heard(at: number, answer: RunnerPersonGit): void {
-    newest = { at, answer: ofNobody(answer) }
-    const text = JSON.stringify(newest.answer)
-    if (text === written) return
-    try {
-      atomicWriteJson(file, newest.answer)
-      written = text
-    } catch (error) {
-      logEvent('git.person_choice', { result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
-    }
-  }
-  const isOld = (answer: RunnerPersonGit): boolean => newest !== null && choiceIn(answer) !== choiceIn(newest.answer)
-  /** Without a new answer. */
-  function best(personId: string | null): RunnerPersonGit | null {
-    const have = known.get(personId)?.answer
-    return have && !isOld(have) ? have : newest?.answer ?? null
-  }
+  const answers = createAnswers<RunnerPersonGit>({
+    ask: (userId) => api.call({ method: 'POST', route: PERSON_GIT_ROUTE, token: token(), body: { userId }, schema: RunnerPersonGit }),
+    schema: RunnerPersonGit,
+    file: join(configDir, CHOICE_FILE),
+    choiceIn: ({ identity, required }) => `${identity} ${required}`,
+    ofNobody: (answer) => ({ ...answer, isHere: false, servers: answer.servers.map((server) => ({ ...server, person: null, needs: null })) }),
+    event: 'git.person_choice',
+    now,
+    answerMs,
+  })
 
   const inWords = (error: unknown, away = PLATFORM_AWAY): PersonGitRefusal => {
     if (!(error instanceof PlatformApiError) || error.status === null || error.status >= 500) return new PersonGitRefusal(away)
     if (error.status === 429) return new PersonGitRefusal('This workspace did this too often in the last hour. Try again later.')
     return new PersonGitRefusal(error.said ?? 'Nothing is done in the name of this person here now.', error.code === 'account_needed')
-  }
-
-  async function ask(personId: string | null): Promise<RunnerPersonGit | null> {
-    const at = now()
-    try {
-      const answer = await api.call({ method: 'POST', route: PERSON_GIT_ROUTE, token: token(), body: { userId: personId }, schema: RunnerPersonGit })
-      // asked before a newer answer that says another choice
-      if (newest && at < newest.at && isOld(answer)) return ask(personId)
-      known.set(personId, { at, answer })
-      heard(at, answer)
-      return answer
-    } catch (error) {
-      // a person whom the platform does not take as one (an id of an old session) has nothing here
-      if (error instanceof PlatformApiError && error.status === 400 && personId !== null) return ask(null)
-      awayUntil = now() + AWAY_MS
-      return best(personId)
-    }
   }
 
   /** One access; `route` is `push` or `read`. */
@@ -136,22 +84,7 @@ export function createPersonGitConnection({ api, pullApi, token, now = Date.now,
   }
 
   return {
-    of(personId) {
-      const have = known.get(personId)
-      if (have && now() - have.at < answerMs && !isOld(have.answer)) return Promise.resolve(have.answer)
-      if (now() < awayUntil) return Promise.resolve(best(personId))
-      let running = asking.get(personId)
-      if (!running) {
-        running = ask(personId).finally(() => asking.delete(personId))
-        asking.set(personId, running)
-      }
-      return running
-    },
-    forget(personId) {
-      const have = known.get(personId)
-      if (have) have.at = Number.NEGATIVE_INFINITY
-      awayUntil = 0
-    },
+    ...answers,
     async read(repositoryId) {
       // a fetch asks for each of its requests, and one of submodules for many repositories at once
       const have = await reading.get(repositoryId)?.catch(() => null)

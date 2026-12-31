@@ -335,7 +335,7 @@ export class HttpWay<S extends WaySettings> {
           signal.throwIfAborted()
           if (certificate) this.lines.forget(settings.url, certificate)
         }
-        const failure = error instanceof CallFailure ? error : trustFailure((certificate ? certificateFailure : networkFailure)(error, system), settings.ca)
+        const failure = error instanceof CallFailure ? error : trustFailure((certificate ? certificateFailure : networkFailure)(error, system), settings)
         // a certificate that is not taken breaks the line. A write has not left then, because something without any meaning went before it
         const isOfLine = certificate !== undefined && (failure.code === SIGN_IN_NEEDED ? failure.kind === 'not_sent' : failure.code === 'connection_lost' && way === 'read')
         const after = isOfLine && !isOther ? (access?.other ?? null) : null

@@ -1,7 +1,7 @@
 # Sets of rules
 
 An organisation has one set of rules for everybody. Where some code, some people or some runs need stricter ones, it makes a **set of rules** with a name
-("Strict", "Trying things", "Payments"), says in it only what differs, and gives it to a repository, a group, a workspace, a scheduled task, an automation or a
+("Strict", "Trying things out", "Payments"), says in it only what differs, and gives it to a repository, a group, a workspace, a scheduled task, an automation or a
 door for threads from outside (CTL-6, issue #2386). This page is for the person who makes such sets, and for whoever runs or changes the service.
 
 It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#cloudrule_sets), off by default. Without it the routes answer 403
@@ -18,8 +18,10 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
   and a thread have the people of the chat that started them. What nobody started counts as the work of the owner of the workspace.
 - **A set of a task, an automation or a door** counts for the work that comes from it, and for all threads and sub-tasks that it starts.
 - **A change holds within a minute**, without a restart: the runner hears of it with its next heartbeat. A turn that works with a model that is no longer allowed
-  stops and says why. Secrets that a set takes away are gone for every command that starts from then on; one that runs already keeps what it began with. A
-  smaller machine comes with the next start of the workspace, because a start makes the machine new; the page says so. What was shared further than a set
+  stops and says why. A thread goes on by itself once the model is allowed again. In a chat the person picks another one; the coordinator of a project where nobody chose a
+  model takes one that is allowed, and its own again when the rules let it. A chat whose permission mode a set lowered stays there until somebody raises it.
+  Secrets that a set takes away are gone for every command that starts from then on; one that runs already keeps what it began with. One
+  that is allowed again comes with the next message. A smaller machine comes with the next start of the workspace, because a start makes the machine new; the page says so. What was shared further than a set
   allows is closed at the next visit, and leaves the lists within five minutes.
 
 ## The rules
@@ -51,7 +53,7 @@ the rules of the protected branch decide.
 `network` never cuts off the Git host of the workspace's repositories, the platform itself or the services of the AI connections: without them nothing would work at
 all. Everything else that is not named is refused, also for commands of the agent and for the tests that they run.
 
-Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things**
+Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things out**
 (auto mode, two threads at a time and twenty a day, a small machine). They are ordinary sets: change them or delete them.
 
 ## How a workspace gets them
@@ -65,6 +67,8 @@ own that no command of an agent can reach.
 - When the platform is away the rules stay as they are. After 24 hours without an answer all sets that the runner knows count for everybody, because it cannot know who
   is in which group any more; the refusals say so.
 - When the runner starts and gets no answer, it takes the one of its file. With none at all it is as strict as it can be, until it gets one: no agent works.
+- When the switch is turned on for an organisation whose workspaces run, nothing is refused before the first answer is there, some seconds later. If none comes
+  within a minute, or one that is not genuine, the runner is as strict as it can be.
 - A runner that is too old for a kind of rule holds the others and says so. **What holds here?** names the workspace and the rule that does not hold there yet: it does
   once the workspace has started with the new version.
 
@@ -94,4 +98,8 @@ All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Ad
 - What the platform holds itself: `apps/platform-api/src/modules/rule-sets/hold.ts`. What a runner gets: `runner.ts` beside it, and
   `packages/platform-client/src/internal/rules.ts` for its form. What a runner does with it: `apps/cloud-runner/src/rules/`.
 - Engine code asks `rulesOfSession(sessionId)` of `@nexgile/shared/rule-sets/in-force`. On the desktop and in tests nobody answers, so nothing is held.
+- That answers only in the runner's own process. The agent's commands and the pages it fetches start in a process of its own (`packages/pi-agent-server`), which
+  holds what it is told: the addresses, and the secrets that a command does not get any more (`set_rules`, `chat-rules.ts` there; before its first call, at each
+  change and before each answer to a call). Whatever else starts something in another process has to tell it too. `apps/web/e2e/rule-sets-in-a-workspace.e2e.ts`
+  tries every kind of rule from inside a real workspace.
 - Tables: `org_rule_sets`, `org_rule_set_places` and `workspace_rules_held` ([database.md](database.md)).

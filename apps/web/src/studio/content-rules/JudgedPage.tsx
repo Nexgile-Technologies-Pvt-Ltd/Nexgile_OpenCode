@@ -19,9 +19,10 @@ import { HowOften } from './HowOften'
 import { asksAnything } from './judged'
 import { costWords, ruleName } from './judged-words'
 import { OwnInWordsCard } from './OwnInWords'
-import { type CardProps, Choice } from './parts'
+import type { CardProps } from './parts'
+import { PlaceChoices } from './PlaceChoices'
 import { TryJudged } from './TryJudged'
-import { whichOf } from './try-words'
+import { revisionOf, whichOf } from './try-words'
 import { type Judging, useJudging, useMeasuring } from './use-judging'
 
 export interface JudgedPageProps extends CardProps {
@@ -32,14 +33,11 @@ export interface JudgedPageProps extends CardProps {
   isSaving: boolean
 }
 
-/** Another word for each change of the version. */
-const revisionOf = ({ draft, newest }: StudioContentRulesPage): string => (draft ? `${draft.version.id} ${draft.version.revision}` : `${newest?.version.number ?? 0}`)
-
 export function JudgedPage({ rules, edit, client, orgId, slug, page, isSaving }: JudgedPageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const which = whichOf(null, page)
-  const revision = revisionOf(page)
+  const revision = revisionOf(page, which)
   const judging = useJudging(client, org, which, revision)
   const { place, places, project } = judging
   const [said, setSaid] = useState('')
@@ -69,7 +67,7 @@ export function JudgedPage({ rules, edit, client, orgId, slug, page, isSaving }:
 /** Whose model it is that measures and tries here, and what 1,000 texts cost with it: said before a version holds. */
 function WhoJudges({ judging, asks, slug, isMeasuring }: { judging: Judging; asks: boolean; slug: string; isMeasuring: boolean }) {
   const { t } = useTranslation()
-  const { places, place, project, projects, told } = judging
+  const { places, place, project, told } = judging
   if (places !== null && place === null) {
     return <Notice tone="info"><span data-judged-lacks="place">{t('studio.contentRules.judged.who.none')} <ShellLink href={studioRuntimesPath(slug)} className={LINK}>{t('studio.contentRules.try.runtime.open')}</ShellLink></span></Notice>
   }
@@ -77,8 +75,7 @@ function WhoJudges({ judging, asks, slug, isMeasuring }: { judging: Judging; ask
   const cost = told && costWords(t, told, asks)
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3" data-judged-who={place.key}>
-      <Choice isLong name="judged-place" label={t('studio.contentRules.judged.who.place')} value={place.key} disabled={isMeasuring} options={places!.map(({ key, name, area }) => [key, t('studio.contentRules.where.runtimeArea', { name, area })] as const)} onChange={judging.choosePlace} className="w-full sm:w-72" />
-      {projects.length > 1 && <Choice isLong name="judged-project" label={t('studio.contentRules.judged.who.project')} value={project?.id ?? ''} disabled={isMeasuring} options={projects.map(({ id, title }) => [id, title] as const)} onChange={judging.chooseProject} className="w-full sm:w-64" />}
+      <PlaceChoices of={judging} name="judged" label={t('studio.contentRules.judged.who.place')} disabled={isMeasuring} className="w-full sm:w-72" />
       {cost && <p className="min-w-0 pb-1.5 text-label-sm" data-judged-cost={told.costOf1000 ?? told.state}>{cost}</p>}
       {project === null && <p className="basis-full text-label-sm text-secondary" data-judged-lacks="project">{t('studio.contentRules.judged.who.noProject')}</p>}
     </div>

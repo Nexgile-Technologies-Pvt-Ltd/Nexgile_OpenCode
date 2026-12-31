@@ -26,7 +26,7 @@ import {
   stripOf,
   type GetStartedChat,
 } from '../get-started'
-import { createWorkflowViewStore, GetStartedBlock, GetStartedStrip, resetWorkflowViews, workflowViewStoreFor } from '../GetStarted'
+import { createWorkflowViewStore, GetStartedBlock, GetStartedStrip, goesOn, GoOnWithPlan, resetWorkflowViews, workflowViewStoreFor } from '../GetStarted'
 import { chatSkillOf, type ChatSkill } from '../skill-menu'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -112,7 +112,15 @@ describe('the button', () => {
     expect(html).not.toContain('Get started')
     const resumes = render(<GetStartedBlock view={{ run: run('product'), offer: true }} onStart={noop} />)
     expect(textOf(resumes)).toContain('The plan is under way in this project')
+    // WLK-1: it is no second start
+    expect(resumes).toMatch(/<button[^>]*data-get-started=""[^>]*>Go on with the plan<\/button>/)
     expect(resumes).not.toContain('Get started')
+  })
+
+  test('where the pages of a plan were taken over it goes on, while one is under way and offered to the person (WLK-1)', () => {
+    expect([null, { run: null, offer: true }, { run: run('features'), offer: false }, { run: run('done'), offer: true }].map(goesOn)).toEqual([false, false, false, false])
+    expect((['knowledge', 'product', 'areas', 'features', 'design'] as const).map((step) => goesOn({ run: run(step), offer: true }))).toEqual([true, true, true, true, true])
+    expect(render(<GoOnWithPlan onStart={async () => {}} />)).toMatch(/<button[^>]*data-plan-goes-on=""[^>]*>Go on with the plan<\/button>/)
   })
 
   test("the project's copy of the skill is found by its catalogue source (a team may rename it)", () => {

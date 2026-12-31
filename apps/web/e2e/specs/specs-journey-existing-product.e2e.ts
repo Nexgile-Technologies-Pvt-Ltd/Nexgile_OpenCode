@@ -142,6 +142,7 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     for (const page of [owner, eddie, victor]) await page.goto('about:blank')
     // the shop goes on meanwhile
     await fakeGithub.pushCommit(repository.fullName, { [find.file]: `// ${find.name}.\n${find.line}\nexport const SORTED_BY = 'name'\n` }, 'The products are sorted')
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repository.fullName })).status).toBeLessThan(300)
     goOn()
     await expect.poll(async () => (await client.call('specs.recovery.get', { params: { ...params, runId } })).state, { timeout: 900_000, intervals: [3_000], message: 'the run ends by itself' }).toBe('done')
     expect(script.refused).toEqual([])
@@ -249,23 +250,25 @@ test('WLK-2: an existing product, from its code through one approval to the repo
     expect(designs.map((d) => d.title)).toEqual(expect.arrayContaining(['Ordering', 'System overview', `${back.name} design`]))
   })
 
-  await test.step('the report says what is decided and what the push changed, and leads to the finished work', async () => {
+  // what a run reads after a push is new already: the push in the middle counts only for a page that was written before it
+  let changed = 0
+  const counted = async () => (await client.call('specs.recovery.areas', { params: { ...params, runId }, query: {} })).items.reduce((sum, area) => sum + (area.changedFiles ?? 0), 0)
+  await test.step('the report says what is decided, and leads to the finished work', async () => {
     await openShown(owner, team, `${home}/recovery/report`, report(owner))
     await expect(owner.locator('[data-report-folded="decided"]')).toHaveAttribute('data-count', '2')
     await expect(owner.locator('[data-report-folded="asked"]')).toHaveAttribute('data-count', '1')
     await expect(owner.locator('[data-report-next-step="past-work"]')).toBeVisible()
-    await openShown(owner, team, `${home}/recovery?run=${runId}`, run(owner, 'done'))
-    await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', '1')
+    changed = await counted()
+    expect(changed, 'one file was pushed').toBeLessThanOrEqual(1)
   })
 
   await test.step('somebody pushes after the report: the run says it, and the next one begins with what is new', async () => {
     await fakeGithub.pushCommit(repository.fullName, { [placing.file]: `// ${placing.name}.\n${placing.line}\nexport const IS_WRAPPED = true\n` }, 'An order can be wrapped')
     // the made-up GitHub tells of a push only when it is asked to; the count is a job, and the page of a run at rest reads once a minute
     expect((await fakeGithub.sendWebhook('push', undefined, { repo: repository.fullName })).status).toBeLessThan(300)
-    const changed = async () => (await client.call('specs.recovery.areas', { params: { ...params, runId }, query: {} })).items.reduce((sum, a) => sum + (a.changedFiles ?? 0), 0)
-    await expect.poll(changed, { timeout: 60_000 }).toBe(2)
+    await expect.poll(counted, { timeout: 60_000 }).toBe(changed + 1)
     await openShown(owner, team, `${home}/recovery?run=${runId}`, run(owner, 'done'))
-    await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', '2')
+    await expect(owner.locator('[data-recovery-changed]')).toHaveAttribute('data-recovery-changed', String(changed + 1))
     await owner.locator('[data-recovery-go-on]').click()
     await expect(owner.locator('[data-start-form]')).toBeVisible()
     await expect(owner.locator('[data-recovery-intro]')).toContainText('What it wrote stays. This one looks for what is new since then')

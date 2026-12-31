@@ -2313,6 +2313,10 @@ The base tables:
   the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
   were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
   index by which the oldest skipped messages of a task are found, while people write.
+- `0741_cowork_task_triggers.sql` (AUT-2, [start a task from outside](start-a-task.md#triggers)) lets a row of `cowork_task_starts` be a trigger: what it waits for
+  and in which project, repository or tracker. `cowork_task_messages` gets the trigger that a message came through and which of its filters matched what, and two
+  columns by which a task that would start itself again and again is stopped. `repositories.last_push` is the newest push the platform heard of. Expand only:
+  columns that are null or have a constant default. `0742_cowork_task_triggers_indexes.sql` builds the indexes by which an event finds its triggers, while people write.
 - `0681_pull_requests.sql` (PRQ-4, [read a pull request](read-pull-requests.md)) adds four tables on the tenant convention: `pull_request_repositories`, when the open pull
   requests of a repository were read from its Git host and why they could not be; `pull_requests`, what a line of the list shows of each open one and of each that somebody
   opened; `pull_request_pages`, what its page showed last, for when the host is away, never a line of code; and `pull_request_read_files`, the files that a person has read.
@@ -2586,6 +2590,41 @@ The base tables:
   somebody in several counts; `spend_groups`, the names of groups that use was recorded for; `spend_requests`, who asked for more of a budget and what was said. And
   columns that may be empty: `group_id` on `spend_purses` and `spend_entries`, `spend_entries.repositories`, and on `spend_orgs` what everybody gets without
   asking and how the groups stood. Expand only.
+- `0737_incidents.sql` (AUT-6, [alerts and incidents](alerts-and-incidents.md)) adds five tables on the tenant convention: `incident_agents`, an agent that looks into alarms,
+  with the address of its channel encrypted with the organisation's key; `incidents`, what it looks into, with its report, its repair and the draft of the report afterwards;
+  `incident_alarms`, which items of the feedback belong to one (an item belongs to one incident at a time); `incident_events`, the time line; and `incident_messages`, what the
+  channel was told. `cowork_threads` gets `alarm_rules`, what a thread that looks into an alarm may read, and `incident_report`, what it found out. Expand only: new tables, and
+  columns that may be empty.
+- `0738_message_rules.sql` (CTL-13, [rules for messages](message-rules.md)) adds four tables on the tenant convention with `guest_limit`. `org_message_rules`: a rule
+  with what it looks for (`jsonb`), what happens then, and the set of rules with which it goes; of an own checking service also the secret, encrypted.
+  `org_message_rules_for_all`: whom somebody asks, what everybody may read, and whether excerpts are kept. `message_rule_hits`: that a rule found something, for whom,
+  where and what came of it, for 90 days; an excerpt, encrypted, for 30. `message_rule_days`: the numbers of the page, so that it counts no record. To
+  `workspace_rules_held` it adds `messages`: whether the machine of a workspace holds these rules.
+- `0739_comment_commands.sql` (DOR-9, [commands in the comments of pull requests](pull-request-commands.md)) adds to `cowork_threads` whether the commits go onto the
+  branch of an open pull request (`onto_base`), and the newest one that is there (`landed_commit`); `comment_command_repositories`, what is set for the commands of a
+  repository; and `comment_commands`, one row for each comment that was a command, by its number on the code host, with the thread that it started and our answer. Both on the
+  tenant convention with `guest_limit`; they go with their repository. Expand only: new tables, a column with a usual value and one that may be empty.
+- `0740_commit_signing_keys.sql` (PRQ-7, [signed commits](signed-commits.md)) adds `commit_signing_keys` on the tenant convention: the SSH keys that sign commits, an
+  organisation's (no person) or a member's own, with the private half encrypted and emptied once the key ended, from when and until when each signs, and what each Git server
+  said of it. A person reads their own over all their organisations, for the export. And `agent_commits.signature`, `signature_doubt` and `signature_tries`: how a commit
+  stands with that. Expand only: a new table, and columns that may be empty or have a usual value.
+- `0743_knowledge_readers_counted.sql` (SRC-7, [who reads the copy](../specs/knowledge-sources.md#who-reads-the-copy)) adds `count_knowledge_principals()` and `count_knowledge_principal_members()`
+  (`security definer`, fixed search path, nothing in or out). They count the two tables inside the transaction that has just stored a large group. PostgreSQL's own
+  count, about once a minute, does not see rows that are not committed: when it fell into the first large group, the check of each member read everybody.
+- `0744_all_work.sql` (CLI-8, [all work](all-work.md)) adds, on the tenant convention, `work_entries`, one row for each chat and thread of a workspace as it
+  is now, and `work_lists`, how far the runner of the workspace told them. Both are written by the internal route `runner.allWork` only and read by `allWork.list`
+  and `allWork.waiting`, which wake no workspace. A row that is gone stays an hour without its words, so that open pages hear of it.
+- `0745_studio_promotions.sql` (BLD-9, [bring one branch into another](../agents/bring-into.md)) adds, on the tenant convention with `guest_limit` and `project_access`,
+  `studio_promotions`: what was brought from one branch of a project of Studio into another one, or waits for it, with the versions of both, what a person decided about places
+  that both had changed (whose words, and a digest of them), and the pull request; and `studio_promotion_answers`: who said yes or no. `source_id` and `target_id` point to no
+  table, because what two branches have in common is worked out from all rows, also when one of the branches is gone. To `studio_branches` it adds four columns with how far
+  the branch was ahead and behind when something was brought last. Expand only: new tables, and columns that may be empty.
+- `0746_public_code.sql` (SCN-7, [new code against public code](public-code-check.md)) adds `public_code_settings`, what an organisation wants when new lines are like public code, with an outside
+  service whose key is encrypted with the organisation's key; and `public_code_checks`, one comparison of the new lines of a branch, one row for the same lines, rules and set
+  `(org_id, repository_id, branch, content_key)`. Both on the tenant convention with `guest_limit`. A check goes with its repository and outlives its workspace. Expand only: new tables.
+- `0747_settings_api.sql` (CLI-10, [settings through the API](settings-api.md)) adds `settings_marks` on the tenant convention: which settings a token keeps in
+  code, by the kind and the id of the setting, without a reference to it, so that the pages can say so. A deleted token takes its marks along. It also lets a
+  token have up to 200 scopes, because the settings bring two for each area.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

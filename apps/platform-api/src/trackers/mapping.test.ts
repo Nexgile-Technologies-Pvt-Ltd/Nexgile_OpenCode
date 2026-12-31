@@ -1,7 +1,7 @@
 /** JSY-1.2 (#1088): what tickets become: the first proposal in several languages, a mapping in another project, and the numbers. */
 import { describe, expect, test } from 'bun:test'
 import { TrackerMapping, type TrackerFieldRef, type TrackerNumbers } from '@nexgile/platform-client'
-import { groupsOf, ticketKeyOf, UNGROUPED, type TicketCount } from './groups.ts'
+import { groupsOf, ticketKeyOf, ticketNameOf, UNGROUPED, type TicketCount } from './groups.ts'
 import { count, droppedProposal, fieldsProposal, keptOf, noNumbers, outcomeOf, resolveMapping, statusProposal, typeProposal, type Found, type MappedTicket } from './mapping.ts'
 
 const FOUND: Found = {
@@ -168,6 +168,9 @@ describe('a ticket', () => {
     const at = 'https://jira.fabrikam.test/tracker'
     expect(ticketKeyOf(at, `${at}/browse/SHOP-12`)).toBe('SHOP-12')
     expect(ticketKeyOf(at, `${at}/browse/shop-12?focusedId=7#comment`)).toBe('SHOP-12')
+    // capitals say nothing in an address of GitLab or GitHub, but a page shows the name as it is written there
+    const issue = 'https://gitlab.com/contoso/Web-shop/-/issues/12'
+    expect([ticketKeyOf('https://gitlab.com', issue), ticketNameOf('https://gitlab.com', issue)]).toEqual(['CONTOSO/WEB-SHOP#12', 'contoso/Web-shop#12'])
     for (const url of ['https://jira.fabrikam.test/browse/SHOP-12', `${at}/browse/`, `${at}/browse/SHOP-12/attachments`, 'https://other.test/tracker/browse/SHOP-12', `${at}/browse/%E0%A4%A`]) expect(ticketKeyOf(at, url)).toBeNull()
   })
 })

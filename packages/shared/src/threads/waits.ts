@@ -125,7 +125,7 @@ export function waitingOn<T extends Pick<ThreadRecord, 'id' | 'resolvedAt' | 'la
  */
 export function waitBlockedBy(other: Pick<ThreadRecord, 'resolvedAt' | 'running' | 'lastReport' | 'stopped'> & Partial<Pick<ThreadRecord, 'heldBack'>>): WaitBlock | undefined {
   if (other.resolvedAt || other.running) return undefined
-  if (other.stopped && other.stopped.reason !== 'app_closed' && !(other.stopped.reason === 'rules' && other.heldBack)) {
+  if (other.stopped && other.stopped.reason !== 'app_closed' && !(other.stopped.reason === 'rules' && (other.heldBack || other.stopped.model))) {
     return other.stopped.reason === 'cost_limit'
       ? { kind: 'budget', why: 'it was stopped at its budget' }
       : { kind: 'stopped', why: 'it was stopped' }

@@ -1,6 +1,6 @@
 # n8n, Contentful, Algolia, arXiv and Hacker News
 
-This page says how an administrator connects n8n, Contentful, Algolia, arXiv and Hacker News, five of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All of them were tried with a [made-up copy](made-up-apps.md). The questions to arXiv and Hacker News were also asked at the real services once, on 31 December 2026.
+This page says how an administrator connects n8n, Contentful, Algolia, arXiv and Hacker News, five of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. arXiv and Hacker News, which need no account, were tried themselves on 31 December 2026, with every action; the other three only with a [made-up copy](made-up-apps.md).
 
 ## n8n
 
@@ -17,7 +17,8 @@ areas:
           app: n8n
           sign_in: key
           fields: { host: flows.acme.example }     # with its path when it has one: acme.example/n8n
-          # ca: ...                                # when the server has a certificate of the company itself
+          # ca: |                                  # when the company itself has signed its certificate
+          #   -----BEGIN CERTIFICATE-----
         secret: { env: N8N_SECRET }                # {"key": "...", "signing_key": "..."}
 ```
 

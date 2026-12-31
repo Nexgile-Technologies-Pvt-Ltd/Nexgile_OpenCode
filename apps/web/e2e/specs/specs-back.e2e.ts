@@ -92,7 +92,8 @@ test('every page of a project comes back as it was left, and a new one begins at
     // a row of a list opens beside the list, which stays as it is (the next test)
     if (there.includes('sheet=')) continue
     if (place.top > 0) scrolled++
-    if (next.top > 0 && !there.includes('#')) say(`${there} begins ${next.top} pixels down`)
+    // an address that names a place of a document opens there
+    if (next.top > 0 && !/#|[?&]place=/.test(there)) say(`${there} begins ${next.top} pixels down`)
 
     await page.goBack()
     await heading(page).waitFor()

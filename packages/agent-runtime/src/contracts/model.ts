@@ -61,6 +61,8 @@ export interface ModelRequest {
   maxOutputTokens: number
   /** False: the model answers at once, also when the settings of the area let it think. For a question whose answer matters little. */
   thinks?: false
+  /** So many tokens fewer the texts have because of their short lists (STP-4). The answer says what they would have cost, and no vendor hears of it. */
+  shorterBy?: number
   /** What the agent asks for in its package. What the settings of the area do not allow becomes the nearest value that they do. */
   temperature?: number
   topP?: number
@@ -211,6 +213,11 @@ interface WithPictures {
   hadPictures?: true
 }
 
+interface Shorter {
+  /** What the tokens of `ModelRequest.shorterBy` would have cost beside the others of this call, in US dollars. Null: nobody set a price for the model. */
+  shorterUsd?: Decimal | null
+}
+
 interface Measured {
   /** Missing: the area has the part `models` off, or the answer comes from a recording. */
   measured?: ModelMeasured
@@ -218,7 +225,7 @@ interface Measured {
   keepsThinking?: true
 }
 
-export type ModelAnswer = OfList & OfLevel & WithPictures & Measured & AnswerOfOne
+export type ModelAnswer = OfList & OfLevel & WithPictures & Shorter & Measured & AnswerOfOne
 type AnswerOfOne =
   | {
       kind: 'answer'

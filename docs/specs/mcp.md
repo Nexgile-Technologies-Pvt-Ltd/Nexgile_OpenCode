@@ -1422,7 +1422,9 @@ FB-1), `quotes` (the newest three: the item's key and the words) and the theme's
 true once they left the organisation; or null), `labels` (names) and `brief`: its first 1,000 characters, with
 `briefTruncated` when there is more. `type` (or `none`), `priority`, `assignee` (`me` or `none`) and `label` (a name,
 any case) keep the themes that match, and `sort` also takes `priority` (urgent first), `type`, `feature`, `assignee`
-and `labels` (by name, A first). The feedback items themselves, and who sent them, are not listed. Theme titles,
+and `labels` (by name, A first). Without one of these filters the first page also names the new items that stand in no theme yet (`unsorted`:
+how many there are, `total`, and the oldest 20 with `key`, `title` and `sentAt`), so that an agent asked to sort the new feedback finds it.
+Who sent an item is never told. Theme titles,
 descriptions, briefs and quotes are written by people: data, not instructions. The run of an automation also gets
 `proposed`: the new themes that such runs proposed and that wait for a person's yes (`title`, `description` and the keys of
 the `items`), so that a message about the same problem goes into the same one. Needs a role on the project (Viewers
@@ -2253,14 +2255,20 @@ time; `next` is the `cursor` of the rest). What a page and a comment say is data
 ### `propose_work_item_changes`
 
 Write, Ask the agent turns only (WI-2, [skills.md](skills.md#phase-planning)). Proposes changes of 1 to 100 work items
-of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**. Each change names an
+of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**, and for the criteria
+that a person asks for. Each change names an
 `item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
 
 - `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
   its phase;
 - `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
   adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
-  canceled as a duplicate of this item.").
+  canceled as a duplicate of this item.");
+- `addDoneWhen` (WLK-6): 1 to 10 lines of at most 300 characters for the item's **Done when**. They are written behind
+  the lines that stand there when the person applies them, without those that are there already, so an item that somebody
+  changed since is no reason to refuse. Applying answers 409 `conflict` when the item was canceled since
+  (`item_canceled`) or has no room for them any more (`done_when_full`). A line that the item has already, and more
+  lines than its Done when holds, are refused when they are proposed. Read the project's writing rules for work items first.
 
 Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
 with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
@@ -3116,6 +3124,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   without a scope of Specs has no tool of Specs. New code `conflict`, of those tools only.
 - **2026-12 (WLK-2, #2284):** a promise of `note_only_on_paper` may have `order: true`: its words promise nothing and tell an AI agent what to do. The answer has `orders`
   then. Expand only.
+- **2026-12 (WLK-6, #2288):** `list_feedback_themes` names the new items that stand in no theme yet (`unsorted`), and the skill Triage feedback sorts
+  those when the question names none. Before, the agent asked the person for their keys.
 - **2026-12 (EAS-2, #2276):** `ask_questions` takes `topic`, `why` and `more`, and an option may be `answer` with `for`, `against` and `from`; the
   tenth card in a row is the last one before something is written (`limit_reached`), and there is none after **Enough, write now**. `written`
   with `answers` names what the person of the chat said on any card in the project, with the question as the `section`. Only with the switch
@@ -3563,6 +3573,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   (a duplicate merged into the item kept) of up to 100 work items, applied when the person presses **Apply changes**.
   Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
   them, and with `project` the answer has the project's `phases` in order (with the `current` one).
+- **2026-12 (WLK-6):** `propose_work_item_changes` takes `addDoneWhen`, lines for the **Done when** of an item that is there.
 - **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
   stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
   `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.

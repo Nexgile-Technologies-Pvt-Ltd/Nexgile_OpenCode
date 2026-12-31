@@ -41,10 +41,12 @@ export async function changePersonAccess(tx: AreaTx, connection: string, personI
   return rows.length > 0
 }
 
-/** Without what is encrypted. */
-export async function listPersonAccess(tx: AreaTx, personId: string): Promise<Array<Omit<PersonAccessRow, 'sealed'>>> {
-  return all(await sqlOf(tx)<Omit<PersonAccessRow, 'sealed'>>`
-    select connection, person_id as "personId", state, connected_at as "connectedAt", changed_at as "changedAt" from person_access where area_id = ${tx.area} and person_id = ${personId} order by connection`)
+/** With what is encrypted: a list says how it stands with each, and asks for none of them once more. */
+export async function listPersonAccess(tx: AreaTx, personId: string): Promise<PersonAccessRow[]> {
+  const rows = await sqlOf(tx)<Raw>`
+    select connection, person_id as "personId", state, ciphertext, key_id as "keyId", connected_at as "connectedAt", changed_at as "changedAt"
+    from person_access where area_id = ${tx.area} and person_id = ${personId} order by connection`
+  return rows.map(toRow)
 }
 
 /** How many people have an account connected now, for each connection that anybody has. */

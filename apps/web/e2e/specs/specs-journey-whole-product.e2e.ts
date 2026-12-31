@@ -229,7 +229,9 @@ test('WLK-1: from two documents to a checked product whose first work item can b
     await shot(eddie, 'w6-taken')
     await openShown(olivia, team, home, olivia.locator('section[data-waits]'))
     await expect(olivia.locator('section[data-waits][aria-busy="false"], section[data-waits]:not([aria-busy])').first()).toBeVisible()
-    await expect(longRun(olivia)).toHaveCount(0)
+    // everything is in the project: what stands open in it comes next, and the report says what first
+    await expect(longRun(olivia)).toContainText(en('specs.project.waits.longRun.decisions'))
+    await expect(longRun(olivia).locator('[data-wait-go="decide"]')).toHaveAttribute('href', `${home}/recovery/report?run=${runId}`)
   })
   const approving = (await client.call('specs.features.tree', { params })).items.find((f) => f.title === APPROVING)!
 

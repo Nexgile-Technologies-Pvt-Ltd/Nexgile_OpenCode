@@ -62,6 +62,8 @@ interface WaitingRow extends Answered {
 /** The change that goes into the text for a finding. */
 export interface PickedChange {
   offer: Pick<CommentOffer, 'change' | 'text'>
+  /** The person's own words, not written for the place by an agent. */
+  ownWords?: boolean
   documentId: string
   anchor: SpecAnchor
   /** Where it comes from, which the suggestion says. */
@@ -176,7 +178,7 @@ async function suggestOffer(env: SuggestionsEnv, actor: SuggestionActor, orgId: 
             if (!at) return () => false
             const place = source && sourcePlaceAt(live, adapter, kind, at.from)
             if (place) sources.items = [{ anchor: place, checked: source }]
-            return offerWriter(change.offer, at)
+            return offerWriter(change.offer, at, change.ownWords)
           },
           sources,
         })

@@ -2,7 +2,7 @@
  * CWK-1 on PostgreSQL through platform-api's routes: what a Cowork workspace knows of Specs by itself, and what its access may do.
  *
  * Covers: the projects a runner is told of (by repository, person, order; none for a workspace without one, for a person who
- * cannot open them, for a person of another organisation, for one who is not there, for an archived project; one that is
+ * cannot open them, for a person of another organisation, all of a person's in the workspace of their own chats, for one who is not there, for an archived project; one that is
  * connected or taken away while the workspace lives), the access (15 minutes, bound to the workspace, only when asked for, its
  * token in no log line and no audit row), calls with it on `/mcp` as the person (reading an item with its requirement and its
  * design, the history says "Cowork", the project's skills, a Viewer who may read and not take the item), what ends it at the
@@ -25,6 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { COWORK_CLIENT_ID, ensureCoworkClient } from '../../modules/oauth/cowork.ts'
 import { listGrants } from '../../modules/oauth/grants.ts'
 import type { RunnerControl } from '../../modules/runners/control.ts'
+import { insertEvent, PERSONAL_CREATED } from '../../modules/runners/store.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
 import { putShare } from '../../specs/shares.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
@@ -150,6 +151,13 @@ async function workspace(org: OrgRef, owner: Person, repositories: string[], oth
     await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${org.id}, ${p.userId}, ${presence.role ?? 'editor'}, ${owner.userId}, ${now})`
     await connection(org, id, p, presence.seen ?? 'now')
   }
+  return id
+}
+
+/** The workspace that Cowork makes for a person's own chats: known by the event of its creation. */
+async function ownWorkspace(org: OrgRef, owner: Person, repositories: string[] = [], others: Array<[Person, Presence?]> = []): Promise<string> {
+  const id = await workspace(org, owner, repositories, others)
+  await w.t.db.withOrg(org.id, (tx) => insertEvent(tx, id, null, 'pending', PERSONAL_CREATED, { type: 'user', id: owner.userId }, new Date(w.clock.now)))
   return id
 }
 
@@ -285,6 +293,47 @@ describe('the projects a workspace knows', () => {
     // a runner of Globex that names Acme's workspace finds nothing there either
     expect(await ask(globex, shop, P.gus, true)).toEqual(NOTHING)
     expect(await ask(globex, shop, P.olivia, true)).toEqual(NOTHING)
+  })
+
+  test("the workspace of a person's own chats has no repository: it knows each project that they can open, the last worked on first, and no other", async () => {
+    const forOlivia = await ownWorkspace(acme, P.olivia)
+    const before = await ask(acme, forOlivia, P.olivia)
+    expect([before.state, [...keysOf(before)].sort()]).toEqual(['on', ['BACK', 'SECR', 'SHOP']])
+    expect(before.projects.find((p) => p.key === 'SHOP')).toEqual({ id: PROJECT.shop.id, key: 'SHOP', name: 'Storefront checkout', path: `/o/${acme.slug}/specs/SHOP`, repositories: [] })
+    expect(before.projects.every((p) => p.repositories.length === 0)).toBe(true)
+    // whichever was worked on last comes first
+    for (const p of [PROJECT.secret, PROJECT.shop]) {
+      w.clock.now += 1000
+      await inOrg(acme, P.olivia, (tx) => createSpec(tx, sctx, actorOf(P.olivia), p.id, { name: `Worked on ${p.key}`, type: 'feature', markdown: { requirements: REQUIREMENTS } }))
+      expect(keysOf(await ask(acme, forOlivia, P.olivia))[0]).toBe(p.key)
+    }
+    // Mia has a role in one project, Nora in none, and neither is told of more
+    const [forMia, forNora] = [await ownWorkspace(acme, P.mia), await ownWorkspace(acme, P.nora)]
+    expect(keysOf(await ask(acme, forMia, P.mia))).toEqual(['SHOP'])
+    for (const call of [false, true]) expect(await ask(acme, forNora, P.nora, call)).toEqual(NOTHING)
+    // a session there reads as the person, and only what they may
+    await withSession(acme, forMia, P.mia, async (c) => {
+      expect(codeOf(await use(c, 'get_work_item', { item }))).toBeNull()
+      expect(codeOf(await use(c, 'list_work_items', { project: 'BACK' }))).toBe('not_found')
+    })
+    // nobody else gets anything there, not even somebody who came onto its list some other way
+    const visited = await ownWorkspace(acme, P.both, [], [[P.eddie]])
+    expect(keysOf(await ask(acme, visited, P.both))).toEqual(['SHOP'])
+    expect(await ask(acme, visited, P.eddie, true)).toEqual(NOTHING)
+    expect(await ask(acme, forMia, P.olivia, true)).toEqual(NOTHING)
+  })
+
+  test("a workspace of one's own chats with a repository goes by it while that has a project; an archived project is not among one's own", async () => {
+    const eddies = await ownWorkspace(acme, P.eddie, [REPO.tools])
+    expect((await ask(acme, eddies, P.eddie)).projects.map((p) => [p.key, p.repositories])).toEqual([['BACK', [`cwk-${run}/tools`]]])
+    // one whose repository has no project goes by the person again
+    const liv = await w.signIn(uniqueEmail('cwk1-liv', 'cwk.test'))
+    await addMember(w, acme.id, liv, 'editor')
+    const old = await project(acme, liv, 'OLDL', 'Old and gone', [])
+    const livs = await ownWorkspace(acme, liv, [REPO.bare])
+    expect(keysOf(await ask(acme, livs, liv))).toEqual(['OLDL'])
+    await inOrg(acme, liv, (tx) => archiveProject(tx, sctx, actorOf(liv), old.id))
+    expect(await ask(acme, livs, liv)).toEqual(NOTHING)
   })
 
   test('nothing for a person who was given one spec only: a member it is shared with, and a guest of the organisation', async () => {

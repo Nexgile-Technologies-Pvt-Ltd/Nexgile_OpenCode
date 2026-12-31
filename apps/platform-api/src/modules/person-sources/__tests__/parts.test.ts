@@ -188,9 +188,9 @@ describe('on a development machine', () => {
   })
 })
 
-test('the thread that calls is for our own server only, and nothing else of ours goes anywhere', () => {
-  const given = { 'X-Nexgile-Cowork-Thread': 'thread-1', 'X-Nexgile-Person': 'olivia', Cookie: 'a=b', 'X-Key': 'mine', Accept: 'text/plain' }
+test('the thread and the run of a task that call are for our own server only, and nothing else of ours goes anywhere', () => {
+  const given = { 'X-Nexgile-Cowork-Thread': 'thread-1', 'X-Nexgile-Cowork-Start': 'start-1', 'X-Nexgile-Person': 'olivia', Cookie: 'a=b', 'X-Key': 'mine', Accept: 'text/plain' }
   const on = (toOurselves: boolean) => Object.fromEntries(headersOn(given, new Set(['x-key']), toOurselves))
   expect(on(false)).toEqual({ accept: 'text/plain' })
-  expect(on(true)).toEqual({ accept: 'text/plain', 'x-nexgile-cowork-thread': 'thread-1' })
+  expect(on(true)).toEqual({ accept: 'text/plain', 'x-nexgile-cowork-thread': 'thread-1', 'x-nexgile-cowork-start': 'start-1' })
 })

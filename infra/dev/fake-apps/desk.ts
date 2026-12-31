@@ -57,6 +57,8 @@ export interface DeskProgram {
   itself: string | null
   /** What such a program has to say beside its name, or why it gets no token: the error and the words of the vendor. */
   asksItself?: (field: (name: string) => string | undefined) => { error: string; why: string } | null
+  /** A field of the page for scopes that the account may leave out, and those that its plan does not have. */
+  optional?: { as: string; lacks: () => readonly string[] }
   /** What else stands in the answer with a token. */
   more?: (grant: Grant) => Record<string, unknown>
 }
@@ -88,7 +90,12 @@ export class DeskSignIn {
     const back = (fields: Record<string, string | null>) => backTo(redirectUri, { ...fields, state: query.get('state') })
     if (query.get('response_type') !== 'code') return back({ error: 'unsupported_response_type' })
     const scopes = [...new Set((query.get('scope') ?? '').split(between).filter(scope => scope !== ''))]
-    if (scopes.length === 0 || scopes.some(scope => !known.includes(scope))) return back({ error: 'invalid_scope' })
+    const { optional } = this.program
+    const lacks = optional?.lacks() ?? []
+    if (scopes.length === 0 || scopes.some(scope => !known.includes(scope) || lacks.includes(scope))) return back({ error: 'invalid_scope' })
+    const wished = optional ? (query.get(optional.as) ?? '').split(between).filter(scope => scope !== '') : []
+    if (wished.some(scope => !known.includes(scope))) return back({ error: 'invalid_scope' })
+    scopes.push(...wished.filter(scope => !lacks.includes(scope) && !scopes.includes(scope)))
     const challenge = query.get('code_challenge')
     if (challenge === null ? this.program.needsChallenge === true : (query.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9\-_]{43}$/.test(challenge))) return back({ error: 'invalid_request' })
     const as = agreedAs(call)

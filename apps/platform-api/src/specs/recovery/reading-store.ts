@@ -1,6 +1,7 @@
 /** WHL-1: the pieces of the reading of a run (`recovery_readings`). Whoever changes them holds the run's row. */
 import type { OrgTx } from '@nexgile/db'
 import type { TreeAnswer, TreeDiffers } from '@nexgile/spec-model/product-reading'
+import { uuidArray } from '../work-items/rules.ts'
 import type { DocumentPiece } from './read-parts.ts'
 import type { KeptOrder } from './orders.ts'
 import type { KnownPage } from './reading-tree.ts'
@@ -105,6 +106,18 @@ export async function filesOfTheTree(tx: OrgTx, runId: string): Promise<Set<stri
     select p ->> 'id' as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
     where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1
     having bool_and(r.state = 'done') and bool_or((p ->> 'isLast')::boolean)`
+  return new Set(rows.map((r) => r.id))
+}
+
+/** The files of Knowledge that one of these runs read to the end, and that have no newer version since that run began. */
+export async function filesReadSince(tx: OrgTx, runIds: readonly string[]): Promise<Set<string>> {
+  const rows = await tx.named('specs.recovery.files_read_since')<{ id: string }>`
+    select distinct f.id from (
+      select r.run_id, (p ->> 'id')::uuid as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
+      where r.org_id = ${tx.orgId} and r.run_id = any(${uuidArray(runIds)}::uuid[]) and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1, 2
+      having bool_and(r.state = 'done') and bool_or((p ->> 'isLast')::boolean)
+    ) f join recovery_runs b on b.org_id = ${tx.orgId} and b.id = f.run_id
+    where not exists (select 1 from knowledge_versions v where v.org_id = ${tx.orgId} and v.file_id = f.id and v.uploaded_at > b.created_at)`
   return new Set(rows.map((r) => r.id))
 }
 

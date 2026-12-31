@@ -87,6 +87,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
   await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
   await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
+  await s`insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, way, state, asked_by, asked_at, ended_at)
+    select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'new-form', 1, ${id}, 'main', 'direct', 'withdrawn', ${owner}, ${at}, ${at} from generate_series(1, ${Math.max(n('studio_promotions'), n('studio_promotion_answers'))}::int)`
+  await s`insert into studio_promotion_answers (org_id, promotion_id, project_id, user_id, said, at)
+    select org_id, id, project_id, ${owner}, 'no', ${at} from studio_promotions where project_id = ${id} limit ${n('studio_promotion_answers')}`
   const design = Bun.randomUUIDv7()
   await s`insert into studio_mail_designs (id, org_id, name, title, header_colour, button_colour, changed_at, created_at) values (${design}, ${org}, ${`design-${id.slice(-12)}`}, 'x', '#000000', '#000000', ${at}, ${at})`
   await s`insert into studio_mail_design_versions (org_id, design_id, number, revision, title, design, file, taken_at, signed_at, digest) select ${org}, ${design}, i, i, 'x', '{}', 'x', ${at}, ${at}, repeat('a', 64) from generate_series(1, 60) i`

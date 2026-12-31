@@ -188,6 +188,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
         },
       }),
       ...(agent.chat?.sheets && { sheets: agent.chat.sheets }),
+      ...(agent.chat?.public && { isPublic: { proof: agent.chat.public.tools.some(({ proof }) => proof !== undefined), handsOver: agent.chat.public.hand_over !== undefined } }),
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
@@ -200,6 +201,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       writtenNames: [...names].filter(([written]) => mentions(words, written)).map(([written, name]) => ({ written, name })),
       output: agent.output,
       outputSchema: jsonSchemaOf(agent.output),
+      ...(agent.lists && { lists: agent.lists }),
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },

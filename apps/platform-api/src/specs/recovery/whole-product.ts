@@ -70,12 +70,18 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     read: [...writtenRead(written).map((r) => ({ ...r, leave: null })), ...knowledgeRows(knowledge, read, NAMED_AT_START)].slice(0, RECOVERY_TREE_LIMITS.read),
     tickets: ticketsOn(on, { orgId: tx.orgId, userId: who.userId }) ? (await copiedTickets(tx, who.projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, count: t.tickets })) : [],
     hasSource: repositories.length > 0 || parts.length > 0,
+    hasPages: await hasFeaturePages(tx, who.projectId),
     language: (await projectWritingStandard(tx, who.projectId)).language,
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,
     waiting: await pagesThatWait(tx, who.projectId),
   }
+}
+
+async function hasFeaturePages(tx: OrgTx, projectId: string): Promise<boolean> {
+  const rows = await tx.named('specs.recovery.has_pages')<{ one: number }>`select 1 as one from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null limit 1`
+  return rows.length > 0
 }
 
 /**
@@ -106,7 +112,7 @@ export async function wholeProductOf(on: On, tx: OrgTx, who: { userId: string; p
 }
 
 /**
- * For the home: the project has code or documents, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
+ * For the home: the project has code, documents or pages about the product itself, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
  * person may start one is asked before. A project with neither is asked what it is about first (Get started).
  */
 export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projectId: string }, knowledgeOn: boolean): Promise<boolean> {
@@ -116,7 +122,8 @@ export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projec
       not exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null)
         and not exists (select 1 from recovery_runs x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'write' and (x.ended_at is null or x.state = 'done')) as lacks`
   if (!row?.lacks) return false
-  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId)))
+  // WLK-1: what Get started wrote of the product is a source as well
+  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId))) || (await writtenForProduct(tx, who, [{ kind: 'page' }])).length > 0
 }
 
 /** Whether a run over the whole product writes its pages now, or wrote them to its end: they may all still wait for somebody to take them over. */

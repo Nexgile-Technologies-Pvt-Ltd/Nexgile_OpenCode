@@ -273,7 +273,7 @@ describe('the other kinds', () => {
     const ways = Object.values(APPS).flatMap((app) => waysOf(app).filter((way) => way !== 'channel').map((way) => [app, way] as const))
     expect(ways.length).toBeGreaterThan(Object.keys(APPS).length)
     for (const [app, way] of ways) {
-      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...KEPT }, 'tools')
+      const reading = saved.read('finance', { kind: 'app', settings: exampleSettings(app, way) as unknown as Json, ...(way !== 'none' && KEPT) }, 'tools')
       expect([app.id, way, reading.ok ? await saved.look!('finance', reading.value, 'tools') : reading.problems]).toEqual([app.id, way, []])
     }
   })
@@ -283,7 +283,8 @@ describe('the other kinds', () => {
     const inside = own({ host: 'github.tools.corp', storage: 'files.tools.corp:9000' })
     same(own({ host: 'github.acme.example' }))
     const places = (lines: string) => said(inside, lines, ON)
-    expect(new Set(places(''))).toEqual(new Set([expect.stringMatching(/^settings\.fields: leads into the network of the Runtime/) as unknown as string]))
+    // the field that names a host is named, and the settings as a whole where the host comes from no field alone
+    expect([...new Set(places('').map((line) => line.slice(0, line.indexOf(' the network of the Runtime'))))].sort()).toEqual(['settings.fields.host: leads into', 'settings.fields.storage: leads into', 'settings.fields: leads into'])
     expect(places('    connectionHosts: [github.tools.corp]\n')).toHaveLength(1)
     expect(places('    connectionHosts: [github.tools.corp, files.tools.corp]\n')).toEqual([])
     expect(said(own({ host: 'https://github.acme.example' }), '', ON)).toEqual([expect.stringMatching(/^settings\.fields\.host: /)])

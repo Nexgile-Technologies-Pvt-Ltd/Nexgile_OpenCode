@@ -507,6 +507,8 @@ export const qualityRoutes = [
           program: OfProgram.nullable(),
           /** It is a program, and this area has no sealed box or nobody has allowed code here: it would judge nothing. */
           hasNoBox: z.boolean(),
+          /** Which of the two. `not_here`: it has no box. `not_allowed`: an administrator has not allowed code yet. */
+          whyNoBox: z.enum(['not_here', 'not_allowed']).nullable(),
           /** Of one run, in US dollars. Null: nobody knows the price of the model. */
           costUsd: z.number().nullable(),
           /** The same for a whole conversation, which is longer, and for one call. Null too when it does not look at them. */
@@ -530,7 +532,7 @@ export const qualityRoutes = [
         store.inArea(area, async (tx) => countRunsOfAgents(tx, dayAfter(dayOf(clock.now(), (await getArea(tx))!.timeZone), -7)), 'quality.choices'),
       ])
       const prices = judgingPrices(areaSettings, area)
-      const hasBox = (await runtime.code.whyOff(area)) === null
+      const whyNoBox = (await runtime.code.whyOff(area))?.code ?? null
       return {
         agents: await Promise.all(all.map(async ({ agent, pkg, release, workflows }) => {
           const [of, ids] = [{ package: release.package, agent: agent.id }, workflows.map(({ id }) => id)]
@@ -541,7 +543,7 @@ export const qualityRoutes = [
             judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, kinds, title, about, role, program, scale, severity, proposed, fits }) => {
               const costOf = async (kind: WorkKind) => (!kinds.includes(kind) ? null : role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices, kind))
               return {
-                judge, kinds, id: keyOfJudge(judge), title, about, role, scale, severity: upTo(severity), proposed: upTo(proposed), fits, isMissing: role !== null && !Object.hasOwn(models, role), program: shownProgram(program), hasNoBox: program !== null && !hasBox,
+                judge, kinds, id: keyOfJudge(judge), title, about, role, scale, severity: upTo(severity), proposed: upTo(proposed), fits, isMissing: role !== null && !Object.hasOwn(models, role), program: shownProgram(program), hasNoBox: program !== null && whyNoBox !== null, whyNoBox: program === null ? null : whyNoBox,
                 costUsd: role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices), costOf: { talk: await costOf('talk'), call: await costOf('call') },
               }
             })),

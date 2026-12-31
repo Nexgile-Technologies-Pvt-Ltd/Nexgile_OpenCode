@@ -48,6 +48,7 @@
  *   `/projects/new?namespace_id=<group>`: `GET` shows its form and `POST` makes the project in the group, empty or with
  *   the files of `template` (a project's path); 422 for a name that is taken and for a person who may not
  *   (`refuseCreation`), with the sentence GitLab's page shows.
+ * - PRQ-7: `/repository/commits/:sha/signature` for a commit that is signed with an SSH key; 404 for one that is not signed.
  * - PRQ-6: people who sign in with OAuth 2.0 (`fake-gitlab-people.ts`), `/projects/:id/protected_branches` and `protected_tags` for
  *   its Maintainers, and Git LFS (`fake-lfs.ts`), whose files want the access that asked for them, as at GitLab.
  * - PRQ-5: `/merge_requests/:iid/draft_notes(/:id(/publish))` and `/draft_notes/bulk_publish` with `ids` (an older server does not know them: `knowsDraftIds`) and
@@ -70,7 +71,7 @@ import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.t
 import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { FakeGitRepository } from './git-repository.ts'
 import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
-import { createFakeGitLabPeople, fitsProtection, type FakeGitLabPeople } from './fake-gitlab-people.ts'
+import { createFakeGitLabPeople, fitsProtection, gitLabSignature, type FakeGitLabPeople } from './fake-gitlab-people.ts'
 import { createGitLabFindings, type GitLabFindings } from './fake-gitlab-findings.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
@@ -315,6 +316,8 @@ export interface FakeGitLab {
   setApprovalsRequired(projectId: number, iid: number, count: number): void
   /** RUN-19: a note on a merge request (a diff note with `position`); its id. */
   addNote(projectId: number, iid: number, note: Omit<FakeGitLabNote, 'id' | 'createdAt'> & { createdAt?: string }): number
+  /** Nobody but a maintainer pushes to the branches of this name from now on. */
+  protectBranch(projectId: number, rule: string): void
   /** PRQ-3: an answer to a note, in its thread; its id. */
   answerNote(projectId: number, iid: number, noteId: number, note: Omit<FakeGitLabNote, 'id' | 'createdAt'>): number
   /** PRQ-3: a person resolves or opens the thread of a note. */
@@ -706,7 +709,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const names = Object.keys(p.branches).sort().filter((n) => (search.startsWith('^') ? n.startsWith(search.slice(1)) : n.includes(search)))
       return page(names.map((n) => ({ name: n, commit: { id: p.branches[n] }, protected: isProtected(p, n), default: n === p.defaultBranch })), url)
     }
-    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tags\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
+    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tags\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+(?:\/signature)?)?|blobs\/[^/]+\/raw)$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
@@ -787,7 +790,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     default: name === p.defaultBranch,
     developers_can_push: false,
     developers_can_merge: false,
-    can_push: true,
+    can_push: !isProtected(p, name),
     web_url: `${baseUrl}/${fullPathOf(p)}/-/tree/${encodeURIComponent(name)}`,
     commit: seeded.has(p.id) ? commitJson(p, sha) : { id: sha, short_id: sha.slice(0, 8) },
   })
@@ -995,6 +998,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const path = url.searchParams.get('path')
       const shas = git(['log', '--format=%H', sha, ...(path ? ['--', path] : [])], { cwd: dir }).stdout.split('\n').filter(Boolean)
       return page(shas, url, (shown) => commitsJson(p, shown))
+    }
+    const signed = /^commits\/([^/]+)\/signature$/.exec(rest)
+    if (signed) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const sha = commitOf(p, decodeURIComponent(signed[1]!))
+      if (!sha) return notFound('Commit')
+      const of = gitLabSignature(people.all.values(), gitBytes(dir, ['cat-file', 'commit', sha]).stdout)
+      return of ? json({ signature_type: 'SSH', verification_status: of.status, key: of.key ? { id: 11, title: 'Key', key: of.key, usage_type: 'signing' } : null, commit_source: 'gitaly' }) : json({ message: '404 GPG Signature Not Found' }, { status: 404 })
     }
     const one = /^commits\/([^/]+)$/.exec(rest)
     if (one) {
@@ -1888,6 +1899,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     setApprovalsRequired(projectId, iid, count) {
       mrOrThrow(projectId, iid).approvalsRequired = count
+    },
+    protectBranch(projectId, rule) {
+      const p = projects.get(projectId)!
+      p.protectedBranches = [...branchRulesOf(p), rule]
     },
     addNote(projectId, iid, note) {
       const mr = mrOrThrow(projectId, iid)

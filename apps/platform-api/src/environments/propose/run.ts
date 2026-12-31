@@ -171,7 +171,7 @@ async function write(held: Held): Promise<Next> {
   if (read.isEmpty) return inOrg(held, (tx, now) => failed(held, tx, now, 'nothing', 'The repository has no files.', { commitSha: read.commit }))
   const size = RESOURCE_CLASSES[p.resourceClass]
   const known: WhatIsKnown = {
-    repository: repository.fullName, folder: p.folder, files: read.files, paths: read.paths, hosts: offer.hosts, hasPackages: offer.hasPackages, secrets: offer.secrets,
+    repository: repository.fullName, folder: p.folder, files: read.files, paths: read.paths, hosts: offer.hosts, hasPackages: offer.hasPackages, hasDatabases: offer.hasDatabases, secrets: offer.secrets,
     machine: `${size.cpus} processors and ${Math.round(size.memoryMiB / 1024)} GB of memory`,
   }
   const tries = failedTries(p.tries, last)

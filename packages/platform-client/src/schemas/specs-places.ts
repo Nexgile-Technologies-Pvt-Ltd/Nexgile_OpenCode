@@ -25,8 +25,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
+import { SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from './specs.ts'
-import { FEATURE_TREE_MAX_DEPTH, SPEC_FEATURE_LIMITS } from './specs-features.ts'
+import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
 import { PARITY_STATES } from './specs-parity.ts'
 
 export const PLACE_LIMITS = {

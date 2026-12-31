@@ -52,6 +52,23 @@ Each person orders this for themselves, and only they see and change it. The ans
 - A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
 - Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
 
+## Where it is in the app
+
+| Where | What |
+|---|---|
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
+| Beside the chat, "Databases" | The database that the chat asks, what was asked before, and the notes on its tables with **Add**. |
+| Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
+| The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
+| The page of a connected database | Its notes, with a search, for whoever may ask it. |
+
+- **One answer is one page of each person.** Whoever presses "Keep as a page" twice, or keeps an answer after they asked it again, has the same page.
+- A page that is kept from a chat also stands among the creations of the workspace. There it holds only which page it is, never a number: whoever opens the creation sees what
+  they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
+  opened in the web app.
+- **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
+- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+
 ## Notes on tables and words
 
 A note is one sentence about a table, or about a word that people use:
@@ -72,6 +89,27 @@ A note is one sentence about a table, or about a word that people use:
 - **A table that may not be seen** has no notes for anybody but Owners and Admins, and no agent gets one. When it may be seen again, its notes are back.
 
 A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
+
+## How right it is
+
+There is a made-up company with 12 tables (`infra/dev/fake-warehouses/shop-company.ts`) and 40 questions whose answers are known. It is made to be answered wrongly: customers
+that are tests, orders that were entered by mistake, two currencies, an old copy of the orders, a closed warehouse, and two questions that its data cannot answer.
+What the words and tables mean stands in 15 notes, as people would write them. For each question with a trap a test shows that whoever steps into it gets another number.
+
+| Tried on | Model | Right | Wrong without a warning |
+|---|---|---|---|
+| 31 December 2026 | `deepseek-flash` | 38 of 40 | 1 |
+
+One round has about 500 calls and 21 million tokens, nine tenths of them from the cache: between 0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+
+```sh
+# needs the local stack with containers of workspaces, and a key of a model in the environment (apps/web/e2e/README.md)
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_PROVIDER=deepseek NEXGILE_E2E_MODEL_API_KEY=… \
+  bunx playwright test --config apps/web/e2e/playwright.config.ts e2e/cowork-data-forty.nightly.e2e.ts --project=chromium
+```
+
+It writes a list of all questions with the right number, the one that was given and the statement (`forty.json`). A number of the two ways that agree can still be wrong, when both
+leave out the same rows: read the statement of a number that you decide something with, and write a note where the agent did not know a trap.
 
 ## For whoever runs it
 

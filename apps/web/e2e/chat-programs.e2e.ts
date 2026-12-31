@@ -2,18 +2,22 @@
  * Settings, Chat programs (DOR-4, docs/cloud/chat-programs.md) in the browser, with made-up answers of the platform (support/chat-programs.ts):
  *
  * - Over the page of Slack (DOR-5): the file of the app, its rights, told no, let in. What the app lacks by its name, an app that somebody took out, a shared channel.
+ * - Microsoft Teams (DOR-6): the address for the bot, what is wrong with a field, each word of Microsoft, a certificate, the app file, which team did not agree.
  * - Nothing there, connect, a refused login, pause, a new login, what went wrong, remove. A channel: repository, people by name, what it shows.
  * - Two who change the same thing. An answer that takes long, one that is lost. 1,000 channels. A name of 200 characters.
  * - A member who may not change it. The page behind the link of the bot. The keyboard alone. 390 and 360 px, axe in both themes.
  * - The switch off.
  */
+import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, teamWorld } from './support/chat-programs.ts'
+import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, TEAM_RIGHT, TEAMS_FILE, TEAMS_PLACE, teamWorld } from './support/chat-programs.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -151,6 +155,135 @@ test('over the page of Slack: the file of the app, what it may do, told no there
   await expect(page.locator('[data-chat-installed]')).toHaveCount(0)
 })
 
+test('Microsoft Teams: the address for the bot, what is wrong with a field, and once it is connected the app file', async ({ page, org, context, browserName, consoleGuard }) => {
+  consoleGuard.allow(/status of 40[09]/)
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  const world = await answerChat(page, org, { list: { ...teamWorld().list, items: [], mine: [] } })
+  await open(page, org)
+  await page.locator('[data-chat-connect]').click()
+  const form = dialog(page, 'chat-connect')
+  await form.locator('[data-choice="kind:teams"]').check()
+  await expect(form.getByRole('link', { name: words('connect.guide', { title: 'Microsoft Teams' }) })).toHaveAttribute('href', '/guides/cowork-teams')
+  // first the bot there, which needs the address from here
+  const address = form.locator('[data-chat-step="1"] [data-told="chat-endpoint"]')
+  await expect(address).toContainText(/https:\/\/app\.nexgile\.test\/api\/v1\/webhooks\/chat\/[0-9a-f-]{36}/)
+  await address.getByRole('button').click()
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/app\.nexgile\.test\/api\/v1\/webhooks\/chat\/[0-9a-f-]{36}$/)
+  await expect(form.locator('[data-chat-file]')).toHaveCount(0)
+  await expect(form.locator('[data-choice="way:secret"]')).toBeChecked()
+  const [appId, tenant, secret, send] = [form.locator('[data-chat-field="appId"]'), form.locator('[data-chat-field="tenant"]'), form.locator('[data-chat-field="secret"]'), form.locator('[data-chat-connect-now]')]
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(appId).toBeFocused()
+  await expect(form.getByText(words('connect.missing'))).toHaveCount(3)
+  await appId.fill('0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9')
+  await tenant.fill('fabrikam.test')
+  await secret.fill('made-up-secret')
+  // what the platform says of one field stands under it, and the focus is there; the page says nothing beside it
+  world.refuse('chat-programs', 400, 'validation_failed', [{ path: 'body.fields.secret', message: 'This is the number of the secret.' }])
+  await send.click()
+  await expect(form.getByText('This is the number of the secret.')).toBeVisible()
+  await expect(secret).toBeFocused()
+  await expect(secret).toHaveAttribute('aria-invalid', 'true')
+  await expect(secret).toHaveAccessibleDescription(/This is the number of the secret\./)
+  await expect(form.locator('[data-chat-refused]')).toHaveCount(0)
+  await inBothThemes(page)
+  await shot(page, 'teams-field')
+  await secret.fill('made-up-secret-2')
+  await expect(form.getByText('This is the number of the secret.')).toHaveCount(0)
+  // each word of Microsoft that is known has a sentence that says what to do
+  for (const [word, sentence] of [['unauthorized_client', 'badApp'], ['invalid_client', 'badProof'], ['no_such_tenant', 'badTenant'], ['secret_ended', 'secretEnded']] as const) {
+    world.refuse('chat-programs', 409, 'conflict', { reason: 'login', word })
+    await send.click()
+    await expect(form.locator('[data-chat-refused]')).toHaveText(words(`word.${sentence}`))
+  }
+  await inBothThemes(page)
+  await shot(page, 'teams-connect')
+  await form.locator('[data-choice="way:certificate"]').check()
+  await expect(secret).toHaveCount(0)
+  await expect(appId).toHaveValue('')
+  const certificate = form.locator('[data-chat-field="certificate"]')
+  // a line break stays in it, and Enter does not send it
+  await certificate.fill('-----BEGIN CERTIFICATE-----')
+  await certificate.press('Enter')
+  await certificate.pressSequentially('made up')
+  await expect(certificate).toHaveValue('-----BEGIN CERTIFICATE-----\nmade up')
+  await appId.fill('0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9')
+  await tenant.fill('fabrikam.test')
+  await inBothThemes(page)
+  await shot(page, 'teams-certificate')
+  await send.click()
+  await expect(form).toBeHidden()
+  expect(world.sent.at(-2)).toMatchObject({ path: 'chat-programs', body: { kind: 'teams', way: 'certificate', fields: { appId: '0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9', tenant: 'fabrikam.test', certificate: '-----BEGIN CERTIFICATE-----\nmade up' } } })
+
+  // the next step stands open on the card, because nobody finds the bot without its file
+  const card = program(page, 'teams')
+  await expect(card).toHaveAttribute('data-state', 'works')
+  const part = card.locator('[data-chat-app-file]')
+  await expect(part.locator('[data-chat-app-place]')).toHaveAttribute('href', TEAMS_PLACE)
+  const coming = page.waitForEvent('download')
+  await part.locator('[data-chat-file]').click()
+  const file = await coming
+  expect(file.suggestedFilename()).toBe('nexgile-teams-app.zip')
+  // its bytes, and not the text that they came in
+  expect(new Uint8Array(await readFile(await file.path()))).toEqual(TEAMS_FILE)
+  await inBothThemes(page)
+  await shot(page, 'teams-file')
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectNoSidewaysScroll(page, `the app file at ${width} px`)
+    await expectNoSeriousViolations(page)
+    await shot(page, `teams-file-${width}`)
+  }
+  const button = card.locator('[data-chat-file-open]')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await button.click()
+  await expect(part).toHaveCount(0)
+  await button.click()
+  world.refuse('chat-programs/prepare', 503, 'unavailable')
+  consoleGuard.allow(/status of 503/)
+  await button.click()
+  await button.click()
+  await expect(part.getByRole('button', { name: en('cloud.common.retry') })).toBeVisible()
+  await part.getByRole('button', { name: en('cloud.common.retry') }).click()
+  await expect(part.locator('[data-chat-file]')).toBeVisible()
+  // a new login: the bot is there already, and the same address with it
+  await card.locator('[data-chat-login]').click()
+  await expect(form.getByRole('heading', { name: words('bot.againTitle') })).toBeVisible()
+  await expect(form.locator('[data-choice="way:certificate"]')).toBeChecked()
+  await expect(form.getByText(words('connect.keeps'))).toBeVisible()
+  await expectNoSidewaysScroll(page, 'a new login of Teams at 360 px')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'teams-login-360')
+})
+
+test('Microsoft Teams: which team did not agree, an administrator who blocked the app, a secret that ended, and people by their number', async ({ page, org }) => {
+  await page.clock.install()
+  const world = await answerChat(page, org)
+  const teams = world.list.items[1]!
+  world.people.push({ person: null, accounts: [{ ...world.people[3]!.accounts[0]!, id: randomUUID(), name: 'R. Berg', outsideId: '3f0c/8d1e-77/29:1x_z', state: 'asked' }] })
+  await open(page, org)
+  const card = program(page, 'teams')
+  const missing = card.locator('[data-chat-rights="missing"]')
+  await expect(missing).toContainText(TEAM_RIGHT.why)
+  await expect(missing.locator('[data-chat-right-where]')).toHaveText(words('missingIn', { where: 'Support and Finance' }))
+  await expect(card.locator('[data-chat-app-page]')).toHaveCount(0)
+  await expect(person(page, 'R. Berg')).toContainText('8d1e-77')
+  await expect(person(page, 'R. Berg')).not.toContainText('3f0c')
+  await inBothThemes(page)
+  await shot(page, 'teams-missing')
+  for (const [word, sentence, appPage, place] of [
+    ['BotDisabledByAdmin', 'word.blockedByAdmin', TEAMS_PLACE, 'Teams admin center'], ['secret_ended', 'word.secretEnded', 'https://entra.microsoft.com/#view/a/b', 'Microsoft Entra'], ['invalid_client', 'note.login', 'https://entra.microsoft.com/#view/a/b', 'Microsoft Entra'],
+  ] as const) {
+    world.list.items = world.list.items.map((one) => (one.id === teams.id ? { ...one, state: 'login', word, missing: [], appPage } : one))
+    await page.clock.runFor(31_000)
+    await expect(card.locator('[data-chat-note]')).toContainText(words(sentence, { title: 'Microsoft Teams' }))
+    await expect(card.getByRole('link', { name: words('do.appPage', { title: place }) })).toHaveAttribute('href', appPage)
+  }
+  await inBothThemes(page)
+  await shot(page, 'teams-login')
+})
+
 test('the sign-in ends while the form is filled in: afterwards the text is there again, and a secret is nowhere', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 401/)
   await setChatProgramsWhole(page.request, org)
@@ -171,7 +304,7 @@ test('what the app lacks stands there by its name; an app that somebody took out
   await page.clock.install()
   const world = await answerChat(page, org)
   const [slack] = world.list.items
-  Object.assign(slack!, { state: 'missing', missing: RIGHTS.slice(2) })
+  Object.assign(slack!, { state: 'missing', missing: RIGHTS.slice(2).map((right) => ({ ...right, where: [] })) })
   world.rooms.unshift(roomOf(slack!, 'with-a-partner', { isShared: true, shows: { reports: true, code: true, cost: true } }))
   await open(page, org)
   const card = program(page, 'slack')
@@ -206,7 +339,8 @@ test('a team with two programs: channels, who may start, whose account is whose'
   await page.setViewportSize({ width: 1440, height: 1_500 })
   await open(page, org)
   await expect(program(page, 'teams')).toContainText(words('state.missing'))
-  await expect(program(page, 'teams').locator('[data-chat-note]')).toContainText('ChannelMessage.Read.Group')
+  await expect(program(page, 'teams').locator('[data-chat-note]')).toHaveText(words('note.consents'))
+  await expect(program(page, 'teams').locator('[data-chat-rights="missing"]')).toContainText('ChannelMessage.Read.Group')
   await expect(room(page, 'dev-orders')).toContainText('acme/shop')
   await expect(room(page, 'dev-orders').locator('[data-chat-shows]')).toHaveText('Reports, no code, no cost')
   await expect(room(page, 'team-backend').locator('[data-chat-who]')).toHaveText(words('who.people_other', { count: 2 }))
@@ -408,7 +542,7 @@ test('a personal space: nobody else is there to choose, and no word is about an 
   const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email } }
   await setChatProgramsWhole(page.request, space)
   try {
-    const speaksOfNoOrganisation = async (where: string) => expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n').replaceAll(/Adam Admin|olivia\.owner/g, '')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|administrator|colleague/i)
+    const speaksOfNoOrganisation = async (where: string) => expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n').replaceAll(/Adam Admin|olivia\.owner|An owner of the team/g, '')), where).not.toMatch(/organisation|\bowners?\b|\badmins?\b|administrator|colleague/i)
     await open(page, space)
     await expect(page.getByText(words('empty'))).toBeVisible()
     await speaksOfNoOrganisation('nothing there yet')

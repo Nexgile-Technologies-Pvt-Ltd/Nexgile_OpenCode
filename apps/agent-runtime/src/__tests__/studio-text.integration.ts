@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import { brokenRulesFor, COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors, verdictsFor } from '@nexgile/agent-runtime/testing'
+import { brokenRulesFor, COMPANY_SECRET, companyServer, type MadeUpVendors, startContentVendors, startVendors, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { CheckRequest } from '@nexgile/agent-spec/company-checks'
 import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, type StudioLinkOrder, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
@@ -314,4 +314,45 @@ test('how often the model of the area is right about the rules in words: with th
   // no text of a rule stays in the log or on its way to Studio
   expect(JSON.stringify([t.lines, studio.seen, [...studio.answers.values()]])).not.toContain('percent off')
   expect(t.lines.find(({ event, rule }) => event === 'studio_rule_measured' && rule !== null)).toMatchObject({ area: 'sales', rule: 'own/Discounts', rules: 1 })
+}, 60_000)
+
+test('what the services of clouds find beside our own check, in a made-up text: with the rules of the version that somebody has open, and none that a version forbids (GRD-7)', async () => {
+  const clouds = startContentVendors()
+  const of = (text: string) => text.replace('checks:\n', `checks:
+  personal: { kind: azure-ai-language, name: Azure for people, url: "${clouds.address}", region: West Europe, access: machine, seconds: 2 }
+  safety: { kind: azure-content-safety, name: Content Safety, url: "${clouds.address}", access: machine }
+`)
+  try {
+    program = await t.start({ connectionsIn: 'database', env: { ...t.env, ...clouds.env }, fetch, checksWith: clouds.fetch }, settings('try', of))
+    studio.codes.set('1000-BBBB-CCCC-DDDD', 'Acme GmbH')
+    await studioCommand(readStudioCommand(['pair', '--code', '1000-BBBB-CCCC-DDDD'])!, settings('try', of), { out: () => {}, err: () => {} }, t.env)
+    await until('it asks', () => studio.open === 1)
+    const compared = async (organization: TextToTry['organization']) => (await tried('', { organization, compare: { language: 'de' } })).compared!
+    const [one, ...others] = await compared({ content: { places: { to_model: { name: 'refuse' } } } })
+    expect(others).toEqual([])
+    expect(one).toMatchObject({ isAnswered: true, compared: { name: 'Azure for people', service: 'azure-ai-language', region: 'West Europe', hasNoKey: true } })
+    expect(one!.isAnswered && one.compared.rows.find(({ kind }) => kind === 'name')).toMatchObject({ words: 'Kim Berg', theirs: { sure: 0.97, counts: true }, then: 'refuse' })
+    expect([clouds.seen.length, clouds.refused]).toEqual([1, []])
+    // a version that lets no text out sends nothing, by the id of the service and by its kind
+    for (const services of [[], ['another']]) {
+      expect(await compared({ clouds: { services } })).toEqual([{ isAnswered: false, name: 'Azure for people', service: 'azure-ai-language', why: 'The rules that you try do not allow this service, so nothing was sent to it.' }])
+    }
+    expect(clouds.seen).toHaveLength(1)
+    for (const services of [['personal'], ['azure-ai-language']]) expect(await compared({ clouds: { services } })).toMatchObject([{ isAnswered: true }])
+    // the version that holds here is asked too, whatever somebody tries
+    expect(await program.runtime.organizationRules.take(await rulesFile(RELEASE_KEY.signer, 1, { clouds: { services: [] } }), { kind: 'person', id: 'person:ada@acme.test' })).toMatchObject({ kind: 'taken' })
+    const before = clouds.seen.length
+    expect(await compared({ clouds: { services: ['personal'] } })).toMatchObject([{ isAnswered: false, why: expect.stringContaining('Nothing was sent to it.') }])
+    expect(clouds.seen).toHaveLength(before)
+    expect(t.lines.filter(({ event }) => event === 'studio_clouds_compared').at(-1)).toMatchObject({ area: 'sales', services: 1, answered: 0 })
+    expect(JSON.stringify([t.lines, studio.seen, [...studio.answers.values()]])).not.toContain('Kim Berg')
+  } finally {
+    await clouds.close()
+  }
+}, 60_000)
+
+test('a Runtime without a service of a cloud that finds personal data says so, and asks nobody', async () => {
+  await start()
+  expect((await tried('', { compare: { language: 'en' } })).compared).toEqual([])
+  expect(vendors.seen).toHaveLength(0)
 }, 60_000)

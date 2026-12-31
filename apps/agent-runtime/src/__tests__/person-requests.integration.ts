@@ -64,7 +64,7 @@ describe('who may what', () => {
   })
 
   test('without the part "organization_rules" none of it is there', async () => {
-    const off = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, '')))
+    const off = await t.start({ parts: () => [] }, t.settings((text) => text.replace(/^ +features: .*\n/gm, ''), ['organization_rules']))
     expect([(await call(off, max, 'GET', PATH)).status, (await call(off, max, 'POST', PATH, form())).status]).toEqual([404, 404])
   }, 60_000)
 })

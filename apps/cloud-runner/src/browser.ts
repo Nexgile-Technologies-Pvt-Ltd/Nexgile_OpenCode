@@ -59,7 +59,7 @@ import {
 import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
 import { addressRefusal, allowListAnswer, DEV_HOST, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
 import type { RunnerBrowserConfig, RunnerEnvironment } from './config.ts'
-import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
+import { isFeatureDisabled, onDisabledFeaturesChanged, PAGE_EDITS_FEATURE } from './disabled-features.ts'
 import { logEvent, redact, registerSecretValue } from './log.ts'
 
 /** OPS-16's key that switches the agent's browser and the Browser panel off for a workspace (RUN-08's heartbeat). */
@@ -326,6 +326,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     memberOf: options.memberOf,
     ...(options.signInsRefusal ? { signInsRefusal: options.signInsRefusal } : {}),
     projectFolderOf: options.projectFolderOf,
+    isPageEditsOff: () => isFeatureDisabled(PAGE_EDITS_FEATURE),
     sitePolicy: await storedSitePolicySource(options.configDir),
     isSwitchedOff,
     metrics,

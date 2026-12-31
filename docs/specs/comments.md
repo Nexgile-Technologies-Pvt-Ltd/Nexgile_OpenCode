@@ -239,7 +239,9 @@ the project](areas.md), because the agent reads all of it.
   it was written for.
 - **It can settle other findings.** They need no answer any more, and a line says so. They are resolved when the suggestion is accepted, and open
   again when it is rejected or taken back.
-- **Own words** always work: after the passage or in its place. A finding on the whole document, or on words that are gone, is answered with a
+- **A further criterion** goes behind the last one of its requirement, also where the finding stands at the requirement's heading, and gets the
+  next free number.
+- **Own words** always work: after the passage or in its place, at a requirement's heading as a further criterion. A finding on the whole document, or on words that are gone, is answered with a
   comment.
 - **Skip** leaves a finding for later, for you alone. **Ask somebody** writes the question and its answers under the finding and mentions
   a person who can read the document; the walk goes on, and the finding waits for what they write. Whoever is asked can also answer it in the walk.

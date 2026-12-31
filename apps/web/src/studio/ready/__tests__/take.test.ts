@@ -125,9 +125,9 @@ describe('what follows from a choice in a form', () => {
   test('nothing where the ready connections are switched off', () => expect(followsOf(tasks, undefined, ADD, ['call', 'action'], 'finish-task')).toEqual([]))
 })
 
-test.each(SUMMARIES.map((one) => [one.id, one] as const))('every action and start of %s can be taken in, and only decisions are missing', async (app, { actions, starts, signIn }) => {
+test.each(SUMMARIES.map((one) => [one.id, one] as const))('every action and start of %s can be taken in, and only decisions are missing', async (app, { actions, starts }) => {
   const known = await factsFor([app])
-  const isNew = signIn.includes('area') ? 'itself' : 'person'
+  const isNew = known[app]!.access[0]!
   for (const { id, changes } of actions) {
     const files = after(refund, takeAction(refund, known[app]!, { ...taken(id), app, connection: 'fresh', isNew, gives: undefined as never, takes: undefined as never, ...(known[app]!.actions[id]![0]!.isList && { limit: 100 }) }, DAY)!.commands)
     const left = checkPackage(files, { apps: known }).findings.filter(({ severity, path }) => severity === 'error' && !['approval', 'check', 'key', 'limit', 'object', 'effect', 'undo'].includes(String(path[0])))

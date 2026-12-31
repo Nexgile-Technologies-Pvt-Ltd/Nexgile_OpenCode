@@ -55,10 +55,12 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
+import { withoutVariables } from '../extra-env.ts';
 import { alwaysAskBlockReason, alwaysAskPromptDescription, getAlwaysAskMatch, type AlwaysAskKind } from './always-ask.ts';
 import {
   evaluatePermissionRules,
@@ -780,6 +782,8 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
+  /** CTL-6, Claude: secrets that a set of rules took away since its process started. Bash and Monitor commands begin without them; Pi leaves them out itself. */
+  variablesTakenAway?: readonly string[];
   /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
   fileToolsWriteUtf8?: boolean;
   /** Set by `checkDevServerCall`: this Bash call is the command a `dev_server` start runs */
@@ -865,6 +869,15 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const result = checked(ctx);
+  // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
+  return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** For the agent. What it could not look at belongs into its report. */
+export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nobody is asked here. Do not try it again in another form. Find it out with what you may read, or write into your report what you could not look at.';
+
+function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = askedByRules(ctx, runChecks(ctx));
@@ -1171,6 +1184,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const permissionsContext: PermissionsContext = {
     workspaceRootPath,
     activeSourceSlugs,
+    readCommands: readCommandsOf(sessionId),
   };
 
   // Canonical mode source of truth for this session.
@@ -1579,6 +1593,11 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       currentInput = { ...currentInput, command: withEnv };
       wasModified = true;
     }
+  }
+  // 5g5. The same for secrets that a set of rules took away (CTL-6)
+  if (ctx.variablesTakenAway?.length && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
+    currentInput = { ...currentInput, command: withoutVariables(currentInput.command, ctx.variablesTakenAway) };
+    wasModified = true;
   }
 
   // ============================================================

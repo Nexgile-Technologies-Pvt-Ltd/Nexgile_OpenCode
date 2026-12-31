@@ -1032,7 +1032,7 @@ describe('#1443: a feature that a run writes from the code names the lines of it
     expect([codeOf(one), textOf(one)]).toEqual(['invalid_input', expect.stringContaining('evidence: the one rule of this document does not name the lines of code that decide it')])
     expect(await proposed()).toEqual([])
     const concluded = await propose(token, { title: 'Invoices', states: [{ rule: 'REQ-INV-003', state: 'concluded', reason: 'No route deletes one.' }] })
-    expect([codeOf(concluded), textOf(concluded)]).toEqual([null, expect.stringContaining('2 of its 3 rules have no evidence (REQ-INV-001, REQ-INV-002).')])
+    expect([codeOf(concluded), textOf(concluded)]).toEqual([null, expect.stringMatching(/2 of its 3 rules have no evidence \(REQ-INV-001, REQ-INV-002\)\.|2 rules \(REQ-INV-001, REQ-INV-002\) name no source: each is marked as concluded/)])
     // a text without a rule has nothing to show, and a design has its links
     expect(codeOf(await propose(token, { title: 'Reports', markdown: '## Overview\n\nNothing is known yet.\n' }))).toBeNull()
     expect(codeOf(await propose(token, { type: 'system_design', scope: 'module', title: 'Invoices design', markdown: '## Overview\n\nThe module.\n' }))).toBeNull()

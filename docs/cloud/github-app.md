@@ -381,6 +381,9 @@ where to go. It is the same user authorization as above, with PKCE and `scope=of
 which the App's one callback tells it from a link and an install. What is kept then, encrypted, and how it ends is in
 [person-git-tokens.md](../security/person-git-tokens.md).
 
+GitHub does not call these commits verified: it does that for an App only when the commit is made through its API without an author of its own. An account that holds a
+key for signing does it: [signed commits](signed-commits.md).
+
 The App needs nothing new for it. In the settings of the App, "Expire user authorization tokens" may be on or off.
 
 ## Repositories, syncs and branches

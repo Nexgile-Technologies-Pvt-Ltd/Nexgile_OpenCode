@@ -53,6 +53,11 @@ because whoever can change the file could hide something that way. A comment in 
 
 What a person marked in the list as **Not a problem** or **Accepted** is not reported again. The same code in another file is a finding of its own.
 
+## On the same page: copied from public code?
+
+The card at the lower right belongs to another check, with a switch of its own: before a thread opens a pull request, its new lines are compared with open source projects
+([new code against public code](public-code-check.md)).
+
 ## Who may do what
 
 | | Viewer | Editor | Owner, Admin |

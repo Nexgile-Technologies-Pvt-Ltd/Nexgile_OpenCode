@@ -15,7 +15,7 @@ const MINUTE = 60_000
 /** The customers' programs in two languages, and the one over gRPC. CI has the tools for them; on a machine of one's own, those for which it has them. */
 const QUICK = ['typescript', 'python', 'grpc']
 const libraries = process.env.CI ? QUICK : (await languagesOf(undefined)).filter((one) => QUICK.includes(one))
-const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['stopped'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
+const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['stopped'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model-silent'], ['stands-still'], ['database', 'model']]
 
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 beforeAll(async () => {
@@ -28,9 +28,9 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   const result = await runMonday(
     {
       people: 20, pageEveryMs: 3_000, talks: 3, talkPauseMs: 3_000, ordersPerSecond: 5, files: 1, fileBytes: 20 * 2 ** 20, searchers: 1, sums: 1, reports: 1, judged: 5, waiting: 60, longTalk: 40, refusalsPerSecond: 20, letters: 1, libraries,
-      ms: 85_000, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000, backMs: 15_000,
+      ms: 110_000, quietMs: 8_000, breaks: EACH_ONCE, awayMs: 8_000, backMs: 15_000,
     },
-    { programs: 2, parts: 20_000, diskMb: 2_048, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },
+    { programs: 2, parts: 20_000, diskMb: 2_048, modelWithin: 8, boxes: { address: /http:[^']+/.exec(boxes.settings)![0], key: boxes.env.BOXES_KEY! }, log: (line) => console.log(line) },
   )
   // it says what is wrong with its own words
   expect(result.broken.filter(({ normalAfterMs }) => normalAfterMs === null || normalAfterMs > 2 * MINUTE)).toEqual([])
@@ -39,6 +39,8 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   expect(wrong(result.books)).toBe(0)
   expect(result.books.right).toBe(result.books.cases)
   expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0, libraries: 0, whileStopped: 0 })
+  // while the model said nothing: such a message has no answer, and nothing of it is still at work
+  expect(result.tryAgain).toBeGreaterThan(0)
   expect(result.studio.told).toBe(result.studio.there)
   expect(result.recordIsWhole, result.notes.join('\n')).toBe(true)
   expect(result.leaked).toEqual([])

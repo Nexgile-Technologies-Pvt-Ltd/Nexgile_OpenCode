@@ -52,6 +52,7 @@ from nexgile_adk.part import (
     written,
 )  # fmt: skip
 from nexgile_adk.planning import LookedAt, OneWorker
+from nexgile_adk.protecting import Layout, LockingWay, SigningWay
 from nexgile_adk.resources import Connection, Model, Template
 from nexgile_adk.scoring import OneClass, Score, SetRight
 from nexgile_adk.scripts import Script
@@ -521,9 +522,7 @@ class Steps:
         if isinstance(workflow, OtherWorkflow):
             rest = {"connections": connections, "with_": input, "on_failure": on_failure}
             return Step(self, self._add(id, "workflow", title, description, after, when, **workflow.value, **rest))
-        return self._work(
-            id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections
-        )
+        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections)
 
     def data(
         self,
@@ -1073,6 +1072,162 @@ class Steps:
                 deadline=maybe_duration(deadline), on_failure=on_failure,
             ),
         )  # fmt: skip
+
+    def encrypt(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: LockingWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        sign_with: str | None = None,
+        layout: Layout | None = None,
+        bound_to: Reference | str | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Encrypts a value, some fields of it, or a file, with a key of the area::
+
+            rows = w.encrypt("lock", sums.output.people, fields=["iban"], way="aes-256-gcm", key="salary-table", bound_to=f"salaries {w.input.month}")
+            w.encrypt("for-bank", table.output.file, way="openpgp", key="bank-pgp", sign_with="salary-pgp", file_name="Bank.csv.pgp")
+
+        ``value`` is a text, a number, an object, a list or a file. ``fields`` names those of the object, or of each item of the list, that are
+        encrypted: ``["iban"]``, or ``["bank.code"]`` for one inside another. ``way`` is ``aes-256-gcm`` when both sides have the same key,
+        ``rsa-oaep-256`` for a public key, or ``openpgp``, the usual form for files. ``key`` is the name of a secret of the area. With ``openpgp``,
+        ``more_keys`` can open it too, and ``sign_with`` signs it. ``bound_to`` is what it belongs to: it opens only when the same is said again.
+        ``layout`` is that of a partner, and ``file_name`` the name of the new file.
+
+        The step gives ``value``, or of a file ``file`` and ``name``. ``key`` says with which key, so it can be opened after the key was renewed too.
+        """
+        return self._protect(
+            id, "encrypt", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields, sign_with=sign_with,
+            layout=layout, bound_to=bound_to, file_name=file_name,
+        )  # fmt: skip
+
+    def decrypt(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: LockingWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        signed_by: str | None = None,
+        layout: Layout | None = None,
+        bound_to: Reference | str | None = None,
+        output: Fields | Shape | None = None,
+        agents_may_read: Literal[True] | Sequence[str] | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Opens a value, some fields of it, or a file::
+
+            salaries = w.decrypt("open", w.input.salaries, way="openpgp", key="salary-pgp", signed_by="provider-pgp", agents_may_read=["Personnel number"])
+            w.data("sums").rows("people", salaries.output.file, {"number": column("Personnel number"), "gross": column("Gross", type="decimal")})
+
+        What was in it is hidden: not in the record, not in the log, and people see it only with the right for it. An agent reads what
+        ``agents_may_read`` names, and a sign in place of everything else: ``True`` for all of it, or fields; of a file, the headings of its columns.
+        ``signed_by`` is the key that has to have signed a message of ``openpgp``: without a right signature nothing is opened. ``output`` is the
+        shape of what stands in the text, when it is JSON.
+
+        The step gives ``value``, or of a file ``file`` and ``name``, with ``key`` and, for ``signed_by``, ``signedBy``.
+        """
+        return self._protect(
+            id, "decrypt", value, way, key, title, description, after, when, on_failure, fields=fields, signed_by=signed_by, layout=layout,
+            bound_to=bound_to, output=None if output is None else shape_of(output), agents_may_read=agents_may_read, file_name=file_name,
+        )  # fmt: skip
+
+    def sign(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: SigningWay,
+        key: str,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        layout: Layout | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Signs a value, each item of a list, or a file: ``signed = w.sign("seal", answer.output, way="ed25519", key="our-signature")``.
+
+        An object is signed as JSON with its fields in the order of the alphabet and without spaces. With ``fields``, only these are signed, and
+        each item of a list gets its signature in its field ``signature``. The step gives ``signature``, or the list as ``value``, and ``key``.
+        """
+        return self._protect(
+            id, "sign", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields, layout=layout
+        )  # fmt: skip
+
+    def check_signature(
+        self,
+        id: str,
+        value: Expr | str,
+        *,
+        way: SigningWay,
+        key: str,
+        signature: Expr | str | None = None,
+        fields: Sequence[str] | None = None,
+        more_keys: Sequence[str] | None = None,
+        layout: Layout | None = None,
+        file_name: Reference | str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Looks whether a signature is right. A wrong one is no failure: the step says it, and the workflow decides::
+
+            right = w.check_signature("is-right", w.input.receipt, signature=w.input.signature, way="hmac-sha256", key="bank-signature")
+            w.end("refused", when=none_of(right.output.valid), state="failed", message="The signature of the bank is not right.")
+
+        ``signature`` is a text or a file. A message of ``openpgp`` can have it inside, and items have it in their field ``signature``. The step
+        gives ``valid``, ``problem`` when it is not, and ``signedBy``; of a list also ``wrong``, the places of the items that are not right.
+        """
+        return self._protect(
+            id, "check", value, way, key, title, description, after, when, on_failure, more_keys=more_keys, fields=fields,
+            signature=maybe_expression(signature, Given()), layout=layout, file_name=file_name,
+        )  # fmt: skip
+
+    def _protect(
+        self,
+        id: str,
+        do: Literal["encrypt", "decrypt", "sign", "check"],
+        value: Expr | str,
+        way: str,
+        key: str,
+        title: str | None,
+        description: str | None,
+        after: Sequence[StepReference | str] | None,
+        when: StepCondition | None,
+        on_failure: OnFailure | None,
+        *,
+        bound_to: Reference | str | None = None,
+        file_name: Reference | str | None = None,
+        **more: object,
+    ) -> Step:
+        # in the order of the format, as the kit for TypeScript writes them
+        texts = {"bound_to": value_with(bound_to, Given()), "file_name": value_with(file_name, Given())}
+        said = {"do": do, "way": way, "key": key, "value": expression_text(value, Given()), "on_failure": on_failure, **more, **texts}
+        order = (
+            "do", "way", "key", "more_keys", "value", "fields", "signature", "sign_with", "signed_by", "layout", "bound_to", "output",
+            "agents_may_read", "file_name", "on_failure",
+        )  # fmt: skip
+        return Step(self, self._add(id, "protect", title, description, after, when, **{name: said.get(name) for name in order}))
 
     # --- People and time ----------------------------------------------------------------------------------------------------------------
 

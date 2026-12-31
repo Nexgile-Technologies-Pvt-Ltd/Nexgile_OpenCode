@@ -584,6 +584,24 @@ describe('what differs', () => {
   const features = comparedFeatures(tree, findings);
   const compared = (...list: object[]) => parseCompareReply(block('product-tree-differs', { compared: list.map((x) => ({ feature: 'RET', about: 'For how many days?', a: 'd1', aSays: '30 days', b: 'a1', bSays: '14 days', verdict: 'differs', text: 'The handbook says 30 days, the code 14.', short: '30 or 14 days', ...x })) }), features);
 
+  test('WLK-2: the README of a service is held against the code of that service, and not against other code in the same feature', () => {
+    const code = (id: string, place: string) => finding(id, { code: { files: 3, places: [place], repository: null } });
+    const list = [code('a1', 'src/ads/faults/'), code('b1', 'src/cart/store/'), paper('d1', { document: 'src/cart/README.md', says: ['A flag overflows the numbers of the cart.'] }), paper('d2', { document: 'docs/faults.md' }), paper('d3', { document: 'Handbook' }), paper('d4', { document: 'src/ads/README.md", "src/cart/README.md (3 March 2026)' })];
+    const one = (from: string[]) => comparedFeatures({ features: [{ code: 'FAIL', name: 'Trying out a failure', does: 'x', under: null, from, alsoReads: [], page: null, differs: [] }], shared: [], leftOut: [] }, list);
+    // a file of a folder without code, and one of Knowledge, speak of all code
+    expect(one(['a1', 'd1', 'd2', 'd3', 'd4'])[0]!.beside).toEqual(['d1']);
+    expect(one(['a1', 'b1', 'd1', 'd2', 'd3', 'd4'])[0]!.beside).toEqual([]);
+    const said = (from: string[], a: string, over: object = {}) => parseCompareReply(block('product-tree-differs', { compared: [{ feature: 'FAIL', about: 'Is there a flag?', a, aSays: 'a flag', b: null, bSays: '', verdict: 'not_in_code', size: 'whole', text: 'The README names a flag, and the code has none.', short: 'no flag', ...over }] }), one(from));
+    expect(said(['a1', 'd1', 'd3'], 'd1')).toEqual({});
+    expect(said(['a1', 'd1', 'd3'], 'd3')!.FAIL).toHaveLength(1);
+    expect(said(['a1', 'b1', 'd1'], 'd1')!.FAIL).toHaveLength(1);
+    // the ads do something else than the cart: that is no difference, and two documents that say something else are one
+    const differs = (from: string[], b: string) => said(from, 'd1', { b, bSays: 'one in ten fails', verdict: 'differs' });
+    expect(differs(['a1', 'd1'], 'a1')).toEqual({});
+    expect(differs(['a1', 'b1', 'd1'], 'b1')!.FAIL).toHaveLength(1);
+    expect(differs(['a1', 'd1', 'd3'], 'd3')!.FAIL).toMatchObject([{ kind: 'contradicts', a: 'd1', b: 'd3' }]);
+  });
+
   test('is asked where a document and a second source say something, and never of a plan', () => {
     expect(features.map((f) => [f.code, f.documents.map((x) => x.id), f.found.map((x) => x.id)])).toEqual([['RET', ['d1', 'd2'], ['a1', 'a2']], ['PAP', ['d2', 'd4'], []]]);
     const p = buildComparePrompt({ features, language: 'German' });

@@ -308,8 +308,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const beside = (
     <>
       {switcher}
-      {/* the contents have a search beside the filters: the two need more room than the filters alone */}
-      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-60'}`} data-list-line="" />
+      {/* the contents have a search beside the filters: the two need more room than the filters and the count. These stay in the line at 1280 pixels also where letters are wider */}
+      <div ref={setLine} className={`min-w-0 flex-1 empty:hidden ${shownView === 'contents' ? 'basis-80' : 'basis-48'}`} data-list-line="" />
     </>
   )
   return frame(own, beside, (
@@ -444,19 +444,21 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
   if (features === null || wholeWay === undefined) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
   const wholeAction = whole !== null && features === 0 && { label: t(wholeWay?.way === 'see' ? 'specs.wholeProduct.underWay' : START_TITLE), href: whole, data: { 'data-whole-product': '' } }
   const isBuilt = !begun && features === 0 && wholeWay?.hasCode === true
+  // agents write already: "Say what you want to build" would read as if nothing had begun
+  const isUnderWay = !begun && features === 0 && wholeWay?.way === 'see'
   return (
     <PlaceEmpty
       place="specs"
       mayMake={onWrite !== null}
-      heading={begun ? t('specs.help.empty.requirements.begun.heading') : isBuilt ? t('specs.wholeProduct.home') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
-      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : isBuilt ? t(START_SAYS) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      heading={begun ? t('specs.help.empty.requirements.begun.heading') : isUnderWay ? t('specs.wholeProduct.underWayTitle') : isBuilt ? t('specs.wholeProduct.home') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
+      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : isUnderWay ? t('specs.wholeProduct.underWaySays') : isBuilt ? t(START_SAYS) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
         begun && { label: t('specs.help.empty.requirements.begun.goOn'), href: startChangePath(org.slug, project.key), data: { 'data-begun-change': '' } },
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
-        isBuilt && wholeAction,
+        (isBuilt || isUnderWay) && wholeAction,
         withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        !isBuilt && wholeAction,
+        !isBuilt && !isUnderWay && wholeAction,
         !whole && withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />

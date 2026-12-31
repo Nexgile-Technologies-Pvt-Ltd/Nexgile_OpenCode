@@ -122,7 +122,7 @@ describe('each Monday at 8', () => {
     expect(((await x.w.t.admin`select count(*)::int as n from jobs where kind like 'cowork_chat.%' or kind like 'cowork.chat%'`) as Array<{ n: number }>)[0]!.n).toBeGreaterThan(0)
   })
   test('has places to go to: no channel of another company, none that the bot left, and a private one only for who looks after it', async () => {
-    const places = async (who: Person) => (await x.call(who, 'GET', at(page.id, '/places'), undefined, 200)) as { email: boolean; chats: Array<{ id: string }>; rooms: Array<{ id: string }>; canLink: boolean }
+    const places = async (who: Person) => (await x.call(who, 'GET', `/api/v1/orgs/${x.A}/data-places`, undefined, 200)) as { email: boolean; chats: Array<{ id: string }>; rooms: Array<{ id: string }>; canLink: boolean }
     expect(await places(x.P.editor)).toEqual({ email: true, chats: [{ id: program, name: 'Made-up chat' }], rooms: [{ id: open, name: 'numbers', program: 'Made-up chat', isPrivate: false }], canLink: false } as never)
     const admin = await places(x.P.admin)
     expect([admin.rooms.map(({ id }) => id).sort(), admin.chats, admin.canLink]).toEqual([[open, secret].sort(), [], true])
@@ -383,6 +383,14 @@ describe('asked now', () => {
     expect(await work()).toBeGreaterThan(0)
     expect(await runs(one.id)).toEqual(['sent'])
   })
+})
+
+test('one time of a schedule stands there once, whoever writes it second', async () => {
+  const one = await order()
+  const { insertRun } = await import('../pages.ts')
+  const run = { scheduleId: one.id, dueAt: new Date(MONDAY), at: new Date(MONDAY) }
+  const [first, second] = await x.w.t.db.withOrg(x.A, async (tx) => [await insertRun(tx, run), await insertRun(tx, run)])
+  expect([typeof first, second, await runs(one.id)]).toEqual(['string', null, ['waiting']])
 })
 
 test('four workers beside each other ask and say everything once', async () => {

@@ -5,10 +5,10 @@
  * It is an order like a try of a draft (`../runtimes/orders.ts`), with two differences. The text in it is locked for the Runtime alone, and the answer for
  * this one request: the key of the request stays in its memory. And the order is deleted as soon as the request ends, however it ended.
  */
-import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
+import { type ComparedLanguage, type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
 import type { Db, OrgTx } from '@nexgile/db'
-import { STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
+import { STUDIO_RULE_TRY_LIMITS as L, type STUDIO_RULE_TRY_REFUSALS, type StudioRuleCompared, type StudioRuleTried, type StudioRuleTry } from '@nexgile/platform-client'
 import { type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { PackagePlaces } from '../reading/places.ts'
@@ -51,13 +51,22 @@ export async function tryInRuntime(env: RuntimeTryEnv, orgId: string, actor: Rul
 }
 
 /** The model of the area judges the next texts of one rule of the organisation (GRD-4). What a package asks for has no say in it. */
-export const measureInRuntime = (env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, measure: TextToTry['measure'], signal: AbortSignal): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> =>
+export const measureInRuntime = (env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, measure: TextToTry['measure'], signal: AbortSignal): Promise<TriedInRuntime> =>
   askRuntime(env, orgId, actor, asked, signal, async () => null, { text: '', place: 'input', measure })
+
+/** What the services of clouds of the area find beside our own check, in a made-up text (GRD-7). What a package asks for has no say in it. */
+export async function compareInRuntime(env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, { language, ...asked }: WhereToAsk & { language: ComparedLanguage }, signal: AbortSignal): Promise<StudioRuleCompared> {
+  const { rules, compared } = await askRuntime(env, orgId, actor, asked, signal, async () => null, { text: '', place: 'input', compare: { language } })
+  if (!compared) throw new ApiError('conflict', 'This Runtime cannot compare the services of clouds with the own check. Install a newer version of it.', { details: { reason: 'runtime_too_old' } })
+  return { rules, services: compared }
+}
+
+interface TriedInRuntime extends StudioRuleTried, Pick<TriedText, 'measured' | 'compared'> {}
 
 type WhereToAsk = Pick<AskedOfRuntime, 'projectId' | 'runtimeId' | 'area' | 'rules'>
 async function askRuntime(
   env: RuntimeTryEnv, orgId: string, actor: RulesActor & Standing, asked: WhereToAsk, signal: AbortSignal, ofHead: (head: HeadOfProject) => Promise<TextToTry['ofPackage']>, what: Omit<TextToTry, 'organization' | 'ofPackage'>,
-): Promise<StudioRuleTried & { measured?: TriedText['measured'] }> {
+): Promise<TriedInRuntime> {
   const { projectId, runtimeId, area } = asked
   const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { userId: actor.userId, name })
 
@@ -89,8 +98,8 @@ async function askRuntime(
   const answer = StudioLinkTriedText.safeParse(ended.result)
   const tried = answer.success ? TriedTextSchema.safeParse(await openText({ mine, other: textKey!, way: 'to-studio', order: orderId }, answer.data.locked)) : null
   if (!tried?.success) throw refuse('not_answered', 'The answer of the Runtime cannot be read. Install the same version of Studio and of the Runtime, and try again.')
-  const { measured, ...text } = tried.data
-  return { rules: rules.shown, tried: text, ...(measured && { measured }) }
+  const { measured, compared, ...text } = tried.data
+  return { rules: rules.shown, tried: text, ...(measured && { measured }), ...(compared && { compared }) }
 }
 
 /** Null: the time is over, or whoever asked has gone. */

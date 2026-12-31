@@ -29,7 +29,7 @@ describe('what a chat may cost', () => {
   function build(id: string, fields: Record<string, unknown> = {}) {
     const managed: Any = createManagedSession({ id, name: 't' }, { id: 'ws', name: 'T', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
     const aborts: string[] = []
-    managed.agent = { forceAbort: (reason: string) => aborts.push(reason), stopTurn: () => false }
+    managed.agent = { forceAbort: (reason: string) => aborts.push(reason), stopTurn: () => false, getModel: () => 'claude-sonnet-5-5' }
     Object.assign(managed, fields)
     ;(sm as Any).sessions.set(id, managed)
     return { managed, aborts }

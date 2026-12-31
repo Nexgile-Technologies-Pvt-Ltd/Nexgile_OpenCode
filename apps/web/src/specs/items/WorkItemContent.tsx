@@ -59,6 +59,7 @@ import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
 import { ItemMemoryContext, onTheirWay, useMemoryNow, type ItemMemory } from './item-memory'
 import { SetThere } from './ItemFields'
+import { findItemKeys } from './ItemKeyChoices'
 import { ItemState } from './ItemScreen'
 import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
@@ -132,6 +133,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const { isSaving: saving, problem, failed, told, sending } = useMemoryNow(memory)
   const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"], [data-item-field-open="title"], [data-item-add-field]')
   const params = { orgId: org.orgId, key: itemKey }
+  const findItems = useCallback((words: string) => findItemKeys(client, { orgId: org.orgId, projectId: project.id, projectKey: project.key }, words), [client, org.orgId, project.id, project.key])
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const { people, assignees, specs, statuses, phases } = lookups
@@ -377,6 +379,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       return changed
     }),
     onRemoveDependency: key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } })),
+    findItems,
     onAddLink: (url, done) => void run(async () => {
       await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
       done()

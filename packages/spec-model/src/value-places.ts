@@ -19,7 +19,7 @@ import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { normalizeCriterionId } from './requirement-ids.ts';
 import { sourceAnchorsOf, type SourceAnchor } from './source-anchors.ts';
 import { detectLanguage } from './text-language.ts';
-import { valuePattern } from './value-search.ts';
+import { betweenPattern, valuePattern } from './value-search.ts';
 import { writtenAs } from './written-as.ts';
 import { DAY, isMoney, stemOf, unitsNamed, valueKey, valuesIn, type ValueLanguage, type WrittenValue } from './written-values.ts';
 
@@ -38,6 +38,8 @@ export interface TextPiece {
   /** Of a cell: the first cell of its row, and the heading of its column. */
   row?: string;
   column?: string;
+  /** Its other cells, each with the heading of its column: "Approvals: 2". */
+  others?: string;
 }
 
 const FENCE_OPEN = /^\s*(`{3,}|~{3,})\s*([\w-]*)/;
@@ -102,8 +104,9 @@ export function textPieces(markdown: string, only?: RegExp): TextPiece[] {
       const cells = tableCells(line.text).map(plainRuleText);
       const isHead = columns === null && FRAME.test(lines[i + 1]?.text ?? '') && ROW.test(lines[i + 1]?.text ?? '');
       if (isHead) columns = cells;
+      const othersOf = (own: number) => cells.flatMap((text, c) => (c === own || c === 0 || text === '' ? [] : [columns?.[c] ? `${columns[c]}: ${text}` : text])).join('; ');
       cells.forEach((text, c) => {
-        if (text !== '' && has(text)) out.push({ kind: 'cell', text, line: line.number, endLine: line.number, headings: headings(), ...(c > 0 && cells[0] ? { row: cells[0] } : {}), ...(!isHead && columns?.[c] ? { column: columns[c] } : {}) });
+        if (text !== '' && has(text)) out.push({ kind: 'cell', text, line: line.number, endLine: line.number, headings: headings(), ...(c > 0 && cells[0] ? { row: cells[0] } : {}), ...(!isHead && columns?.[c] ? { column: columns[c] } : {}), ...(!isHead && othersOf(c) !== '' ? { others: othersOf(c) } : {}) });
       });
       continue;
     }
@@ -293,8 +296,8 @@ export function marker(): (piece: TextPiece, from: number, to: number) => PlaceM
   };
 }
 
-/** What `textPieces` takes to give only the pieces that may say a value. */
-export const piecesWith = (was: WrittenValue): RegExp => new RegExp(valuePattern(was), 'iu');
+/** What `textPieces` takes to give only the pieces that may say a value; with `now` also those that say one between the two. */
+export const piecesWith = (was: WrittenValue, now?: WrittenValue): RegExp => new RegExp([valuePattern(was), now ? betweenPattern(was, now) : null].filter(Boolean).join('|'), 'iu');
 
 /** Every place of a text that says `was`, or nearly. */
 export function placesOfValue(pieces: readonly TextPiece[], was: WrittenValue, options: FindOptions = {}): ValuePlace[] {
@@ -309,12 +312,56 @@ export function placesOfValue(pieces: readonly TextPiece[], was: WrittenValue, o
   return out;
 }
 
+/**
+ * Whether a value lies between the old and the new one, and not just beside either. It was on one side of the limit and is on the other now: a
+ * sentence with 6,000 euros that was right with a limit of 5,000 is wrong with one of 10,000, and nothing in it says 5,000.
+ */
+export function liesBetween(value: WrittenValue, was: WrittenValue, now: WrittenValue): boolean {
+  if (was.unit !== now.unit || value.unit !== was.unit || isDay(was) || was.unit === 'clock' || (was.unit === '' && !shares(was.counted, value.counted)) || isLikeTime(value, was) || isLikeTime(value, now)) return false;
+  if (value.amount <= Math.min(was.amount, now.amount) || value.amount >= Math.max(was.amount, now.amount)) return false;
+  return [was, now].every((end) => !edgeOf(end, true).includes(Math.abs(Number((value.amount - end.amount).toPrecision(9)))));
+}
+/** The same of what stands at `at` in a sentence. */
+export const isBetweenAt = (sentence: string, at: number, was: WrittenValue, now: WrittenValue): boolean => valuesIn(sentence).some((v) => v.from === at && liesBetween(v, was, now));
+/** Every place of a text with a value between the old and the new one: the examples that somebody chose beside the limit. */
+export function placesBetween(pieces: readonly TextPiece[], was: WrittenValue, now: WrittenValue): Array<Place & { value: WrittenValue }> {
+  const markOf = marker();
+  return pieces.flatMap((piece) =>
+    valuesOf(piece.text).flatMap((v) => {
+      if (!liesBetween(v, was, now)) return [];
+      const place = placeIn(piece, v.from, v.to);
+      // what an invoice of 9,000 euros needs stands in the next cell
+      return [{ ...place, ...(piece.others ? { sentence: `${place.sentence}; ${piece.others}` } : {}), mark: markOf(piece, v.from, v.to), value: v }];
+    }),
+  );
+}
+/**
+ * What such an example says once the limit is another one: as far from the new limit as it was from the old one, so that what the sentence says about
+ * it stays true. With 5,000 that are 10,000 now, 6,000 becomes 12,000. As round as it was; null where no such number is on that side.
+ */
+export function exampleSays({ value, piece }: Pick<ValuePlace, 'value' | 'piece'>, was: WrittenValue, now: WrittenValue, language: ValueLanguage | null = null): { text: string; grammar: boolean } | null {
+  if (was.amount <= 0 || now.amount <= 0) return null;
+  const isAbove = value.amount > was.amount;
+  const count = countOf(value);
+  const moved = Number(((value.amount * now.amount) / was.amount / value.times).toPrecision(9));
+  const least = Number.isInteger(count) ? 1 : 0.01;
+  const step = Math.max(least, 10 ** (Math.floor(Math.log10(moved)) - Math.max(1, signsOf(count) - 1)));
+  const rounded = (to: number) => Number(((isAbove ? Math.ceil : Math.floor)(Number((moved / to).toPrecision(9))) * to).toPrecision(12));
+  const round = signsOf(moved) <= signsOf(count) + 1 ? rounded(least) : rounded(step);
+  const amount = Number((round * value.times).toPrecision(12));
+  if (round <= 0 || (isAbove ? amount <= now.amount : amount >= now.amount) || (value.unit === '%' && amount > 100)) return null;
+  return writtenAs(asWritten(value, piece), { ...now, amount }, was, language);
+}
+/** How many digits of a number say something: 2 of 7,500, and 1 of 6,000. */
+const signsOf = (n: number): number => String(Math.abs(n)).replace('.', '').replace(/^0+|0+$/g, '').length;
+
+/** In code, in data and alone in a cell a number has no signs between its digits, unless it has them already. */
+const asWritten = (value: WrittenValue, piece: TextPiece): WrittenValue =>
+  value.form.as === 'digits' && value.form.thousands === null && value.unit === '' && (value.alone || piece.kind === 'code') ? { ...value, form: { ...value.form, thousands: '' } } : value;
 /** What a place says once the value is another one; null when only a person can say it. */
 export function placeSays(place: Pick<ValuePlace, 'value' | 'fit' | 'by' | 'piece'>, was: WrittenValue, now: WrittenValue, language: ValueLanguage | null = null): { text: string; grammar: boolean } | null {
   const { fit, by } = place;
-  let { value } = place;
-  // in code, in data and alone in a cell a number has no signs between its digits, unless it has them already
-  if (value.form.as === 'digits' && value.form.thousands === null && value.unit === '' && (value.alone || place.piece.kind === 'code')) value = { ...value, form: { ...value.form, thousands: '' } };
+  const value = asWritten(place.value, place.piece);
   if (fit === 'near') {
     // one day below 14 days is one day below 21, and so it is below three weeks
     const edge: WrittenValue = { ...now, amount: Number((now.amount + (now.unit === was.unit ? by : 0)).toPrecision(12)) };
@@ -346,6 +393,26 @@ export function refsOf(markdown: string, kind: string): (line: number) => string
 
 // ── what changed ────────────────────────────────────────────────────────────
 
+/** Between two answers ("3 or 4") and between the ends of a range, where both count what stands behind the second one. */
+const BETWEEN = /^\s*(?:or|oder|ou|vs\.?|and|to|und|bis|et|à|[-–—/])\s*$/iu;
+
+/**
+ * Whether a sentence has the new value beside the old one: "Should a member hold at most 3 or 4 tools?", "between 5,000 and 10,000 euros",
+ * "has 3 open loans and gets a fourth, 4 open loans in all". With the new one in place of the old it would say one thing twice, so the rest of
+ * the sentence changes too, and a person has to read it.
+ */
+export function namesBoth(sentence: string, was: Pick<WrittenValue, 'amount' | 'unit'>, now: Pick<WrittenValue, 'amount' | 'unit'>): boolean {
+  const values = valuesOf(sentence);
+  const of = (one: Pick<WrittenValue, 'amount' | 'unit'>) => values.filter((v) => v.amount === one.amount && (v.unit === one.unit || (v.unit === '' && v.counted.length === 0)));
+  return of(was).some((old) =>
+    of(now).some((other) => {
+      if (was.unit !== '' || shares(old.counted, other.counted)) return true;
+      const [first, second] = old.from < other.from ? [old, other] : [other, old];
+      return BETWEEN.test(sentence.slice(first.to, second.from));
+    }),
+  );
+}
+
 export interface ValueSwap {
   was: WrittenValue;
   /** Null when no value took its place. */
@@ -358,11 +425,15 @@ export function swappedValues(was: string, now: string): ValueSwap[] {
   const values = (text: string) => valuesOf(text).filter((v) => !(v.form.as === 'words' && v.amount === v.times && v.unit !== '' && /^(?:ein|un)/i.test(v.written)));
   const [before, after] = [values(was), values(now)];
   const left = [...after];
-  const gone = before.filter((v) => {
-    const i = left.findIndex((a) => valueKey(a) === valueKey(v));
-    if (i !== -1) left.splice(i, 1);
-    return i === -1;
-  });
+  let gone = before;
+  // "4 open loans" and "4 tools" in one sentence: the one that stays is the one that still counts the same
+  for (const stays of [(a: WrittenValue, b: WrittenValue) => a.counted.join(' ') === b.counted.join(' '), (a: WrittenValue, b: WrittenValue) => shares(a.counted, b.counted), () => true]) {
+    gone = gone.filter((v) => {
+      const i = left.findIndex((a) => valueKey(a) === valueKey(v) && stays(v, a));
+      if (i !== -1) left.splice(i, 1);
+      return i === -1;
+    });
+  }
   const pairs: ValueSwap[] = [];
   const kindOf = (v: WrittenValue) => (isMoney(v.unit) ? 'money' : v.unit === 'workdays' || v.unit === 'months' ? 's' : v.unit === 'day' ? 'date' : v.unit);
   for (const same of [(a: WrittenValue, b: WrittenValue) => a.unit === b.unit && (a.unit !== '' || a.counted.length === 0 || shares(a.counted, b.counted)), (a: WrittenValue, b: WrittenValue) => kindOf(a) === kindOf(b)]) {
@@ -374,8 +445,11 @@ export function swappedValues(was: string, now: string): ValueSwap[] {
   }
   for (const v of gone) if (!pairs.some((p) => p.was === v)) pairs.push({ was: v, now: null });
   pairs.sort((a, b) => a.was.from - b.was.from);
+  // "has 4 open loans … not more than 4 tools": one number under two names, and both are looked for
+  const countedWith = (v: WrittenValue): string[] => [...new Set([...v.counted, ...before.filter((b) => valueKey(b) === valueKey(v)).flatMap((b) => b.counted)])];
   // "4,999.99" follows "5,000": it is the edge of the same limit
-  return pairs.filter((p) => !pairs.some((of) => of !== p && of.now && p.now && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && Math.abs(of.was.amount) >= 100 && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))));
+  return pairs.filter((p) => !pairs.some((of) => of !== p && of.now && p.now && (p.was.unit === of.was.unit || p.was.unit === '') && (p.now.unit === of.now.unit || p.now.unit === '') && Math.abs(of.was.amount) >= 100 && isEdge(p.was.amount - of.was.amount, of.was) && Number((p.was.amount - of.was.amount).toPrecision(9)) === Number((p.now.amount - of.now.amount).toPrecision(9))))
+    .map((p) => (p.was.unit === '' ? { ...p, was: { ...p.was, counted: countedWith(p.was) } } : p));
 }
 /** Of two values one step apart the round one is the limit. */
 const isEdge = (by: number, of: WrittenValue): boolean => by !== 0 && edgeOf(of, true).includes(Math.abs(Number(by.toPrecision(9)))) && roundness(of.amount) > roundness(of.amount + by);

@@ -509,6 +509,8 @@ export class ThreadsService {
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
+          followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),
+          notifyFromApp: (workspaceId, projectId, threadId, text) => this.runner.tellFromApp(workspaceId, projectId, threadId, text),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,
         },
@@ -1155,13 +1157,24 @@ export class ThreadsService {
    * this work. Undefined for any other chat.
    */
   outsideOf(workspaceId: string, sessionId: string): string | undefined {
+    return this.fromAskers(workspaceId, sessionId, thread => thread.outside?.id)
+  }
+
+  /** AUT-2: the platform's id of the start that this chat's run of a task came from, or the run whose thread asked for this work. */
+  startOf(workspaceId: string, sessionId: string): string | undefined {
+    return this.fromAskers(workspaceId, sessionId, thread => thread.scheduled?.start?.id)
+  }
+
+  /** The first answer of a chat's thread, of the one that asked for it, and so on. */
+  private fromAskers(workspaceId: string, sessionId: string, of: (thread: ThreadRecord) => string | undefined): string | undefined {
     const chat = this.threadOfSession(workspaceId, sessionId)
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!chat || !root) return undefined
     const { threads } = readThreadsIndex(root, chat.slug)
     const seen = new Set<string>()
     for (let thread: ThreadRecord | undefined = chat.thread; thread && !seen.has(thread.id);) {
-      if (thread.outside) return thread.outside.id
+      const found = of(thread)
+      if (found) return found
       seen.add(thread.id)
       const asker: string | undefined = thread.askedBy?.threadId
       thread = threads.find(one => one.id === asker)
@@ -2444,8 +2457,12 @@ export class ThreadsService {
     for (const id of projectIds) this.farThreads?.projectChanged(id)
   }
 
+  /** CLI-8: called at each change of a thread. */
+  readonly changeListeners = new Set<() => void>()
+
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
+    for (const listener of this.changeListeners) listener()
     this.runner.followRunSteps(workspaceId, projectId)
     this.host.guest?.changed()
     this.farThreads?.projectChanged(projectId)

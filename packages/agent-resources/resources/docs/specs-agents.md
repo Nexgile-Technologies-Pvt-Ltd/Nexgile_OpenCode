@@ -4,7 +4,8 @@ This page is for Nexgile Specs. It says where you talk with the project's agent,
 what it costs, and why everything it writes waits for a person.
 
 **Screens on this page:** **Ask the agent** and the tab **Agent**, the group **Agent** in a document's **More actions**, the
-page **All conversations**, **Agents at work** on the project's **Home**, and the pages **Automations** and **Skills**.
+page **All conversations**, **Write down what the product does**, **Agents at work** on the project's **Home**, and the pages
+**Automations** and **Skills**.
 
 ## Before you start
 
@@ -77,6 +78,26 @@ costs and **Cancel job**.
 
 **To see whether a work item is done already:** on the page **Work**, **More actions** > **Check against code** lets the agent compare the open items
 with the code. It proposes, and you accept or reject.
+
+## The whole product in one go
+
+**Write down what the product does** (**All tools**, or the project's **Home**) lets the agent read the code, the files in **Knowledge**, the
+pages about the product and what you answered it, and write the page of every feature. Editors and above start it. When it
+shows you one tree of all features first, it goes like this:
+
+1. **Change the tree** until it is right: in your own words, or by hand from the menu of a feature. Nothing is written yet.
+2. Press **Approve and write everything**. Several helpers write at the same time. You can close the page: you get a message.
+3. **Take over** the pages: read them, and accept them one by one or all at once. Only then are they in the project.
+
+**You changed your mind after the approval:** the approved tree stays as it is, and the helpers do not read your chat. Do this:
+
+| What is different now | What to do |
+|---|---|
+| Something in one feature | Let the run go on. Take the page over, then change it, or ask the agent for the change: it suggests the new text at each place |
+| A feature is missing | Let the run go on. Ask the agent for a page of that feature afterwards |
+| One feature is no longer wanted | Press **Stop** at the part of the run that writes it, or do not accept its page |
+| The tree as a whole is wrong | **Stop the run**. The pages that are finished can still be taken over. A new run begins with a new tree |
+| You need time to think | **Pause**. Nothing new is written until you press **Continue** |
 
 ## What the agents do now
 

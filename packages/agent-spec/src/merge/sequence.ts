@@ -85,6 +85,8 @@ export interface SequenceConflict {
 export type JoinedSequence = { pieces: string[] } | { conflicts: SequenceConflict[] }
 /** Whose words stand where two changes do not go together, for a person who will decide. Without a side nothing is joined then. */
 export type Side = 'theirs' | 'mine'
+/** Beside the two sides: what was there before both. That is for versions that are joined to find what two others have in common. */
+export type Words = Side | 'base'
 
 /**
  * Both changes in one list. Two changes that touch the same piece are a conflict, unless both made the same of it. When both put
@@ -92,10 +94,10 @@ export type Side = 'theirs' | 'mine'
  *
  * `isCode`: a line of a program belongs to the one beside it. So two changes with no line between them are a conflict, too.
  */
-export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Side | ((conflict: SequenceConflict) => Side | undefined), isCode = false): JoinedSequence {
+export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Words | ((conflict: SequenceConflict) => Words | undefined), isCode = false): JoinedSequence {
   const theirParts = replacedParts(base, theirs)
   const myParts = replacedParts(base, mine)
-  const sideOf = (conflict: SequenceConflict): Side | undefined => (typeof prefer === 'function' ? prefer(conflict) : prefer)
+  const sideOf = (conflict: SequenceConflict): Words | undefined => (typeof prefer === 'function' ? prefer(conflict) : prefer)
   if (!theirParts || !myParts) {
     const all = { base: [...base], theirs: [...theirs], mine: [...mine] }
     const side = sideOf(all)

@@ -88,6 +88,13 @@
   .in-depth-cells, .in-depth-cells[data-changed] { display: flex; justify-content: flex-end; gap: .375rem; }
   .in-depth-cells > .in-depth-work, .in-depth-sentence, .in-depth-letters { display: none; }
 }
+/* The smallest phone, and a window at 400 %: beside the depth a name would break after every few letters, so the depth stands below it */
+@container (max-width: 20rem) {
+  .in-depth-row { flex-wrap: wrap; row-gap: 0; padding-bottom: .375rem; }
+  /* its words begin where those of the name do */
+  .in-depth-cells, .in-depth-cells[data-changed] { order: 1; flex: 0 0 100%; justify-content: flex-start; padding-inline-start: 1.8125rem; }
+  .in-depth-flags:empty { display: none; }
+}
 
 /* Details: what a fact is beside what it says, one above the other where there is no room. */
 .in-depth-about {

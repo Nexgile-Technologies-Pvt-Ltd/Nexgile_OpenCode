@@ -103,6 +103,7 @@ const WORDS: Partial<Record<StopKind, [one: string, more: string]>> = {
   looserRules: ['rule becomes looser without it, so a second administrator has to agree', 'rules become looser without it, so a second administrator has to agree'],
   memoryServices: ['memory service is set up', 'memory services are set up'],
   modelConnections: ['connection to a model is set up', 'connections to models are set up'],
+  outsidePlaces: ['place outside of this network is connected', 'places outside of this network are connected'],
   pageServices: ['service that reads pages is connected', 'services that read pages are connected'],
   parts: ['other part stands on it', 'other parts stand on it'],
   releases: ['package uses it', 'packages use it'],

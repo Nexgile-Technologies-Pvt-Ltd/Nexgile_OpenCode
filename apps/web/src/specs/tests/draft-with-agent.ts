@@ -4,8 +4,8 @@
  *
  * - **Draft test cases** in the toolbar of a spec's requirements (or bugfix) document: the drawer's chip is already that
  *   document (the editor names it), so the question carries the spec as its context.
- * - **Draft from requirements** on the Test cases list: the person picks a spec, and its requirements document goes
- *   with the question as a reference (AGT-4's chip), while the references' switch is on.
+ * - **Draft from requirements** on the Test cases list: the person picks a spec, or a feature in full depth (WLK-6), and its
+ *   requirements document or page goes with the question as a reference (AGT-4's chip), while the references' switch is on.
  * - RUL-8: **Draft test cases** in the toolbar of a feature document, for its rules and their limits, while
  *   `specs.rule_tests` is on too.
  *
@@ -43,6 +43,9 @@ export const CRITERIA_KINDS: readonly SpecDocumentKind[] = ['requirements', 'bug
 
 /** RUL-8: the request for the rules of a feature document. */
 export const FEATURE_REQUEST_KEY = 'specs.tests.draft.featureRequest'
+
+/** The same for the page of a feature in full depth, whose requirements have criteria (`{{feature}}`: its title). */
+export const FEATURE_PAGE_REQUEST_KEY = 'specs.tests.draft.featurePageRequest'
 
 /** The four switches are on in the organisation (off only when the platform said so). */
 export function draftFlagsOn(orgId: string, isOn: (orgId: string, key: (typeof DRAFT_FLAGS)[number]) => boolean = (o, k) => flagsStore.isOn(o, k)): boolean {
@@ -105,6 +108,12 @@ export function draftSkillOf(skills: readonly ChatSkill[], source: string = DRAF
 export function criteriaReference(spec: DraftSpec, document: { id: string; title: string }): DraftReference {
   const ref = { kind: 'document' as const, id: document.id }
   return { key: referenceKey(ref), ref, kind: 'document', label: documentLabel({ title: document.title, specTitle: spec.title }) }
+}
+
+/** The page of a feature as a chip of the box. */
+export function featureReference(feature: { id: string; title: string }): DraftReference {
+  const ref = { kind: 'document' as const, id: feature.id }
+  return { key: referenceKey(ref), ref, kind: 'document', label: documentLabel({ title: feature.title, specTitle: null }) }
 }
 
 /** Which documents of a spec cases are drafted from (requirements first), or null when it has none. */

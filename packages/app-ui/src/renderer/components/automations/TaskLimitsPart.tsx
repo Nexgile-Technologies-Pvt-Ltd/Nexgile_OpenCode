@@ -27,8 +27,8 @@ export interface TaskLimitsPartProps {
   workspaceId: string
   taskId: string
   limits: TaskLimitsState
-  /** Messages that the platform skipped by itself since the task began, those that wait there, and whether it has an address. */
-  outside?: { skipped: number; waiting: number; hasAddress: boolean } | null
+  /** Messages that the platform skipped by itself since the task began, those that wait there, and whether anything there can start it. */
+  outside?: { skipped: number; waiting: number; canStart: boolean } | null
 }
 
 /** Above the page of a task that is off: that it did that itself, and why. */
@@ -77,8 +77,8 @@ export function Problem({ children, ...rest }: { children: ReactNode; id?: strin
 
 function Limits({ workspaceId, taskId, limits: state, outside = null, view: said }: TaskLimitsPartProps & { view: TaskLimitsView }) {
   const { t, i18n } = useTranslation()
-  // it got its address just now: the workspace hears of it with the first message, and has the stricter standards from then on
-  const view = useMemo(() => (outside?.hasAddress && !said.chosen && said.outside ? { ...said, limits: said.outside } : said), [said, outside?.hasAddress])
+  // it got its address or a trigger just now: the workspace hears of it with the first message, and has the stricter standards from then on
+  const view = useMemo(() => (outside?.canStart && !said.chosen && said.outside ? { ...said, limits: said.outside } : said), [said, outside?.canStart])
   const { limits } = view
   const mayChange = useRoleAllows(RPC_CHANNELS.automations.SET_LIMITS)
   const mayRaise = useRoleAllows(RPC_CHANNELS.automations.RAISE_LIMITS)

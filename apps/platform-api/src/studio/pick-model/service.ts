@@ -15,6 +15,7 @@ import { piModelPricing } from '@nexgile/shared/config/models-pi'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg } from '../../notifications/email-data.ts'
+import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, type ProjectRow } from '../projects/store.ts'
 import { lastReport } from '../releases/store.ts'
@@ -259,6 +260,9 @@ export async function stopTrying(env: ModelChoiceEnv, tx: OrgTx, by: StudioActor
 
 /** The role and its reserve go into the draft as a new version. A release needs its approval as before. */
 export async function takeModel(env: ModelChoiceEnv, tx: OrgTx, by: StudioActor, projectId: string, agent: string, { role, reserve, ...at }: StudioModelTake): Promise<StudioSaved> {
+  // before anything is read or tried: whoever may not change it now hears who locked it
+  await openProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   const look = await toChange(env, tx, projectId, agent, at)
   await fitting(env, tx, look, reserve === null ? [role] : [role, reserve])
   const changed = await runTests({ task: 'model_into', files: look.files, agent, take: { role, reserve } })

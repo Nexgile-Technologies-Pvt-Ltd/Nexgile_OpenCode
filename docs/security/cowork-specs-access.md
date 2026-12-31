@@ -10,6 +10,9 @@ A repository belongs to one or more projects of Specs. A Cowork workspace with t
 read the items, documents and designs that **the person of the session** can open, and change what that person may change. Nobody sets
 anything up, and nobody copies a token.
 
+The workspace of a person's own chats, which Cowork makes and which cannot be shared, has no repository to go by. While none of its repositories
+is connected to a project that the person can open, it knows the projects that its owner can open. Nobody else gets anything there.
+
 | Question | Answer |
 | --- | --- |
 | Whose rights | The person's, asked again at every call. Never the workspace's and never its owner's |
@@ -24,7 +27,8 @@ anything up, and nobody copies a token.
    The workspace and the organisation come from the credential, never from the request.
 2. platform-api checks that the person is on the workspace's access list and is there: its owner, connected to it in the last 24 hours, or with a
    cloud run in it that runs or ended in the last 24 hours. Then it looks for projects that one of the workspace's repositories is connected
-   to and that this person can open.
+   to and that this person can open. In the workspace of the person's own chats without such a repository it takes those that the person can open.
+   Which projects are named decides what the agent is told, not what it may do: that is the person's role in each project, at every call.
 3. Without such a project the answer is `none`. It is the same answer for a workspace without a project, for a person who cannot open the
    project and for one who is not in the workspace, so that nobody learns of a project here.
 4. For a call, it makes an access token of the first-party client `nexgile-cowork`: for `/mcp` only, bound to the organisation and the workspace.

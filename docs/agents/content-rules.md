@@ -30,6 +30,7 @@ From then on every connected Runtime hears of it, and the page says for each one
 what of the version it cannot hold. The signed file of each version can be taken there, for a Runtime without a connection.
 
 - **Checks by a model** have a [page of their own](checks-by-a-model.md#in-studio), with the way there on the page. What somebody chooses on it goes into the same draft.
+- **Each kind of personal data** has a switch, an example and a text to try on the page [**Personal data that is found**](personal-data.md#in-studio), with the way there on the card **Personal data**.
 - **Back to an older version** is a new version with the old content, and somebody approves it like every other one.
 - **A secret list.** The words of a list that is marked as secret are for those who may write or approve the rules. Everybody else sees its name and how long
   it is, and so does a [program](studio-for-programs.md) with the token of an Owner. In the database of Studio the rules lie encrypted with the key of the
@@ -110,6 +111,8 @@ place that says what each of them does.
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
 | `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. A deployment has the name that somebody gave it: where the settings say which model it is (`knownAs`), both names have to be allowed. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves. `notFrom` and `notIn`: [makers and places that get no text](#makers-and-places-that-get-no-text) |
 | `memory` | `services`: the [memory services](memory.md#a-memory-service-of-another-company) that may keep what agents remember, by their ids: `mem0`, `agentcore`, `azurefoundry`, `vertex`, `supermemory`, `own` for [one of the company itself](own-memory-service.md), and `mcp` for [the tools of an MCP server](memory.md#the-tools-of-an-mcp-server). An empty list: none, and it stays in the database of the Runtime. Without this part each area decides |
+| `outside` | `places`: the [companies in whose accounts](outside-places.md) code and browsers of agents may run: `e2b` for code, `browserbase` for browsers. An empty list: none, and everything runs in the own network. Without this part each area decides |
+| `clouds` | `services`: the [services of clouds](cloud-checks.md) that may get texts to check them, by their kind, such as `azure-ai-language`, or by their id in the settings file. An empty list: none, and no text leaves the network for a check. Without this part each area decides |
 
 **What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
 `content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
@@ -143,8 +146,10 @@ takes the strictest of them for each kind and each place, every time it looks at
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
 | Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
+| Services of clouds that check | those of both, without the ones that `clouds` does not name. When `checks` of the same version asks for one of these, no text goes there, and the page says that this part does not hold |
 | Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
 | Memory services | those that both allow: `memory.services` of the settings file, and the list of the organization. Nobody can connect another one. Where an area uses one that a new version does not name, no text goes there from the moment on in which the version holds, and no agent reads there. What stands there is deleted when somebody presses **Bring it back** |
+| Places outside | those that both allow: `outside.places` of the settings file, and the list of the organization. What a new version does not name is used no more from the moment on in which the version holds. A program that is at work there comes to its end |
 
 There is no way around it: the settings file, the page of an area and a package are all below. The page "Overview" of the Console says beside
 each line whether it comes from the organization, what the area lets stay readable in vain, and below that what each package adds. Another list of models with one that is not

@@ -6,6 +6,7 @@ import { casedRequirementsOf } from './cased-requirements.ts';
 import { EARS_LANGUAGES } from './ears-languages.ts';
 import { isItalicNote } from './feature-rules.ts';
 import { featurePageSectionOf, isOptionalSection, unwrittenSections } from './feature-template.ts';
+import type { FeaturePageSection } from './starter-texts.ts';
 
 interface Piece {
   /** 0 for what stands before the first heading. */
@@ -97,6 +98,57 @@ function joinText(before: string, more: string): string {
   return !before || more.includes(before) ? more : `${before}\n\n${more}`;
 }
 
+const LIST_LINE = /^(?:[-*+]|\d{1,4}[.)])\s+\S/;
+/** The entries of a text that is nothing but a list, each with the lines that go on under it; null for any other text. */
+function entriesOf(body: string): string[] | null {
+  const entries: string[] = [];
+  for (const line of body.split('\n')) {
+    if (LIST_LINE.test(line)) entries.push(line);
+    else if (line.trim() === '') continue;
+    else if (entries.length > 0 && /^\s/.test(line)) entries[entries.length - 1] += `\n${line}`;
+    else return null;
+  }
+  return entries.length > 0 ? entries : null;
+}
+const plainEntry = (entry: string) => entry.replace(LIST_LINE, (mark) => mark.slice(-1)).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** `- **Loan**: a tool …`: the word that an entry explains. */
+const termOf = (entry: string) => /^(?:[-*+]|\d{1,4}[.)])\s+(?:\*\*|__)(.+?)(?:\*\*|__)/.exec(entry)?.[1]?.replace(/[\s:]+$/, '').toLowerCase() ?? null;
+
+/** Two lists: an entry that is there already is not written twice, and a word that is explained again has its new explanation. */
+function joinLists(before: readonly string[], more: readonly string[]): string {
+  const out = [...before];
+  for (const entry of more) {
+    if (out.some((e) => plainEntry(e) === plainEntry(entry))) continue;
+    const term = termOf(entry);
+    const at = term === null ? -1 : out.findIndex((e) => termOf(e) === term);
+    if (at >= 0) out[at] = entry;
+    else out.push(entry);
+  }
+  return out.join('\n');
+}
+
+/** What a text says, cut where a clause ends: two texts with one of these in common say the same thing twice. */
+const clausesOf = (body: string) => body.split(/[.;!?\n]+(?=\s|$)/).map((clause) => titleKeyOf(clause.replace(/^\s*[-*+]\s+/, ''))).filter((clause) => clause.split(' ').length > 2);
+/** The sections of a page that are one statement about all of it. */
+const IS_ONE_STATEMENT: readonly FeaturePageSection[] = ['overview', 'outside'];
+
+/**
+ * What stands under a heading that comes again. A model that goes on with a page often writes its overview and what is not part of it anew, for the
+ * page as it is by then: the old words beside the new ones would say that the page leaves out what it asks for a line above.
+ */
+function joinBody(before: string, more: string, title: string, isWholeAgain: boolean): string {
+  if (!more || isGuidance(more)) return before || more;
+  if (isWholeAgain) return more;
+  if (before.includes(more)) return before;
+  const section = featurePageSectionOf(title);
+  const lists = [entriesOf(before), entriesOf(more)];
+  if (section !== null && IS_ONE_STATEMENT.includes(section) && !(lists[0] && lists[1])) {
+    const there = new Set(clausesOf(before));
+    if (clausesOf(more).some((clause) => there.has(clause))) return more;
+  }
+  return lists[0] && lists[1] ? joinLists(lists[0], lists[1]) : joinText(before, more);
+}
+
 /** The last part in `under` that is a requirement, with the one that holds it. */
 function lastRequirement(under: Part): { holder: Part; at: number } | null {
   for (let at = under.parts.length - 1; at >= 0; at--) {
@@ -126,7 +178,7 @@ function putUnder(under: Part, part: Part): void {
   under.parts.push(part);
 }
 
-function joinParts(page: Part, holder: Part, added: readonly Part[], kind: string): void {
+function joinParts(page: Part, holder: Part, added: readonly Part[], kind: string, isWholeAgain: boolean): void {
   for (const part of added) {
     // a feature's page has the headings of its project's template by now, whichever words the piece has for them
     const section = kind === 'feature' && part.level === 2 ? featurePageSectionOf(part.title) : null;
@@ -139,8 +191,8 @@ function joinParts(page: Part, holder: Part, added: readonly Part[], kind: strin
         if (part.body || part.parts.length > 0) there.holder.parts[there.at] = part;
         continue;
       }
-      is.body = joinText(is.body, part.body);
-      joinParts(page, is, part.parts, kind);
+      is.body = joinBody(is.body, part.body, is.title, isWholeAgain);
+      joinParts(page, is, part.parts, kind, isWholeAgain);
       continue;
     }
     if (holder === page && isRequirement(part)) {
@@ -163,6 +215,21 @@ function joinParts(page: Part, holder: Part, added: readonly Part[], kind: strin
   }
 }
 
+const allParts = (part: Part): Part[] => part.parts.flatMap((p) => [p, ...allParts(p)]);
+/** Whether the piece has all requirements of the page again, and every section in which somebody wrote: it is the whole page, not only the next piece. */
+function hasAllOf(page: Part, piece: Part): boolean {
+  const [there, again] = [allParts(page), allParts(piece)];
+  const requirements = there.filter(isRequirement);
+  const written = there.filter((p) => p.level === 2 && !isRequirement(p) && ((p.body !== '' && !isGuidance(p.body)) || p.parts.length > 0));
+  const isSame = (a: Part, b: Part) => {
+    const section = featurePageSectionOf(a.title);
+    return isRequirement(a) === isRequirement(b) && (sameTitle(a.title, b.title) || (!isRequirement(a) && section !== null && section === featurePageSectionOf(b.title)));
+  };
+  return requirements.length > 0 && [...requirements, ...written].every((part) => again.some((other) => isSame(part, other) && (other.body !== '' || other.parts.length > 0)));
+}
+/** Whether a piece that goes on with a page is all of the page again: what it says about the page then holds for all of it. */
+export const isWholePageAgain = (before: string, piece: string): boolean => hasAllOf(treeOf(before), treeOf(piece));
+
 /**
  * `before` with `piece` after it. A heading of the piece that the page has already is not written twice: what stands under it goes under the one
  * that is there. A requirement goes after the last one, and takes the place of one with its title. So a piece that comes a second time changes
@@ -177,7 +244,7 @@ export function joinPieces(before: string, piece: string, kind = ''): string {
     while (last.parts.length > 0) last = last.parts[last.parts.length - 1]!;
     if (!flat(page).some((text) => text.includes(added.body))) last.body = joinText(last.body, added.body);
   }
-  joinParts(page, page, added.parts, kind);
+  joinParts(page, page, added.parts, kind, hasAllOf(page, added));
   return `${flat(page).join('\n\n')}\n`;
 }
 

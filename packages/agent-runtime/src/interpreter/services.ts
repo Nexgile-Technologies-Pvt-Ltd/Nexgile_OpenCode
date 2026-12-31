@@ -6,6 +6,7 @@ import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimi
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
+import type { ProtectedFiles, ProtectKeys } from '../protect/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
@@ -402,6 +403,10 @@ export interface InterpreterServices {
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */
   writtenFiles?: WrittenFiles
+  /** The files that a step `protect` encrypts, opens or signs. Left out: it works with values alone. */
+  protectedFiles?: ProtectedFiles
+  /** The keys of the area for such a step. Left out: it fails here. */
+  protectKeys?: ProtectKeys
   /** The models that make pictures for agents. Left out: no agent has a tool for it. */
   pictureModels?: PictureModels
   /** The same files as pictures, for a model that can see. */

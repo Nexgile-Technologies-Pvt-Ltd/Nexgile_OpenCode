@@ -1058,7 +1058,33 @@ export function createSlack(around: Around): AppService {
     return { status: 200, headers: { 'content-type': file.type, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}` }, body: file.bytes }
   }
 
+  /**
+   * An incoming webhook: an address that writes into one channel, whoever calls it. https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks
+   * Every channel with a name has one here: its last part is the channel's name with `-made-up`.
+   */
+  const webhookOf = (name: string) => `/services/${TEAM.id}/${BOT.bot}/${name}-made-up`
+  function incoming(call: AppCall): Answer {
+    const name = /^\/services\/[A-Z0-9]+\/[A-Z0-9]+\/(.+)-made-up$/.exec(call.path)?.[1]
+    if (!name || call.path !== webhookOf(name)) return { status: 404, body: 'no_service' }
+    if (call.method !== 'POST') return { status: 405, body: 'Method Not Allowed' }
+    const channel = [...channels.values()].find((c) => c.name === name)
+    if (!channel) return { status: 404, body: 'channel_not_found' }
+    if (channel.archived) return { status: 410, body: 'channel_is_archived' }
+    const body = jsonOf(call.body)
+    if (!isRecord(body)) return { status: 400, body: 'invalid_payload' }
+    try {
+      const { text, blocks } = content(body, false)
+      if (text === '' && blocks === null) return { status: 400, body: 'no_text' }
+      add(channel, { user: BOT.user, bot: true, text, blocks })
+      return { status: 200, headers: { 'content-type': 'text/html' }, body: 'ok' }
+    } catch (error) {
+      if (!(error instanceof No)) throw error
+      return { status: 400, body: error.error }
+    }
+  }
+
   function answered(call: AppCall): Answer {
+    if (call.path.startsWith('/services/')) return incoming(call)
     const found = answerUrls.get(call.path)
     if (!found) return { status: 404, body: { ok: false, error: 'invalid_url' } }
     if (call.method !== 'POST') return { status: 405, body: 'Method Not Allowed' }
@@ -1397,7 +1423,7 @@ export function createSlack(around: Around): AppService {
       files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, by: f.by, shared: f.shared, ...(f.deleted && { deleted: true }), ...(f.bytes && f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })),
       homes: Object.fromEntries([...homes].map(([user, home]) => [user, home.view])), opened, statuses: Object.fromEntries(statuses), problems, rights_used: [...used].sort(),
     }),
-    signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, other_workspace: PARTNER, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(PEOPLE.map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])) }),
+    signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, other_workspace: PARTNER, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(PEOPLE.map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])), webhooks: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, `https://hooks.slack.com${webhookOf(c.name)}`])) }),
     guide: {
       follows: ['https://docs.slack.dev/apis/events-api/', 'https://docs.slack.dev/apis/slack-connect', 'https://docs.slack.dev/authentication/verifying-requests-from-slack', 'https://docs.slack.dev/apis/web-api/rate-limits', `${API}/chat.postMessage`, `${API}/chat.update`, `${API}/chat.startStream`, `${API}/conversations.replies`, `${API}/files.getUploadURLExternal`, `${API}/files.completeUploadExternal`, `${API}/views.publish`, `${API}/oauth.v2.access`, `${API}/oauth.v2.user.access`, `${API}/assistant.search.context`, 'https://docs.slack.dev/messaging/message-metadata', 'https://docs.slack.dev/authentication/using-token-rotation', 'https://docs.slack.dev/interactivity/handling-user-interaction', 'https://docs.slack.dev/interactivity/implementing-slash-commands', 'https://docs.slack.dev/apis/events-api/using-socket-mode', 'https://docs.slack.dev/reference/block-kit/blocks'],
       read: '2026-12-28',
@@ -1418,6 +1444,7 @@ export function createSlack(around: Around): AppService {
         { what: 'An address for events that does not give the challenge back', answer: 'the address is not taken', document: 'https://docs.slack.dev/reference/events/url_verification' },
         { what: 'A file of an app with a longer name, an unknown right, or an event without its right', answer: 'no app is made, and the page names the field', document: 'https://docs.slack.dev/reference/app-manifest' },
         { what: 'An installation that leads back to another address than the ones of the app', answer: 'bad_redirect_uri', document: 'https://docs.slack.dev/authentication/installing-with-oauth' },
+        { what: 'An incoming webhook that nobody made, or of an archived channel', answer: '404 no_service, 410 channel_is_archived, as plain text', document: 'https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks' },
         { what: 'A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time', answer: 'expired_trigger_id, exchanged_trigger_id; expired_url, used_url', document: 'https://docs.slack.dev/interactivity/handling-user-interaction' },
       ],
     },

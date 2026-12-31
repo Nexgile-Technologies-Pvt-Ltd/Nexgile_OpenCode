@@ -76,7 +76,7 @@ const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind =
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
 const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'
 /** Steps whose good end says nothing, because another event has told already how it went. */
-const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file'])
+const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file', 'protect'])
 
 /** Whether an event belongs to the first depth. */
 function isTold(event: RunEvent, index: RunIndex): boolean {
@@ -89,6 +89,10 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
       return index.isOtherModel(event)
     // it stands beside the call, where somebody looks for it
     case 'model.thought':
+      return false
+    // how the lists for the model were written is for whoever looks at what it costs
+    case 'lists.sent':
+    case 'lists.read':
       return false
     // that an answer had to be written twice changes nothing for whoever reads the story
     case 'model.level':

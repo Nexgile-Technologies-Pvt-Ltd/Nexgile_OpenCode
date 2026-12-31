@@ -72,7 +72,7 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
 }
 
 const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { value_elsewhere: 'read', untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', work_behind: 'read', ready: 'ask_approval' }
-const RUN_ACTIONS: Readonly<Record<LongRunNeed, ProjectWaitAction>> = { tree: 'decide', go_on: 'go_on', pages: 'read' }
+const RUN_ACTIONS: Readonly<Record<LongRunNeed, ProjectWaitAction>> = { tree: 'decide', go_on: 'go_on', pages: 'read', decisions: 'decide' }
 export const weighedRun = (needs: LongRunNeed): Said => ({ ...weighed('long_run'), action: RUN_ACTIONS[needs] })
 
 /** Finished items are a proposal; a reading that stands still is not finished. */

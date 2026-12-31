@@ -39,7 +39,7 @@ export function enoughFor({ usd }: Pick<Expected, 'usd'>, left: string, runs: nu
 }
 
 /** On as long as nobody has turned it: a judge of the daily sample that can be asked now. */
-export const isOnAtFirst = ({ isOfArea, problem }: Pick<JudgeToChoose, 'isOfArea' | 'problem'>): boolean => isOfArea && problem === null
+export const isOnAtFirst = ({ id, isOfArea, problem }: Pick<JudgeToChoose, 'id' | 'isOfArea' | 'problem'>, wanted: readonly string[] | null): boolean => problem === null && (wanted === null ? isOfArea : wanted.includes(id))
 
 export type GroupOfJudges = 'sample' | 'own' | 'fitting' | 'others'
 /** Where a judge stands in the list: those of the daily sample, those of the packages, the ready ones that fit, and all others. */

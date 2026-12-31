@@ -93,12 +93,14 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
   if (!useGap('qua', orgId) || report.beside === null || report.beside.length === 0) return null
   const { beside, comparedWith } = report
   const { outcome } = stateOf(report)
+  // the tests of a release that is at work already ran once more, and two columns with the same number would say nothing
+  const isAgain = comparedWith?.version === version
   const isHeld = outcome === 'broken'
   const worst = beside.flatMap(({ title, least, most, found }) => found.map((one) => ({ title, least, most, one }))).find(({ one }) => one.severity === 'critical')
   const head = 'px-2 py-1.5 text-end font-medium'
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3" data-beside={isHeld ? 'held' : 'fine'}>
-      <h3 id={id} className="text-title font-semibold wrap-anywhere">{comparedWith ? t('studio.releases.beside.title', { version, before: comparedWith.version }) : t('studio.releases.beside.titleFirst', { version })}</h3>
+      <h3 id={id} className="text-title font-semibold wrap-anywhere">{isAgain ? t('studio.releases.beside.titleAgain', { version }) : comparedWith ? t('studio.releases.beside.title', { version, before: comparedWith.version }) : t('studio.releases.beside.titleFirst', { version })}</h3>
       <div className={aside ? 'grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]' : 'min-w-0'}>
         <div className={PANEL}>
           <p className="flex min-w-0 flex-wrap items-center gap-2 font-semibold" data-beside-says={outcome}>{outcome !== 'held' && outcome !== undefined && <SeverityMark severity="critical" />}<span className="min-w-0 wrap-anywhere">{headline}</span></p>
@@ -113,8 +115,8 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
               <thead>
                 <tr className="border-b border-border text-secondary">
                   <th scope="col" className="py-1.5 pe-2 text-start font-medium">{t('studio.releases.report.judges.judge')}</th>
-                  {comparedWith && <th scope="col" className={head}>{comparedWith.version}</th>}
-                  <th scope="col" className={head}>{version}</th>
+                  {comparedWith && <th scope="col" className={head}>{isAgain ? t('studio.releases.beside.then') : comparedWith.version}</th>}
+                  <th scope="col" className={head}>{isAgain ? t('studio.releases.beside.now') : version}</th>
                   <th scope="col" className="py-1.5 ps-4 text-start font-medium">{t('studio.releases.beside.findings')}</th>
                 </tr>
               </thead>

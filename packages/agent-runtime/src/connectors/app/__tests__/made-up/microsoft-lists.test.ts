@@ -252,7 +252,8 @@ describe('changing', () => {
       expect({ where, item: output.item, all: items().map(({ id, changed_by }) => [id, changed_by]) }).toEqual({ where, item: '2', all: [['1', 'adam'], ['2', 'mia']] })
       made++
     })
-    expect(made).toBe(runs)
+    // each broken line, and the one change that was done and answered with a failure
+    expect(made).toBe(runs + 1)
     expect(runs).toBeGreaterThan(8)
   }, 60_000)
   test('a change and a deletion happen once', async () => {

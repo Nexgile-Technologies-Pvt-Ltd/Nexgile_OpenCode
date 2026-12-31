@@ -25,10 +25,9 @@ import { cut } from '../identity/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { BUDGETS_FLAG } from '../usage/budgets.ts'
 import { organizationRules, rulesHere } from './here.ts'
-import { answerFor, noteHeld } from './runner.ts'
+import { answerFor, noteHeld, runnersGetRules } from './runner.ts'
 import { createSet, deleteSet, giveSet, takeSet, updateSet, type RuleActor, type RuleSetsEnv } from './service.ts'
 import { findPlaces, getSet, listPlaces, listSets } from './store.ts'
-import { ruleSetsOn } from './switch.ts'
 
 type Routes = typeof ROUTES
 type Ids =
@@ -42,7 +41,7 @@ const MANAGE = { action: 'rules.manage', orgFrom: 'params.orgId' } as const
 
 const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
 
-function actorOf(ctx: RequestContext): RuleActor {
+export function ruleActorOf(ctx: RequestContext): RuleActor {
   const p = ctx.principal
   if (p.kind !== 'user' && p.kind !== 'api_token') throw new ApiError('unauthenticated')
   const isService = p.kind === 'api_token' && p.tokenKind === 'service'
@@ -75,7 +74,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       handle(ctx, { body }) {
         noStore(ctx)
-        return createSet(env, orgScope(ctx).tx, actorOf(ctx), body)
+        return createSet(env, orgScope(ctx).tx, ruleActorOf(ctx), body)
       },
     },
     'ruleSets.update': {
@@ -84,7 +83,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       handle(ctx, { params, body }) {
         noStore(ctx)
-        return updateSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, body)
+        return updateSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body)
       },
     },
     'ruleSets.delete': {
@@ -92,7 +91,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       rateLimit: WRITES,
       audit: OWN_AUDIT,
       async handle(ctx, { params, query }) {
-        await deleteSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, { expectedVersion: query.expectedVersion, evenInUse: query.evenInUse === 'true' })
+        await deleteSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, { expectedVersion: query.expectedVersion, evenInUse: query.evenInUse === 'true' })
         return undefined
       },
     },
@@ -112,7 +111,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: OWN_AUDIT,
       async handle(ctx, { params, body }) {
         noStore(ctx)
-        return { given: await giveSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, body.to) }
+        return { given: await giveSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, body.to) }
       },
     },
     'ruleSets.take': {
@@ -120,7 +119,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       rateLimit: WRITES,
       audit: OWN_AUDIT,
       async handle(ctx, { params }) {
-        await takeSet(env, orgScope(ctx).tx, actorOf(ctx), params.setId, params.placeId)
+        await takeSet(env, orgScope(ctx).tx, ruleActorOf(ctx), params.setId, params.placeId)
         return undefined
       },
     },
@@ -155,7 +154,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
         const { orgId, homeWorkspaceId, workspaceId } = runnerPrincipal(ctx)
         noStore(ctx)
         // the switch is off: the runner takes what it holds away, as the heartbeat says to it
-        if (!ruleSetsOn(orgId)) throw new ApiError('not_found')
+        if (!runnersGetRules(orgId)) throw new ApiError('not_found')
         return { answer: await answerFor(deps, { orgId, workspaceId, homeWorkspaceId }) }
       },
     },

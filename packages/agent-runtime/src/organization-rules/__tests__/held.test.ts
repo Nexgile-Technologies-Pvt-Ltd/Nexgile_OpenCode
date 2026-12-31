@@ -2,9 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { connectionNotAllowed, holdRules, notAllowed, whyNotThisMemory, whyNotThisModel, withChecks, withRules } from '../index.ts'
+import { connectionNotAllowed, holdRules, notAllowed, whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -15,7 +15,7 @@ const joined = (content: OrganizationRules['content'], area: unknown): ContentPo
 const isAsStrict = (content: OrganizationRules['content'], holds: ContentPolicy) => looserPlaces(held({ content }).content!, holds)
 
 describe('for a text of an area', () => {
-  test('every kind in every place with every two choices: 25 kinds, 4 places, 5 by 5 choices', () => {
+  test('every kind in every place with every two choices: 30 kinds, 4 places, 5 by 5 choices', () => {
     let count = 0
     for (const place of CONTENT_PLACES) {
       for (const kind of CONTENT_SHAPES) {
@@ -30,7 +30,7 @@ describe('for a text of an area', () => {
         }
       }
     }
-    expect(count).toBe(2_500)
+    expect(count).toBe(3_000)
   })
 
   test('every harm in every place, at every level, with every two choices: 4 harms, 4 places, 3 levels, 4 by 4 choices', () => {
@@ -90,7 +90,7 @@ describe('for a text of an area', () => {
   })
 
   test('an area cannot get out of it with its lists of what stays readable and of what people see', () => {
-    const area = { readable: ['Mia Kern', 'Acme GmbH'], shownToPeople: [...SHAPES_FOR_PEOPLE] }
+    const area = { readable: ['Mia Kern', 'Acme GmbH'], shownToPeople: [...KINDS_FOR_PEOPLE] }
     const names = { places: { to_model: { name: 'hide' }, to_system: { card: 'hide' } } } as const
     // the organisation names what stays, and cards are nothing that somebody has to read to decide
     expect(joined({ ...names, readable: ['Acme GmbH', 'Acme'] }, area)).toMatchObject({ readable: ['Acme GmbH', 'Acme'], shownToPeople: expect.not.arrayContaining(['card']) })
@@ -112,7 +112,7 @@ describe('for a text of an area', () => {
       own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
       topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
       readable: ['Acme', 'Rose', 'Mill'].slice(next(4)),
-      shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0),
+      shownToPeople: KINDS_FOR_PEOPLE.filter(() => next(2) === 0),
       outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
       ...(next(2) === 0 && { onlyTopics: { topics: ['the law', 'health', 'cars'].slice(next(3)).map((about, at) => ({ name: `about ${at}`, about })), sure: pick(['loose', 'usual', 'strict'] as const), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
       ...(next(2) === 0 && { sense: { least: pick(['0.5', '0.8', '0.95']), then: pick(['note', 'say', 'ask_again', 'refuse'] as const) } }),
@@ -159,6 +159,27 @@ describe('servers of the company', () => {
     expect(rules.notHeld).toEqual([{ what: 'voices', why: 'not_known' }, { what: 'checks.model-armor', why: 'no_server' }, { what: 'checks.azure-content-safety', why: 'no_places' }])
     expect(rules.checks).toEqual({ house: { places: ['input'], away: 'stop' } })
     expect(rules.content!.places.input.card).toBe('refuse')
+  })
+
+  test('a service of a cloud that may get no text is not asked, whoever asks for it; a server of the company still is', () => {
+    const all: AreaChecks = { ...area, house: { places: ['input'], away: 'stop' }, opa: { places: ['to_system'], away: 'stop' } }
+    const { 'azure-one': _, ...own } = all
+    const nowhere = held({ clouds: { services: [] } })
+    expect([withChecks(nowhere, all), [...nowhere.cloudsNotAllowed], nowhere.notHeld]).toEqual([own, ['azure-one', 'azure-two'], []])
+    expect(whyNotThisCloud(nowhere, 'azure-one')).toBe('The rules of the organization let no text go to the service of a cloud to be checked.')
+    expect([whyNotThisCloud(nowhere, 'house'), whyNotThisCloud(nowhere, 'opa'), whyNotThisCloud(null, 'azure-one')]).toEqual([null, null, null])
+    // by its id one of two, by its kind both
+    const one = held({ clouds: { services: ['azure-two'] } })
+    expect(withChecks(one, all)).toEqual(own)
+    expect(whyNotThisCloud(one, 'azure-one')).toBe('The rules of the organization name the services of clouds that may check texts, and this one is not among them.')
+    expect(whyNotThisCloud(one, 'azure-two')).toBeNull()
+    expect(withChecks(held({ clouds: { services: ['azure-content-safety'] } }), all)).toBe(all)
+  })
+
+  test('the same rules ask for a service and forbid it: no text goes there, and the version says that this part does not hold', () => {
+    const rules = held({ checks: { 'azure-content-safety': { places: ['input'] }, house: {} }, clouds: { services: ['azure-two'] } })
+    expect(rules.notHeld).toEqual([{ what: 'checks.azure-content-safety', why: 'not_allowed' }])
+    expect(withChecks(rules, area)).toEqual({ 'azure-two': { places: ['input'], away: 'stop' }, house: { places: ['to_system'], away: 'stop' } })
   })
 
   test('without a word about servers, an area is as it was', () => {
@@ -216,6 +237,13 @@ test('memory: outside only where the organisation says, and what it does not say
   expect([whyNotThisMemory(null, 'mem0'), whyNotThisMemory({ services: ['mem0'] }, 'mem0')]).toEqual([null, null])
   expect(whyNotThisMemory({ services: ['mem0'] }, 'agentcore')).toBe('The rules of the organization name the memory services that may be used, and this one is not among them.')
   expect(whyNotThisMemory({ services: [] }, 'agentcore')).toBe('The rules of the organization say that what agents remember stays in this network.')
+})
+
+test('places outside: only where the organisation says, and what it does not say is left to the areas', () => {
+  expect([held({ outside: { places: ['e2b'] } }).outside, held({ content: {} }).outside]).toEqual([{ places: ['e2b'] }, null])
+  expect([whyNotThisPlace(null, 'e2b'), whyNotThisPlace({ places: ['e2b'] }, 'e2b')]).toEqual([null, null])
+  expect(whyNotThisPlace({ places: ['e2b'] }, 'browserbase')).toBe('The rules of the organization name the places outside in which code and browsers of agents may run, and this one is not among them.')
+  expect(whyNotThisPlace({ places: [] }, 'e2b')).toBe('The rules of the organization say that code and browsers of agents run in this network alone.')
 })
 
 test('models: a deployment has the name that somebody gave it, so the model that it is has to be allowed as well', () => {

@@ -395,6 +395,21 @@ describe('from a work item to GitLab', () => {
     await minutes(trackerId, 7)
     expect((await mappingOf(trackerId)).numbers).toMatchObject({ propose: 0 })
   })
+
+  test('a ticket that somebody linked by hand, and the epic above it, are named as GitLab writes them, not in capitals', async () => {
+    freshGitlab(GITLAB_HAS, 'paid')
+    const { id: trackerId } = await shop([], { title: 'nexgile' })
+    gitlab.add(SHOP, { title: 'Old issue', parent: gitlab.add('fabrikam', { title: 'Old epic', type: 'Epic' }) })
+    const a = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/specs`, { name: 'Checkout', type: 'feature' })
+    const { id: specId } = a.body as { id: string }
+    const task = await item({ title: 'Card form', specId, description: { purpose: 'Do it.' } }, null)
+    expect((await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/work-items/${task}/links`, { kind: 'external', url: at(`${SHOP}#1`), title: 'Ticket' })).status).toBe(201)
+    const tickets = async () => PlanTickets.parse((await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/specs/${specId}/plan/tickets`)).body).tickets
+    // before it is copied, and with the copy, which knows what stands above it
+    expect(await tickets()).toMatchObject([{ level: 'task', of: task, key: `${SHOP}#1`, url: at(`${SHOP}#1`) }])
+    await minutes(trackerId, 7)
+    expect((await tickets()).map((t) => [t.level, t.key])).toEqual([['epic', 'fabrikam&1'], ['task', `${SHOP}#1`]])
+  })
 })
 
 test('no token, secret, address or word of a work item is in a log line, an audit row or a job; no credential in an answer', async () => {

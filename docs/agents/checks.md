@@ -1617,6 +1617,115 @@ A package has an agent for people without an account, and somewhere the role of 
 
 <!-- end -->
 
+## What is encrypted and opened
+
+A step `protect` [encrypts, opens, signs and checks a signature](protect.md). What it has opened is hidden from people, from agents and in the
+record, and most steps get only a sign of it. So not every step can take it.
+
+<!-- codes: protect -->
+
+### PROTECT_DOES_NOT_FIT
+
+A step `protect`, or the list `protect` of a test, works on something that its way, or one of its fields, cannot take. A file, a text and the fields of a list are encrypted in different ways, and the step would fail in each run.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ do: encrypt
+-way: rsa-oaep-256
+-key: bank-rsa
++way: openpgp
++key: bank-pgp
+ value: ${steps.table.output.file}
+```
+
+- **The check says:** RSA alone holds only a few letters, so a file cannot be encrypted with it.
+- **Repair:** Write "way: openpgp" in line 71 of workflows/take-salaries.yaml, which is made for files, or "way: aes-256-gcm".
+
+### PROTECT_FIELD_NOT_THERE
+
+A step `protect`, or the list `protect` of a test, names a field that is not there. Nothing would be encrypted there, and nobody would hear of it.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ value: ${steps.sums.output.people}
+-fields: [account]
++fields: [iban]
+ bound_to: salaries ${input.month}
+```
+
+- **The check says:** There is no field "account" in the value. There are "number", "name", "iban", "gross", "net".
+- **Repair:** Write the name of a field that is there in line 53 of workflows/take-salaries.yaml, or take it out.
+
+### OPENED_VALUE_NOT_HERE
+
+Something that a step `protect` has opened goes to a place where it would not be hidden any more. What was encrypted on its way would stand there in the clear, for everybody who may look there.
+
+`workflows/take-salaries.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       then: stop
+-  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }
+-  - { id: taken, title: The salaries are taken, kind: end, result: taken }
+-output:
+-  people: ${steps.answer.output.people}
+-  gross: ${steps.answer.output.gross}
+-  net: ${steps.answer.output.net}
+-  rows: ${steps.lock.output.value}
+-  for_bank: ${steps.for-bank.output.file}
+-  locked_with: ${steps.lock.output.key}
+-  signed_by: ${steps.open.output.signedBy}
+-kept:
+-  last-sum: { schema: { type: string, format: decimal }, keep: 400d }
++  - { id: taken, title: The salaries are taken, kind: end, result: taken }
++output:
++  people: ${steps.answer.output.people}
++  gross: ${steps.answer.output.gross}
++  net: ${steps.answer.output.net}
++  rows: ${steps.lock.output.value}
++  for_bank: ${steps.for-bank.output.file}
++  locked_with: ${steps.lock.output.key}
++  signed_by: ${steps.open.output.signedBy}
+```
+
+- **The check says:** ${steps.sums.output.gross} was opened by a step "protect", and this would put it into what a workflow keeps for its next run. There it would not be hidden any more.
+- **Repair:** Put in what is not secret in line 108 of workflows/take-salaries.yaml, or encrypt it again in a step "protect" before.
+
+### OPENED_VALUE_IS_A_SIGN
+
+**A warning.** An agent gets something that a step `protect` has opened, and may not read it. The model reads a sign in its place, and answers without knowing the value.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     required: [number, booked, account, amount]
+-  agents_may_read: [number]
++  agents_may_read: [number, booked]
+ - id: note
+```
+
+- **The check says:** ${steps.open.output.value.booked} was opened by a step "protect", and the model reads only a sign such as "[opened 1 kfzqt]" there.
+- **Repair:** Name the field in "agents_may_read" of the step that opens it, when agents may read it. Or leave it out here, when the model does not need it.
+
+### SIGNATURE_NOT_ASKED
+
+**A warning.** A step `protect` looks whether a signature is right, and nothing asks for the answer. Whoever changes the text on its way is found, and the case goes on all the same.
+
+`workflows/take-receipt.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   layout: { as: hex }
+-- { id: refused, title: Somebody has changed it, kind: end, when: "${input.month} == '2027-02'", result: refused, state: failed, message: The signature of the bank is not right. }
++- { id: refused, title: Somebody has changed it, kind: end, when: "not ${steps.is-right.output.valid}", result: refused, state: failed, message: The signature of the bank is not right. }
+ - id: open
+```
+
+- **The check says:** The step "is-right" looks whether the signature is right, and nothing after it asks for the answer. The case goes on in the same way when the signature is wrong.
+- **Repair:** Add a step behind it that ends the case or asks a person, with "when: not ${steps.is-right.output.valid}".
+
+<!-- end -->
+
 ## Files that people give
 
 A step can [ask a person for a file](package-format.md#workflows). What it hands on is the number of the file, and not what is in it. An
@@ -2224,7 +2333,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -2828,6 +2937,30 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## Lists in a short form
+
+With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).
+
+<!-- codes: lists -->
+
+### NO_LIST_IN_ANSWER
+
+**A warning.** The file of an agent says how lists stand in its answer, and its answer has none. Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-lists: { as: itself, answer: table }
++lists: { as: itself }
+ budget:
+```
+
+- **The check says:** The answer of the agent "letter-reader" has no list of objects, and "lists.answer" says how one stands in it.
+- **Repair:** Take "answer" out in line 32 of agents/letter-reader.yaml.
 
 <!-- end -->
 

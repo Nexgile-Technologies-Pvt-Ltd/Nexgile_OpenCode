@@ -98,7 +98,8 @@ export async function noteNames(tx: OrgTx, id: string, names: { bot: string; pla
     update cowork_chat_programs set bot_name = ${nameOf(names.bot)}, name = coalesce(${names.place === null ? null : nameOf(names.place)}, name) where org_id = ${tx.orgId} and id = ${id}`
 }
 
-const RIGHT = /^[\w:.-]{1,100}$/
+/** `<right>@<team>` where each team gives it by itself. */
+const RIGHT = /^[\w:.-]{1,100}(?:@[\w:.@-]{1,200})?$/
 /** What the chat program said of the rights of the app: all that it lacks, or one more that a call needed. */
 export async function noteRights(tx: OrgTx, id: string, rights: { all: readonly string[] } | { one: string }): Promise<void> {
   const [all, one] = 'all' in rights ? [`{${rights.all.filter((name) => RIGHT.test(name)).slice(0, 50).join(',')}}`, null] : [null, RIGHT.test(rights.one) ? rights.one : null]
@@ -175,6 +176,26 @@ export async function seeRoom(tx: OrgTx, programId: string, seen: RoomSeen, at: 
       is_there = coalesce(${isThere ?? null}, r.is_there), is_archived = coalesce(${isArchived ?? null}, r.is_archived), is_shared = coalesce(${isShared ?? null}, r.is_shared)
     returning id`
   return row!.id
+}
+
+/** Those whose number begins with `prefix` and that are not in the list are not there any more. */
+export async function roomsLeft(tx: OrgTx, programId: string, prefix: string, there: readonly string[]): Promise<void> {
+  await tx.named('cowork_chat.rooms_left')`
+    update cowork_chat_rooms set is_there = false where org_id = ${tx.orgId} and program_id = ${programId} and is_there and starts_with(outside_id, ${prefix}) 
+      and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(there)}::text::jsonb) as t(id) where t.id = outside_id)`
+}
+
+/** The numbers of the channels in which the bot is, as the chat program calls them. */
+export async function knownRooms(tx: OrgTx, programId: string): Promise<string[]> {
+  const rows = await tx.named('cowork_chat.known_rooms')<{ id: string }>`select outside_id as id from cowork_chat_rooms where org_id = ${tx.orgId} and program_id = ${programId} and is_there order by updated_at desc limit 5000`
+  return rows.map(({ id }) => id)
+}
+
+/** The teams of channels that have one: `<team>/<channel>` is called `<its name> / <name of the channel>`. */
+export async function teamNames(tx: OrgTx): Promise<{ programId: string; id: string; name: string }[]> {
+  return tx.named('cowork_chat.team_names')<{ programId: string; id: string; name: string }>`
+    select distinct on (program_id, split_part(outside_id, '/', 1)) program_id as "programId", split_part(outside_id, '/', 1) as id, regexp_replace(name, ' / [^/]*$', '') as name
+    from cowork_chat_rooms where org_id = ${tx.orgId} and outside_id like '%/%' and name like '% / %' order by program_id, split_part(outside_id, '/', 1), updated_at desc`
 }
 
 export async function saveRoom(tx: OrgTx, id: string, set: Partial<Pick<RoomRow, 'repositoryId' | 'who' | 'people' | 'showsReports' | 'showsCode' | 'showsCost'>>, by: string, at: Date): Promise<void> {
@@ -427,11 +448,16 @@ export async function resultOfEvent(tx: OrgTx, programId: string, key: string): 
 }
 
 /** What the writer of a message has made of it since, as far as somebody told it. `text` null: it was taken back. */
-export async function laterWords(tx: OrgTx, programId: string, place: string, key: string): Promise<{ text: string | null } | null> {
+export async function laterWords(tx: OrgTx, programId: string, place: string, key: string, at: Date): Promise<{ text: string | null } | null> {
   const [row] = await tx.named('cowork_chat.later_words')<{ kind: string; text: string | null }>`
     select kind, content->>'text' as text from cowork_chat_events
     where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and kind in ('changed', 'deleted') and content->>'about' = ${key} order by (kind = 'deleted') desc, written_at desc, id desc limit 1`
-  return row ? { text: row.kind === 'deleted' ? null : row.text } : null
+  if (!row) return null
+  // these words count from the start, so nobody is told afterwards that a change came too late. They stay, for a message that is read once more
+  await tx.named('cowork_chat.end_changes')`
+    update cowork_chat_events set done_at = ${at}, result = 'words_changed', due_at = null
+    where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and kind in ('changed', 'deleted') and content->>'about' = ${key} and done_at is null`
+  return { text: row.kind === 'deleted' ? null : row.text }
 }
 
 // ── what the bot says ──────────────────────────────────────────────────────────

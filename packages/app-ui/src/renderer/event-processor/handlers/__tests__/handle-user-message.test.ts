@@ -187,3 +187,20 @@ describe('two people who send in the same moment', () => {
     expect(handleUserMessage(makeState([mine]), { ...theirs, optimisticMessageId: undefined }).state.session.messages).toHaveLength(1)
   })
 })
+
+describe('a message under the rules of the organisation (CTL-13)', () => {
+  const typed = { id: 'optimistic-follow-up', role: 'user', content: 'mail anna@example.test', timestamp: 200, isPending: true, badges: [{ start: 5, end: 22 }] }
+  const event = (more: object): UserMessageEvent => ({ ...processingEvent(300), message: { id: 'b', role: 'user', content: 'mail [email 1 kfzqt]', timestamp: 300, ...more } })
+
+  it('stands in the chat as the server keeps it, and once more as it went on', () => {
+    const hid = handleUserMessage(makeState([typed]), event({ underRules: { did: 'asks', rules: ['Mail'] } })).state
+    expect(hid.session.messages).toHaveLength(1)
+    expect(hid.session.messages[0]).toMatchObject({ id: 'optimistic-follow-up', content: 'mail [email 1 kfzqt]', badges: undefined, underRules: { did: 'asks' } })
+    const through = handleUserMessage(hid, event({ content: 'mail anna@example.test', underRules: { did: 'let_through', rules: ['Mail'] } })).state
+    expect(through.session.messages[0]).toMatchObject({ content: 'mail anna@example.test', underRules: { did: 'let_through' } })
+  })
+
+  it('any other message stays as this page has it', () => {
+    expect(handleUserMessage(makeState([typed]), event({})).state.session.messages[0]).toMatchObject({ content: typed.content, badges: typed.badges })
+  })
+})

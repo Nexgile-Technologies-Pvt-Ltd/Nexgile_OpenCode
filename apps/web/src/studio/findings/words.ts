@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { StudioAgentFinding, StudioFindingEvent, StudioFindingKind, StudioFindingState, StudioMissingKind, StudioSeverityReason, StudioWatch, StudioWatchProblem, StudioWrongSign } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { activeLanguage, dateTimeFormat, formatDay, formatList, formatNumber } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDateTime, formatDay, formatList, formatNumber, zoneName } from '../../format'
 import { nameOr, percentWords } from '../release/words'
 import { severityWord } from '../judges/Severity'
 
@@ -115,6 +115,12 @@ export function rhythms({ afterLow }: Rhythm): Rhythm[] {
 }
 /** A look is under way, or due: it begins within a minute. */
 export const isSoon = ({ isOn, isLooking, nextAt }: Pick<StudioWatch, 'isOn' | 'isLooking' | 'nextAt'>, now: number): boolean => isLooking || (isOn && nextAt !== null && Date.parse(nextAt) <= now)
+/** When the next look begins. One whose time is over begins now, unless something keeps it from it: that has a sentence of its own, which says when it goes on. */
+export function nextLookWords(t: TFunction, watch: Pick<StudioWatch, 'isOn' | 'isLooking' | 'nextAt' | 'problem' | 'timeZone'>, now: number): string | null {
+  if (!watch.isOn || watch.isLooking || watch.nextAt === null) return null
+  if (!isSoon(watch, now)) return t('studio.findings.watch.next', { time: formatDateTime(watch.nextAt), zone: zoneName(watch.timeZone) })
+  return watch.problem === null ? t('studio.findings.watch.nextSoon') : null
+}
 const AMOUNTS = [5, 10, 20, 50, 100, 200, 500, 1_000]
 export const amounts = (set: string): string[] => [...new Set([...AMOUNTS, Number(set)])].sort((a, b) => a - b).map(String)
 
@@ -122,6 +128,9 @@ export const PROPOSES = ['critical', 'high', 'medium', 'low'] as const
 export const PROPOSE_FROM: Readonly<Record<(typeof PROPOSES)[number], string>> = {
   critical: 'studio.findings.watch.from.critical', high: 'studio.findings.watch.from.high', medium: 'studio.findings.watch.from.medium', low: 'studio.findings.watch.from.low',
 }
+/** For a line of a table. Only the first three are a look that began and came to nothing; with the others none begins. */
+export const watchProblemInShort = (problem: StudioWatchProblem): string =>
+  (problem === 'failed' || problem === 'no_model' || problem === 'not_taken' ? 'studio.findings.all.hasProblem' : problem === 'money' ? 'studio.findings.all.noMoney' : 'studio.findings.all.isHeld')
 export const WATCH_PROBLEMS: Readonly<Record<StudioWatchProblem, string>> = {
   money: 'studio.findings.watch.problem.money', not_allowed: 'studio.findings.watch.problem.notAllowed', no_package: 'studio.findings.watch.problem.noPackage', not_connected: 'studio.findings.watch.problem.notConnected',
   silent: 'studio.findings.watch.problem.silent', too_old: 'studio.findings.watch.problem.tooOld', too_many: 'studio.findings.watch.problem.tooMany', not_taken: 'studio.findings.watch.problem.notTaken',

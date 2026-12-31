@@ -10,6 +10,7 @@ import {
   TASK_START_LIMITS,
   TASK_WAIT_REASONS,
   TaskMessageIdPlace,
+  TaskTriggerCheck,
   type CoworkTask,
   type TaskFullBy,
   type TaskMessage,
@@ -106,14 +107,14 @@ export async function countSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey, 
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
 }
 
-/** The tasks that have an address, and what was skipped here of each. */
+/** The tasks that something outside can start, by their address or a trigger (AUT-2), and what was skipped here of each. `addresses` is their name between the platform and a workspace. */
 export async function limitsTold(tx: OrgTx, workspaceId: string): Promise<{ addresses: string[]; skipped: Array<{ taskId: string; total: number; by?: string }> }> {
-  const rows = await tx.named('cowork.task_limits_told')<{ taskId: string; total: number; by: string | null; hasAddress: boolean }>`
-    select t.task_id as "taskId", t.limit_skipped::float8 as total, t.limit_by as by, s.id is not null as "hasAddress"
-    from cowork_tasks t left join cowork_task_starts s on s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id and s.kind = 'address'
-    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.gone_at is null and (t.limit_skipped > 0 or s.id is not null) order by t.task_id limit ${TASK_START_LIMITS.tasks}`
+  const rows = await tx.named('cowork.task_limits_told')<{ taskId: string; total: number; by: string | null; canStart: boolean }>`
+    select t.task_id as "taskId", t.limit_skipped::float8 as total, t.limit_by as by, s.can as "canStart"
+    from cowork_tasks t, lateral (select exists (select 1 from cowork_task_starts s where s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id) as can) s
+    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.gone_at is null and (t.limit_skipped > 0 or s.can) order by t.task_id limit ${TASK_START_LIMITS.tasks}`
   return {
-    addresses: rows.filter((r) => r.hasAddress).map((r) => r.taskId),
+    addresses: rows.filter((r) => r.canStart).map((r) => r.taskId),
     skipped: rows.filter((r) => r.total > 0).map((r) => ({ taskId: r.taskId, total: r.total, ...(r.by ? { by: r.by } : {}) })),
   }
 }
@@ -276,16 +277,31 @@ export interface MessageRow extends TaskKey {
   sessionId: string | null
   nothingNew: boolean
   spentUsd: number | null
+  /** AUT-2: the trigger that it came through, what that waits for, which of its filters matched, and its place among those of the task now. */
+  startId: string | null
+  event: string | null
+  why: unknown
+  triggerNumber: number | null
 }
 
 const MESSAGE = (tx: OrgTx) => tx.fragment`
   m.id, m.workspace_id as "workspaceId", m.task_id as "taskId", m.number, m.received_at as "receivedAt", m.times, m.last_came_at as "lastCameAt", m.title, m.state, m.reason, m.detail, m.in_name_of as "inNameOf",
   (select u.display_name from users u where u.id = m.in_name_of) as "inNameOfName", m.again_of as "againOf", m.thread_id as "threadId", m.session_id as "sessionId",
   (select t.project_slug from cowork_tasks t where t.org_id = m.org_id and t.workspace_id = m.workspace_id and t.task_id = m.task_id and (m.project_id is null or t.project_id = m.project_id)) as "projectSlug",
-  m.nothing_new as "nothingNew", m.spent_usd::float8 as "spentUsd"`
+  m.nothing_new as "nothingNew", m.spent_usd::float8 as "spentUsd", m.start_id as "startId", m.event, m.why,
+  case when m.start_id is null then null else (
+    select x.place from (select s.id, (row_number() over (order by s.created_at, s.id))::int as place from cowork_task_starts s
+      where s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id and s.kind = 'trigger') x where x.id = m.start_id) end as "triggerNumber"`
 /** With its content; the lists only say that there is one. */
 const WITH_CONTENT = (tx: OrgTx) => tx.fragment`${MESSAGE(tx)}, m.content`
 const IN_LIST = (tx: OrgTx) => tx.fragment`${MESSAGE(tx)}, case when m.content is null then null else '' end as content`
+
+/** What a later release wrote and this one does not know is left out. */
+export const whyOf = (value: unknown): TaskTriggerCheck[] =>
+  (Array.isArray(value) ? value : []).flatMap((one) => {
+    const read = TaskTriggerCheck.safeParse(one)
+    return read.success ? [read.data] : []
+  }).slice(0, 12)
 
 export function messageJson(m: MessageRow): TaskMessage {
   return {
@@ -295,6 +311,7 @@ export function messageJson(m: MessageRow): TaskMessage {
     times: m.times,
     lastCameAt: m.lastCameAt && iso(m.lastCameAt),
     title: m.title,
+    trigger: m.startId && m.event ? { id: m.startId, type: m.event, number: m.triggerNumber, why: whyOf(m.why) } : null,
     state: oneOf(TASK_MESSAGE_STATES, m.state, 'working'),
     reason: m.reason === null ? null : oneOf(TASK_MESSAGE_REASONS, m.reason, 'other'),
     detail: m.detail,
@@ -307,8 +324,19 @@ export function messageJson(m: MessageRow): TaskMessage {
   }
 }
 
+/** AUT-2: which trigger of the task it came through and why; `subject`: what it is about, `chainDepth`: how many tasks and automations led to it. */
+export interface FromTrigger {
+  startId: string
+  event: string
+  why: readonly TaskTriggerCheck[]
+  subject: string | null
+  chainDepth: number
+}
+
 export interface NewMessage {
-  kind: 'address'
+  kind: 'address' | 'trigger'
+  /** Of the kind `trigger` only. */
+  trigger?: FromTrigger
   title: string | null
   content: Content
   bytes: number
@@ -317,6 +345,8 @@ export interface NewMessage {
   inNameOf: string | null
   againOf?: number
 }
+
+const ofTrigger = (t: FromTrigger | undefined): Record<string, unknown> => (t ? { start_id: t.startId, event: t.event, why: t.why, subject: t.subject?.slice(0, 300) || null, chain_depth: Math.min(t.chainDepth, 100) } : {})
 
 export type Taken = { result: 'taken'; id: string; number: number; repeated: boolean; skipped: boolean } | { result: 'too_many' }
 
@@ -369,7 +399,7 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
       n++
       bytes += m.bytes
     }
-    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null, state: isSkipped ? 'skipped' : 'waiting', reason: isSkipped ? full!.reason : null })
+    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null, ...ofTrigger(m.trigger), state: isSkipped ? 'skipped' : 'waiting', reason: isSkipped ? full!.reason : null })
     if (m.keyHash !== null) known.set(m.keyHash, { keyHash: m.keyHash, id, number })
     out.push({ result: 'taken', id, number, repeated: false, skipped: isSkipped })
   }
@@ -377,9 +407,10 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
   if (rows.length > 0) {
     // the content goes as text of its own, because a JSON for the database could not hold every character that a message can
     await tx.named('cowork.task_messages_add')`
-      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, reason, ended_at, in_name_of, again_of)
-      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, n.state, n.reason, case when n.state = 'waiting' then null else ${now}::timestamptz end, n.in_name_of, n.again_of
-      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, state text, reason text, in_name_of uuid, again_of int)`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, reason, ended_at, in_name_of, again_of, start_id, event, why, subject, chain_depth)
+      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, n.state, n.reason, case when n.state = 'waiting' then null else ${now}::timestamptz end, n.in_name_of, n.again_of,
+        n.start_id, n.event, n.why, n.subject, coalesce(n.chain_depth, 0)
+      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, state text, reason text, in_name_of uuid, again_of int, start_id uuid, event text, why jsonb, subject text, chain_depth int)`
     await tx.named('cowork.task_counted')`
       update cowork_tasks set last_number = ${number}, last_message_at = ${now} where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
     if (skipped > 0) {
@@ -412,10 +443,42 @@ export async function addRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey, re
   await tx.named('cowork.task_message_refused')`
     insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, received_at, title, bytes, state, reason, detail, ended_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${taskId}, ${refused.kind}, ${now}, ${refused.title ?? null}, ${refused.bytes}, 'refused', ${refused.reason}, ${refused.detail?.slice(0, 300) ?? null}, ${now})`
+  await dropOldRefused(tx, { workspaceId, taskId })
+}
+
+async function dropOldRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
   await tx.named('cowork.task_messages_refused_old')`
     delete from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null and id in (
       select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null
       order by received_at desc, id desc offset ${TASK_START_LIMITS.refused})`
+}
+
+/** The same thing within this time is one line of the list. */
+const LOOP_LINE_MS = 3_600_000
+/**
+ * AUT-2: something that the guard against loops keeps from starting the task, for the list: one line for each thing within an hour, with how often it
+ * came. It has no number and no content, and only the latest of them stay, as those that were refused.
+ */
+export async function addLooped(tx: OrgTx, { workspaceId, taskId }: TaskKey, title: string | null, trigger: FromTrigger, now: Date): Promise<void> {
+  const from = ofTrigger(trigger) as { start_id: string; event: string; subject: string | null; chain_depth: number }
+  const again = await tx.named('cowork.task_message_looped_again')`
+    update cowork_task_messages set times = times + 1, last_came_at = ${now} where org_id = ${tx.orgId} and id = (
+      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and subject = ${from.subject}
+        and reason = 'loop_guard' and received_at > ${new Date(now.getTime() - LOOP_LINE_MS)} order by received_at desc, id desc limit 1)`
+  if (countOf(again) > 0) return
+  await tx.named('cowork.task_message_looped')`
+    insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, received_at, title, state, reason, ended_at, start_id, event, why, subject, chain_depth)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${taskId}, 'trigger', ${now}, ${title}, 'skipped', 'loop_guard', ${now}, ${from.start_id}, ${from.event}, ${JSON.stringify(trigger.why)}::text::jsonb, ${from.subject}, ${from.chain_depth})`
+  await dropOldRefused(tx, { workspaceId, taskId })
+}
+
+/** How often the same thing started the task since then, and whether it did at all (`runs` of the guard against loops). */
+export async function startedBySubject(tx: OrgTx, { workspaceId, taskId }: TaskKey, subjects: readonly string[], since: Date): Promise<Map<string, number>> {
+  const rows = await tx.named('cowork.task_subjects')<{ subject: string; n: number }>`
+    select subject, count(*)::int as n from cowork_task_messages
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and subject = any(${textArray(subjects)}::text[]) and received_at > ${since} and number is not null and again_of is null
+    group by subject`
+  return new Map(rows.map((r) => [r.subject, r.n]))
 }
 
 /**

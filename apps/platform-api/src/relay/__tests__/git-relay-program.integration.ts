@@ -22,6 +22,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitEnv } from '../../../../../infra/dev/fake-github/repos.ts'
+import { SigningCheck, type GitSigning } from '@nexgile/platform-client'
 import { BitbucketRest } from '../../../../cloud-runner/src/bitbucket/client.ts'
 import { BitbucketServerClient } from '../../../../cloud-runner/src/bitbucket/server-client.ts'
 import { GitLabClient } from '../../../../cloud-runner/src/gitlab/client.ts'
@@ -38,7 +39,7 @@ import { GitRelayError } from '../git-errors.ts'
 import type { Ask, Commented, SeenThere, ServerName, Started } from './company-git.ts'
 import { clearGit, closeGitWorld, connectBody, create as connect, gitTokens, openGitWorld, workspaceWith, type Running } from './git-world.ts'
 import { Beside, RelayPrograms, until, Wire } from './relay-process.ts'
-import { call, codeOf, create, ok, relays, shown } from './relay-world.ts'
+import { call, codeOf, create, flip, ok, relays, shown } from './relay-world.ts'
 
 const TOKEN = 'made-up-token-of-the-git-servers-5c1e'
 const HOOK_SECRET = 'made-up-secret-of-the-webhooks-88'
@@ -253,6 +254,27 @@ test('a workspace clones, fetches, pushes a branch and opens its merge request, 
   expect(log).not.toContain('plant/control')
   expect((await shown(id)).state).toBe('ok')
   expect(await programs.stop(program)).toBe(0)
+})
+
+test('a signed commit is checked at each server through the relay, and leaves no branch there (PRQ-7)', async () => {
+  const { each, program } = await withServers(['gitlab', 'bitbucket', 'plain'])
+  await flip('cloud.signed_commits', true)
+  const account = { name: 'Plant Signer', email: 'signer@plant.test' }
+  const { key } = ok(await call('POST', '/git/signing/keys', { replaces: null, account })) as GitSigning
+  await ask({ do: 'signer', email: account.email, key: key!.publicKey.split(' ').slice(0, 2).join(' ') })
+  const check = async (server: ServerName) => SigningCheck.parse(ok(await call('POST', '/git/signing/check', { keyId: key!.id, repositoryId: each[server]!.repositories[0]!.id })))
+  for (const [server, result] of [['gitlab', 'verified'], ['bitbucket', 'unsaid'], ['plain', 'unsaid']] as const) {
+    expect([server, await check(server)]).toMatchObject([server, { result, doubt: null, said: null }])
+    const seen = await ask<SeenThere[]>({ do: 'seen', server })
+    onlyTheRelay(seen)
+    // the branch came with one push and went with another
+    expect([server, seen.filter((s) => s.method === 'POST' && s.path.endsWith('/git-receive-pack')).length]).toEqual([server, 2])
+  }
+  // one that the relay's file lists for reading only
+  const readOnly = each.gitlab!.repositories.find((r) => r.fullName === 'plant/read-me')!
+  expect(SigningCheck.parse(ok(await call('POST', '/git/signing/check', { keyId: key!.id, repositoryId: readOnly.id }))).result).toBe('refused')
+  expect(await programs.stop(program)).toBe(0)
+  await flip('cloud.signed_commits', false)
 })
 
 test('Specs reads the files of a repository there, and exports a commit and a request for it', async () => {

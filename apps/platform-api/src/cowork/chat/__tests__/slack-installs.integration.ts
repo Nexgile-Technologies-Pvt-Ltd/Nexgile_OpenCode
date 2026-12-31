@@ -53,7 +53,7 @@ describe('the file of the app', () => {
   test('has the addresses of this program and the page to come back to, every right with a reason, and no secret', async () => {
     const prepared = PreparedChatProgram.parse((await api('POST', '/chat-programs/prepare', { ...FORM, programId: W.programId })).body)
     const file = JSON.parse(prepared.file!.text)
-    expect(prepared).toMatchObject({ programId: W.programId, address: expect.stringMatching(new RegExp(`/api/v1/webhooks/chat/${W.programId}$`)), file: { name: 'nexgile-slack-app.json', type: 'application/json' } })
+    expect(prepared).toMatchObject({ programId: W.programId, address: expect.stringMatching(new RegExp(`/api/v1/webhooks/chat/${W.programId}$`)), file: { name: 'nexgile-slack-app.json', type: 'application/json', isBase64: false } })
     expect([file.settings.event_subscriptions.request_url, file.settings.interactivity.request_url, file.features.slash_commands[0].url]).toEqual([prepared.address, prepared.address, prepared.address])
     expect(file.oauth_config.redirect_urls).toEqual([expect.stringMatching(/\/api\/v1\/chat-programs\/installed$/)])
     expect(file.settings).toMatchObject({ socket_mode_enabled: false, token_rotation_enabled: false })
@@ -180,7 +180,7 @@ describe('what is missing at Slack', () => {
     await W.fake.slack.do('slack', 'app', { scopes: SLACK_RIGHTS.map(({ name }) => name).filter((name) => name !== 'files:read' && name !== 'groups:read') })
     try {
       const { item } = (await api('POST', `/chat-programs/${W.programId}/check`)).body
-      expect(item.missing).toEqual(SLACK_RIGHTS.filter(({ name }) => name === 'files:read' || name === 'groups:read').map(({ name, why }) => ({ name, why })))
+      expect(item.missing).toEqual(SLACK_RIGHTS.filter(({ name }) => name === 'files:read' || name === 'groups:read').map(({ name, why }) => ({ name, why, where: [] })))
       expect(item.state).toBe('missing')
       expect((await list(W.T.P.dana)).items[0]).toMatchObject({ missing: [], appPage: null })
     } finally {

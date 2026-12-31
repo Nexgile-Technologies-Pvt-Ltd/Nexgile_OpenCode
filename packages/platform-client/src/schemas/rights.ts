@@ -81,6 +81,9 @@ export const RIGHTS = {
   'audit.read': { group: 'security', actions: ['audit.read'] },
   'findings.work': { group: 'security', actions: ['security.write'] },
   'findings.manage': { group: 'security', actions: ['security.manage'], takes: ['findings.work'] },
+  // AUT-6: the agents that look into alarms
+  'incidents.work': { group: 'security', actions: ['incidents.write'] },
+  'incidents.manage': { group: 'security', actions: ['incidents.manage'], takes: ['incidents.work'] },
   'rules.manage': { group: 'security', actions: ['rules.manage'] },
   // money
   'usage.read': { group: 'money', actions: ['usage.read'] },

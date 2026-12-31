@@ -1014,7 +1014,9 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
     },
     { userId: turn.userId, name: 'specs.recovery.prepare' },
   )
-  return withoutPrivateArea(() => forModel(connection.model, read))
+  // WHL-6: what the person left out at the start stands in the chat (recovery/left-out.ts); its prompt neither names it nor holds a word of it
+  const leftOut = await env.db.withOrg(turn.orgId, async (tx) => (await leftOutOf(tx, turn.chatId)).files, { userId: turn.userId, name: 'specs.agent_chat.left_out' })
+  return withoutFiles(leftOut, () => withoutPrivateArea(() => forModel(connection.model, read)))
 }
 
 /** LIV-6: the same for the answer that writes the summary with which a chat begins: only the chat before it (summary-turn.ts). */

@@ -1,0 +1,583 @@
+/* The page of a talk for people without an account. The colours, sizes and corners are those of packages/ui; the colour on top is that of the company. */
+:root {
+  --of: #00665e;
+  --on: #ffffff;
+  --surface: #fcfdfe;
+  --sunken: #f4f5f6;
+  --tint: #e4f0ee;
+  --words: #1a1c1e;
+  --second: #424446;
+  --line: #d6d9db;
+  --control: #6f7377;
+  --bad: #a4231a;
+  --bad-tint: #fdecea;
+  color-scheme: light;
+  font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light, .window) {
+    --surface: #17191b;
+    --sunken: #202325;
+    --tint: #1c3532;
+    --words: #eceef0;
+    --second: #bfc3c6;
+    --line: #373b3e;
+    --control: #8d9397;
+    --bad: #ff9d94;
+    --bad-tint: #3d1f1c;
+    color-scheme: dark;
+  }
+}
+
+/* The window follows the website around it */
+:root.dark {
+  --surface: #17191b;
+  --sunken: #202325;
+  --tint: #1c3532;
+  --words: #eceef0;
+  --second: #bfc3c6;
+  --line: #373b3e;
+  --control: #8d9397;
+  --bad: #ff9d94;
+  --bad-tint: #3d1f1c;
+  color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  max-width: 44rem;
+  margin-inline: auto;
+  background: var(--surface);
+  color: var(--words);
+  overflow-wrap: anywhere;
+}
+
+html {
+  background: var(--sunken);
+}
+
+html.window {
+  background: var(--surface);
+}
+
+html.window body {
+  max-width: none;
+}
+
+p,
+h1,
+h2,
+ul,
+ol,
+blockquote,
+pre {
+  margin: 0;
+}
+
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The top */
+header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px 12px 18px;
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: var(--of);
+  color: var(--on);
+}
+
+header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+h1 {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 650;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+header p {
+  font-size: 13px;
+}
+
+.sign {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+}
+
+svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.more {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 10px 18px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+}
+
+.more p {
+  color: var(--second);
+  font-size: 13px;
+}
+
+/* Buttons and fields */
+button,
+.more a {
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--words);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.more button,
+.more a {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+button:hover:not(:disabled) {
+  background: var(--tint);
+}
+
+button:disabled {
+  color: var(--second);
+  cursor: default;
+  text-decoration: none;
+  border-color: var(--line);
+}
+
+.main,
+.main:hover:not(:disabled) {
+  background: var(--of);
+  color: var(--on);
+  border-color: var(--on);
+}
+
+.sign:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on) 18%, transparent);
+}
+
+.danger,
+.danger:hover:not(:disabled) {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+
+input,
+textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--words);
+  /* a telephone from Apple makes the whole page larger when a field has smaller letters */
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: none;
+}
+
+::placeholder {
+  color: var(--second);
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--words);
+  outline-offset: 2px;
+}
+
+header :focus-visible {
+  outline-color: var(--on);
+  outline-offset: -3px;
+}
+
+main:focus-visible,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+label {
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.line input {
+  flex: 1 1 9rem;
+  width: auto;
+}
+
+/* What is said */
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+main > * {
+  flex: none;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.answer:empty {
+  display: none;
+}
+
+.answer p,
+.answer blockquote,
+.said,
+.data,
+.notice p {
+  white-space: pre-line;
+}
+
+.answer .heading {
+  font-weight: 650;
+}
+
+.answer ul,
+.answer ol {
+  padding-inline-start: 1.4em;
+}
+
+.answer li + li {
+  margin-top: 4px;
+}
+
+.answer blockquote {
+  padding-inline-start: 12px;
+  border-inline-start: 4px solid var(--line);
+  color: var(--second);
+}
+
+.answer pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+th,
+td {
+  padding: 7px 10px;
+  text-align: start;
+  vertical-align: top;
+}
+
+th {
+  font-weight: 600;
+}
+
+tr + tr td,
+thead + tbody td {
+  border-top: 1px solid var(--line);
+}
+
+.data {
+  color: var(--second);
+  font-size: 13px;
+}
+
+.turns {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.turns:empty,
+.proofs:empty,
+.choices:empty,
+.notice:empty {
+  display: none;
+}
+
+.turns > li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.turns > .day {
+  align-self: center;
+  color: var(--second);
+  font-size: 13px;
+}
+
+.said {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--tint);
+}
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--second);
+}
+
+.state:not(.dots):empty {
+  display: none;
+}
+
+/* The answer is on its way */
+.dots::before {
+  content: "";
+  width: 34px;
+  height: 22px;
+  background: radial-gradient(circle closest-side, var(--control) 90%, transparent) 0 / 33% 40% repeat-x;
+  background-position: 0 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots::before {
+    animation: goes-on 1.4s ease-in-out infinite;
+  }
+
+  @keyframes goes-on {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+.proof,
+.person {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.proof + .proof {
+  margin-top: 14px;
+}
+
+.proof p,
+.person p {
+  color: var(--second);
+  font-size: 13px;
+}
+
+.proof .says,
+.person .says {
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.says:empty {
+  display: none;
+}
+
+.proof input[autocomplete="one-time-code"] {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.25em;
+}
+
+.proof .plain {
+  align-self: flex-start;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choices button {
+  border-radius: 20px;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--control);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+/* Writing */
+footer {
+  flex: none;
+  padding: 10px 14px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+footer:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.write {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.write button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+
+.person {
+  max-height: 70vh;
+  overflow: auto;
+  padding: 2px;
+}
+
+h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.person textarea {
+  resize: vertical;
+}
+
+/* What a contrast theme takes away is said by a line */
+@media (forced-colors: active) {
+  .said,
+  header {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media print {
+  html,
+  body,
+  main {
+    height: auto;
+    overflow: visible;
+  }
+
+  footer,
+  .choices,
+  .sign {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .choices button,
+  .plain {
+    min-height: 44px;
+  }
+}

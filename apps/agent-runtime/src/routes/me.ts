@@ -1,8 +1,8 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
-import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
+import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
+import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, kindsFound, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
 import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
@@ -96,7 +96,7 @@ const Content = z.object({
   /** The company, its products and its own people, which stay readable. */
   readable: z.array(z.string()),
   /** Whoever decides about an approval or answers a question reads the true values of these kinds. */
-  shownToPeople: z.array(z.enum(CONTENT_SHAPES)),
+  shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)),
   /** Of these kinds only the sign is kept, and the value nowhere: nobody can bring it back. */
   notKept: z.array(z.enum(CONTENT_SHAPES)),
   /** How two kinds are hidden: days are moved, all by the same number of them, shown as their year, or not shown at all, and of a link either the part that names a person goes, or all of it. */
@@ -140,11 +140,15 @@ const Content = z.object({
     name: z.string(),
     kind: z.enum(['http', 'opa', ...CLOUD_KINDS]),
     isAsked: z.boolean(),
+    /** The rules of the organisation let no text go to this service of a cloud, whatever the area says. */
+    isForbidden: z.boolean(),
     /** Where it is asked about texts and values. Empty for `opa`, which is asked about each read and each action. */
     places: z.array(z.enum(CONTENT_PLACES)),
     away: z.enum(AWAY_RULES),
     /** Of the service of a cloud alone: what follows when it reports something. */
     found: z.enum(FOUND_RULES).nullable(),
+    /** The kinds of personal data that the service of a cloud can find, by its settings here or its documents. The rules of the area say what follows. Empty: none, or it is no such service. */
+    finds: z.array(z.enum(CONTENT_SHAPES)),
     /** How many milliseconds it took lately, as this copy of the program saw it. Null: it was not asked since the start, or it is no service of a cloud. */
     ms: z.number().int().nullable(),
   })),
@@ -161,7 +165,7 @@ const Content = z.object({
     /** What it asks for about harmful content, whatever the area says. Null: nothing. */
     harm: Harm.nullable(),
     /** What the area lets stay readable or lets people see, and the organisation does not: it counts for nothing. */
-    leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(CONTENT_SHAPES)) }),
+    leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(KINDS_FOR_PEOPLE)) }),
   }).nullable(),
   /**
    * What the packages of this area ask of the texts of their own runs, where that is stricter than the lines above (`content_rules` in the head of a
@@ -197,11 +201,12 @@ const Content = z.object({
 })
 
 /** Each server of the settings file, also one that this area does not ask. */
-function checksOf({ settings, areaSettings, companyChecks }: Runtime, area: string): z.input<typeof Content>['checks'] {
+function checksOf({ settings, areaSettings, companyChecks, organizationRules }: Runtime, area: string): z.input<typeof Content>['checks'] {
   const asked = areaSettings.of(area, 'checks')
-  return settings.checks.map(({ id, name, kind }) => {
+  return settings.checks.map((server) => {
+    const { id, name, kind } = server
     const check = Object.hasOwn(asked, id) ? asked[id]! : null
-    return { id, name, kind, isAsked: check !== null, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, ms: companyChecks.msOf(id) }
+    return { id, name, kind, isAsked: check !== null, isForbidden: organizationRules.held?.cloudsNotAllowed.has(id) ?? false, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, finds: kindsFound(server), ms: companyChecks.msOf(id) }
   })
 }
 

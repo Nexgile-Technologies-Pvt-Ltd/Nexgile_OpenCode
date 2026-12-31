@@ -83,7 +83,7 @@ describe('a second administrator', () => {
 
 test('a page gives no base a second one', () => {
   const [one, two] = [read(graph()), { ...read(graph()), name: 'another' }]
-  const needs = (would: Record<string, ConnectionSettings>) => kind().needs!('finance', would, () => undefined, 'another').map(({ path, message }) => `${path.join('.')}: ${message}`)
+  const needs = (would: Record<string, ConnectionSettings>) => kind().needs!('finance', would, () => ({}), 'another').map(({ path, message }) => `${path.join('.')}: ${message}`)
   expect(needs({ 'facts-plant': one, another: two })).toEqual(['settings.base: is the knowledge base "plant", which has its graph at the connection "facts-plant" already'])
   expect(needs({ 'facts-plant': one, another: { ...two, settings: { ...two.settings, base: 'handbook' } } })).toEqual([])
 })

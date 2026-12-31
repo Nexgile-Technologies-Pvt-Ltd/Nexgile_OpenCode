@@ -101,7 +101,7 @@ export const INNER_RULES: InnerRule[] = [
 export const SELF_CONTAINED: SelfContained[] = [
   { path: 'packages/agent-runtime/src/contracts', may: [], why: 'the shared interfaces know no engine, no vendor and no database' },
   { path: 'packages/agent-runtime/src/interpreter/next.ts', may: ['@nexgile/agent-spec'], why: 'the next steps follow from the package and the finished steps alone, without an engine, a clock or a network' },
-  { path: 'packages/agent-runtime/src/chat', may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', 'fflate', 'jose', 'marked', 'node:crypto', 'node:zlib'], why: 'Cowork answers in the same chat programs, in a server that has nothing else of the Runtime (#2309)' },
+  { path: 'packages/agent-runtime/src/chat', may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', 'packages/file-readers/src/html-dom.ts', 'fflate', 'jose', 'marked', 'node:crypto', 'node:zlib'], why: 'Cowork answers in the same chat programs, in a server that has nothing else of the Runtime (#2309)' },
 ]
 
 /** The programs of a coding agent. None of them may be installed with the Runtime, however it comes in. */

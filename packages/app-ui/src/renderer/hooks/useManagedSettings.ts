@@ -11,7 +11,7 @@ import {
   EMPTY_MANAGED_SETTINGS_STATE,
   type ManagedSettingsState,
 } from '@nexgile/shared/managed-settings/types'
-import { filterAllowedModels, isMcpServerAllowed, isModelAllowed, type McpServerIdentity } from '@nexgile/shared/managed-settings/match'
+import { allowedModelOf, filterAllowedModels, isMcpServerAllowed, isModelAllowed, type McpServerIdentity } from '@nexgile/shared/managed-settings/match'
 
 let current: ManagedSettingsState = EMPTY_MANAGED_SETTINGS_STATE
 let loading: Promise<void> | null = null
@@ -65,6 +65,8 @@ export function useAllowedModels() {
     restricted: !!allowedModels,
     isAllowed: (modelId: string | null | undefined) => isModelAllowed({ allowedModels }, modelId),
     filter: <T extends string | { id: string }>(models: readonly T[]): T[] => filterAllowedModels({ allowedModels }, models),
+    /** What a chat of this connection works with while nobody chose a model: its default one, or an allowed one. */
+    unchosen: (connection: Parameters<typeof allowedModelOf>[1] | null | undefined): string => connection?.defaultModel ? allowedModelOf({ allowedModels }, connection) ?? connection.defaultModel : '',
   }), [allowedModels])
 }
 

@@ -108,7 +108,7 @@ export function linesOf(items: readonly SourceChange[]): ListedLines {
  * What says whether a file has to be read again. Its folder is none of it: one that was only moved has the same text. Null: the system says no version, so nobody knows without its bytes.
  */
 export const markOfVersion = ({ version, title, type }: Pick<FileThere, 'version' | 'title' | 'type'>): string | null => (version === null ? null : sha256('version', version, title, type).slice(0, 40))
-export const markOfBytes = ({ title, type }: Pick<FileThere, 'title' | 'type'>, bytes: Uint8Array): string => sha256('bytes', createHash('sha256').update(bytes).digest('hex'), title, type).slice(0, 40)
+export const markOfDigest = ({ title, type }: Pick<FileThere, 'title' | 'type'>, digest: string): string => sha256('bytes', digest, title, type).slice(0, 40)
 
 interface FolderOfSource {
   id: string

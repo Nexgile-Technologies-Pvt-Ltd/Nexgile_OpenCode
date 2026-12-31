@@ -140,7 +140,7 @@ def test_what_the_runtime_did_not_get_as_a_whole_is_given_again(world: World) ->
 
 def test_what_is_no_file_is_said_in_words(world: World) -> None:
     mistakes: list[tuple[Callable[[], object], str]] = [
-        (lambda: world.files.give("large.bin", bytes(50 * 1024 * 1024 + 1)), 'The file "large.bin" is larger than 50 MB'),
+        (lambda: world.files.give("large.bin", bytes(100 * 1024 * 1024 + 1)), 'The file "large.bin" is larger than 100 MB'),
         (lambda: world.files.give(" ", b"a"), "name of a file has 1 to 1000 characters"),
         (lambda: world.files.give("a.txt", "text"), "a file is given as bytes, not as str"),  # type: ignore[arg-type]
         (lambda: world.files.read(None), "files.read takes the text"),  # type: ignore[arg-type]

@@ -3,8 +3,9 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { RunConnections } from '../connection-choices/choose.ts'
+import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
@@ -191,9 +192,11 @@ export interface CameAlongFiles {
    * For each of them, in their order, its number, or why nobody gets it. The same bytes at the same place of the same `key` give the same numbers.
    * `field`: where the number stands, for people. `types` and `maxBytes`: what the package takes there.
    */
-  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
+  keep(scope: ActionRequest['scope'], from: { key: string; requestKey: string; connection: string }, files: ReadonlyArray<CameAlong & { field: string; types?: readonly string[]; maxBytes?: number | null }>, signal: AbortSignal): Promise<Array<{ id: string } | { why: string }>>
   /** Takes a file from a connection while it comes (`ToolCall.takeFile`). `keep` gets its number then. */
   take?(areaId: string, connection: string, ...file: Parameters<TakeFile>): ReturnType<TakeFile>
+  /** The largest file that this area takes from a system (`ToolCall.mostOfAFile`). */
+  mostIn?(areaId: string): number
 }
 
 /** The files of a case for a system that opens them: `StoredFilesToSend` of `../people`. */
@@ -231,6 +234,26 @@ export interface ConnectionUses {
   note(areaId: string, connection: string): void
 }
 
+/** A person without an account for whom an agent works in a run (#2177). */
+export interface VisitorOfAgent {
+  id: string
+  conversation: string
+  turn: number
+  language: string
+}
+/** People without an account: what they have to prove before a word about a person goes any further. `VisitorProofs` of `../public-agents`. */
+export interface VisitorDesk {
+  /** Null: this run answers nobody without an account. */
+  of(scope: RunScope): Promise<VisitorOfAgent | null>
+  /**
+   * Whether this visitor has proven that they are whom the answer is about. If not, they are asked for it, and when there is an address, a code goes there.
+   * `value`: what stands in the field of the package. Undefined: the system knows no such thing, and then the visitor is asked in the same way.
+   */
+  hasProven(visitor: VisitorOfAgent, what: { areaId: string; tool: string; proof: PublicProof; value: Json | undefined }): Promise<boolean>
+  /** Whether a read has found something: a question for which there is nothing stands on the page of the administrator. */
+  noteRead(visitor: VisitorOfAgent, what: { areaId: string; isNothing: boolean }): Promise<void>
+}
+
 /** For what the answer to the agent does not say. Never holds an input, an answer of a system or a secret. */
 export interface GatewayLog {
   warn(event: string, details: Record<string, string | number | null>): void
@@ -266,6 +289,8 @@ export interface GatewayParts {
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
   uses?: ConnectionUses
+  /** Without it, nobody without an account can prove anything, so no agent for them reads what is about a person. */
+  visitors?: VisitorDesk
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
   /** Without it, nobody answers what a system asks back, and the call has failed. */

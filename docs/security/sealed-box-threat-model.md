@@ -41,6 +41,21 @@ No other of the ways was open, in none of the three places: a container without 
 
 **What if the service itself is taken over?** Whoever controls it is an administrator of its machine, or can make pods in its name space. That is why it is a program of its own: it has no address of the database, no secret of a system, no case, and the Runtime believes it no more than a box. In a cluster its rights end at the name space of the boxes.
 
+## A machine of another company
+
+An administrator of an area can let its code run in an account at [E2B](../agents/outside-places.md) (APP-4). Code, files and results then leave the network of the customer. That is the one thing that no wall changes, so it needs a yes with a reason, stands in the record, and the settings file or the rules of the organization can forbid it.
+
+| What can go wrong | What holds it | Shown by |
+| --- | --- | --- |
+| The program looks around in the machine, or leaves something there | One machine for one call. In it the walls of the own box: name spaces of its own for files, processes and network, a system that is only read, a user without capabilities, a list of kernel calls, and limits. No file of the case arrives before they stand | every attack on the own box, in a machine as well |
+| It calls home over the network of that company | No network in the box, and the machine itself has none: it is asked for without internet and closed to calls from outside. Sites go through the Runtime | attacks on the network, test of the named sites |
+| Personal data leaves with the files | The rules for content look at the program and its files as at everything that goes to another system, before it goes out | tests of the desk |
+| The key of the account comes into a machine, a log or the record | It stands in the secrets of the area and goes to the address of the account alone. A setting names it and never has it | tests of the setting and of the routes |
+| Somebody leads the code to another address | A change of the address needs a second administrator, and an address in the own network has to be allowed in the settings file | tests of the setting |
+| A machine stays open and costs money | Written down before it is asked for, ended after the call, after a stop and by the next copy after a fall, and by E2B itself after its longest time | the test that kills the Runtime 50 times |
+
+**What is left.** The other company sees what runs there: whoever administers its machines can read the memory of one. A mistake in its walls is outside of our hands. Who may not accept that keeps the place forbidden.
+
 ## The box with a browser
 
 An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md#a-page-in-a-browser)). Its box has the walls of this page and an image of its own. Read on 29 December 2026 against `infra/agent-runtime/browser`.

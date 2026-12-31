@@ -2,9 +2,9 @@
  * `/o/<slug>/settings/databases` (WIS-4, docs/cloud/data-connections.md): the databases and warehouses of an organisation that a chat can ask. Owners and
  * admins connect them, say what may be seen and look at the record. Whoever may ask sees those that are open for them. `?connection=` names the one that is open.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Database, Plus } from 'lucide-react'
+import { ArrowLeft, Database, NotebookPen, Plus } from 'lucide-react'
 import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -26,7 +26,9 @@ import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { CheckCard } from './CheckCard'
 import { ConnectDialog } from './ConnectDialog'
+import { keptPagesPath } from './kept'
 import { LimitsCard } from './LimitsCard'
+import { NotesCard } from './NotesCard'
 import { Facts, NotRead, Pill, Refused } from './parts'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
@@ -84,6 +86,7 @@ function Connections({ slug, onOff }: PartProps) {
             : <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-connections="">{found.map((connection) => <Row key={connection.id} connection={connection} href={dataSettingsPath(slug, connection.id)} />)}</ul>}
         </SettingsCard>
       )}
+      {items.length > 0 && <ShellLink href={keptPagesPath(slug)} className={`${LINK} self-start text-label`} data-to-kept="">{t('web.data.panel.kept')}</ShellLink>}
       {isConnecting && value && (
         <ConnectDialog
           before={null} mayBePlain={value.mayBePlain} onClose={() => setConnecting(false)} onChange={async () => {}}
@@ -188,6 +191,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       <SeenCard connection={connection} onSave={change} onOld={read.again} />
       <LimitsCard connection={connection} onSave={change} />
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
+      <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />
       <RecordCard connection={connection} />
       {dialog === 'place' && list.value && <ConnectDialog before={connection} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (
@@ -198,4 +202,9 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       )}
     </>
   )
+}
+
+function NotesFrame({ add, children }: { add: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation()
+  return <SettingsCard id="data-notes" title={t('web.data.notes.title')} subtitle={t('web.data.notes.about')} icon={NotebookPen} toolbar={add}><div className="flex min-w-0 flex-col gap-3">{children}</div></SettingsCard>
 }

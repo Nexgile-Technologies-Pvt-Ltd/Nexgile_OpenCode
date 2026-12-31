@@ -8,7 +8,8 @@ import { FlagService } from '../src/flags/flags.ts'
 import { dbFlagSource } from '../src/flags/store.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { environmentsWorld, goesWell, lineOf, type EnvironmentsWorld } from './helpers/environments-world.ts'
-import type { Answer, Person, WorldApp } from './helpers/two-orgs.ts'
+import { authHeaders } from './helpers/sign-in.ts'
+import { BASE, type Answer, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 let e: EnvironmentsWorld
 let app: WorldApp
@@ -29,6 +30,26 @@ beforeEach(() => {
 
 const call = (who: Person | null, method: string, tail = '', body?: unknown, headers?: Record<string, string>, orgId = A()): Promise<Answer> => app.call(who, method, e.path(orgId, tail), body, headers)
 const NONE = '01a2273d-97a2-7000-9e62-918f72541c90'
+
+test('an organisation with 500 people: who sees what, and the same words', async () => {
+  const orgId = A()
+  await e.w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'n' || n || '@many.test', true, 'Person ' || n from generate_series(1, 500) n returning id)
+    insert into memberships (org_id, user_id, role) select ${orgId}, id, 'editor' from made`
+  try {
+    const { id } = await e.environment(orgId)
+    const times: number[] = []
+    for (let i = 0; i < 20; i++) {
+      const at = performance.now()
+      expect((await call(people().admin, 'GET')).status).toBe(200)
+      expect((await call(people().viewer, 'GET', `/${id}`)).status).toBe(200)
+      times.push(performance.now() - at)
+    }
+    expect(times.sort((a, b) => a - b)[18]).toBeLessThan(1_000)
+    expect((await call(people().viewer, 'POST', `/${id}/builds`)).status).toBe(403)
+  } finally {
+    await e.w.t.admin`delete from memberships where user_id in (select id from users where primary_email like '%@many.test')`
+  }
+})
 
 describe('who may do what', () => {
   test('every member sees them; owners and admins add, change, build, stop and delete', async () => {
@@ -105,6 +126,24 @@ describe('who may do what', () => {
     expect(row!.actor_type).toBe('api_token')
   })
 
+  test('a service token acts with its role: one that looks reads the list and changes nothing, one without the scope hears its name', async () => {
+    const { id } = await e.environment(A())
+    const token = async (role: string, scopes: string[]) => {
+      const res = await app.call(people().owner, 'POST', `/api/v1/orgs/${A()}/api-tokens`, { name: `s-${Math.random()}`, scopes, role, expiresInDays: 30 })
+      if (res.status !== 201) throw new Error(res.text)
+      return { authorization: `Bearer ${res.body.token}` }
+    }
+    const [looks, runs, lacks] = [await token('viewer', ['workspaces:read', 'workspaces:write']), await token('admin', ['workspaces:read', 'workspaces:write']), await token('admin', ['workspaces:read'])]
+    expect((await call(null, 'GET', '', undefined, looks)).body.mayManage).toBe(false)
+    const refused = await call(null, 'POST', `/${id}/builds`, undefined, looks)
+    expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+    const short = await call(null, 'POST', `/${id}/builds`, undefined, lacks)
+    expect([short.status, short.text.includes('workspaces:write')]).toEqual([403, true])
+    expect((await call(null, 'PATCH', `/${id}`, { name: 'By a service' }, runs)).status).toBe(200)
+    // of the other organisation: as if there were none
+    expect((await app.call(null, 'GET', `/api/v1/orgs/${e.ctx.orgB.id}/environments`, undefined, runs)).status).toBe(404)
+  })
+
   test('where the Git host decides who reads a repository, an admin without access sees that a build ran, and none of its code', async () => {
     const { id } = await e.environment(A())
     await e.finish(id)
@@ -167,6 +206,21 @@ describe('what is refused', () => {
     expect((await call(people().admin, 'GET', '/not-a-number')).status).toBe(400)
     expect((await call(people().admin, 'GET', `/${NONE}/builds/0`)).status).toBe(400)
     expect((await call(people().admin, 'GET', `/${NONE}/builds/99999999999`)).status).toBe(400)
+  })
+
+  test('no body, one that is no JSON, one in another encoding and one of three megabytes are refused in words', async () => {
+    const send = async (body: string | Uint8Array | undefined, headers: Record<string, string> = {}) => {
+      const res = await app.fetch(`${BASE}${e.path(A())}`, { method: 'POST', headers: { ...authHeaders(people().admin, new URL(BASE).origin), 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body }) })
+      const { error } = await res.json() as { error: { code: string; message: string; details?: Array<{ path: string }> } }
+      expect(error.message.length).toBeGreaterThan(10)
+      return [res.status, error.code]
+    }
+    expect(await send(undefined)).toEqual([400, 'validation_failed'])
+    expect(await send('{"name":')).toEqual([400, 'bad_request'])
+    expect(await send(new Uint8Array([0x7b, 0x22, 0x6e, 0x61, 0x6d, 0x65, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0xfc, 0x22, 0x7d]))).toEqual([400, 'bad_request'])
+    expect(await send(Buffer.from(JSON.stringify({ repositoryId: NONE }), 'utf16le'))).toEqual([400, 'bad_request'])
+    expect(await send(JSON.stringify({ description: 'x'.repeat(3_000_000) }))).toEqual([413, 'payload_too_large'])
+    expect((await call(people().admin, 'GET')).status).toBe(200)
   })
 
   test('a mistake in the description is told with its line and its field', async () => {

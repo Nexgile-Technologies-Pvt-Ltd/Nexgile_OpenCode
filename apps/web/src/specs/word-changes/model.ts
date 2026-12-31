@@ -21,7 +21,7 @@ import { formatList, formatNumber } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { errorWords, type Words } from '../old-specs/model'
-import { amountOf, usd } from '../recovery/model'
+import { aboutCost, amountOf } from '../recovery/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { WordsPart } from '../sources/model'
 
@@ -123,7 +123,11 @@ export const personOf = (found: Pick<WordChangeLook, 'person'>): number => found
 
 // ---- what it costs ----
 
-export const costWords = (estimate: WordChangeEstimate | null): Words => (estimate === null ? { key: 'specs.wordChanges.cost.none' } : { key: 'specs.oldSystem.next.cost', values: { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) } })
+export function costWords(estimate: WordChangeEstimate | null): Words {
+  if (estimate === null) return { key: 'specs.wordChanges.cost.none' }
+  const [key, values] = aboutCost(estimate)
+  return { key, values }
+}
 /** What the page offers for the agents: what was spent, and a little more than the rest may cost. */
 export const budgetOffered = (c: Pick<WordChange, 'spentUsd' | 'estimate' | 'budgetUsd'>): number => Math.max(c.budgetUsd ?? 0, Math.max(L.budgetMinUsd, Math.ceil(((c.spentUsd ?? 0) + (c.estimate?.highUsd ?? 0) * 1.2) * 20) / 20))
 export const budgetFault = (typed: string, spentUsd: number): 'wrong' | 'spent' | null => {

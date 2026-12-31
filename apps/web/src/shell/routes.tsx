@@ -16,7 +16,7 @@ import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { withEditorStyles } from '../specs/editor/editor-styles'
-import { documentPage, projectAddress, startReadAhead } from './read-ahead'
+import { startReadAhead } from './read-ahead'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -64,8 +64,11 @@ export type ShellRouteName =
   | 'workspaceCreation'
   | 'security'
   | 'searches'
+  | 'incidents'
   | 'wiki'
+  | 'dataAnswers'
   | 'pullRequests'
+  | 'allWork'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
@@ -106,6 +109,8 @@ export interface ShellRouteDefinition {
   flag?: FlagKey
   /** The flag is off by default: the page waits for the platform's answer before it shows (`FlagGate`). */
   flagOffByDefault?: boolean
+  /** A part of the page has a flag of its own, also off by default: the page shows as soon as one of the two is on. */
+  flagOr?: FlagKey
 }
 
 const PlaceholderPage = lazy(() => import('./PlaceholderPage'))
@@ -126,24 +131,38 @@ const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
+const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incidents/IncidentsPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
+const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
+const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
 /**
  * The Specs area with its strings and the styles of its documents, which the shell does not load at its start (build/locale-split.ts).
- * At the address of a project its first answers, and for a document the page too, come at the same time, not after the area (`read-ahead.ts`).
+ * At the address of a project its first answers, and at every address of the area the page too, come at the same time, not after the area
+ * (`read-ahead.ts`, `specs/page-code.ts`).
  */
-const loadDocumentPage = withSpecsStrings(i18n, () => import('../specs/editor/SpecPage'))
+const loadPageCode = withSpecsStrings(i18n, () => import('../specs/page-code'))
 const loadArea = withEditorStyles(withSpecsStrings(i18n, () => import('../specs/routes')))
+/** The code of the area and of the page at this address. The area asks for the page again, and says it when it does not come. */
+const loadSpecsCode = (pathname: string) => {
+  loadPageCode().then((code) => code.fetchPageAhead(pathname)).catch(() => undefined)
+  return loadArea()
+}
+/**
+ * The code of a page of Specs is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what such a page
+ * waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the session.
+ */
+export function startSpecsCode(pathname: string): void {
+  if (/^\/o\/[^/]+\/specs(?:\/|$)/.test(pathname)) loadSpecsCode(pathname).catch(() => undefined)
+}
 const loadSpecs = () => {
   const { pathname } = window.location
   startReadAhead(pathname)
-  // the area asks for the page again, and says it when it does not come
-  if (projectAddress(pathname)?.spec) loadDocumentPage().then((page) => { documentPage.there = page }, () => undefined)
-  return loadArea()
+  return loadSpecsCode(pathname)
 }
 const SpecsArea = lazy(loadSpecs)
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
@@ -254,12 +273,18 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
   // SCN-1: what is weak in the code, and one finding (docs/cloud/security-findings.md)
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
-  // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md)
-  { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOffByDefault: true },
+  // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md); SCN-7: new code against public code (docs/cloud/public-code-check.md)
+  { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOr: 'cloud.public_code_check', flagOffByDefault: true },
+  // AUT-6: what an agent found out about the alarms, one incident, and the form of the agent (docs/cloud/alerts-and-incidents.md)
+  { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
   { name: 'wiki', pattern: '/o/:orgSlug/agents/wiki/*', page: WikiPage, signIn: true, area: 'agents', flag: 'cloud.repository_wiki', flagOffByDefault: true },
+  // WIS-5: the answers about data that people kept, and one of them (docs/cloud/data-questions.md)
+  { name: 'dataAnswers', pattern: '/o/:orgSlug/agents/data/*', page: AnswersPage, signIn: true, area: 'agents', flag: 'cloud.data_agent', flagOffByDefault: true },
   // PRQ-4: the open pull requests of the connected repositories, and a page to read one of them (docs/cloud/read-pull-requests.md)
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
+  // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
+  { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07

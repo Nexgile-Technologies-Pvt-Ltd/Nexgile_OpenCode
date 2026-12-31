@@ -436,6 +436,22 @@ describe('the agent', () => {
     expect((await x.get(s, c.id, x.P.viewer)).costUsd).toBeNull()
   })
 
+  test('a sentence that has the new value beside the old one is for a person, also when the agent is sure: it would say one thing twice', async () => {
+    const s = await x.scene()
+    const feature = await x.page(s, 'feature', 'Lending', '# Lending\n\nIF a member has 4 open loans THEN THE SYSTEM SHALL refuse with "Nobody has more than 4 tools at once."\n')
+    await x.page(s, 'product', 'Lending design', '# Lending design\n\nShould a member hold at most 3 or 4 tools at once?\n')
+    await x.page(s, 'product', 'Returning', '# Returning\n\nWho has 4 open loans brings one back first.\n')
+    x.agent.says = () => ({ same: true, why: 'The limit of tools' })
+    await x.edit(feature.id, 'has 4 open loans', 'has 3 open loans')
+    await x.settle()
+    const c = await x.only(s)
+    expect(c.places.map((p) => [p.sentence.slice(0, 12), p.means, p.why]).toSorted()).toEqual([
+      ['IF a member ', 'same', 'The limit of tools'],
+      ['Should a mem', 'unsure', 'The limit of tools'],
+      ['Who has 4 op', 'same', 'The limit of tools'],
+    ])
+  })
+
   test('no answer, half an answer, two answers, an answer without use: those places are "not sure", and nothing is said to be the same', async () => {
     const { s, feature } = await twoPlaces()
     x.agent.says = (p) => (p.sentence.includes('rows') ? undefined : { same: null, why: 'It does not say of what' })

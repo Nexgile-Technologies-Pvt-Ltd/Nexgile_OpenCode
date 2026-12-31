@@ -6,7 +6,7 @@ says which clock they follow, what happens while the runner is stopped, and what
 is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
 platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
 
-A task can be started by a message from another program too, with what that message says: [start a task from outside](start-a-task.md). What one task may use, and when it switches itself off: [limits of a scheduled task](task-limits.md).
+A task can be started by a message from another program too, with what that message says, by an alarm, a ticket, a push or something that happens in Specs: [start a task from outside](start-a-task.md). It needs no times of its own then. What one task may use, and when it switches itself off: [limits of a scheduled task](task-limits.md).
 
 ## Who can do what
 

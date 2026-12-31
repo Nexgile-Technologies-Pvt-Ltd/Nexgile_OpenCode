@@ -17,6 +17,7 @@
  */
 import { REPOSITORY_SYNC_MIN_SECONDS, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -174,8 +175,7 @@ export function githubUnavailable(err: unknown, now: number): never {
 }
 
 function actorOf(ctx: RequestContext) {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { userId: actingPerson(ctx), requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
 }
 
 /** Where an owner of the GitHub account uninstalls the App (detaching here does not uninstall it). */

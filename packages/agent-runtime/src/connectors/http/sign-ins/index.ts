@@ -14,7 +14,7 @@ import { withSession } from '../soap.ts'
 import { digestOf, Tokens } from '../tokens.ts'
 import { AwsIdentities, signedByAws } from './aws.ts'
 import { keyOf, signedBody } from './body.ts'
-import { checkHolds, showing, trusting } from './certificate.ts'
+import { checkHolds, showing, type Trust, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
@@ -25,7 +25,7 @@ import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: InOwnHeader | OfProgram } | { oauth: OfInstalledApp } | { oauth: OfStatement } | KeyInHeader | KeyInAddress }
+export type SignInSettings = Trust & Pick<HttpSettings, 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: InOwnHeader | OfProgram } | { oauth: OfInstalledApp } | { oauth: OfStatement } | KeyInHeader | KeyInAddress }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void

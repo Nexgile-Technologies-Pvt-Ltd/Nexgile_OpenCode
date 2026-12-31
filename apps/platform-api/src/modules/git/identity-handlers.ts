@@ -18,6 +18,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { OrgGitSettings, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -42,10 +43,7 @@ export const LINK_STARTS_PER_10_MINUTES = 10
 
 const OWN_AUDIT = 'the git module writes its own audit rows in the same transaction as the change'
 
-const signedIn = (ctx: RequestContext): string => {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
-}
+const signedIn = actingPerson
 
 export function gitIdentityHandlers(deps: AppDeps): {
   'me.gitIdentities.list': HandlerDef<Routes['me.gitIdentities.list']>
@@ -72,7 +70,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const identities = await gitIdentitiesOf(git, signedIn(ctx))
-        const organisations = (await gitOrganisationsOf(deps.db, people, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
+        const organisations = (await gitOrganisationsOf(deps.db, people, deps.commitSigning, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { identities, github: { available: git.app !== null }, ...(organisations.length > 0 ? { organisations } : {}) }
       },
@@ -166,7 +164,8 @@ export function gitIdentityHandlers(deps: AppDeps): {
             // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
             const taken = choice.identity === was.identity || choice.identity === 'person' ? []
               : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
-            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx)
+            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx, deps.commitSigning)
+            if (choice.identity !== 'person' && was.identity === 'person') await deps.commitSigning.forgetPeople(tx)
             if (reads?.changed || isAnother || isOwnChanged) {
               await deps.auditSink.record(
                 {

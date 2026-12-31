@@ -63,10 +63,11 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   starts: ({ on }) => of<Area>(on).starts(),
   call: ({ on, operation, values, body, headers }, waiting) => of<Area>(on).call(operation, values, { ...waiting, body, headers }),
-  async sendFile({ on, as, name, ...what }, waiting) {
-    const sent = await of<Area>(on).sendFile(madeUp(what), name, waiting)
+  async sendFile({ on, as, name, goesOnWith, ...what }, waiting) {
+    const far: number[] = []
+    const sent = await of<Area>(on).sendFile(madeUp(what), name, { ...waiting, goesOnWith, onPiece: (one) => far.push(one.sent) })
     kept.set(as, sent)
-    return { id: sent.id, name: sent.info.name, state: sent.info.state }
+    return { id: sent.id, name: sent.info.name, state: sent.info.state, far }
   },
   async fetchFile({ on, file, id }, waiting) {
     const bytes = await of<Area>(on).fetchFile(id ?? of<SentFile>(file), waiting)

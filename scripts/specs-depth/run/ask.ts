@@ -9,7 +9,7 @@ import { answerCard, cardKey, type CardAnswer } from './answers.ts'
 import { untilLookedAt } from './looks.ts'
 import type { RunRequest } from './state.ts'
 import { all } from '../all-pages.ts'
-import { Failed, goOn, maybeOfProvider, modelProblem, Stopped, wordsOf, type World } from './world.ts'
+import { Failed, goOn, maybeOfProvider, modelProblem, RUN_BUDGET, Stopped, wordsOf, type World } from './world.ts'
 
 const POLL_MS = 3_000
 /** An answer ends after 15 minutes at the latest, and one that writes over several parts (TIM-1) after an hour. One that is still not over then never ends. */
@@ -83,7 +83,7 @@ async function keep(w: World, chatId: string, answer: AgentChatMessage, what: st
   const request: RunRequest = {
     id: answer.id,
     what,
-    ended,
+    ended: model?.code === RUN_BUDGET ? 'stopped' : ended,
     why,
     code: isBad ? (model?.code ?? answer.errorCode ?? 'canceled') : endedEarly(answer),
     seconds: secondsOf(answer, w.now()),
@@ -92,7 +92,7 @@ async function keep(w: World, chatId: string, answer: AgentChatMessage, what: st
   }
   w.part.requests.push(request)
   w.save()
-  w.say(`${what.split('\n')[0]!.slice(0, 90)}: ${ended}${why ? ` (${why})` : ''}, ${(request.seconds / 60).toFixed(1)} min, $${request.usd.toFixed(2)}`)
+  w.say(`${what.split('\n')[0]!.slice(0, 90)}: ${request.ended}${why ? ` (${why})` : ''}, ${(request.seconds / 60).toFixed(1)} min, $${request.usd.toFixed(2)}`)
 }
 
 export async function ask(w: World, chatId: string, body: SendAgentChatMessageBody, what: string): Promise<AgentChatMessage> {

@@ -1,0 +1,31 @@
+Databases beside a workspace (MCH-6): programs of others in /opt/nexgile/databases. Their code is unchanged. In the program files,
+the place where each looks for its libraries is set (rpath), and symbols for debuggers are left out.
+
+PostgreSQL 16, 17 and 18          PostgreSQL           https://www.postgresql.org, as packaged on https://apt.postgresql.org
+MySQL Community Server            GPL-2.0-only         https://github.com/mysql/mysql-server (the text and the notices: mysql)
+Valkey                            BSD-3-Clause         https://github.com/valkey-io/valkey, as packaged by Debian
+libaio                            LGPL-2.1-or-later    https://pagure.io/libaio
+libatomic                         GPL-3.0 with the GCC Runtime Library Exception   https://gcc.gnu.org
+hiredis                           BSD-3-Clause         https://github.com/redis/hiredis
+jemalloc                          BSD-2-Clause         https://github.com/jemalloc/jemalloc
+Lua 5.1                           MIT                  https://www.lua.org
+liblzf                            BSD-2-Clause         http://oldhome.schmorp.de/marc/liblzf.html
+ncurses                           X11                  https://invisible-island.net/ncurses
+libnuma                           LGPL-2.1             https://github.com/numactl/numactl
+GNU Readline                      GPL-3.0-or-later     https://tiswww.case.edu/php/chet/readline/rltop.html
+liburing                          LGPL-2.1 or MIT      https://github.com/axboe/liburing
+libxslt                           MIT                  https://gitlab.gnome.org/GNOME/libxslt
+
+The exact versions are in /opt/nexgile/databases/VERSIONS. The notices that go with each are beside this file, one file for each
+package. Those of libatomic and ncurses are in /usr/share/doc/gcc-14-base and /usr/share/doc/libtinfo6 of this image.
+
+Where the source is. Several of these licences (GPL, LGPL) ask that whoever passes the programs on also says where their source is:
+
+- MySQL: https://dev.mysql.com/get/Downloads/MySQL-8.4/mysql-<version>.tar.gz, and when a newer one is out
+  https://cdn.mysql.com/archives/mysql-8.4/mysql-<version>.tar.gz, with <version> from the file VERSIONS.
+- The packages of Debian (libaio, libatomic, libnuma, readline, liburing and the others): `apt-get source <package>=<version>` in
+  Debian 13, or https://snapshot.debian.org for a version that Debian has replaced.
+- PostgreSQL: https://www.postgresql.org/ftp/source, and https://apt.postgresql.org for the changes of its package.
+
+The words PostgreSQL, MySQL and Redis are marks of their owners and only say which of them a program is or speaks with. What a
+workspace calls Redis is Valkey: it speaks as Redis 7.2 does.

@@ -5,8 +5,9 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioWatch } from '@nexgile/platform-client'
-import { browserTimeZone, formatDateTime, formatDollars, formatNumber, zoneName } from '../../format'
+import { browserTimeZone, formatDateTime, formatDollars, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ProgressBar } from '../../specs/rule-checks/ProgressBar'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -16,7 +17,7 @@ import { FIELD, Labelled, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { agentName, amounts, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
+import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
 interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'> {
   /** The limit that it shares with other agents holds, and `monthUsd` counts for nothing (EVA-8). */
@@ -67,6 +68,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   const used = t(shared ? 'studio.findings.watch.usedTogether' : 'studio.findings.watch.used', { usd: formatDollars(Number(money.spentUsd)) })
   const together = shared && t('studio.findings.watch.together', { count: shared.agents, number: formatNumber(shared.agents), usd: usd(shared.monthUsd) })
   const isBusy = busy !== null
+  const next = nextLookWords(t, watch, serverNow())
   const name = agentName(watch) ?? watch.agent
   const Title = `h${level}` as const
   return (
@@ -125,7 +127,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
         {[
           t('studio.findings.watch.where', { area: watch.area, runtime: watch.runtime.name }),
           ...(watch.isLooking ? [t('studio.findings.watch.looking')] : watch.lookedAt ? [t('studio.findings.watch.last', { time: formatDateTime(watch.lookedAt) })] : []),
-          ...(watch.isOn && watch.nextAt && !watch.isLooking ? [t('studio.findings.watch.next', { time: formatDateTime(watch.nextAt), zone: zoneName(watch.timeZone) })] : []),
+          ...(next ? [next] : []),
           ...(watch.version > 0 ? [t('studio.findings.watch.setBy', { name: nameOr(t, watch.setBy) })] : []),
         ].join(' ')}
       </p>

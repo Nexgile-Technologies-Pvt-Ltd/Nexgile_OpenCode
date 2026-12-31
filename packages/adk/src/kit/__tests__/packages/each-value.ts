@@ -178,14 +178,14 @@ export const readChecks = read('read-checks', { connection: 'code', call: { git:
 export const pushBranch = action('push-branch', { ...COMMON, connection: 'code', input: { ...PART_ID, ...REPOSITORY }, call: { git: 'push', newBranch: true }, approval: { when: 'never', reason: 'It is a branch of its own.' }, source: FOUND })
 /** An agent with repositories wherever it works. */
 export const mender = agent('mender', {
-  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  role: 'You repair.', instructions: 'Look first.', model: 'main', mode: 'act', tools: [pushBranch], lists: { as: 'json', input: 'table', tools: 'itself', knowledge: 'json', answer: 'itself' }, input: PART_ID, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
   workbench: { image: 'general', repositories: [{ connection: 'code', repository: 'acme/shop', from: 'main', branch: 'agent/${input.partId}' }], checks: { within: '1h', tries: 1 }, keep: '1d' },
 })
 
 /** An agent of another package that may change something, as a helper of an agent that may too. */
 const elsewhere = otherAgent('store-room', 'packer', { release: '~2', input: { part: 'text' }, output: { done: 'boolean' }, changes: true })
 export const asker = agent('asker', {
-  role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
+  role: 'You ask.', instructions: 'Ask the packer.', model: 'main', mode: 'act', tools: [], lists: { as: 'table', input: 'itself', tools: 'json', knowledge: 'table' }, team: { helpers: [elsewhere] }, input: { part: 'text' }, output: { done: 'boolean' }, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2,
 })
 const partFeed = template('part.xml', '<Part id="{{partId}}"/>')
 export const keeper = agent('keeper', {
@@ -198,6 +198,7 @@ export const keeper = agent('keeper', {
   input: PART_ID,
   output: { there: 'boolean' },
   chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' }, examples: ['Is the part there?'] },
+  lists: { as: 'itself', input: 'json', tools: 'table', knowledge: 'itself', answer: 'json' },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })
@@ -247,6 +248,8 @@ export const store = workflow(
     for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt', 'html'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
     for (const as of ['xlsx', 'csv', 'html'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })
     w.writeFile('part-html', { name: 'Part', blocks: [{ heading: 'The part {{partId}}' }, { heading: 'Where', level: 3 }, { heading: 'In the store', level: 4 }], with: with_ })
+    for (const as of ['base64', 'base64url', 'hex', 'jws'] as const) for (const way of ['rsa-sha256', 'rsa-pss-sha256'] as const) w.sign(`signed-${as}-${way}`, { value: with_.partId, way, key: 'parts', layout: { as } })
+    w.decrypt('opened', { value: with_.partId, way: 'openpgp', key: 'parts', agentsMayRead: true, onFailure: 'continue' })
     w.writeFile('part-xml', { name: 'Part', template: partFeed, with: with_, as: 'xml' })
     w.writeFile('part-json', { name: 'Part', value: with_, shape: PART_ID, as: 'json', amounts: 'text', layout: 'readable' })
     w.end('stored')

@@ -224,7 +224,7 @@ ${[...FIELDS, ...SUBJECTS].map(([of, name]) => `    <set>\n      <setSpec>${of}<
       mayAsk('interface')
       return { status: 200, headers: ATOM, body: question(call) }
     }
-    if (call.host === 'oaipmh.arxiv.org' && (call.path === '/oai' || call.path === '/oai/')) {
+    if (call.host === 'oaipmh.arxiv.org' && call.path === '/oai') {
       mayAsk('interface')
       if (call.query.get('verb') === 'ListSets') return { status: 200, headers: { 'content-type': 'text/xml; charset=utf-8' }, body: sets() }
       return { status: 200, headers: { 'content-type': 'text/xml; charset=utf-8' }, body: `<?xml version="1.0" encoding="UTF-8"?>\n<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><error code="badVerb">Bad verb: ${xml(call.query.get('verb') ?? '')}</error></OAI-PMH>` }

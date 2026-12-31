@@ -21,8 +21,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
+import { SPEC_FEATURE_LIMITS } from './limits-and-names.ts'
 import { CODE_COVERAGE_ERRORS } from './specs-design-docs.ts'
-import { SPEC_FEATURE_LIMITS } from './specs-features.ts'
 import { SUGGESTION_STATUSES } from './specs-suggestions.ts'
 
 export const FORK_LIMITS = {

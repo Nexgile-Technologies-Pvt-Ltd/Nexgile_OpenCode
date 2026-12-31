@@ -29,6 +29,7 @@ export {
   getThreadReportCallbacks,
   isThreadSession,
   threadHasRunSteps,
+  threadLooksIntoAlarm,
   threadTriesOut,
   setTryOutCallbacks,
   getTryOutCallbacks,

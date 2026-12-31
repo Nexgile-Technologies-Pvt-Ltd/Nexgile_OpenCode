@@ -1,5 +1,6 @@
 /** The nightly look over what agents remember, on PostgreSQL (REM-3, #2167): what it finds, when it looks, and that nothing is lost or paid twice when it is stopped in the middle. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { addAreaEvent } from '../../record/index.ts'
 import { addAccessKey, deactivatePerson, listMemoryFindings, listPairsToAsk, noteMemoryUse, putPerson, revokeAccessKey, type Store, addSignIn } from '../../store/index.ts'
 import { NoDraft } from '../../knowledge-bases/drafts.ts'
 import { nextLook, NO_KIND_RULE } from '../index.ts'
@@ -182,6 +183,27 @@ describe('one by itself', () => {
     expect(sorted(await found('left'))).toEqual(['Has a company bicycle.', 'Needs a chair for a bad back.', 'Works at home on Fridays.'])
     // Mia is back
     await one.w.t.store.asAdministrator((tx) => deactivatePerson(tx, 'mia', null), 'test')
+    await night()
+    expect(await found('left')).toEqual([])
+  })
+
+  test('about somebody of whom an administrator says that they have left, for as long as they have no role here', async () => {
+    const at = one.w.clock.now()
+    const [person, OTHER] = ['pia', 'otto']
+    for (const id of [person, OTHER]) await one.w.t.store.asAdministrator((tx) => putPerson(tx, { id, issuer: 'https://id.test', subject: id, email: `${id}@acme.test`, name: id, at }), 'test')
+    const event = (type: 'role.given' | 'role.taken', of: string, more: object = {}, area = 'finance') => one.w.t.store.inArea(area, (tx) => addAreaEvent(tx, one.w.clock, { type, v: 1, actor: { kind: 'person', id: 'adam' }, details: { person: of, role: 'auditor', source: 'hand', ...more } }), 'test')
+    for (const id of [person, OTHER]) await one.fill({ field: 'employee_email', subject: `${id}@acme.test` }, [`${id} works at home on Fridays.`])
+    // a role that is taken away says nothing about whether somebody has left, and neither does another area
+    for (const id of [person, OTHER]) await event('role.taken', id)
+    await event('role.taken', OTHER, { hasLeft: true }, 'sales')
+    await night()
+    expect(await found('left')).toEqual([])
+    await event('role.taken', person, { hasLeft: true })
+    await night()
+    expect(await found('left')).toEqual([['pia works at home on Fridays.']])
+    // they are back, and lose the role another time without a word about leaving
+    await event('role.given', person)
+    await event('role.taken', person)
     await night()
     expect(await found('left')).toEqual([])
   })

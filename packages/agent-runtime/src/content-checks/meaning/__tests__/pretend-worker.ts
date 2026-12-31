@@ -20,5 +20,5 @@ for await (const line of console) {
     }
   }
   if (texts.some((text) => text.includes('GROW'))) await Bun.sleep(5_000)
-  say({ id, found: texts.map((text) => [...text.matchAll(/Klein/g)].flatMap((m) => [0, m.index, m.index + m[0].length])) })
+  say({ id, found: texts.map((text) => [...text.matchAll(/Klein/g)].flatMap((m) => [0, m.index, m.index + m[0].length, 90])) })
 }

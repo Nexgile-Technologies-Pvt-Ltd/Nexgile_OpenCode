@@ -30,6 +30,8 @@ export interface Evidence {
   why?: string
   /** What it rests on: the words of a source, a comment or a criterion, and where they stand */
   restsOn?: { where: string; words: string }
+  /** Of a planted mistake: where it was planted, the feature that the answer sheet expects it on, and, when nobody noticed it, the pages of the run that are nearest to it */
+  planted?: { sources: Array<{ where: string; words: string }>; on: string; pages?: string[] }
 }
 
 /** A number of one run, or of all. */
@@ -172,6 +174,16 @@ function markedWith(page: RunPage, kind: string): (s: Pick<Statement, 'line' | '
 export function claimsOf(page: RunPage): Statement[] {
   const isOpen = markedWith(page, GUESS)
   return statementsOf(page.markdown).filter((s) => !isOpen(s))
+}
+
+/**
+ * The pages whose statements a source has to support. The design of something that is not built yet is none of them: it
+ * decides how the thing will work, for requirements that stand on another page, and no document says that. A design beside
+ * code says what the code does, and counts.
+ */
+export function pagesWithClaims<T extends Pick<RunPage, 'kind'>>(run: { pages: readonly T[]; material: ReadonlyArray<{ name: string }> }): T[] {
+  const hasCode = codeNamesOf(run.material).size > 0
+  return run.pages.filter((p) => p.kind !== 'design' && (p.kind !== 'system_design' || hasCode))
 }
 
 /** Whether the page says beside a statement that the agent concluded it. */

@@ -65,8 +65,8 @@ describe('what the page shows', () => {
     expect(byName.files).toEqual({ name: 'files', state: 'on', from: 'file', fixed: 'in_file', lacks: [], needs: expect.any(Array), change: null })
     expect(byName.chat).toEqual({ name: 'chat', state: 'off', from: 'nobody', fixed: null, lacks: [], needs: [], change: null })
     expect(byName.channels.lacks).toEqual(['chat'])
-    // this installation has no service of the sealed boxes, no Studio on its pages, and a model for "main"
-    expect(byName.sealed_box.needs).toEqual([{ kind: 'box', must: true, roles: [], isThere: false, why: null }])
+    // this installation has no service of the sealed boxes, and an administrator can connect an account outside; no Studio on its pages, and a model for "main"
+    expect(byName.sealed_box.needs).toEqual([{ kind: 'box', must: false, roles: [], isThere: false, why: null }])
     expect(byName.knowledge_facts.needs).toEqual([expect.objectContaining({ kind: 'model', must: true, isThere: true, why: null })])
   })
 
@@ -207,8 +207,8 @@ describe('what holds a part back', () => {
   })
 
   test('what is missing: a model, a box, and the parts under it, which go on together or not at all', async () => {
-    const { program, ada } = await worldOf()
-    // the service of the sealed boxes is not in the settings
+    // the service of the sealed boxes is not in the settings, and they say that code runs nowhere else
+    const { program, ada } = await worldOf(['outside: { places: [] }'])
     const box = await turn(program, ada, { sealed_box: true })
     expect(refusal(box)).toMatchObject({ status: 400, reason: 'not_usable', fields: [{ field: 'parts.sealed_box', message: expect.stringContaining('the service of the sealed boxes') }] })
     const alone = await turn(program, ada, { knowledge_facts: true })

@@ -165,6 +165,8 @@ export function orgHandlers(
       rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
+        // CTL-10: an installation for one customer has one organisation, set up when it is built. No second one is made.
+        if (config.singleOrg) throw new ApiError('single_org')
         const actor = actorOf(ctx)
         await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
         const org = await store.createOrg(actor, body)
@@ -642,6 +644,8 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx) {
+        // CTL-10: a one-customer installation makes no personal space; its one organisation is the only one.
+        if (config.singleOrg) throw new ApiError('single_org')
         const actor = actorOf(ctx)
         // the one they have stays theirs, whatever their company decided since
         if (!(await store.hasPersonalSpace(actor.userId))) await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)

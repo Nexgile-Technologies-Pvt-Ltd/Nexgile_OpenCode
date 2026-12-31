@@ -48,6 +48,13 @@ describe('Contentful', () => {
       await notRead('find-entries', { kind: 'page', where: [{ field: 'summary', is: 'x' }] }, /with "words"/)
       await notRead('find-entries', { kind: 'Recipe' }, /list-kinds-of-content/)
     })
+    test('a kind by its number is one question, and a name that two kinds have is no guess', async () => {
+      const lists = () => sent('GET', /\/content_types\?/).length
+      await read('find-entries', { kind: 'page', words: 'hours' })
+      expect(lists()).toBe(0)
+      world.instead(/\/content_types$/, (all) => ({ ...all, items: all.items.map((one: any) => ({ ...one, name: 'Teaser' })) }))
+      await notRead('find-entries', { kind: 'teaser' }, /^\d kinds of content have this name\. Take the number of one: .*\bpage\b/)
+    })
     test('page by page, up to as many as somebody wants, and says when it looked at not all', async () => {
       await does('many', { entries: 2_300 })
       const some = await answered('find-entries', { kind: 'page', words: 'one of many', most: 250 }, { limit: 1_000 })
@@ -60,6 +67,8 @@ describe('Contentful', () => {
       expect(kind).toMatchObject({ kind: 'page', titleField: 'title', fields: expect.arrayContaining([{ field: 'title', name: 'Title', type: 'text', isNeeded: true, isPerLanguage: true, longest: 256 }, { field: 'tags', name: 'Tags', type: 'texts', isNeeded: false, isPerLanguage: false, choices: ['news', 'service', 'shop'] }, { field: 'summary', name: 'Summary', type: 'long_text', isNeeded: false, isPerLanguage: true, longest: 300 }]) })
       expect(await read('list-languages', {})).toMatchObject([{ language: 'en-US', isMain: true }, { language: 'de-DE', mayBeEmpty: false }, { language: 'fr-FR', mayBeEmpty: true, insteadOfNothing: 'en-US' }])
       expect(await read('list-environments', {})).toMatchObject([{ environment: 'master', isUsual: true, isOurs: true }, { environment: 'staging', isUsual: false, isOurs: true }])
+      expect((await read<any[]>('list-environments', { words: 'stag' })).map(({ environment }) => environment)).toEqual(['staging'])
+      expect((await read<any[]>('list-languages', { words: 'german' })).map(({ language }) => language)).toEqual(['de-DE'])
       world.as('globex')
       expect(await read('list-environments', {})).toMatchObject([{ environment: 'master', standsFor: 'master-2027-01' }])
     })
@@ -71,6 +80,8 @@ describe('Contentful', () => {
       expect(found).toMatchObject({ title: 'Opening hours', state: 'changed', version: 'master/6', lacks: [] })
       expect(found.values.filter(({ field }: any) => field === 'body').map(({ language, value }: any) => [language, value])).toEqual([['en-US', 'We are here from **Monday to Friday**.'], ['de-DE', 'Wir sind von **Montag bis Freitag** da.']])
       expect(await read('read-entry', { entry: TEAM })).toMatchObject({ state: 'draft', lacks: [{ field: 'title', name: 'Title', language: 'de-DE' }], links: [{ kind: 'asset', id: PHOTO, title: 'The team', state: 'draft' }] })
+      // a picture is not looked for among the entries
+      expect(sent('GET', /\/entries\?/).length - sent('GET', /\/entries\?/).filter(({ what }) => !what.includes(PHOTO)).length).toBe(0)
     })
     test('that links to itself, or to one that is gone, comes to an end', async () => {
       expect((await read('read-entry', { entry: CIRCLE })).links).toEqual([{ kind: 'entry', id: CIRCLE, title: 'Read this again', state: 'draft' }])
@@ -100,7 +111,9 @@ describe('Contentful', () => {
       ]))
       expect([state, there(entry).seen]).toEqual(['draft', null])
       expect(there(entry).fields).toMatchObject({ tags: { 'en-US': ['news', 'shop'] }, inMenu: { 'en-US': true }, place: { 'en-US': 3 }, shop: { 'en-US': { lat: 52.52, lon: 13.4 } }, picture: { 'en-US': { sys: { type: 'Link', linkType: 'Asset', id: FRONT } } } })
-      expect((await read('read-entry', { entry })).values.find(({ field }: any) => field === 'body').value).toBe(body)
+      const { values } = await read('read-entry', { entry })
+      expect(values.find(({ field }: any) => field === 'body').value).toBe(body)
+      expect(Object.fromEntries(values.filter(({ field }: any) => ['tags', 'seeAlso', 'place'].includes(field)).map(({ field, value, list }: any) => [field, list ?? value]))).toEqual({ tags: ['news', 'shop'], seeAlso: [HOURS, HOME], place: '3' })
     })
     test('names what does not fit before anything goes out', async () => {
       const bad = (field: string, more: JsonObject, words: RegExp) => notDone('make-entry', page('A', 'a', [{ field, ...more }]), words)
@@ -111,7 +124,12 @@ describe('Contentful', () => {
       await bad('tags', { value: 'news' }, /in "list"/)
       await bad('summary', { value: 'x'.repeat(301) }, /300 signs at most, and this has 301/)
       await bad('shop', { value: 'Berlin' }, /such as {"lat"/)
+      await bad('shop', { value: '{"lat":52.52}' }, /takes a place, such as {"lat"/)
       await bad('extra', { value: '{' }, /takes JSON/)
+      await bad('place', { list: ['3'] }, /takes one value, so give it in "value"/)
+      await bad('picture', { value: FRONT, list: [FRONT] }, /either "value" or "list" for "Picture", and not both/)
+      await bad('colour', { value: 'red' }, /"Page" has no field "colour"\. It has "title"/)
+      await notDone('make-entry', { kind: 'page', values: [{ field: 'title', value: 'One\nTwo' }] }, /"Title" takes one line/)
       await bad('picture', { value: 'the red one' }, /neither the number of an asset/)
       await bad('author', { language: 'de-DE', value: contentfulId('kim') }, /same in all languages.*en-US/)
       await bad('title', { language: 'Italian', value: 'x' }, /no language "Italian".*de-DE \(German/)
@@ -125,9 +143,31 @@ describe('Contentful', () => {
       const { outcome, sent: times } = await untilDone(call('make-entry', page('Once', 'once')))
       expect([outcome.kind, times <= 3, world.state().spaces.fabrikam.environments.master.length - before]).toEqual(['done', true, 1])
       world.apps.clearFaults()
+      // whoever looks afterwards finds it, and nothing goes out again
+      const before_ = sent('PUT', /\/entries\//).length
+      expect((await lost('make-entry', page('Found', 'found'), { method: 'PUT' })).found).toMatchObject({ kind: 'found', output: { state: 'draft' } })
+      expect(sent('PUT', /\/entries\//).length - before_).toBe(1)
       world.apps.fault({ fault: 'twice', service: 'contentful', method: 'PUT' } as never)
       const { entry } = await done('make-entry', page('Twice', 'twice'))
-      expect([there(entry).version, world.state().spaces.fabrikam.environments.master.length - before]).toEqual([1, 2])
+      expect([there(entry).version, world.state().spaces.fabrikam.environments.master.length - before]).toEqual([1, 3])
+    })
+    test('a change that never arrived is not made over what somebody else has written since', async () => {
+      const wants = call('change-entry', { entry: HOURS, values: summary('Monday to Saturday from 9 to 20.') })
+      world.onTheWay(async ([method], send) => (method === 'PUT' ? Promise.reject(new TypeError('The line broke.')) : send()))
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      world.onTheWay((_, send) => send())
+      await does('change', { entry: HOURS, field: 'summary', value: 'Closed.' })
+      expect(await world.connector.write(wants)).toMatchObject({ code: 'version_changed', message: expect.stringMatching(/Somebody was faster/) })
+      expect(there(HOURS).fields.summary['en-US']).toBe('Closed.')
+    })
+    test('a change to what stands there already is none', async () => {
+      await notDone('change-entry', { entry: HOURS, values: summary('Monday to Saturday from 9 to 18.') }, /stands there like this already/)
+    })
+    test('what a change empties is shown as nothing, and is gone', async () => {
+      const change = { entry: HOURS, values: [{ field: 'summary', language: 'de-DE' }] }
+      expect((await shown('change-entry', change)).parts).toMatchObject([{ title: 'Summary · German (Germany) (de-DE)', before: expect.stringContaining('Montag'), text: '' }])
+      await good('change-entry', change, await agreedTo('change-entry', change))
+      expect(there(HOURS).fields.summary).toEqual({ 'en-US': 'Monday to Saturday from 9 to 18.' })
     })
     test('a change in two languages is shown as before and now, goes out once, and leaves the rest alone', async () => {
       const change = { entry: HOURS, values: summary('Monday to Saturday from 9 to 20.', 'Montag bis Samstag von 9 bis 20 Uhr.') }
@@ -229,6 +269,10 @@ describe('Contentful', () => {
       expect(await done('take-back-entry', { entry: HOURS })).toMatchObject({ state: 'draft' })
       expect(there(HOURS)).toMatchObject({ seen: null, fields: { title: { 'en-US': 'Opening hours' } } })
       await notDone('take-back-entry', { entry: HOURS }, /nothing to take back/)
+      await notDone('archive-entry', { entry: HOME }, /^This entry is public\. "take-back-entry" takes it back first\.$/)
+      await notDone('bring-back-entry', { entry: HOME }, /is not in the archive/)
+      await notDone('archive-entry', { entry: OLD }, /in the archive already/)
+      await notDone('publish-entry', { entry: OLD }, /^This entry is in the archive\. "bring-back-entry" brings it back\.$/)
     })
     test('where languages go out one by one, only those that are named', async () => {
       world.as('globex')
@@ -272,6 +316,7 @@ describe('Contentful', () => {
       expect([world.state().spaces.fabrikam.uploads, sent('PUT', /\/process/).length]).toEqual([1, 1])
     }, 40_000)
     test('no web page, no script and nothing above 100 MB', async () => {
+      await notDone('put-asset', { ...put, title: '  ' }, /title/, 'bad_input', fileOf('team.png', 'image/png'))
       await notDone('put-asset', { ...put, file: 'x.html' }, /no web pages/, 'bad_input', fileOf('x.html', 'text/html'))
       const large = fileOf('x.mp4', 'video/mp4') as any
       large.files.get('x.mp4').size = 100_000_001
@@ -294,6 +339,49 @@ describe('Contentful', () => {
       const { found } = await lost(action, input, { method })
       expect(found).toMatchObject({ kind: 'found' })
       expect(there(id).version).toBe(before + 1)
+    })
+    // the first call hangs on its way, and comes through before the second one looks, or between its look and its change
+    test.each(cases.flatMap(([action, input, method]) => ['before', 'between'].map((moment) => [action, moment, input, method] as const)))('%s that arrives late, %s the second call has looked, is seen and not made twice', async (action, moment, input, method) => {
+      const wants = call(action, input)
+      let late: () => Promise<unknown> = async () => null
+      world.onTheWay(async ([its], send) => {
+        if (its !== method) return send()
+        late = send
+        throw new TypeError('The line broke.')
+      })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      if (moment === 'before') await late()
+      let changes = 0
+      world.onTheWay(async ([its], send) => {
+        if (its !== method) return send()
+        changes++
+        await late()
+        return send()
+      })
+      const outcome: any = await world.connector.write(wants)
+      const { version } = there(String(input.entry ?? input.asset))
+      expect([outcome.kind, outcome.output?.version, changes]).toEqual(['done', `master/${version}`, moment === 'before' ? 0 : 1])
+    })
+    test.each(cases)('%s is not said to be done when somebody else was faster', async (action, input, method) => {
+      const id = String(input.entry ?? input.asset)
+      world.onTheWay(async ([its], send) => {
+        if (its === method) await does('change', { entry: id, field: 'title', value: 'Somebody else' })
+        return send()
+      })
+      expect(await write(action, input)).toMatchObject({ kind: expect.stringMatching(/^(refused|not_sent)$/), code: 'version_changed', message: expect.stringMatching(/Somebody was faster/) })
+    })
+    test.each(cases)('%s of something that nobody finds there any more is not said to be done', async (action, input, method) => {
+      const wants = call(action, input)
+      world.onTheWay(async ([its], send) => {
+        const answer = await send()
+        if (its !== method) return answer
+        throw new TypeError('The line broke.')
+      })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      const id = String(input.entry ?? input.asset)
+      world.onTheWay(async ([, { pathname }], send) => (pathname.endsWith(`/${id}`) ? Response.json({ sys: { type: 'Error', id: 'NotFound' }, message: 'The resource could not be found.' }, { status: 404 }) : send()))
+      expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
     })
     test('and when the change never came, the same goes out again; when somebody else wrote since, nothing does', async () => {
       const wants = call('change-entry', { entry: HOURS, values: summary('New.') })

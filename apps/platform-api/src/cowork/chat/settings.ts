@@ -7,7 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { type Channel, type ChannelProblem, problemOf, wordOf } from '@nexgile/agent-runtime/chat'
 import {
-  CHAT_PROGRAM_LIMITS as L, type ChatAccount, type ChatPeopleList, type ChatPerson, type ChatProblem, type ChatProgram, type ChatProgramList, type ChatRoom, type ChatRoomDetails, type ChatRoomList,
+  CHAT_PROGRAM_LIMITS as L, type ChatAccount, type ChatPeopleList, type ChatPerson, type ChatProblem, type ChatProgram, type ChatProgramList, type ChatRoom, type ChatRoomDetails, type ChatRoomList, type MissingChatRight,
   type PageQuery, type UpdateChatProgramBody, type UpdateChatRoomBody,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -17,8 +17,9 @@ import { likePattern } from '../../automations/test-runs.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
 import { addressOfProgram, channelOf, type ChatEnv } from './env.ts'
 import { healthOf, noteHealth } from './health.ts'
+import type { ChatProgramKind } from './kinds.ts'
 import {
-  listPrograms, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, roomSeen, saveRoom, seeRoom, unlinkAccount,
+  knownRooms, listPrograms, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, roomSeen, saveRoom, seeRoom, teamNames, unlinkAccount,
 } from './store.ts'
 
 /** A transaction with the caller's rights checked in it. */
@@ -45,12 +46,24 @@ function stateOf(p: ProgramRow): ChatProgram['state'] {
   return isMissing(p.problemWord) ? 'missing' : p.problem === 'login' ? 'login' : 'away'
 }
 
+/** The rights that the app lacks. Those that each team gives by itself (`<right>@<team>`) stand there once, with the names of the teams. */
+function missingOf(p: ProgramRow, kind: ChatProgramKind | undefined, teams: readonly { programId: string; id: string; name: string }[]): MissingChatRight[] {
+  const missing = new Map<string, string[]>()
+  for (const word of p.missing) {
+    const at = word.indexOf('@')
+    const [name, team] = at < 0 ? [word, null] : [word.slice(0, at), word.slice(at + 1)]
+    missing.set(name, [...(missing.get(name) ?? []), ...(team === null ? [] : [teams.find((one) => one.programId === p.id && one.id === team)?.name ?? team])])
+  }
+  return [...missing].map(([name, where]) => ({ name, why: kind?.rights.find((right) => right.name === name)?.why ?? '', where: where.toSorted((a, b) => a.localeCompare(b, 'en')) }))
+}
+
 export async function programsJson(tx: OrgTx, env: ChatEnv, rows: readonly ProgramRow[], mayChange: boolean): Promise<ChatProgram[]> {
   const counts = await tx.named('cowork_chat.counts')<{ id: string; rooms: number; linked: number; by: string | null }>`
     select p.id, (select count(*)::int from cowork_chat_rooms r where r.org_id = p.org_id and r.program_id = p.id and r.is_there) as rooms,
       (select count(*)::int from cowork_chat_accounts a where a.org_id = p.org_id and a.program_id = p.id and a.user_id is not null) as linked,
       (select u.display_name from users u where u.id = p.connected_by) as by
     from cowork_chat_programs p where p.org_id = ${tx.orgId}`
+  const teams = mayChange && rows.some((p) => p.missing.some((word) => word.includes('@'))) ? await teamNames(tx) : []
   return rows.map((p) => {
     const kind = env.kinds.get(p.kind)
     const count = counts.find((c) => c.id === p.id)
@@ -61,8 +74,8 @@ export async function programsJson(tx: OrgTx, env: ChatEnv, rows: readonly Progr
       rooms: count?.rooms ?? 0, linked: count?.linked ?? 0,
       way: typeof p.settings.way === 'string' ? p.settings.way : (kind?.ways[0]?.way ?? ''),
       address: mayChange && p.settings.way !== 'line' ? addressOfProgram(env, p.id) : null,
-      missing: mayChange ? p.missing.map((name) => ({ name, why: kind?.rights.find((right) => right.name === name)?.why ?? '' })) : [],
-      appPage: mayChange ? (kind?.appPage?.(p, env.kindDeps.at) ?? null) : null,
+      missing: mayChange ? missingOf(p, kind, teams) : [],
+      appPage: mayChange ? (kind?.appPage?.({ settings: p.settings, state, word: p.problemWord }, env.kindDeps.at) ?? null) : null,
       connectedBy: p.connectedBy ? { userId: p.connectedBy, displayName: count?.by ?? null } : null, createdAt: p.createdAt.toISOString(), version: p.version,
     }
   })
@@ -82,7 +95,7 @@ export async function chatPrograms(tx: OrgTx, env: ChatEnv, viewer: { userId: st
     items: await programsJson(tx, env, rows.slice(0, L.programs), viewer.mayChange),
     kinds: [...env.kinds.values()].map(({ kind, title, guide, ways, rights }) => ({
       kind, title, guide,
-      ways: viewer.mayChange ? ways.map(({ way, fields, prepares, install }) => ({ way, fields: [...fields], rights: [...rights], hasFile: prepares !== undefined, asksThere: install !== undefined })) : [],
+      ways: viewer.mayChange ? ways.map(({ way, fields, prepares, fileAfter, install }) => ({ way, fields: [...fields], rights: [...rights], hasFile: prepares !== undefined, fileAfter: fileAfter === true, asksThere: install !== undefined })) : [],
     })),
     mine: mine.map((m) => ({ ...m, linkedAt: m.linkedAt.toISOString() })),
     mayChange: viewer.mayChange,
@@ -93,9 +106,9 @@ export const refusedBy = (title: string, problem: ChannelProblem) =>
   new ApiError('conflict', `${title} did not take this (${wordOf(problem)}). Nothing was changed.`, { details: { reason: isMissing(problem.word) ? 'missing' : problem.code, word: wordOf(problem) } })
 
 /** The channels in which the bot is now, as far as the chat program tells. */
-export async function roomsOf(channel: Channel): Promise<Awaited<ReturnType<NonNullable<Channel['rooms']>>>> {
+export async function roomsOf(channel: Channel, known: readonly string[] = []): Promise<Awaited<ReturnType<NonNullable<Channel['rooms']>>>> {
   try {
-    return (await channel.rooms?.()) ?? []
+    return (await channel.rooms?.(known)) ?? []
   } catch {
     // they come by themselves when somebody writes there
     return []
@@ -118,13 +131,13 @@ export async function updateProgram(tx: OrgTx, env: ChatEnv, caller: ConnectionC
 
 /** Asks the chat program whether the login still holds, and where the bot is. */
 export async function checkProgram(env: ChatEnv, id: string, run: Run): Promise<ChatProgram> {
-  const channel = await run(async (tx) => {
+  const { channel, known } = await run(async (tx) => {
     const row = await readProgram(tx, id)
     if (!row) throw notFound()
-    return channelOf(env, tx, row)
+    return { channel: await channelOf(env, tx, row), known: await knownRooms(tx, id) }
   })
-  const health = await healthOf(channel)
-  const rooms = channel && !health.problem ? await roomsOf(channel) : []
+  const health = await healthOf(channel, known)
+  const rooms = channel && !health.problem ? await roomsOf(channel, known) : []
   return run(async (tx) => {
     const at = new Date(env.now())
     await noteHealth(tx, id, health, at)

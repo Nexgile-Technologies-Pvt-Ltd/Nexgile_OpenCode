@@ -8,6 +8,7 @@ import type { CODE_SEARCH_ROUTES } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { auditActor } from '../../audit/route-hook.ts'
+import { actsAsPerson } from '../../http/acting.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -56,7 +57,7 @@ function readCursor(cursor: string): { at: Date; id: string } {
 export function codeSearchHandlers(deps: AppDeps): Handlers<typeof CODE_SEARCH_ROUTES> {
   const env = searchEnv(deps)
   const looker = (ctx: RequestContext): Looker & { mayManage: boolean } => ({
-    mayWrite: memberAllows(ctx.org!.standing, 'security.write'), mayManage: ctx.principal.kind === 'user' && memberAllows(ctx.org!.standing, 'security.manage'), now: deps.now(),
+    mayWrite: memberAllows(ctx.org!.standing, 'security.write'), mayManage: actsAsPerson(ctx) && memberAllows(ctx.org!.standing, 'security.manage'), now: deps.now(),
   })
   const inOrg = <T>(ctx: RequestContext, name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => {
     const userId = personOf(ctx)

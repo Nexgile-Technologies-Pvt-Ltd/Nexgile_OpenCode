@@ -149,7 +149,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
       }
       // the row of the file says it
       const key = sent.get(field)
-      if (key !== undefined && code.startsWith('file_')) {
+      if (key !== undefined && code.startsWith('file')) {
         desk?.files.refuse(key, problemOfCode(code))
         hasRows = true
         continue

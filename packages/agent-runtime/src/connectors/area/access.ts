@@ -41,10 +41,11 @@ export class AreaAccess {
   async listIn(tx: AreaTx): Promise<AreaAccount[]> {
     const known = new Map((await listAreaAccess(tx)).map((one) => [one.connection, one]))
     const list: AreaAccount[] = []
-    for (const { name } of (await listConnections(tx)).filter(({ settings }) => areaSignInOf(settings))) {
+    for (const connection of (await listConnections(tx)).filter(({ settings }) => areaSignInOf(settings))) {
+      const { name } = connection
       const row = known.get(name)
       // what somebody agreed to for another address is over, whatever the row says
-      const { state, scope } = row?.state === 'ready' ? await this.consents.stateOf(tx, holderOf(name)) : { state: row?.state ?? ('none' as const), scope: null }
+      const { state, scope } = row?.state === 'ready' ? this.consents.stateOf(tx, holderOf(name), connection, row) : { state: row?.state ?? ('none' as const), scope: null }
       list.push({ connection: name, state, scope, agreedBy: row?.agreedBy ?? null, connectedAt: row?.connectedAt ?? null })
     }
     return list

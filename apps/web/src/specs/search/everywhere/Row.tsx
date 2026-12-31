@@ -80,7 +80,7 @@ export const Row = memo(function Row({ item, orgSlug, tell, withProject, inPlace
           </span>
         </div>
         {inPlace !== null && hit?.place && <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-search-in-place={hit.place.state}>{t('specs.search.result.inPlace', { place: inPlace, state: cellWords(hit.place, t, day) })}</p>}
-        {item.kind === 'named' ? <Said>{t('specs.search.all.byName')}</Said> : <Snippet snippet={item.kind === 'passage' ? item.hit.snippet : item.snippet} className="line-clamp-3" />}
+        {item.kind === 'named' ? <Said>{t('specs.search.all.byName')}</Said> : <Snippet snippet={item.kind === 'passage' ? item.hit.snippet : item.snippet} escapes={item.kind === 'passage'} className="line-clamp-3" />}
         {!isBeside && hit && <TodayOfCode hit={hit} orgSlug={orgSlug} />}
       </div>
     </li>

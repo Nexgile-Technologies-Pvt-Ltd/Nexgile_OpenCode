@@ -76,6 +76,29 @@ describe('what changed in a page (SOU-3)', () => {
   })
 })
 
+describe('the blanks of a template are no rules', () => {
+  // what a new page has before somebody writes in it, and what stands there afterwards
+  const blank = '# Pay the deposit\n\n## Requirements\n\n### REQ-PD-001: <requirement title>\n\n**User Story:** As a <role>, I want <capability>, so that <benefit>\n\n#### Acceptance Criteria\n\n1. WHEN <trigger> THEN THE <system> SHALL <response>\n2. IF <unwanted condition> THEN THE <system> SHALL <response>\n'
+  const written = blank
+    .replace('<requirement title>', 'Pay a deposit at pick-up')
+    .replace('As a <role>, I want <capability>, so that <benefit>', 'As a clerk, I want a deposit for each tool, so that a lost tool is paid')
+    .replace('WHEN <trigger> THEN THE <system> SHALL <response>', 'WHEN a customer picks up a tool THEN THE shop SHALL ask for its deposit')
+
+  for (const kind of ['feature', 'requirements']) {
+    test(`${kind}: writing over them, or taking one out, takes no rule back and swaps no name`, () => {
+      expect(whatChanged(blank, written, { kind })).toEqual([])
+      expect(whatChanged(blank, blank.replace(/2\. IF.*\n/, ''), { kind })).toEqual([])
+      expect(whatChanged(blank, '# Pay the deposit\n', { kind })).toEqual([])
+      expect(changedInMore(blank, blank.replace(/2\. IF.*\n/, ''), { kind })).toBe(false)
+      expect(changedInMore(blank, written, { kind })).toBe(true)
+    })
+  }
+
+  test('a rule that somebody wrote beside them is one', () => {
+    expect(whatChanged(written, blank, { kind: 'feature' }).map((c) => [c.facts.kind, c.was])).toEqual([['rule', 'WHEN a customer picks up a tool THEN THE shop SHALL ask for its deposit']])
+  })
+})
+
 describe('changedInMore: whether a page says more than other values and names', () => {
   const more = (after: string, before = PAGE) => changedInMore(before, after, { kind: 'feature' })
   const rule = '- **REQ-APR-003** A manager can skip the approval of an invoice that a customer has paid twice.\n'

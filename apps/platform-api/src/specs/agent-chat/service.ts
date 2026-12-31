@@ -66,7 +66,7 @@ import {
   withoutProposalIds,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
-import { furtherBlocks } from '@nexgile/spec-editor'
+import { furtherBlocks, numberedFrom } from '@nexgile/spec-editor'
 import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import { agentLimit } from '../../agent-limits/limits.ts'
@@ -113,7 +113,7 @@ import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
-import { createSuggestion, numberedFrom, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createSuggestion, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
@@ -183,6 +183,7 @@ import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
 import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUndo, type TakenBackOut, type WithUndo } from './take-back.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { namesInText, type RenamedPage } from '../name-in-text.ts'
 import { chatOfSent } from '../page-sends/store.ts'
 import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, readMessages, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
@@ -1659,7 +1660,7 @@ export function sourceInUse(env: Pick<AgentChatEnv, 'flagEnabled'>, who: { orgId
 
 /** What the first transaction of an apply left to do after its commit. */
 type Rest =
-  | { kind: 'done'; message: AgentChatMessageRow }
+  | { kind: 'done'; message: AgentChatMessageRow; renamed?: RenamedPage[] }
   | { kind: 'page'; message: AgentChatMessageRow; proposal: DocumentProposal; made: DocumentMaterialized }
   | { kind: 'suggestion'; chat: AgentChatRow; proposal: Extract<AgentChatProposal, { kind: 'suggestion' }> }
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
@@ -1941,18 +1942,21 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'comment', chat, proposal }
           }
-          await applyTargetChange(tx, services, changer, chat.projectId, proposal)
+          const renamed = await applyTargetChange(tx, services, changer, chat.projectId, proposal)
           const applied: AgentChatApplied = { at }
           // GRN-5.2: the answer's other proposals naming the renamed item name it by its new title
           const row = await setApplied(tx, proposal.kind === 'rename' ? { ...message, proposals: relabelRenamed(message.proposals, proposal) } : message, proposal.id, applied)
           await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
-          return { kind: 'done', message: row }
+          return { kind: 'done', message: row, renamed }
         }
       }
     },
     { userId: input.actor.userId, name: 'specs.agent_chat.apply' },
   )
-  if (rest.kind === 'done') return appliedOut(env, rest.message, input.proposalId)
+  if (rest.kind === 'done') {
+    if (rest.renamed && env.flagEnabled(FULL_DEPTH_FLAG, { orgId: input.orgId, userId: person.userId })) await namesInText({ logger: env.logger }, input.orgId, person.userId, rest.renamed)
+    return appliedOut(env, rest.message, input.proposalId)
+  }
   if (rest.kind === 'page') {
     // the search, the rules and the counts of the project know it, as after any change of a text
     const hear = () => runMaterializedHandlers(rest.made, env.logger)

@@ -336,7 +336,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         onChange={({ currentTarget }) => {
           const [file] = currentTarget.files ?? []
           if (!file) return
-          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 })
+          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 }, base.mostOfAFile)
           // the page of the base says how far it is, and why it was not taken
           toBase()
         }}

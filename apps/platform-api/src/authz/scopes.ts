@@ -66,6 +66,9 @@ export const SCOPES = {
   // SCN-1: what is weak in the code. Writing answers with what it changed, so it sees it too
   'security:read': ['security.read'],
   'security:write': ['security.read', 'security.write'],
+  // AUT-6
+  'incidents:read': ['incidents.read'],
+  'incidents:write': ['incidents.read', 'incidents.write'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
   // MCH-9: the machines that the organisation connects itself
@@ -84,6 +87,28 @@ export const SCOPES = {
   // DOR-2: threads from outside, in the workspaces that the token's person may open (`workspace.list`); starting and writing need an editor's right besides
   'threads:read': ['workspace.list'],
   'threads:write': ['workspace.list', 'cowork.threads.start'],
+  // CLI-10: the settings of the organisation (modules/settings-api/). Only its own routes name them, and each kind asks for the scope of its area; reading some
+  // of them takes the right to manage them, as on the page. `org.addresses.manage` and the like go through a fresh sign-in besides (`settings_protected:write`)
+  'settings_general:read': ['org.read'],
+  'settings_general:write': ['org.read', 'org.update'],
+  'settings_people:read': ['org.read', 'member.list', 'member.invite', 'role.manage', 'guest.manage', 'studio.people.manage', 'org.sso.manage'],
+  'settings_people:write': ['org.read', 'member.list', 'member.invite', 'member.remove', 'member.role.update', 'role.manage', 'guest.manage', 'studio.people.manage', 'org.sso.manage'],
+  'settings_git:read': ['org.read', 'repo.list', 'git.installation.manage'],
+  'settings_git:write': ['org.read', 'repo.list', 'git.installation.manage', 'org.update', 'wiki.manage'],
+  'settings_secrets:read': ['org.read', 'secret.org.read'],
+  'settings_secrets:write': ['org.read', 'secret.org.read', 'secret.org.manage'],
+  'settings_network:read': ['org.read', 'org.update', 'org.addresses.manage'],
+  'settings_network:write': ['org.read', 'org.update', 'org.addresses.manage'],
+  'settings_tools:read': ['org.read', 'org.update', 'skills.review', 'knowledge.read', 'knowledge.connect', 'data.ask'],
+  'settings_tools:write': ['org.read', 'org.update', 'secret.org.manage', 'billing.manage', 'skills.review', 'knowledge.read', 'knowledge.manage', 'knowledge.connect', 'data.ask', 'data.manage'],
+  'settings_budgets:read': ['org.read', 'org.update', 'usage.read'],
+  'settings_budgets:write': ['org.read', 'org.update', 'usage.read', 'budget.manage'],
+  'settings_rules:read': ['org.read', 'rules.manage', 'knowledge.read', 'security.read'],
+  'settings_rules:write': ['org.read', 'org.update', 'rules.manage', 'knowledge.read', 'knowledge.connect', 'test_data.real', 'security.read', 'security.manage'],
+  'settings_workspaces:read': ['org.read', 'environment.read', 'machine.read', 'automations.read', 'incidents.read'],
+  'settings_workspaces:write': ['org.read', 'environment.read', 'environment.manage', 'machine.read', 'machine.manage', 'automations.read', 'automations.manage', 'automations.pause', 'incidents.read', 'incidents.manage'],
+  // in place of the fresh sign-in that the page asks a person for: with the scope of the area, and never by itself
+  'settings_protected:write': ['org.read'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

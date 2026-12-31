@@ -1120,7 +1120,18 @@ export interface ComparedFeature {
   documents: TreeFinding[];
   /** Also the code that it only reads. */
   found: TreeFinding[];
+  /**
+   * WLK-2: the documents that stand beside code which is not in `found`: `src/cart/README.md` in a feature about the failures of the shop, of which only the
+   * code of the ads was found. What such a document promises may well be in the code; the readers only put it elsewhere. So nothing is said of it here, and
+   * whoever writes the page looks into the code itself.
+   */
+  beside: string[];
 }
+
+/** The folders of the files that a finding was read in, for the README of a service; none for a file of Knowledge, which has a name and no path. */
+const foldersOfDocument = (f: TreeFinding): string[] => (f.document ?? '').split('", "').flatMap((title) => (title.includes('/') ? [title.slice(0, title.lastIndexOf('/') + 1)] : [])).filter((folder) => folder !== '/');
+
+const placesOf = (list: readonly TreeFinding[]): string[] => list.flatMap((f) => f.code?.places ?? []);
 
 /**
  * The features of which a document says something and a second source too: only there can two of them differ. That one has
@@ -1131,12 +1142,16 @@ export interface ComparedFeature {
  */
 export function comparedFeatures(tree: TreeAnswer, findings: readonly TreeFinding[], pages: ReadonlyMap<string, readonly TreeFinding[]> = new Map()): ComparedFeature[] {
   const byId = new Map(findings.map((f) => [f.id, f]));
+  const everywhere = placesOf(findings);
   return tree.features.flatMap((f): ComparedFeature[] => {
     const all = [...new Set([...f.from, ...f.alsoReads])].flatMap((id) => byId.get(id) ?? []);
     const found = all.filter((x) => x.code !== null);
     const required = found.length > 0 && f.page !== null ? (pages.get(f.page) ?? []) : [];
     const documents = [...all.filter((x) => x.document !== null && x.isPlan !== true), ...required];
-    return documents.length === 0 || documents.length + found.length < 2 ? [] : [{ code: f.code, name: f.name, documents, found }];
+    if (documents.length === 0 || documents.length + found.length < 2) return [];
+    const here = placesOf(found);
+    const has = (places: readonly string[], d: TreeFinding) => foldersOfDocument(d).some((folder) => places.some((p) => p.startsWith(folder)));
+    return [{ code: f.code, name: f.name, documents, found, beside: documents.filter((d) => has(everywhere, d) && !has(here, d)).map((d) => d.id) }];
   });
 }
 
@@ -1281,6 +1296,8 @@ export function parseCompareReply(reply: string, features: readonly ComparedFeat
     // which side was found by an agent that looked at one thing and wrote down another is the kind's to say
     const document = feature.documents.some((x) => x.id === a) ? a : feature.documents.some((x) => x.id === b) ? b : null;
     const other = [a, b].find((id) => id !== document && id !== null) ?? null;
+    // nobody showed the agent the code that this document speaks of: it cannot know what that does, and other code speaks of something else
+    if (document !== null && feature.beside.includes(document) && (other === null || feature.found.some((x) => x.id === other))) continue;
     const isOnlyDocuments = document !== null && other !== null && !feature.found.some((x) => x.id === other);
     list.push({ kind: isBoth ? (isOnlyDocuments ? 'contradicts' : 'differs') : kind, short: said(d.short, L.shortChars), text, a: document, b: d.verdict === 'not_in_code' ? null : other });
   }

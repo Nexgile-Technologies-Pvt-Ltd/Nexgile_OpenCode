@@ -187,7 +187,7 @@ function wallClock(ms: number, timeZone: string): Date {
 export function scheduleInEnglish(cron: string | undefined, runAt?: string, timeZone?: string): string {
   const words = scheduleWords(cron, runAt, timeZone)
   const { kind } = describeSchedule(cron, runAt)
-  return timeZone && kind !== 'everyMinute' && kind !== 'everyMinutes' && kind !== 'hourly' ? `${words} (${timeZone})` : words
+  return timeZone && kind !== 'none' && kind !== 'everyMinute' && kind !== 'everyMinutes' && kind !== 'hourly' ? `${words} (${timeZone})` : words
 }
 
 function scheduleWords(cron: string | undefined, runAt?: string, timeZone?: string): string {
@@ -201,6 +201,7 @@ function scheduleWords(cron: string | undefined, runAt?: string, timeZone?: stri
     case 'weekly': return `Every ${desc.days.map(d => DAY_NAMES[d]).join(', ')} at ${desc.time}`
     case 'monthly': return `Every month on day ${desc.day} at ${desc.time}`
     case 'once': return `Once, on ${plainDateTime(desc.at, timeZone)}`
+    case 'none': return 'Only when something starts it'
     case 'custom': return `On the schedule "${desc.cron}"`
   }
 }

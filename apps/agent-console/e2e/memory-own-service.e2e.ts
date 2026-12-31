@@ -208,4 +208,19 @@ test('an operator sees what came out and has no button, and in German everything
   await expect(beside(olga).getByRole('button')).toHaveCount(0)
   await expectAccessible(olga)
   await others.close()
+
+  // whom an entry is about learns that it is with the company itself, and not with another one
+  const email = `${unique('mia')}@acme.test`
+  await bench.tell('remembered', { area, field: 'employee_email', value: email, texts: ['Prefers trains.'] })
+  const at = await browser.newContext()
+  await bench.signInAs(at, 'Mia', {}, { email })
+  const mia = await at.newPage()
+  await mia.goto(`${bench.address}/areas/${area}/memory/me`)
+  await expect(main(mia)).toContainText('These entries are also kept in a memory service of your own company. When you delete one, it is deleted there too.')
+  await expect(main(mia)).not.toContainText('another company')
+  await mia.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(main(mia)).toContainText('Diese Einträge liegen auch in einem Gedächtnis-Dienst Ihrer eigenen Firma.')
+  await expect(main(mia)).not.toContainText('Own service')
+  await expectAccessible(mia)
+  await at.close()
 })

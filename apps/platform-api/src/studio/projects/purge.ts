@@ -308,6 +308,20 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_registry_notes where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_promotion_answers', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_promotion_answers')`
+      delete from studio_promotion_answers where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_promotion_answers where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    // each with what people decided about places that two branches changed, up to some megabytes
+    table: 'studio_promotions', rows: 50,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_promotions')`
+      delete from studio_promotions where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_promotions where org_id = ${tx.orgId} and project_id = ${id} and not exists (
+          select 1 from studio_promotion_answers a where a.org_id = studio_promotions.org_id and a.promotion_id = studio_promotions.id) limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_versions', rows: 1_000,
     go: (tx, id, rows) => tx.named('studio.projects.purge_versions')`
       delete from studio_versions where org_id = ${tx.orgId} and ctid = any(array(

@@ -9,6 +9,7 @@ import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext } from '@nexgile/shared/agent/backend'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { resolveMidStreamBehavior } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -54,6 +55,8 @@ import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
 import { budgetEndBefore, refuseAtBudget, sendWithUnread } from './budget-end'
 import { costLimitRefusal, translated } from './project-usage'
+import { ABOUT_SIGNS, messageRulesOf } from '@nexgile/shared/message-rules'
+import { askAboutMessages, dropGivenFiles, isGivenTo, lookAtMessage, sayRefused, saysUnderRules } from './message-rules'
 import { chatCostRefusal } from './chat-cost-limit'
 import { missedMessagesNote, noteGiven, noteHeard, noteJoined, showsHeard, UNFINISHED_TURN_REMINDER } from './unfinished-turn'
 import { bringBackThreadFolder } from './thread-folder'
@@ -100,13 +103,14 @@ function replyToOf(managed: ManagedSession, options?: SendMessageOptions): { rep
  * cost limit, a command that cannot run in this chat). The message itself stays in the transcript.
  * Whoever waits for the turn in this process (a project's coordinator, a thread, a task step) hears that it ended, and why.
  */
-async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string): Promise<void> {
+async function refuseTurn(this: SessionManager, managed: ManagedSession, content: string, errorTitle: string, errorCode?: string): Promise<void> {
   const errorMessage: Message = {
     id: generateMessageId(),
     role: 'error',
     content,
     timestamp: this.monotonic(),
     errorTitle,
+    ...(errorCode ? { errorCode } : {}),
     errorCanRetry: false,
   }
   managed.messages.push(errorMessage)
@@ -338,12 +342,23 @@ export async function sendAdmittedMessage(
 
   // Ensure messages are loaded before we try to add new ones
   await this.ensureMessagesLoaded(managed)
-  const already = options?.sentAs && !existingMessageId && !_isAuthRetry ? managed.messages.find(m => m.sentAs === options.sentAs) : undefined
+  const sentAs = options?.sentAs
+  const already = sentAs && !existingMessageId && !_isAuthRetry ? managed.messages.find(m => m.sentAs === sentAs) : undefined
   if (already) {
-    sessionLog.info(`sendMessage: ${sessionId} has ${options!.sentAs} already`)
+    sessionLog.info(`sendMessage: ${sessionId} has ${sentAs} already`)
     endAdmission()
     onAck?.(already.id, already.isQueued ? 'queued' : 'steered')
     return
+  }
+
+  // CTL-13: the organisation's rules for what goes to a model. From here on the message is what they leave of it; one that was looked at before is not again.
+  const messageId = existingMessageId ?? generateMessageId()
+  const given = { message, attachments, storedAttachments, options }
+  const looked = existingMessageId || _isAuthRetry || activationResend ? null : await lookAtMessage.call(this, managed, messageId, given, isGivenTo(options))
+  if (looked) {
+    ({ message, attachments, storedAttachments, options } = looked)
+    if (looked.held) (managed.heldMessages ??= new Map()).set(messageId, looked.held)
+    else dropGivenFiles(managed, given, looked)
   }
 
   // If currently processing, behavior depends on the connection's
@@ -378,12 +393,13 @@ export async function sendAdmittedMessage(
     // queued right away, like any queued message, and the model decides in the background whether
     // it corrects the running work and should be steered in (steerQueuedIfDecided). Recording
     // first keeps send order and leaves the queue the single source of truth.
-    const decideDelivery = canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
-    const behavior = decideDelivery ? 'queue' : configured
+    // One that a rule asks about waits for its own turn, which begins with the question
+    const decideDelivery = !looked?.held && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
+    const behavior = decideDelivery || looked?.held ? 'queue' : configured
 
     // Create user message for UI
     const userMessage: Message = {
-      id: generateMessageId(),
+      id: messageId,
       role: 'user',
       content: message,
       timestamp: this.monotonic(),
@@ -398,8 +414,19 @@ export async function sendAdmittedMessage(
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
       ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
+      ...saysUnderRules(looked),
     }
     managed.messages.push(userMessage)
+    if (looked?.refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, a rule for messages holds it back`)
+      this.sendEvent({ type: 'user_message', sessionId, message: userMessage, status: 'accepted', optimisticMessageId: options?.optimisticMessageId }, managed.workspace.id)
+      sayRefused.call(this, managed, looked.refusal)
+      this.persistSession(managed)
+      await this.flushSession(managed.id)
+      endAdmission()
+      onAck?.(userMessage.id, 'steered')
+      return
+    }
     noteMessagePersons(managed, userMessage, options)
 
     const agent = managed.agent
@@ -482,7 +509,7 @@ export async function sendAdmittedMessage(
   } else {
     // Create new message
     userMessage = {
-      id: generateMessageId(),
+      id: messageId,
       role: 'user',
       content: message,
       timestamp: this.monotonic(),
@@ -497,6 +524,7 @@ export async function sendAdmittedMessage(
       ...(options?.author ? { author: options.author } : {}),
       ...(options?.outside ? { outside: options.outside } : {}),
       ...(options?.sentAs ? { sentAs: options.sentAs } : {}),
+      ...saysUnderRules(looked),
     }
     managed.messages.push(userMessage)
     // With the message: the stop may come right after it is in the file
@@ -550,9 +578,18 @@ export async function sendAdmittedMessage(
       }, managed.workspace.id)
 
       // Generate AI title asynchronously using agent's SDK
-      // (waits briefly for agent creation if needed)
-      void this.generateTitleUnlessSmallTalk(managed, message)
+      // (waits briefly for agent creation if needed). No model hears of a message that a rule refuses: the next one names the chat
+      if (looked?.refusal) managed.titleDeferred = true
+      else void this.generateTitleUnlessSmallTalk(managed, message)
     }
+  }
+
+  if (looked?.refusal) {
+    sessionLog.info(`sendMessage: ${sessionId} refused, a rule for messages holds it back`)
+    endAdmission()
+    onAck?.(userMessage.id, 'started')
+    await refuseTurn.call(this, managed, looked.refusal, translated('chat.hidden.refusedTitle', 'Not sent to a model'), 'message_rules')
+    return
   }
 
   // Evaluate auto-label rules against the user message (common path for both
@@ -675,6 +712,12 @@ export async function sendAdmittedMessage(
     managed.authRetryAttempted = false
   }
 
+  const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
+  if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
+  const sentMessageIds = replayedIds ?? [userMessage.id]
+  // CTL-13: what a rule asks about in these messages goes on as it was given, or it stays hidden
+  if (!_isAuthRetry && !activationResend) ({ message, attachments, storedAttachments, options } = await askAboutMessages.call(this, managed, sentMessageIds, { message, attachments, storedAttachments, options }, () => (managed.stopEpoch ?? 0) !== turnStopEpoch))
+
   // Store message/attachments for potential retry after auth refresh
   // (SDK subprocess caches token at startup, so if it expires mid-session,
   // we need to recreate the agent and retry the message)
@@ -682,9 +725,6 @@ export async function sendAdmittedMessage(
   managed.lastSentAttachments = attachments
   managed.lastSentStoredAttachments = storedAttachments
   managed.lastSentOptions = options
-  const replayedIds = existingMessageId ? managed.replayMergedIds?.get(existingMessageId) : undefined
-  if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
-  const sentMessageIds = replayedIds ?? [userMessage.id]
   managed.lastSentMessageIds = sentMessageIds
   // A retry goes on with the same request, whoever wrote it
   if (!_isAuthRetry && !activationResend) noteTurnAuthors(managed, sentMessageIds, options)
@@ -914,11 +954,11 @@ export async function sendAdmittedMessage(
       if (planReply) turnContext.push(planReply)
     }
 
-    const messageBackendContext = resolveBackendContext({
+    const messageBackendContext = forChat(managed.id, () => resolveBackendContext({
       sessionConnectionSlug: managed.llmConnection,
       workspaceDefaultConnectionSlug: loadWorkspaceConfig(workspaceRootPath)?.defaults?.defaultLlmConnection,
       managedModel: managed.model,
-    })
+    }))
     // Auto: the turn runs on the model picked for it (the agent's model is set just before chat).
     const modelRoute = autoModelRoute ? await autoModelRoute : null
     if (modelRoute) messageBackendContext.resolvedModel = modelRoute.model
@@ -963,6 +1003,7 @@ export async function sendAdmittedMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    if (!isCompactCommand && messageRulesOf(sessionId)?.hides(sessionId)) turnContext.push(ABOUT_SIGNS)
     const outsideNote = outsideNoteOf(options)
     if (outsideNote) turnContext.push(`<system-reminder>${outsideNote}</system-reminder>`)
     // The person's emoji reactions since their previous message: feedback for the agent

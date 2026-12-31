@@ -1,4 +1,5 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
+import type { ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { BookOpen, Compass, Ellipsis, FilePen, FileText, Folder, FolderOpen, Layers3, Network, SquareDashed, type LucideIcon } from 'lucide-react'
 import { formatNumber } from '../../format'
@@ -30,6 +31,9 @@ function flagWords(t: TFunction, { open, mine }: { open: number; mine: number })
   return mine > 0 ? t('specs.tree.flagsMine', { flags: all, count: mine }) : all
 }
 
+/** Several of them leave a narrow tree no room for the name: they stand below it then (document-frame.css). One stands beside it. */
+const Marks = ({ count, children }: { count: number; children: ReactNode }) => (count > 1 ? <span className="tree-marks">{children}</span> : children)
+
 /** `isCounted`: false when what is open could not be counted. `below`: how much stands below it, in a long tree. */
 export function documentLook(t: TFunction, { node, expanded }: TreeRow, isCounted: boolean, below = 0): TreeLook {
   const { flags, suggestions = 0, openCases = 0, depth } = node
@@ -53,11 +57,11 @@ export function documentLook(t: TFunction, { node, expanded }: TreeRow, isCounte
       words === '' && suggested === '' && inside === '' && cases === '' ? null
       : node.kind === 'part' ? <span aria-hidden="true" title={words} className="tree-dot" data-mine={isMine ? '' : undefined} />
       : (
-          <>
+          <Marks count={[cases, suggested, words, inside].filter(Boolean).length}>
             {cases !== '' && <DepthMark open={openCases} isComplete={isComplete} words={cases} more={depth ? countsWords(depth, t) : ''} />}
             {words !== '' || suggested !== '' ? <><SuggestionsMark count={suggestions} words={suggested} /><CountChip count={flags.open} words={words} tone={isMine ? 'waiting' : 'quiet'} /></> : null}
             {inside !== '' && <span aria-hidden="true" title={inside} className="shrink-0 text-label-sm text-muted-foreground tabular-nums" data-tree-inside={below}>{formatNumber(below)}</span>}
-          </>
+          </Marks>
         ),
   }
 }

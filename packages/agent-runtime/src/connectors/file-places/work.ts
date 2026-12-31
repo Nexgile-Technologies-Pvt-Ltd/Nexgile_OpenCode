@@ -36,11 +36,11 @@ const only = (schema: DataSchema, value: JsonObject): JsonObject => (schema.type
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
 
-export async function readFiles(work: Extract<FileWork, { do: 'list' | 'fetch' }>, { keeper, schema, now }: AtWork, takeFile: ToolCall['takeFile']): Promise<Done> {
+export async function readFiles(work: Extract<FileWork, { do: 'list' | 'fetch' }>, { keeper, schema, now }: AtWork, { takeFile, mostOfAFile }: Pick<ToolCall, 'takeFile' | 'mostOfAFile'>): Promise<Done> {
   const at = now().toISOString()
   const files: Arrived['file'][] = []
   const fetched = async (file: There, field: DataSchema | null): Promise<Json> => {
-    const place = placeOfOneFile(field)
+    const place = placeOfOneFile(field, mostOfAFile)
     if (!place) return field ? only(field, known(file)) : known(file)
     const came = await keeper.open(file, (coming) => arriving(coming, { most: place.most, system: keeper.system, ...(takeFile && { takeFile }) }))
     if (!came) throw new CallFailure('unusable', 'empty_file', `The file "${file.name}" of ${keeper.system} is empty.`)

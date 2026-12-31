@@ -487,6 +487,27 @@ describe('a request to write goes on until all is written', () => {
     expect(cards(m)[0]!.markdown).toContain('- Who pays?')
   })
 
+  // #2288: seen with a real model, which hands in the whole page with each requirement it adds
+  test('the whole page again as a next piece: its sentence on the card and what it leaves out are the new ones, once', async () => {
+    const asks = (n: number, title: string) => `### REQ-ML-00${n}: ${title}\n\n**User Story:** As a member, I want it, so that I keep the tool.\n\n#### Acceptance Criteria\n\n1. WHEN I ask THEN THE system SHALL move the day.`
+    const loan = (requirements: string[], outside: string, more: Record<string, unknown>) => ({
+      type: 'feature', title: 'Make a loan longer', name: 'make-a-loan-longer', markdown: `# Make a loan longer\n\n## Requirements\n\n${requirements.join('\n\n')}\n\n## Not part of this\n\n${outside}\n`, ...more,
+    })
+    const a = await asked(P.editor, async (t) => {
+      const both = [asks(1, 'My own loan'), asks(2, 'At the counter')]
+      await t.call('propose_document', loan([both[0]!], 'A volunteer doing it for a member; an email to the member.', { summary: 'A member makes a loan longer once.' }))
+      await t.call('propose_document', loan(both, 'An email to the member; a third time.', { goesOn: true, summary: 'A loan is made longer twice in all, also at the counter.' }))
+      const next = await t.call('propose_document', loan([asks(3, 'Take it back')], 'An email to the member; a fourth time.', { goesOn: true, summary: 'Only the third requirement.' }))
+      expect(next.text).toContain('now has 3 requirements')
+      t.done('One page.')
+    })
+    const [card, ...others] = cards(await ended(P.editor, a))
+    expect(others).toEqual([])
+    expect(card).toMatchObject({ id: 'p1', summary: 'A loan is made longer twice in all, also at the counter.' })
+    expect(card!.markdown.match(/^### REQ-ML-/gm)).toHaveLength(3)
+    expect(card!.markdown.split('## Not part of this')[1]!.trim()).toBe('An email to the member; a fourth time.')
+  })
+
   test('thirty requests that are interrupted at random moments and in random ways lose nothing', async () => {
     // a generator of its own, so that a run that fails can be repeated
     const seed = Number(process.env.TIM1_SEED ?? Date.now() % 1e9)

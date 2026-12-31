@@ -22,6 +22,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -257,6 +261,7 @@ models.run_tests POST /api/v1/areas/{area}/models/release-tests
 models.test_search POST /api/v1/areas/{area}/models/roles/{role}/test
 models.connection GET /api/v1/areas/{area}/models/connections/{connection}
 checks.test POST /api/v1/areas/{area}/checks/{check}/test
+checks.compare POST /api/v1/areas/{area}/checks/{check}/compare
 tools.list_changes GET /api/v1/areas/{area}/tool-changes
 tools.get_change GET /api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}
 starts.list GET /api/v1/areas/{area}/starts
@@ -297,6 +302,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
 page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
@@ -330,6 +336,8 @@ mail_designs.get GET /api/v1/areas/{area}/mail-designs
 mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+public_agents.list GET /api/v1/areas/{area}/public-agents
+public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
 libraries.get GET /api/v1/areas/{area}/libraries
 grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -362,7 +370,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     isCheck: Any
 
 
@@ -775,6 +783,8 @@ class StartFormFiles(TypedDict):
     """Of `starts.form`."""
 
     most: int
+    ofArea: int
+    together: int | None
     lookedBy: str | None
 
 
@@ -1047,6 +1057,7 @@ class FileInfo(TypedDict):
     until: str | None
     run: str | None
     written: FileInfoWritten | None
+    isShut: bool
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
@@ -1145,6 +1156,7 @@ class RunFile(TypedDict):
     until: str | None
     run: str | None
     written: RunFileWritten | None
+    isShut: bool
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool
@@ -1165,10 +1177,17 @@ class RunRowStartedBy(TypedDict):
     name: str | None
 
 
+class RunRowWaitsForPages(TypedDict):
+    """Of `runs.list`."""
+
+    read: int
+    of: int
+
+
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1176,6 +1195,7 @@ class RunRowWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunRowWaitsForPages | None
 
 
 class RunRowDoor(TypedDict):
@@ -1258,10 +1278,17 @@ class RunInfoStartedBy(TypedDict):
     name: str | None
 
 
+class RunInfoWaitsForPages(TypedDict):
+    """Of `runs.get`."""
+
+    read: int
+    of: int
+
+
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1269,6 +1296,7 @@ class RunInfoWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunInfoWaitsForPages | None
 
 
 class RunInfoDoor(TypedDict):

@@ -73,6 +73,8 @@ export interface ToolCall {
   files?: ReadonlyMap<string, SentFile>
   /** For a file that comes with the answer and is too large for the memory. Without it, the connector hands over its bytes as a whole. */
   takeFile?: TakeFile
+  /** The largest file that the area of the call takes, in bytes. Left out: as large as in an area that has said nothing. */
+  mostOfAFile?: number
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
@@ -109,13 +111,14 @@ export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e
 /**
  * Why a person says yes before a change, whatever the package says: everybody can see it, it goes to many people, something is gone for good, it
  * changes who may do what, it costs money, it starts something over there that does more than the action itself, such as a workflow, or a whole team works with what it changes.
+ * `for_good`: nobody can bring it back, so neither the settings of a connection nor a package let anybody decide it alone.
  */
-export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team'] as const
+export const ASK_REASONS = ['public', 'many', 'deletes', 'rights', 'costs', 'starts', 'team', 'for_good'] as const
 export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
-export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public'] as const
+export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another', 'no_marketing', 'no_consent'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.
@@ -235,6 +238,16 @@ export interface Turn {
   end(isSettled: boolean): Promise<void>
 }
 
+/**
+ * Of a file that a step has opened with a key, or has written with opened values (STP-1): only the work itself gets what is in it. `agents`: what they
+ * may read of it all the same: everything, or these columns of its rows.
+ */
+export interface OpenedMark {
+  agents: boolean | string[]
+}
+/** Of one whose columns only agents may read in part, they get what a step `data` takes out of it, and not the file. */
+export const isHiddenFromAgents = ({ opened }: { opened?: OpenedMark | null }): boolean => opened != null && opened.agents !== true
+
 /** A file of the case that goes to a system with a call. */
 export interface SentFile {
   id: string
@@ -246,6 +259,8 @@ export interface SentFile {
   digest: string
   /** Made up for a test: its bytes are the words that a test has written, whatever its name says. */
   isTold?: true
+  /** A step has opened it with a key of the area, or has written it with what was opened. A system gets it, and whatever works like an agent only when agents may read it. */
+  opened?: OpenedMark
   /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
   link?: string
   /**

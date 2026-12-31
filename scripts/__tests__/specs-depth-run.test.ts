@@ -182,6 +182,16 @@ describe('page', () => {
     expect(sayResult(result, ['page'])).toContain('--from=page:ask --budget=1')
   })
 
+  test('a request that the limit refused is no bill of the provider: it says so, and asks nobody to look at the account', async () => {
+    it.connectionError = 'billing_error'
+    it.nextUsd = 0.45
+    it.answers.push({ status: 'failed', errorCode: 'turn_failed', usd: 0.1 })
+    const { requests } = exportOf(await run(['page'], { budgetUsd: 0.5 }), 'page')
+    expect(requests).toMatchObject([{ ended: 'stopped', code: 'run_budget' }])
+    expect(requests[0]!.why).toEndWith('The budget of $0.50 is used up')
+    expect(requests[0]!.why).not.toContain('billing')
+  })
+
   test('Ctrl+C ends the answer, exports, and the same conversation goes on afterwards', async () => {
     it.answers.push({ ...PAGE, looks: 3 })
     let looked = 0
@@ -317,7 +327,7 @@ describe('existing', () => {
     expect(value.pages.map((p) => p.name)).toEqual(['Order', 'Gift card'])
     expect(value.errors).toMatchObject([{ at: 'Cart', code: 'same_as' }])
     expect(value.comments).toMatchObject([{ kind: 'missing', by: 'agent', words: 'paid out in cash' }])
-    expect(value.material.map((m) => m.name)).toEqual(expect.arrayContaining(['brief.md', 'SHP-40', 'compose.yaml']))
+    expect(value.material.map((m) => m.name)).toEqual(expect.arrayContaining(['brief.md', 'SHP-40', 'compose.yaml', 'history of the repository']))
   })
 
   test('as every customer has it: without the switch nothing says what stands only on paper, and the export names no switch', async () => {
@@ -411,6 +421,15 @@ describe('existing', () => {
     expect(result.run.parts.existing!.state).toBe('failed')
     expect(result.run.parts.existing!.why).toContain(wordsOf('specs.recovery.pause.failures'))
     expect(exportOf(result, 'existing').requests).toMatchObject([{ ended: 'failed', code: 'billing_error' }])
+  })
+
+  test('an area that the limit refused was stopped by it, and did not fail', async () => {
+    it.areas = [{ name: 'Orders', error: 'turn_failed', usd: 0.1 }, AREAS[2]!]
+    it.connectionError = 'billing_error'
+    it.nextUsd = 0.45
+    const result = await run(['existing'], { budgetUsd: 0.5 })
+    expect(result.run.parts.existing!.state).toBe('stopped')
+    expect(exportOf(result, 'existing').requests[0]).toMatchObject({ ended: 'stopped', code: 'run_budget' })
   })
 
   test('the limit in dollars pauses the long run, and a larger one goes on with it', async () => {

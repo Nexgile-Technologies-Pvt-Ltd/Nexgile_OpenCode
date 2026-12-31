@@ -293,6 +293,10 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.PICK_ELEMENT,
   RPC_CHANNELS.browserPane.CANCEL_PICK,
   RPC_CHANNELS.browserPane.ELEMENT_AT,
+  RPC_CHANNELS.browserPane.LOOK_AT_ELEMENT,
+  RPC_CHANNELS.browserPane.PAGE_EDITS,
+  RPC_CHANNELS.browserPane.EDIT_PAGE,
+  RPC_CHANNELS.browserPane.EDIT_PICTURES,
   RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE,
   RPC_CHANNELS.browserPane.LIST,
   RPC_CHANNELS.browserPane.NAVIGATE,
@@ -343,6 +347,11 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.containers.REMOVE_PACKAGES,
   RPC_CHANNELS.containers.RESET_PACKAGES,
   RPC_CHANNELS.containers.STATE_CHANGED,
+  RPC_CHANNELS.sideServices.STATE,
+  RPC_CHANNELS.sideServices.SET,
+  RPC_CHANNELS.sideServices.EMPTY,
+  RPC_CHANNELS.sideServices.LOG,
+  RPC_CHANNELS.sideServices.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -495,6 +504,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatToCloud.GO_ON,
   RPC_CHANNELS.chatToCloud.STOP,
   RPC_CHANNELS.chatToCloud.CHANGED,
+
+  // allWork — the list of all work: this computer's chats and threads, and this computer's Nexgile Cloud account (CLI-8)
+  RPC_CHANNELS.allWork.LIST,
+  RPC_CHANNELS.allWork.FIND,
+  RPC_CHANNELS.allWork.REPLY,
+  RPC_CHANNELS.allWork.AGAIN,
+  RPC_CHANNELS.allWork.CHANGED,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,
@@ -1234,6 +1250,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatMoves.LOOK,
   RPC_CHANNELS.chatMoves.GIVE,
   RPC_CHANNELS.chatMoves.GONE,
+
+  // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
+  RPC_CHANNELS.allWork.ANSWER,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

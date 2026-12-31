@@ -3,6 +3,7 @@
  * over HTTP, so that the real client of the Runtime talks to it. Without another script it reads the letters of the package `refund`.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { readShort } from '@nexgile/agent-spec/short-table'
 
 /** What stands in a request. */
 export interface Asked {
@@ -47,8 +48,16 @@ interface Said {
   content: string | null | Array<{ text?: string }>
 }
 const textOf = ({ content }: Said): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
-/** The JSON between the first marks that the Runtime puts around data. */
-export const dataIn = (text: string): JsonObject => JSON.parse(/<(data-\w+)[^>]*>\n([\s\S]*?)\n<\/\1>/.exec(text)![2]!) as JsonObject
+/** The data between the first marks that the Runtime puts around it: JSON, or the short form when the agent gets its lists in it. */
+export function dataIn(text: string): JsonObject {
+  const inside = /<(data-\w+)[^>]*>\n([\s\S]*?)\n<\/\1>/.exec(text)?.[2]
+  if (inside === undefined) throw new Error(`There is no data in this: ${text.slice(0, 300)}`)
+  // a list in the short form begins with the number of its entries, as in "[12]{id,total}:"
+  if (/^(?:\{|\[(?!\d+\]))/.test(inside)) return JSON.parse(inside) as JsonObject
+  const read = readShort(inside)
+  if (!read.ok) throw new Error(`This is no data: ${read.why}. ${inside.slice(0, 200)}`)
+  return read.value as JsonObject
+}
 
 const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/broken/, 'broken'],

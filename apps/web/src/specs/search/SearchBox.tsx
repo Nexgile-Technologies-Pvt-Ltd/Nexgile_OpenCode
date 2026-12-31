@@ -73,7 +73,7 @@ function BoxResult({ result, tell }: { result: SpecsSearchResult; tell: string |
         {result.objectType === 'comment' && result.anchor.resolved && <span className="text-label-sm text-foreground/70">{t('specs.search.result.resolved')}</span>}
       </div>
       {place && <span className="min-w-0 break-words text-label-sm text-foreground/70 [overflow-wrap:anywhere]">{place}</span>}
-      <Snippet snippet={fromFirstMark(result.snippet)} className="line-clamp-2" />
+      <Snippet snippet={fromFirstMark(result.snippet)} asWritten className="line-clamp-2" />
     </div>
   )
 }
@@ -91,7 +91,7 @@ function BoxFound({ item, here }: { item: SearchEverywhereItem; here: string | u
         {key && <span className="shrink-0 font-mono text-label-sm">{key}</span>}
         <span className="min-w-0 font-medium wrap-anywhere" data-search-title="">{titleOf(t, item)}</span>
       </div>
-      {item.kind !== 'named' && <Snippet snippet={fromFirstMark(item.kind === 'passage' ? item.hit.snippet : item.snippet)} className="line-clamp-2" />}
+      {item.kind !== 'named' && <Snippet snippet={fromFirstMark(item.kind === 'passage' ? item.hit.snippet : item.snippet, { escapes: item.kind === 'passage' })} asWritten className="line-clamp-2" />}
     </div>
   )
 }

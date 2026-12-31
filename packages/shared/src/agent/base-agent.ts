@@ -17,6 +17,7 @@ import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { saidBySets } from '../rule-sets/in-force.ts';
+import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
@@ -27,6 +28,7 @@ import { homedir } from 'node:os';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
+import { callUnderRules } from '../message-rules/index.ts';
 import { buildTransferredSessionContext } from './conversation-summary.ts';
 import { createdPrUrl } from '../pr-watch/rules.ts';
 import { getSessionReadScope, getSessionScopedToolCallbacks, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isVerbatimSession, noteDelegatedModelTurn } from './session-scoped-tool-callback-registry.ts';
@@ -1061,7 +1063,15 @@ export abstract class BaseAgent implements AgentBackend {
   ): Promise<HooksJsonPreToolUseResult> {
     const result = await this.hooksJson.preToolUse(toolName, input, toolUseId, signal);
     if (result.outcome) this.queueHookNotices(result.outcome.notices);
-    return result;
+    if (result.blockReason) return result;
+    // CTL-13: a file that a rule for messages names is not opened, and a sign goes to no command (../message-rules/calls.ts)
+    const refusal = await callUnderRules(this.config.session?.id, { tool: toolName, id: toolUseId ?? crypto.randomUUID(), input: result.updatedInput ?? input }, { cwd: this.callsBeginAt(), signal });
+    return refusal === null ? result : { ...result, blockReason: refusal };
+  }
+
+  /** The folder that the paths of a call begin at. */
+  protected callsBeginAt(): string {
+    return expandPath(this.config.session?.workingDirectory ?? this.workingDirectory);
   }
 
   /**
@@ -1620,6 +1630,17 @@ export abstract class BaseAgent implements AgentBackend {
     }
     this.debug(`Extra folders updated: ${dirs.length === 0 ? '(none)' : dirs.join(', ')}`);
   }
+
+  /** CTL-6: the names of the secrets that this agent's process started with. */
+  secretsGiven: readonly string[] = [];
+
+  /** Those that a set of rules took away since: a command that starts now begins without them. */
+  secretsTakenAway(): string[] {
+    return ruledOutSecrets(this.secretsGiven, this.config.session?.id);
+  }
+
+  /** The sets of rules say something else now (CTL-6). The checks before each call read them anew; an agent whose process holds a part of them itself tells it. */
+  rulesChanged(): void {}
 
   /** The session's extra folders (multi-root, E2-10). */
   getAdditionalDirectories(): string[] {

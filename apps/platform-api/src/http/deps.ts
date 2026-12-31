@@ -23,6 +23,7 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { PersonGit } from '../modules/git/person/service.ts'
+import { CommitSigning } from '../modules/git/signing/service.ts'
 import { inTheInternet, madeUpAt } from '../modules/person-sources/development.ts'
 import { PersonSources } from '../modules/person-sources/service.ts'
 import { builtInClients } from '../modules/person-sources/ways.ts'
@@ -53,6 +54,8 @@ import type { KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordings/transcriber.ts'
 import { developmentRules, FAKE_SERVICE_FILE_HOSTS } from '../knowledge/connections/development.ts'
+import { madeUpWebhooks } from '../incidents/development.ts'
+import type { FetchRules } from '../knowledge/connections/session.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
@@ -118,6 +121,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
 import { BUDGETS_FLAG } from '../modules/usage/budgets.ts'
@@ -186,6 +190,8 @@ export interface AppDeps {
   git: GitServices
   /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
   personGit: PersonGit
+  /** PRQ-7: the keys that sign commits. */
+  commitSigning: CommitSigning
   /** CTL-7: sources that people sign in to with their own account. */
   personSources: PersonSources
   /**
@@ -278,6 +284,8 @@ export interface AppDeps {
   knowledgeConnections: ConnectionDeps
   /** How Studio reads the file of a service at an address (CNX-12), beside the rules of `safeFetch`. Tests have a network of their own. */
   serviceFiles: ServiceFileRules
+  /** How the message about an incident reaches the address that a team gave (AUT-6), beside the rules of `safeFetch`. Tests have a network of their own. */
+  incidentWebhooks: FetchRules
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -350,6 +358,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
+  useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
@@ -592,6 +601,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const commitSigning =
+    overrides.commitSigning ??
+    new CommitSigning({ people: personGit, flags, auditSink, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), now })
   const personSources =
     overrides.personSources ??
     new PersonSources({
@@ -668,6 +680,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git,
     personGit,
+    commitSigning,
     personSources,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
@@ -688,6 +701,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     gitTokens,
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
+    incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
     relays,
     threadFollowers,
     ownMachines,

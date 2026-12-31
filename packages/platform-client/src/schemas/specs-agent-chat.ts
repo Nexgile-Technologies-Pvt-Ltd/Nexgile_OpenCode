@@ -130,6 +130,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
+import { KNOWLEDGE_NAME_MAX_CHARS, THEME_STATUSES } from './limits-and-names.ts'
 import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
@@ -141,14 +142,14 @@ import { AgentChatWork } from './specs-agent-work.ts'
 import { DepthCheck } from './specs-depth.ts'
 import { SEVERAL_ANSWERS_MODELS, SeveralAnswersLine } from './specs-several-line.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
-import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
+import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { ONE_PAGE_OF } from './specs-summaries.ts'
 import { RepositoryNotRead } from './git-identities.ts'
 import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { FindingCounts } from './specs-comments.ts'
 import { RaisedFlags } from './specs-flags.ts'
@@ -530,7 +531,8 @@ export type AgentChatTargetType = (typeof AGENT_CHAT_TARGET_TYPES)[number]
  * agent proposed, and the version it had then: applying it once the item changed answers 409 `version_conflict`). It
  * either moves the item to another phase (`phase`; null: no phase) or cancels it (`cancel`), never both; a cancel with
  * `duplicateOf` merges the item into that one (it is canceled as its duplicate, and each item's discussion names the
- * other). `reason` is the agent's one sentence on why.
+ * other). Or it adds lines to the item's Done when (`addDoneWhen`, WLK-6): what stands there stays. `reason` is the agent's
+ * one sentence on why.
  */
 export const AgentChatItemChange = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }),
@@ -538,6 +540,7 @@ export const AgentChatItemChange = z.strictObject({
   phase: z.strictObject({ id: Id, name: z.string().max(100) }).nullable().optional(),
   cancel: z.literal(true).optional(),
   duplicateOf: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 2) }).optional(),
+  addDoneWhen: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   reason: z.string().max(AGENT_CHAT_LIMITS.itemChangeReasonChars * 2),
 })
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>

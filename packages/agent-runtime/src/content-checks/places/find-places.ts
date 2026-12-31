@@ -18,6 +18,8 @@ export interface FoundPlace {
   kind: PlaceKind
   start: number
   end: number
+  /** How sure the model is that it is this kind, from 0 to 1. What stands under the head of a column, or in a sentence that names it, is 1. */
+  sure: number
 }
 
 const KIND_OF = { TWN: 'town', CTY: 'country', REG: 'region', ORG: 'organisation', JOB: 'job' } as const satisfies Record<Exclude<Place, 'PER'>, PlaceKind>
@@ -34,6 +36,10 @@ const SURE_AGAIN = 0.12
 const ALSO = 0.15
 
 const LETTER = /^[\p{L}\p{N}]/u
+const IS = /^(?:am|is|are|was|were|be|been|became|becomes?|as)$/i
+const LEADS = /^(?:head|director|manager|leader)$/i
+/** What stands behind the job, and what begins no department: `head of the queue`. */
+const ENDS_JOB = /^(?:at|for|in|on|with|until|till|since|from|by|here|there|now|again|who|which|that|because|but|or|the|an?|this|these|all|our|my|your|his|her|their|us|them|it|is|was|has)$/i
 /** `GmbH & Co. KG`, `Smith Ltd.`: a full stop at the end belongs to a short word before it. */
 const SHORT_FORM = /^(?:co|inc|ltd|corp|st|dr|e|v|s|a|l|u|bros|gebr|dipl|ing|kfm|verw|mbh|plc)$/
 
@@ -43,7 +49,7 @@ export function* findPlacesInWindows(text: string, weights: PlaceWeights, names:
   for (let from = 0; from < text.length; ) {
     const to = windowEnd(text, from)
     const inside = labels.filter(({ start, end }) => start >= from && end <= to).map((one) => ({ ...one, start: one.start - from, end: one.end - from }))
-    for (const { kind, start, end } of findIn(from === 0 && to === text.length ? text : text.slice(from, to), weights, names, inside)) found.push({ kind, start: start + from, end: end + from })
+    for (const one of findIn(from === 0 && to === text.length ? text : text.slice(from, to), weights, names, inside)) found.push({ ...one, start: one.start + from, end: one.end + from })
     from = to
     if (from < text.length) yield
   }
@@ -55,6 +61,8 @@ interface Span {
   first: number
   last: number
   kinds: PlaceKind[]
+  /** Of each kind how sure the model is. */
+  sure: number[]
 }
 
 function findIn(text: string, weights: PlaceWeights, names: Names, labels: readonly LabelledPlace[]): FoundPlace[] {
@@ -75,7 +83,7 @@ function findIn(text: string, weights: PlaceWeights, names: Names, labels: reado
       .map((one) => ({ one, chance: mean(from, to, (i) => chance(i, one)) }))
       .sort((a, b) => b.chance - a.chance)
       .filter(({ one, chance }, i) => i === 0 || chance >= ALSO || isKnownAs(one, words, from, to, weights.lists))
-    spans.push({ first: from, last: to, kinds: likely.map(({ one }) => KIND_OF[one]) })
+    spans.push({ first: from, last: to, kinds: likely.map(({ one }) => KIND_OF[one]), sure: likely.map(({ chance }) => Math.min(1, chance)) })
     taken.fill(1, from, to)
   }
   for (const { of, sure } of GROUPS) {
@@ -86,6 +94,16 @@ function findIn(text: string, weights: PlaceWeights, names: Names, labels: reado
       while (i + 1 < words.length && goesOn(i + 1)) i++
       add(first, i + 1, of)
     }
+  }
+
+  // `is head of buying`: with an article before it the model knows it, and seldom without one
+  for (let i = 0; i + 3 < words.length; i++) {
+    if (!IS.test(words[i]!.text) || !LEADS.test(words[i + 1]!.text) || words[i + 2]!.text !== 'of' || ENDS_JOB.test(words[i + 3]!.text)) continue
+    let last = i + 3
+    while (last < Math.min(words.length, i + 6) && LETTER.test(words[last]!.text) && !ENDS_JOB.test(words[last]!.text)) last++
+    if (last === i + 3 || taken.subarray(i + 1, last).includes(1)) continue
+    spans.push({ first: i + 1, last, kinds: ['job'], sure: [1] })
+    taken.fill(1, i + 1, last)
   }
 
   // what is found once is hidden wherever the same words stand, as long as the sentence does not speak against it
@@ -100,21 +118,21 @@ function findIn(text: string, weights: PlaceWeights, names: Names, labels: reado
       if (last > words.length || wordsAt(text, words, { first: i, last }) !== wordsAt(text, words, span)) continue
       const of = GROUPS.find(({ of }) => of.some((one) => KIND_OF[one] === span.kinds[0]))!.of
       if (mean(i, last, (k) => ofGroup(k, of)) < SURE_AGAIN) continue
-      spans.push({ first: i, last, kinds: span.kinds })
+      spans.push({ first: i, last, kinds: span.kinds, sure: span.sure })
       taken.fill(1, i, last)
       break
     }
   }
 
-  const found = spans.flatMap(({ first, last, kinds }) => {
+  const found = spans.flatMap(({ first, last, kinds, sure }): FoundPlace[] => {
     const [start, end] = [words[first]!.start, words[last - 1]!.end - (/(?<=\p{L}{2})['’][sS]$/u.exec(words[last - 1]!.text)?.[0].length ?? 0)]
-    return kinds.map((kind) => ({ kind, start, end }))
+    return kinds.map((kind, k) => ({ kind, start, end, sure: sure[k]! }))
   })
   // the head of the column says it, whatever the word looks like
   for (const { kind, start, end } of labels) {
     if (found.some((one) => one.kind === kind && one.start <= start && one.end >= end)) continue
     for (let i = found.length - 1; i >= 0; i--) if (found[i]!.start < end && start < found[i]!.end) found.splice(i, 1)
-    found.push({ kind, start, end })
+    found.push({ kind, start, end, sure: 1 })
   }
   // a stable sort: of those in one place the likeliest stays the first
   return found.sort((a, b) => a.start - b.start)

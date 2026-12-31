@@ -42,6 +42,8 @@ export class Clamd implements VirusScanner {
     const { answer: said } = await askOver(this.address, question(), reply(), this.patience, signal)
     if (said === 'stream: OK') return { kind: 'clean' }
     const virus = /^stream: (.+) FOUND$/s.exec(said)?.[1]
+    // with "AlertExceedsMax" it says so about a file of which it has not seen everything. That is no virus, and no clean file either
+    if (virus !== undefined && /^Heuristics\.Limits\.Exceeded/.test(virus)) return { kind: 'refused', reason: `ClamAV has not looked at all of this file (${saidPlainly(virus)}). "MaxFileSize", "MaxScanSize" and "MaxScanTime" in clamd.conf say how much it looks at.` }
     if (virus !== undefined) return { kind: 'found', virus: saidPlainly(virus) }
     if (/INSTREAM size limit exceeded/i.test(said)) return { kind: 'refused', reason: 'The file is larger than ClamAV takes. "StreamMaxLength" in clamd.conf says how much that is.' }
     throw new ScannerAway(`It answered: ${saidPlainly(said)}`)

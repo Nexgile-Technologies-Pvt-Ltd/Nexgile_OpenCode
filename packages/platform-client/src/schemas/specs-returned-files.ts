@@ -11,7 +11,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { COMMENT_LIMITS } from './specs-comments.ts'
+import { COMMENT_LIMITS } from './limits-and-names.ts'
 import { DOCX_CONTENT_TYPE } from './specs-document-files.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { SuggestionRelativePosition, SUGGESTION_LIMITS } from './specs-suggestions.ts'

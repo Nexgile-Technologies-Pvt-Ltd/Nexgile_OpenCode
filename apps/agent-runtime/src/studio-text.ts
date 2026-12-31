@@ -5,14 +5,14 @@
  * The text is locked for this Runtime, and the answer for the request that waits for it. **Nothing of it is written down**: no row, no file, and in
  * the log stand only the order, the place, how long the text is and how much was found.
  */
-import { type AreaChecks, joinChecks } from '@nexgile/agent-runtime/company-checks'
+import { type AreaChecks, type CompanyChecks, joinChecks } from '@nexgile/agent-runtime/company-checks'
 import { chosenLines, type ContentChecksOptions, type OutsideCheck, type TopicsInSearch, withoutChosen } from '@nexgile/agent-runtime/content-checks'
 import { type ContentPolicy, rulesForText, tryText } from '@nexgile/agent-runtime/content-checks/alone'
 import { checksOfRules } from '@nexgile/agent-runtime/organization-rules'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
 import { sum } from '@nexgile/agent-runtime/models'
-import { readKnownRules, type RuleMeasures as MeasuredNow, type TriedGap, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { allowsCloudCheck, COMPARED_MOST, type Comparison, findsPersonalData, readKnownRules, type RuleMeasures as MeasuredNow, type TriedGap, type TriedText } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { PackageContentRulesSchema } from '@nexgile/agent-spec/schema'
 import { lockText, openText, type StudioLinkTriedText, TextToTry } from '@nexgile/agent-spec/studio-link'
@@ -36,6 +36,8 @@ export interface StudioTextOptions {
   /** The rules in words. It asks anew for each text: whoever changes a rule wants to see what that does. */
   judged: OutsideCheck
   measures: RuleMeasures
+  /** The services of clouds, for what they find beside our own check. */
+  clouds: Pick<CompanyChecks, 'clouds' | 'compare'>
   /** The servers of the company, asked as these rules say. */
   outsideWith(checks: AreaChecks): readonly OutsideCheck[]
   /** For the sentences of the text, when somebody has said what the agent has read. */
@@ -50,16 +52,16 @@ const withoutFit = (policy: ContentPolicy): { policy: ContentPolicy; gaps: Tried
   gaps: [...chosenLines(policy), ...(policy.onlyTopics.length > 0 ? ['content.onlyTopics'] : []), ...(policy.sense ? ['content.sense'] : []), ...(policy.judged ? ['content.judged'] : [])].map((name): TriedGap => ({ gap: 'rule', name, why: 'no_part' })),
 })
 
-/** Beside how often the model is right: no text was looked at. */
+/** Beside how often the model is right, and what the services of clouds find: no text of a person was looked at. */
 const NOT_TRIED = { verdict: 'pass', raises: false, reads: [], found: [], more: 0, tookMs: 0 } as const satisfies Partial<TriedText>
 
-export function createStudioText({ settings, areaSettings, meanings, topics, judged, measures, byMeaning, outsideWith, models, labelsOf, log }: StudioTextOptions): OrderRunner<'text'> {
+export function createStudioText({ settings, areaSettings, meanings, topics, judged, measures, clouds, byMeaning, outsideWith, models, labelsOf, log }: StudioTextOptions): OrderRunner<'text'> {
   return async ({ order: { id, area, key, text: locked }, textKeys, stopped, closing, leaving }) => {
     const over = AbortSignal.any([stopped, closing, leaving])
     const mine = await textKeys()
     const read = TextToTry.safeParse(await openText({ mine, other: key, way: 'to-runtime', order: id }, locked))
     if (!read.success) throw new OrderFailed('not_understood', 'This Runtime cannot open the text: it was locked for another one, or by a newer Studio.')
-    const { text, place, organization: written, ofPackage: added, read: haveRead = '', before = [], measure } = read.data
+    const { text, place, organization: written, ofPackage: added, read: haveRead = '', before = [], measure, compare } = read.data
     const ofPackage = PackageContentRulesSchema.nullable().safeParse(added)
     if (!ofPackage.success) throw new OrderFailed('not_understood', `This Runtime cannot read the rules of the project: ${ofPackage.error.issues[0]!.message}`)
 
@@ -79,6 +81,19 @@ export function createStudioText({ settings, areaSettings, meanings, topics, jud
       const measured = (measure.rule === null ? null : await measures.go(area, asked, measure.rule, { again: measure.again })) ?? (await measures.look(area, asked))
       log.info('studio_rule_measured', { order: id, area, rule: measure.rule, rules: measured.rules.length })
       return { locked: await lockText({ mine, other: key, way: 'to-studio', order: id }, { ...NOT_TRIED, gaps, measured } satisfies TriedText) } satisfies StudioLinkTriedText
+    }
+    if (compare) {
+      const services = clouds.clouds.filter(({ kind }) => findsPersonalData(kind)).slice(0, COMPARED_MOST)
+      const compared = (await Promise.all(services.map(async ({ id, kind, name }): Promise<Comparison | null> => {
+        // what holds here is asked in any case, right before a text leaves
+        if (known && !allowsCloudCheck(known.rules.clouds, { id, kind })) return { isAnswered: false, name, service: kind, why: 'The rules that you try do not allow this service, so nothing was sent to it.' }
+        return clouds.compare(id, { areaId: area, language: compare.language, policy, meanings, signal: over })
+      })).catch((error: unknown) => {
+        if (over.aborted) throw new OrderLeft('Nobody waits for it any more, or this program ends.')
+        throw error
+      })).filter((one) => one !== null)
+      log.info('studio_clouds_compared', { order: id, area, services: compared.length, answered: compared.filter(({ isAnswered }) => isAnswered).length })
+      return { locked: await lockText({ mine, other: key, way: 'to-studio', order: id }, { ...NOT_TRIED, gaps, compared } satisfies TriedText) } satisfies StudioLinkTriedText
     }
     const outside = [topics, judged, ...outsideWith(checks)]
     /** Of the models that compare the sentences and that sort by topics. It is in no run and in no budget, so the log says it. */

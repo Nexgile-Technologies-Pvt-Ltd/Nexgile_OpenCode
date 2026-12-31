@@ -58,6 +58,8 @@ export const PACKAGE_LIMITS = {
   documentBody: 900_000,
   /** Documents that one step `keep-in-knowledge` brings, looks for or takes out: they are one change of the base. */
   keptDocuments: 200,
+  /** Further keys of one step `protect`. */
+  protectKeys: 20,
   /** Facts of all documents together, and those of one of them. Its things are as many at the most. */
   facts: 10_000,
   factsOfDocument: 2_000,
@@ -298,6 +300,8 @@ export const PACKAGE_LIMITS = {
   formFields: 30,
   /** Bytes of a file that a person gives as an answer. */
   answerFileBytes: 50 * 1024 * 1024,
+  /** Bytes of a file that a run begins with, or that comes from a system. What an area takes is a setting of its own, and less without one. */
+  fieldFileBytes: 100 * 1024 * 1024,
 } as const
 
 /**

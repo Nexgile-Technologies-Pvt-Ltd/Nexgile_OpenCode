@@ -40,7 +40,9 @@ ask_perplexity = read(
     "ask-perplexity",
     title="Ask Perplexity",
     connection=answers,
-    call=call.ask_web(lambda c: c.input.question, since=lambda c: c.input.since, until=lambda c: c.input.until, country="DE", language="en"),
+    call=call.ask_web(
+        lambda c: c.input.question, since=lambda c: c.input.since, until=lambda c: c.input.until, country="DE", language="en"
+    ),
     input={
         "question": data.text(title="The question", description=f"In plain words. {NO_CUSTOMER}", min=1, max=400),
         **TIME,

@@ -19,7 +19,7 @@ import {
   addBudgetExtra, addBudgetMarks, addBudgetRest, addBudgetRun, addBudgetTurn, type AreaActor, type AreaTx, beginBudgetRuns, beginStarts, type BudgetExtra, type BudgetMark, type BudgetMarkName, type BudgetNumbers, type BudgetTurns, type BudgetWhat, type ClosedBudgets, countBudgetDays, countBudgetTimes, countBudgetTurns, countWaitingTurns, type DearestPrice, deleteOldBudgetRows, endBudgetRest, endBudgetTurn,
   gatherBudgetHours, getArea, hasAskedBefore, hasBudgetExtra, hasCountedBudgetDays, hasCountedBudgetTimes, type FineReach, holdBudgets, holdBudgetTurns, type LineLimit, listBudgetExtras, listBudgetLines, listBudgetMarks, listBudgetRests, listLines, listUnknownRuns, listWaitingRuns, overAreas, payerOf, type PayerOfRun, readBudgetNeeds, readBudgets, readBudgetSubjects, readStudioShares, setDearestPrice, settleTroubles, startsThatMayBegin, type Store, type StudioShare, tellWaitingRuns, turnsThatMayBegin, waitForBudgets, type WaitsFor, wakeBudgetRests, wantLargerShare, whenSoMuchHasLeft,
 } from '../store/index.ts'
-import { amountOf, type AnyBudget, askedOf, asksCalls, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isClosedBudget, isFine, isForCalled, isForEach, isShared, kindOf, leftOf, limitOfBudget, nameOfBudget, oneOf, type OwnBudget, rollsFor, type RunOfBudgets, secondsUntil, sentenceOf, subjectOf, type UnitLimit, whatOf, wholeAt, windowFor, windowOfBudget, withTheirOwn } from './budget.ts'
+import { amountOf, type AnyBudget, askedOf, asksCalls, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isClosedBudget, isFine, isForCalled, isForEach, isShared, kindOf, leftOf, limitOfBudget, nameOfBudget, OF_PUBLIC, oneOf, type OwnBudget, rollsFor, type RunOfBudgets, secondsUntil, sentenceOf, subjectOf, type UnitLimit, whatOf, wholeAt, windowFor, windowOfBudget, withTheirOwn } from './budget.ts'
 import { type ChosenOther, type LimitsOfPackages, type MostOfRun, mostOfRun } from './most.ts'
 
 /** A sum of decimals in a number of JavaScript can be too large by less than this. */
@@ -182,7 +182,7 @@ export class BudgetDesk implements CallRoom {
   }
   /** So many limits hold in the area, those that a unit in Studio has with them. */
   howMany(areaId: string): number {
-    return Object.keys(this.options.budgetsOf(areaId) ?? {}).length
+    return Object.keys(this.options.budgetsOf(areaId) ?? {}).filter(isOnPages).length
   }
 
   /** Before the first look at an area: counts what was used before it had budgets. Null: the area has none. */
@@ -686,7 +686,7 @@ export class BudgetDesk implements CallRoom {
    */
   async giveMore(areaId: string, { id, budget: name, subject = '', amount, reason, by, seen, ends }: MoreBudget): Promise<{ kind: 'given'; isNew: boolean } | { kind: 'refused'; why: WhyNotMore }> {
     const there = await this.ready(areaId)
-    const budget = there && Object.hasOwn(there.budgets, name) ? there.budgets[name]! : undefined
+    const budget = there && isOnPages(name) && Object.hasOwn(there.budgets, name) ? there.budgets[name]! : undefined
     if (!there || !budget || (subject !== '' && !isForEach(budget))) return { kind: 'refused', why: 'no_such_budget' }
     if (budget.for === 'unit') return { kind: 'refused', why: 'of_unit' }
     const { store, clock } = this.options
@@ -719,13 +719,13 @@ export class BudgetDesk implements CallRoom {
 
   // --- For a page ---------------------------------------------------------------------------------------------------------------------------
 
-  /** Everything about the budgets of an area as they are now. */
+  /** Everything about the budgets of an area as they are now, without those of the agents for visitors, which stand on a page of their own. */
   async list(areaId: string): Promise<{ timeZone: string; budgets: BudgetToSee[] } | null> {
     const there = await this.ready(areaId)
     if (!there) return null
     const { budgets, timeZone } = there
     const now = this.options.clock.now()
-    const all = Object.entries(budgets).map(([id, budget]) => ({ id, budget, window: windowFor(budget, now, timeZone) }))
+    const all = Object.entries(budgets).filter(([id]) => isOnPages(id)).map(([id, budget]) => ({ id, budget, window: windowFor(budget, now, timeZone) }))
     const keysOf = (name: 'key' | 'mark'): string[] => [...new Set(all.map(({ window }) => window[name]))]
     return this.options.store.inArea(areaId, async (tx) => {
       const asked = all.filter(({ budget }) => !isForEach(budget)).map((one): Asked => ({ ...one, subject: subjectOfAll(one.budget) }))
@@ -894,8 +894,14 @@ const waitsFor = (stop: BudgetStop): WaitsFor => ({ budget: stop.budget, subject
 
 const END: Record<Budget['atEnd'], string> = { warn: 'Nothing is held back.', slow: 'New runs go one at a time.', wait: 'New runs wait.', refuse: 'New runs are refused.' }
 
+const isOnPages = (id: string): boolean => !id.startsWith(OF_PUBLIC)
+
 function troubleOf(code: 'budget.near' | 'budget.used_up', { budget, id, subject, window }: Asked, standing: Standing, timeZone: string): string {
   const what = whatOf(budget)
+  if (!isOnPages(id)) {
+    const name = `The agent "${id.slice(OF_PUBLIC.length)}" for people without an account`
+    return code === 'budget.near' ? `${name} has used at least 80 % of its budget for today.` : `${name} has used its budget for today, so nobody can begin a talk with it before tomorrow.`
+  }
   const stop = stopWith({ id, budget, subject, window }, standing, window.start, window.end)
   const many = budget.for === 'person' ? 'person' : 'access key'
   const name = !isForEach(budget) && oneOf(budget) !== undefined ? `The budget "${id}" of one ${many} (${amountOf(what, stop.limit)} ${EVERY[budget.per]})` : isForEach(budget) ? `At least one ${many}: the budget of each ${many} (${amountOf(what, limitOfBudget(budget))} ${EVERY[budget.per]})` : `${nameOfBudget(stop)} (${amountOf(what, stop.limit)})`

@@ -148,9 +148,20 @@ function isSaidBy(piece: KeptPiece, word: KeptWord): boolean {
   if (WHOLE.includes(piece.kind) || piece.kind === 'tick' || !word.isSure) return true
   if (piece.kind === 'signature') return false
   const own = plain(word.text)
-  return own === '' || plain(saidOf(piece).join(' ')).includes(own)
+  // what stands in brackets is said about it
+  const said = saidOf(piece).join(' ').replace(/\[[^\]]*\]/g, ' ')
+  return own === '' || plain(said).includes(own) || said.split(/\s+/).some((one) => isAlmost(own, plain(one)))
 }
-const plain = (text: string): string => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Letters and digits alone. The two readings do not see the same accents: one of them may not know the language. */
+const plain = (text: string): string => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** A longer word with one other letter is the same ink, read twice. A number with one other digit is another number. */
+function isAlmost(one: string, other: string): boolean {
+  const [long, short] = one.length >= other.length ? [one, other] : [other, one]
+  if (short.length < 5 || long.length - short.length > 1 || /\p{N}/u.test(one + other)) return false
+  let same = 0
+  while (same < short.length && long[same] === short[same]) same++
+  return long.slice(same + 1) === short.slice(long.length === short.length ? same + 1 : same)
+}
 const lengthOf = (words: ReadonlyArray<{ word: KeptWord }>): number => words.reduce((sum, { word }) => sum + plain(word.text).length, 0)
 const averageOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 

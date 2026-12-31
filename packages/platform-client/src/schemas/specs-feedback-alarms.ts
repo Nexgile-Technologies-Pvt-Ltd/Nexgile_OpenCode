@@ -19,6 +19,8 @@ import { Id, Timestamp } from './common.ts'
 /** Who sends: known by the form of the message. `own`: our own JSON. */
 export const ALARM_TOOLS = ['alertmanager', 'grafana', 'sentry', 'datadog', 'pagerduty', 'own'] as const
 export type AlarmTool = (typeof ALARM_TOOLS)[number]
+/** As the tools call themselves. Null: monitoring of one's own, which has no name. */
+export const ALARM_TOOL_NAMES: Readonly<Record<AlarmTool, string | null>> = { alertmanager: 'Prometheus Alertmanager', grafana: 'Grafana', sentry: 'Sentry', datadog: 'Datadog', pagerduty: 'PagerDuty', own: null }
 
 export const FEEDBACK_ALARM_LIMITS = {
   /** Calls one address takes in a minute (429 beyond, with `Retry-After`: every one of the tools sends again). */

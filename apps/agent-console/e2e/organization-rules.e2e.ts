@@ -18,6 +18,8 @@ const RULES = {
   checks: { 'export-control': { places: ['to_system'], away: 'stop' }, 'azure-content-safety': { places: ['input'] }, 'model-armor': { places: ['input'] } },
   models: { names: ['made-up*'], labels: ['eu'] },
   memory: { services: ['agentcore', 'vertex'] },
+  outside: { places: ['e2b'] },
+  clouds: { services: ['azure-content-safety', 'model-armor'] },
 }
 const picture = async (page: Page, name: string, of: Page | Locator = page): Promise<void> => {
   if (process.env.PICTURES) await of.screenshot({ path: `${process.env.PICTURES}/rules-${name}.png`, ...(of === page && { fullPage: true }) })
@@ -45,14 +47,14 @@ test.afterEach(({ bench }) => bench.tell('endRules'))
 const WORDS = {
   'en-GB': {
     holds: 'Version 8 of Acme holds in every area of this Runtime', approved: 'Written by adam@acme.test. Approved by olivia@acme.test on', reason: 'Reason: “Dates of birth stay out”', through: 'Otto did it at the server.',
-    models: 'Models that may be asked: made-up*. Only connections to models with the label eu.', memory: 'What agents remember may leave this network only to Bedrock AgentCore and Vertex AI Memory Bank.', who: 'Only a person who administers every area of this Runtime can change something here.',
+    models: 'Models that may be asked: made-up*. Only connections to models with the label eu.', memory: 'What agents remember may leave this network only to Bedrock AgentCore and Vertex AI Memory Bank.', outside: 'Code and browsers of agents may run outside of this network only at E2B.', clouds: 'Only these services of clouds may check texts: Azure AI Content Safety and Google Model Armor.', who: 'Only a person who administers every area of this Runtime can change something here.',
     notHeld: ['checks.model-armor: the settings file names no server for this check.', 'content.topics: this area has no model that looks for topics.'], mark: 'Organization',
     above: 'Rules of Acme, version 8, hold here too', harm: 'Threats: ', birth: 'Hidden also from the people who decide, because the organization says so: dates of birth',
     sources: /^Sources of answers Organization$/, asks: 'At least 90% of the sentences of each answer need a source. With fewer, the agent answers once more, and then a person decides.',
   },
   'de-DE': {
     holds: 'Version 8 von Acme gilt in jedem Bereich dieser Runtime', approved: 'Geschrieben von adam@acme.test. Freigegeben von olivia@acme.test am', reason: 'Grund: „Dates of birth stay out“', through: 'Otto hat es am Server getan.',
-    models: 'Modelle, die gefragt werden dürfen: made-up*. Nur Verbindungen zu Modellen mit dem Merkmal eu.', memory: 'Was Agenten sich merken, darf dieses Netz nur zu Bedrock AgentCore und Vertex AI Memory Bank verlassen.', who: 'Hier kann nur jemand etwas ändern, der jeden Bereich dieser Runtime verwaltet.',
+    models: 'Modelle, die gefragt werden dürfen: made-up*. Nur Verbindungen zu Modellen mit dem Merkmal eu.', memory: 'Was Agenten sich merken, darf dieses Netz nur zu Bedrock AgentCore und Vertex AI Memory Bank verlassen.', outside: 'Code und Browser von Agenten dürfen außerhalb dieses Netzes nur bei E2B laufen.', clouds: 'Nur diese Dienste von Clouds dürfen Texte prüfen: Azure AI Content Safety und Google Model Armor.', who: 'Hier kann nur jemand etwas ändern, der jeden Bereich dieser Runtime verwaltet.',
     notHeld: ['checks.model-armor: die Einstellungsdatei nennt keinen Server für diese Prüfung.', 'content.topics: dieser Bereich hat kein Modell, das nach Themen sucht.'], mark: 'Organisation',
     above: 'Auch die Regeln von Acme, Version 8, gelten hier', harm: 'Drohungen: ', birth: 'Auch für die Personen verborgen, die entscheiden, weil die Organisation es so will: Geburtsdaten',
     sources: /^Quellen der Antworten Organisation$/, asks: 'Mindestens 90\u00a0% der Sätze jeder Antwort brauchen eine Quelle. Sind es weniger, antwortet der Agent noch einmal, und dann entscheidet eine Person.',
@@ -66,7 +68,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await bench.signInAs(context, 'Ada', { [AREA]: [role] })
       const page = await context.newPage()
       const rules = await open(page, bench)
-      for (const said of [words.holds, words.approved, words.reason, words.through, words.models, words.memory, words.who]) await expect(rules).toContainText(said)
+      for (const said of [words.holds, words.approved, words.reason, words.through, words.models, words.memory, words.outside, words.clouds, words.who]) await expect(rules).toContainText(said)
       await expect(rules.getByRole('listitem')).toHaveText([...words.notHeld])
       await expect(rules.locator('button, input')).toHaveCount(0)
       const main = page.getByRole('main')
@@ -88,6 +90,32 @@ for (const [locale, words] of Object.entries(WORDS)) {
     }
   })
 }
+
+test('a service of a cloud that the organization does not name is off, and nobody can switch it on or send it a text', async ({ browser, bench }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' })
+  await bench.signInAs(context, 'Ada', { levee: ['administrator'] })
+  await bench.tell('settings', { area: 'levee', by: 'person-1', changes: [{ name: 'checks', value: { personal: { places: ['input'], away: 'stop', found: 'ask' } }, reason: 'For a test' }] })
+  await bench.tell('rules', { number: 8, rules: RULES, isTaken: true })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/levee/overview`)
+  const clouds = page.getByRole('region', { name: 'Check of your cloud' })
+  const [personal, amazon] = ['Azure AI Language', 'Amazon Bedrock Guardrails'].map((name) => clouds.getByRole('listitem').filter({ hasText: name })) as [Locator, Locator]
+  // what the area has chosen stays, to be taken out or to hold again
+  await expect(personal.getByRole('switch')).toBeChecked()
+  await expect(personal.getByRole('switch')).toBeEnabled()
+  await expect(amazon.getByRole('switch')).toBeDisabled()
+  for (const line of [personal, amazon]) await expect(line).toContainText('The rules of the organization let no text go to this service, so it is not asked.')
+  await clouds.getByText('Where they are asked, and a test').click()
+  await clouds.getByRole('button', { name: 'Compare “Azure AI Language” with the check of the Runtime' }).click()
+  await expect(clouds.getByRole('alert')).toContainText('Nothing was sent to it. The rules of the organization name the services of clouds that may check texts, and this one is not among them.')
+  await expectAccessible(page)
+  await picture(page, 'forbidden-cloud', clouds)
+  await bench.tell('endRules')
+  await page.reload()
+  await expect(personal).not.toContainText('The rules of the organization')
+  await expect(amazon.getByRole('switch')).toBeEnabled()
+  await context.close()
+})
 
 test('in an area without the page of the rules they hold all the same, and the lines say so', async ({ browser, bench }) => {
   await bench.asWritten('parish')

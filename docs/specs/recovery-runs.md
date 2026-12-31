@@ -17,7 +17,7 @@ whole product leads there, in the same words:
 
 | Where | What it was before |
 | --- | --- |
-| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
+| The project's home, while the project has code, a document in Knowledge or a page about the product with text of its own, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
 | **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
 | The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
@@ -40,9 +40,9 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 **What is missing is named there, with the way to get it:** something to read (connect a repository, add documents, describe the product), an AI connection, a machine for
 the workspaces. Then there is no button that would fail. Whoever may start none reads what it does and who may.
 
-**What you leave out** is read by none of the run's agents, not by those that write and not by the second one that looks whether a page is complete
-(`recovery/left-out.ts`). A file is meant with every newer version of it, and a source of Knowledge with every file that is copied from it later. The tree says so
-under what was read. At most 500 files and 100 sources can be left out.
+**What you leave out** is read by none of the run's agents, not by those that write, not by the answer after the areas that lays the documents beside the pages,
+and not by the second one that looks whether a page is complete (`recovery/left-out.ts`). No prompt names it either. A file is meant with every newer version of it
+and with what is attached to it, and a source of Knowledge with every file that is copied from it later. The tree says so under what was read. At most 500 files and 100 sources can be left out.
 
 **After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
 you typed stays in this tab until you send it, also when you sign in again.
@@ -154,6 +154,10 @@ anyway**. When the amount is too small for everything, the page names the featur
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
 
+**Who changes their mind after the approval** finds what to do in the guide "The agent in Specs", under "The whole product in one go"
+(`packages/agent-resources/resources/docs/specs-agents.md`). The agent answers from it too. A change inside a feature is made once its page is
+taken over, a wrong tree needs the run stopped and a new one, and the approved tree itself never changes.
+
 ### How the tree is made
 
 ```mermaid
@@ -203,14 +207,15 @@ was there already when the pages were written. What a reader took for a feature 
 is not written again, so nobody would see what came. It still cuts the product a little otherwise each time, so a paragraph of a page can come back under a name of its own. So the server compares as well: a feature without a page is **left out as written already** when
 each of its files says what it said at the last run, and pages tell of each of them. A comment, an import or a line that is broken elsewhere is no change. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
 already*. *Take back in* writes a page of it after all. A chapter of a document that the last run read is known as well: the pages that rest on it are named, or the line says that no
-page was made of it. In doubt a feature stays in the tree:
+page was made of it (in the report of the run: *Known since the last run, without a page*). In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
 - no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
-The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. Of a repository with more than 200 files that
+The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
+repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
 are other than before, each of these counts as changed. With *Read files again that a document
 describes already* nothing is compared.
 
@@ -703,6 +708,8 @@ compares about 15,000 characters of sources (six or seven pages of a handbook) w
 share its rare words. There are at most eight such answers. Of a long Knowledge each gets more, up to 45,000 characters, and the page of the run says of
 the rest that it was not read. A file that not everybody of the project may open is
 compared in an answer of its own, so [Create asks](restricted-sources.md) only for the pages where that answer added a flag.
+In a run that writes only what is new, these answers are also told which features of the tree have a page already or were left out, and raise no flag about
+them: it would stand on a page about something else.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
@@ -805,7 +812,7 @@ read again only when one of them changed.
   yet; nobody is told of it ([code-owners.md](code-owners.md)).
 - **What is in no area:** for each repository, how many files and why.
 - **What I read:** the code, the files of Knowledge and the copied tickets, each with its age, its length and how much of it was read, and
-  why a file was not. Before the start the card says what will be read. A file that you may not open is only counted. **Add a source**
+  why a file was not. Before the start the card says what will be read, and what will not, such as a document that you left out. A file that you may not open is only counted. **Add a source**
   leads to Knowledge: what you add there is read by the areas that have not started yet.
 - **Only on paper:** what a file or a finished ticket promises and no code does, with its words. A press opens the file at these words.
 

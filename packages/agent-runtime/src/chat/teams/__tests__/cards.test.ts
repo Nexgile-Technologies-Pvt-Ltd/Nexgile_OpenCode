@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { cardProblem } from '../../../../../../infra/dev/fake-apps.ts'
 import type { Message } from '../../channel.ts'
 import { plainText } from '../../markdown.ts'
-import { type Card, type CardElement, cardOf, cardTexts } from '../cards.ts'
+import { type Card, type CardElement, cardOf, cardTexts, workCard } from '../cards.ts'
 // https://adaptivecards.io/schemas/adaptive-card.json, as it was on 28 December 2026 (MIT, Microsoft)
 import published from './adaptive-card.schema.json'
 
@@ -162,3 +162,17 @@ test('the checker of the card format takes every card: all guides of this reposi
   }
   expect(cards).toBeGreaterThan(800)
 }, 60_000)
+
+describe('the card of a bot that works on tasks (Cowork, DOR-6)', () => {
+  const buttons = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Choice ${i + 1}`, choice: `c:${i + 1}` }))
+  test('has all of its buttons: up to six in the row below it, more in rows within it', () => {
+    const rowsOf = ({ body, actions }: Card) => ({ below: actions?.length ?? 0, within: body.filter(({ type }) => type === 'ActionSet').map((set) => (set.actions as object[]).length) })
+    expect([0, 1, 6, 7, 13].map((n) => rowsOf(workCard({ text: 'Which repository?', buttons: buttons(n) }, 'k')))).toEqual([{ below: 0, within: [] }, { below: 1, within: [] }, { below: 6, within: [] }, { below: 0, within: [6, 1] }, { below: 0, within: [6, 6, 1] }])
+    for (const n of [0, 6, 7, 13]) expect(problemOf(workCard({ text: 'Which **repository**?\n\n```\na\n```', buttons: buttons(n) }, 'k'))).toBeNull()
+  })
+  test('is found again by its key, which stands on it as the number of its first part', () => {
+    expect(workCard({ text: 'One\n\ntwo' }, 'm-17').body.map(({ id }) => id)).toEqual(['m-17', undefined])
+    expect(workCard({ text: '' }, 'm-17').body).toEqual([{ type: 'TextBlock', text: '…', id: 'm-17' }])
+    expect(workCard({ text: 'One' }, '').body[0]).not.toHaveProperty('id')
+  })
+})

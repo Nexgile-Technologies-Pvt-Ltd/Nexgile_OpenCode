@@ -9,6 +9,7 @@
  * - What was known holds while the platform is away. After a day, and after an answer that was not genuine, all sets that are known count for everybody,
  *   because nobody can say any more who is in which group; and with no answer at all nothing is allowed.
  * - The platform hears which version is held, and which kinds of rules this version of the runner does not know.
+ * - The rules for messages (CTL-13) come with them: `messagesOf` says which count for some work, for `../message-rules`.
  */
 import { readFileSync, rmSync } from 'node:fs'
 import { RULES_ANSWER_MAX_BYTES, RULES_ANSWER_SECONDS, RULES_FRESH_SECONDS, RULES_ROUTE, RunnerRules, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
@@ -16,6 +17,7 @@ import { type HeldRules, joinRules, whoSaysSo, HELD_KINDS, APPROVAL_ORDER } from
 import type { RulesInForce } from '@nexgile/shared/rule-sets/in-force'
 import { atomicWriteJson } from '../atomic-json.ts'
 import { logEvent } from '../log.ts'
+import type { RulesList } from '../message-rules/protocol.ts'
 import type { PlatformApi } from '../platform-api.ts'
 import { type AnswerContext, AnswerRefused, type GenuineAnswer, readAnswer } from './answer.ts'
 import { gitHostsOf } from './git-hosts.ts'
@@ -29,12 +31,22 @@ export interface WorkspaceRulesOptions extends AnswerContext {
   repositories: () => readonly string[]
   /** What the work of a chat comes from (`SessionWork.from`). */
   comesFrom: (sessionId: string) => readonly string[]
+  /** Whether each request to a model is looked at here, so that the rules for messages hold. */
+  looksAtMessages?: () => boolean
   /** Something else holds from now on. */
   changed: () => void | Promise<void>
   /** How long a start waits for the platform before it goes on with what is kept. */
   startWaitMs?: number
   now?: () => number
 }
+
+/** The rules for messages that count for some work. */
+export interface MessageRulesHere extends RulesList {
+  contact: string
+  excerpts: boolean
+}
+/** Nobody knows yet which rules there are, so nothing may go to a model. */
+export const NOT_KNOWN_YET = 'not_known_yet'
 
 /** Why all sets count for everybody, for the end of a sentence. */
 const ALL_COUNT = {
@@ -49,15 +61,20 @@ const CLOSED: RulesInForce = { rules: structuredClone(NOTHING_ALLOWED) as unknow
 
 /** The clocks of the two copies of the platform may differ a little. */
 const CLOCKS_DIFFER_SECONDS = 60
+/** The switch comes on while people work here: their work goes on as it is until the first answer is there. When none comes for so long, nothing is allowed any more. */
+const FIRST_ANSWER_MS = 60_000
 
 export class WorkspaceRules {
   private isOn = false
+  /** When the switch was first seen on, until something holds. */
+  private isComingSince: number | null = null
   private held: GenuineAnswer | null = null
   private isRefused = false
   /** The version and unknown kinds that the platform heard of. */
   private told = ''
   private following: Promise<void> | null = null
   private joined = new Map<string, RulesInForce | null>()
+  private messages = new Map<string, MessageRulesHere>()
   private oldAt: ReturnType<typeof setTimeout> | null = null
   private readonly now: () => number
 
@@ -68,6 +85,24 @@ export class WorkspaceRules {
   /** For `setRulesOfSessions`. */
   readonly ofSession = (sessionId: string | null): RulesInForce | null => (this.isOn ? this.rulesFor(sessionId === null ? null : this.o.comesFrom(sessionId)) : null)
   readonly ofWork = (from: readonly string[]): RulesInForce | null => (this.isOn ? this.rulesFor(from) : null)
+
+  /** CTL-13: what is looked for in the texts of this work. `null`: nothing. Work that nobody can name (`from` null) is looked at for everything. */
+  messagesOf(from: readonly string[] | null): MessageRulesHere | typeof NOT_KNOWN_YET | null {
+    if (!this.isOn) return null
+    const { held } = this
+    if (!held) return NOT_KNOWN_YET
+    if (!held.messages) return null
+    const at = this.whyAll() || from === null ? held.sets.map((_, place) => place) : setsFor(held, from)
+    const which = `${held.version} ${at.join()}`
+    let here = this.messages.get(which)
+    if (!here) {
+      const { rules, contact, exceptions, excerpts } = held.messages
+      const counted = rules.filter(({ set }) => set === null || at.includes(set)).map(({ set: _, ...rule }) => rule)
+      here = { key: Bun.hash(JSON.stringify([counted, exceptions])).toString(36), rules: counted, exceptions, contact, excerpts }
+      this.messages.set(which, here)
+    }
+    return here.rules.length === 0 ? null : here
+  }
 
   /** For the terminals of a chat: the rules of the chat, and those of the people who sit there. */
   atTerminal(sessionId: string, people: readonly string[]): HeldRules {
@@ -99,12 +134,16 @@ export class WorkspaceRules {
 
   private async follow(version: string | undefined): Promise<void> {
     if (version === undefined) return this.off()
-    this.isOn = true
+    this.isComingSince ??= this.now()
     if (this.held?.version !== version || this.isRefused || this.ageSeconds() > RULES_FRESH_SECONDS) await this.fetch()
-    if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }) })
+    if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }), ...(this.held.messages && !this.held.messages.isPart && this.o.looksAtMessages?.() && { messages: true as const }) })
+    if (this.isOn || this.now() - this.isComingSince < FIRST_ANSWER_MS) return
+    this.isOn = true
+    this.isOther('closed')
   }
 
   private off(): void {
+    this.isComingSince = null
     if (!this.isOn) return
     this.isOn = false
     this.held = null
@@ -143,12 +182,15 @@ export class WorkspaceRules {
     this.isRefused = false
     this.watchAge()
     if (isSame) return
+    if (answer.messages?.isPart) logEvent('rules.answer', { result: 'not_all_known', kinds: 'messages' }, 'warn')
     if (answer.unknown.length > 0) logEvent('rules.answer', { result: 'not_all_known', kinds: answer.unknown.join(',') }, 'warn')
     this.isOther('taken')
   }
 
   private isOther(result: string): void {
     this.joined.clear()
+    this.messages.clear()
+    if (result !== 'off') this.isOn = true
     logEvent('rules.held', { result, version: this.held?.version ?? null, sets: this.held?.sets.length ?? 0 })
     void Promise.resolve(this.o.changed()).catch((error: unknown) => { logEvent('rules.held', { result: 'not_all_told', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error') })
   }

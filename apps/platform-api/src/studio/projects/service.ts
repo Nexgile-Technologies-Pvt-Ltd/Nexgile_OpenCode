@@ -218,8 +218,8 @@ type Sums = Map<string, { sha256: string; sizeBytes: number }>
 
 const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version, { notes: true })).map((file) => [file.path, file]))
 
-/** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). */
-export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: readonly string[] = []): Promise<StudioSaved> {
+/** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). Null: somebody nobody knows any more. */
+export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: ReadonlyArray<string | null> = []): Promise<StudioSaved> {
   const sent = await readSent(change.files, change.deleted, change.areRead)
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
@@ -257,10 +257,11 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
+  const known = writtenBy.filter((id) => id !== null)
   await record(env, tx, actor, 'studio.version.saved', projectId, {
     version: version.version, basedOn: change.base, joined: older, madeBy, changedFiles: version.changedCount,
-    ...(writtenBy.length > 0 && { writtenBy: writtenBy.slice(0, STUDIO_WRITERS_MAX) }),
-    ...(writtenBy.length > STUDIO_WRITERS_MAX && { moreWriters: writtenBy.length - STUDIO_WRITERS_MAX }),
+    ...(known.length > 0 && { writtenBy: known.slice(0, STUDIO_WRITERS_MAX) }),
+    ...(known.length > STUDIO_WRITERS_MAX && { moreWriters: known.length - STUDIO_WRITERS_MAX }),
   })
   return {
     saved: true,

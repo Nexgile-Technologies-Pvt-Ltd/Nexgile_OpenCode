@@ -46,7 +46,7 @@ async function programOf(way: SlackSettings['way'], credential: Record<string, s
 }
 
 const fileOf = (app: object, at: string | undefined) => ({
-  file: { name: 'nexgile-slack-app.json', type: 'application/json', text: `${JSON.stringify(app, null, 2)}\n` },
+  file: { name: 'nexgile-slack-app.json', type: 'application/json', text: `${JSON.stringify(app, null, 2)}\n`, isBase64: false },
   link: `${hostAt('api.slack.com', at)}/apps?${new URLSearchParams({ new_app: '1', manifest_json: JSON.stringify(app) })}`,
 })
 
@@ -103,6 +103,7 @@ export const SLACK: ChatProgramKind = {
   guide: 'cowork-slack',
   ways: [ADDRESS, LINE],
   rights: SLACK_RIGHTS,
+  placeOf: ({ outsideId }) => outsideId,
   appPage: ({ settings }, at) => (typeof settings.app === 'string' && /^A[0-9A-Z]{4,30}$/.test(settings.app) ? `${hostAt('api.slack.com', at)}/apps/${settings.app}/oauth` : null),
   greets,
   open: ({ settings, credential }: OpenProgram, deps: KindDeps): Channel => botOf(credential, deps, settings as unknown as SlackSettings),

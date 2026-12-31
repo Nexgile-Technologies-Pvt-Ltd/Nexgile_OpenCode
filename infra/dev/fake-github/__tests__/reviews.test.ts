@@ -177,6 +177,33 @@ describe('answers of a program', () => {
     expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
     expect((await api('POST', 'pulls/comments/1/reactions', { content: 'eyes' })).status).toBe(404)
     expect(gh.state.pull(REPO, number)!.reviewComments[0]!.reactions).toHaveLength(1)
+    expect((await api('GET', `pulls/${number}/comments`)).body[0].reactions).toMatchObject({ total_count: 1, eyes: 1, '+1': 0 })
+  })
+
+  it('DOR-9: a comment below the pull request is read alone, and has the same marks', async () => {
+    const { body: c } = await api('POST', `issues/${number}/comments`, { body: 'below' })
+    expect(await api('GET', `issues/comments/${c.id}`)).toMatchObject({ status: 200, body: { id: c.id, body: 'below' } })
+    expect((await api('GET', 'issues/comments/1')).status).toBe(404)
+    const mark = (content: string, by?: string) => api('POST', `issues/comments/${c.id}/reactions`, { content }, by)
+    expect([(await mark('eyes')).status, (await mark('eyes')).status, (await mark('ok')).status]).toEqual([201, 200, 422])
+    expect((await mark('eyes', await token({ pull_requests: 'read' }))).status).toBe(403)
+    expect((await api('GET', `issues/${number}/comments?since=${encodeURIComponent('2999-01-01T00:00:00Z')}`)).body).toEqual([])
+    expect((await api('GET', `issues/${number}/comments`)).body.map((x: { id: number }) => x.id)).toContain(c.id)
+    expect((await api('GET', `issues/comments/${c.id}`)).body.reactions).toMatchObject({ url: `${c.url}/reactions`, total_count: 1, eyes: 1, heart: 0 })
+  })
+
+  it('DOR-9: a review is read alone, and marked through GraphQL, for which the REST API has no route', async () => {
+    const { body: r } = await review([])
+    expect(await api('GET', `pulls/${number}/reviews/${r.id}`)).toMatchObject({ status: 200, body: { id: r.id, body: 'Read.', state: 'COMMENTED' } })
+    expect((await api('GET', `pulls/${number}/reviews/1`)).status).toBe(404)
+    expect((await api('POST', `pulls/${number}/reviews/${r.id}/reactions`, { content: 'eyes' })).status).toBe(404)
+    const mark = (id: string, content = 'EYES', by?: string) => graphql(`mutation { addReaction(input: { subjectId: "${id}", content: ${content} }) { reaction { content } } }`, by)
+    expect((await mark(r.node_id)).data.addReaction.reaction.content).toBe('EYES')
+    await mark(r.node_id)
+    expect(gh.state.pull(REPO, number)!.reviews.find((x) => x.id === r.id)!.reactions).toHaveLength(1)
+    expect((await mark(r.node_id, 'EYES', await token({ pull_requests: 'read' }))).errors?.[0]?.type).toBe('FORBIDDEN')
+    expect((await mark('PRR_none')).errors?.[0]?.type).toBe('NOT_FOUND')
+    expect((await mark(r.node_id, 'WAVE')).errors).toHaveLength(1)
   })
 })
 
@@ -192,6 +219,18 @@ describe('conversations', () => {
     expect((await threads())[0].resolvedBy.login).toBe(gh.state.app.slug)
     expect((await resolve('unresolveReviewThread')).data.unresolveReviewThread.thread.isResolved).toBe(false)
     expect((await graphql('mutation { resolveReviewThread(input: { threadId: "PRRT_none" }) { thread { id } } }')).errors?.[0]?.type).toBe('NOT_FOUND')
+  })
+
+  it('DOR-9: a person writes beside a line, or in the text of a review, and the webhook brings it', async () => {
+    const beside = await dev(`${REPO}/${number}/beside`, { path: 'src/a.txt', line: 10, body: '/nexgile help', login: 'acme-editor' })
+    expect(beside.status).toBe(200)
+    expect(received.at(-1)).toMatchObject({ event: 'pull_request_review_comment', body: { action: 'created', comment: { path: 'src/a.txt', line: 10, body: '/nexgile help', user: { login: 'acme-editor' } }, sender: { login: 'acme-editor' }, pull_request: { number }, installation: { id: 1001 } } })
+    expect(received.at(-1)!.body.comment.in_reply_to_id).toBeUndefined()
+    expect((await dev(`${REPO}/${number}/beside`, { path: 'src/a.txt', line: 400, body: 'x' })).status).toBe(422)
+    expect((await dev(`${REPO}/${number}/beside`, { path: 'src/none.txt', line: 1, body: 'x' })).status).toBe(422)
+    expect(received).toHaveLength(1)
+    await dev(`${REPO}/${number}/reviews`, { state: 'COMMENTED', body: '/nexgile help', login: 'acme-editor' })
+    expect(received.at(-1)).toMatchObject({ event: 'pull_request_review', body: { action: 'submitted', review: { state: 'commented', body: '/nexgile help', user: { login: 'acme-editor' } } } })
   })
 
   it('people answer in them, close them and delete comments, each with its webhook', async () => {

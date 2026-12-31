@@ -777,6 +777,9 @@
   "web_editor_profiles": {
     "optional": true
   },
+  "commit_signing_keys": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -795,10 +798,25 @@
   "org_roles": {
     "optional": true
   },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },
   "org_rule_sets": {
+    "optional": true
+  },
+  "settings_marks": {
     "optional": true
   },
   "workspace_rules_held": {
@@ -973,6 +991,12 @@
     "optional": true
   },
   "chat_moves": {
+    "optional": true
+  },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
     "optional": true
   },
   "preview_rules": {
@@ -1245,6 +1269,12 @@
     "optional": true
   },
   "review_kinds": {
+    "optional": true
+  },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
     "optional": true
   },
   "review_repositories": {
@@ -1801,6 +1831,12 @@
     "optional": true
   },
   "studio_branches": {
+    "optional": true
+  },
+  "studio_promotions": {
+    "optional": true
+  },
+  "studio_promotion_answers": {
     "optional": true
   },
   "studio_project_origins": {
@@ -2419,6 +2455,21 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
   "code_search_parts": {
     "optional": true
   },
@@ -2426,6 +2477,12 @@
     "optional": true
   },
   "code_searches": {
+    "optional": true
+  },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
     "optional": true
   },
   "security_finding_events": {

@@ -2,10 +2,11 @@
  * A whole night, counted (MSR-3): what rules count (`count.ts`) and what a second model judges (`judge.ts`), over one run
  * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
  */
-import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
+import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, pagesWithClaims, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeReasons, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
-import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
+import { nearestPages } from './nearest.ts'
+import type { AnswerSheet, Mistake, RunExport, RunPage } from './shape.ts'
 import { TARGETS, type NumberId, type Target } from './targets.ts'
 
 /** When more than this share of a number's judgements was thrown away or not given, the number has no value. */
@@ -68,19 +69,26 @@ async function caseRows(asking: Asking, runs: readonly RunExport[], keys: readon
   return { answered: all.flatMap((x) => x.rows), settled: settled.flat() }
 }
 
+/** `brief.md, line 9`, `limits.xlsx, Approvals A2`, `meeting-10-december.vtt, 04:10` */
+const sourceOf = (s: Mistake['sources'][number]): string => `${s.file}${s.cell ? `, ${[s.sheet, s.cell].filter(Boolean).join(' ')}` : s.time ? `, ${s.time}` : s.line ? `, line ${s.line}` : ''}`
+
 /** The planted mistakes, and the traps among them on their own. */
 async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<{ mistakes: Row[]; traps: Row[] }> {
   const all = await Promise.all(runs.map(async (run, r) => (await judgeMistakes(asking, run, sheets[r]?.mistakes ?? [])).map((j) => ({ r, j }))))
   const rows = all.flat().map(({ r, j }) => ({
     isTrap: j.mistake.expected === 'nothing',
-    row: { r, judged: j.found !== null, evidence: { counts: j.found === true, words: j.mistake.what, run: keys[r]!, id: String(j.mistake.number), ...(j.why ? { why: j.why } : {}), ...rests(j.where, j.words) } } satisfies Row,
+    row: { r, judged: j.found !== null, evidence: { counts: j.found === true, words: j.mistake.what, run: keys[r]!, id: String(j.mistake.number), ...(j.why ? { why: j.why } : {}), ...rests(j.where, j.words), planted: {
+      sources: j.mistake.sources.map((s) => ({ where: sourceOf(s), words: s.words })),
+      on: j.mistake.feature,
+      ...(j.found === true || j.mistake.expected === 'nothing' ? {} : { pages: nearestPages(runs[r]!.pages, j.mistake, sheets[r]!.features.find((f) => f.name === j.mistake.feature)?.alsoCalled) }),
+    } } } satisfies Row,
   }))
   return { mistakes: rows.filter((x) => !x.isTrap).map((x) => x.row), traps: rows.filter((x) => x.isTrap).map((x) => x.row) }
 }
 
 async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; guessed: Row[]; contradicted: Row[] }> {
   const drawn = sample(
-    runs.flatMap((run, r) => run.pages.flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
+    runs.flatMap((run, r) => pagesWithClaims(run).flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
     commit,
     size,
   )
@@ -132,9 +140,10 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
 
   const asking = new Asking(options.judge, options.budgetUsd)
   const sheets = runs.map((run) => options.sheet?.(run) ?? null)
-  const cases = await caseRows(asking, runs, keys, sheets)
+  // the cases last: they take most of the money, more with every requirement, and must not leave the others without a value
   const { mistakes, traps } = await mistakeRows(asking, runs, keys, sheets)
   const { unsupported, guessed, contradicted } = await sentenceRows(asking, runs, keys, commit, options.sampleSize ?? SAMPLE_SIZE)
+  const cases = await caseRows(asking, runs, keys, sheets)
   const wrong = [...traps, ...contradicted]
   return result(
     {

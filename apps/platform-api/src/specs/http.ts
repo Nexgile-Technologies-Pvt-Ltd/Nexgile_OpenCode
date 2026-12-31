@@ -6,6 +6,7 @@ import type { SpecDocumentRow, SpecProjectRow } from '@nexgile/db'
 import type { SpecProjectDetail, SpecWorkflow } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { ResourceRef } from '../authz/authorize.ts'
+import { actingPerson } from '../http/acting.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
@@ -46,9 +47,8 @@ export function specsContext(deps: AppDeps, ctx: RequestContext): SpecsContext {
 
 /** The person the request acts for, with the request's id, address and user agent for the audit row. */
 export function actorOf(ctx: RequestContext): SpecsChangeActor {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return {
-    userId: ctx.principal.userId,
+    userId: actingPerson(ctx),
     source: 'person',
     meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
   }

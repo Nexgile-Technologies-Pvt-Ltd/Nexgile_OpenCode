@@ -2,14 +2,14 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { askedByNoPage } from '../../../scripts/api-routes.ts'
 import { type ApiRoute, readRoutes, writtenRoutes } from '../route-table.ts'
 import { API_ROUTES } from '../routes.ts'
 
 const OPENAPI = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../docs/agents/runtime-openapi.json'), 'utf8')) as { paths: Record<string, Record<string, { operationId: string; 'x-roles'?: string[] }>> }
 
-// what agents of other platforms ask under /a2a no page calls
-test('every route has the method, the path and the roles that the Runtime says', () => {
-  const said = Object.entries(OPENAPI.paths).filter(([path]) => !path.startsWith('/a2a/')).flatMap(([path, methods]) => Object.entries(methods).map(([method, { operationId, 'x-roles': roles }]) => [operationId, { method: method.toUpperCase(), path, roles: roles ?? null }] as const))
+test('every route that a page asks has the method, the path and the roles that the Runtime says', () => {
+  const said = Object.entries(OPENAPI.paths).filter(([path]) => !path.startsWith('/a2a/')).flatMap(([path, methods]) => Object.entries(methods).map(([method, { operationId, 'x-roles': roles }]) => [operationId, { method: method.toUpperCase(), path, roles: roles ?? null }] as const)).filter(([id, { path }]) => !askedByNoPage(id, path))
   expect(Object.fromEntries(Object.entries(API_ROUTES).map(([id, { method, path, roles }]) => [id, { method, path, roles }]))).toEqual(Object.fromEntries(said) as never)
 })
 

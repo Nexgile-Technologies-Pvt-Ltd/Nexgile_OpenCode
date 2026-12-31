@@ -222,7 +222,7 @@ export const areaFileRoutes = [
     path: '/api/v1/areas/:area/files-space',
     who: SEES_TIME,
     ...FEATURE,
-    summary: 'How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
+    summary: 'How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
     query: Filter,
     answer: z.object({
       files: z.number(),
@@ -234,6 +234,8 @@ export const areaFileRoutes = [
       /** Those that the filter finds. Null: there is no filter. */
       found: z.object({ files: z.number(), bytes: z.number() }).nullable(),
       time: TimeOfFiles,
+      /** So many bytes one file may have that a person, a program or an event brings, and all files of one start together. `start` null: nobody counts them. */
+      sizes: z.object({ file: z.int(), start: z.int().nullable() }),
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller, query }) {
@@ -249,7 +251,7 @@ export const areaFileRoutes = [
       ])
       return {
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
-        time: { ...time, recordDays: record?.days ?? null }, timeZone: zoneOf(runtime, area),
+        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area), timeZone: zoneOf(runtime, area),
       }
     },
   }),

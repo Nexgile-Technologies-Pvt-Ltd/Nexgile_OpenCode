@@ -71,7 +71,7 @@ describe('a file comes in', () => {
     const bytes = pdf()
     const { status, body } = await handIn(shop, bytes, 'Rechnung „Müller“.exe')
     expect([status, body]).toEqual([201, {
-      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false,
+      id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false, isShut: false,
       lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, madeBy: null, hasPictures: true, written: null,
     }])
     expect(Buffer.from(scanner.seen.at(-1)!).equals(Buffer.from(bytes))).toBe(true)
@@ -166,7 +166,7 @@ describe('a run begins with files', () => {
 
   test('the form of a start says how large a file can be and who looks for viruses; where the area takes no files, it says that', async () => {
     const formOf = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/starts/orders.returns.by-hand/form`)).body.files
-    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, lookedBy: 'ClamAV' }))
+    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, ofArea: 50 * 1024 * 1024, together: null, lookedBy: 'ClamAV' }))
     const rolf = await addPerson(program, 'Rolf', { sales: ['operator'] })
     const releaseId = await installedRelease(program, { files: packageOf(workflow({ more: FIELDS })) }, 'sales')
     await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

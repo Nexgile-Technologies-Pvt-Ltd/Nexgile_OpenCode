@@ -120,8 +120,10 @@ import type { PendingPermissionAsk } from '../handlers/session-manager-interface
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
+import * as allWork from './session-manager/all-work'
 import * as farSessions from './session-manager/far-sessions'
 import * as computerUse from './session-manager/computer-use'
+import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
@@ -209,7 +211,7 @@ export class SessionManager implements ISessionManager {
     /** Full displayed prompt, populated only once it is ready to show. */
     request?: import('@nexgile/shared/protocol').PermissionRequest
     sessionId: string
-    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands'
+    type?: 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'supervised_review' | 'skill_commands' | 'message_rule'
     commandHash?: string
     /** For the tool_decision telemetry event (#80) */
     toolName?: string
@@ -306,6 +308,8 @@ export class SessionManager implements ISessionManager {
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
   /** Open computer-use prompts, keyed by permission request id. */
+  /** CTL-13: the open cards of rules that ask before something goes to a model. */
+  textAsks = new Map<string, { sessionId: string; close: (isYes: boolean) => void }>()
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
   computerUseClaim: computerUse.ComputerUseClaim | null = null
@@ -331,6 +335,8 @@ export class SessionManager implements ISessionManager {
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
   readonly turnUsageListeners = new Set<TurnUsageListener>()
+  /** CLI-8: something of a chat may have changed. Nobody listens where the list of all work is off. */
+  readonly chatEventListeners = new Set<() => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -589,11 +595,19 @@ export class SessionManager implements ISessionManager {
     return managed ? comesFrom(managed) : []
   }
 
-  /** The sets of rules say something else now (CTL-6): the permission levels are held at once, and what runs with a model that is not allowed any more stops. */
+  /**
+   * The sets of rules say something else now (CTL-6): the permission levels are held at once, the processes of the agents hear which addresses their commands reach
+   * from now on, and what runs with a model that is not allowed any more stops.
+   */
   async rulesChanged(): Promise<void> {
     announceManagedSettings()
     permissions.applyPermissionPolicy.call(this)
+    for (const { agent } of this.sessions.values()) agent?.rulesChanged?.()
     await turnLifecycle.stopTurnsNotAllowed.call(this)
+  }
+
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
   }
 
   alsoFrom(sessionId: string, from: readonly string[]): void {
@@ -1012,12 +1026,30 @@ export class SessionManager implements ISessionManager {
     return queries.getSessions.call(this, workspaceId)
   }
 
+  /** CLI-8: every chat of a workspace as the list of all work reads it. */
+  chatsNow(workspaceId: string): allWork.ChatNow[] {
+    return allWork.chatsNow.call(this, workspaceId)
+  }
+
+  onChatEvent(listener: () => void): () => void {
+    this.chatEventListeners.add(listener)
+    return () => this.chatEventListeners.delete(listener)
+  }
+
   getUnreadSummary(): UnreadSummary {
     return queries.getUnreadSummary.call(this)
   }
 
   refreshBadge(): void {
     return queries.refreshBadge.call(this)
+  }
+
+  /** What the list of all work counts (CLI-8); null where nobody has that list. */
+  waitingEverywhere: number | null = null
+
+  countOnIcon(waiting: number | null): void {
+    this.waitingEverywhere = waiting
+    this.refreshBadge()
   }
 
   emitUnreadSummaryChanged(): void {
@@ -1080,8 +1112,8 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whether the runner has the memory for one more turn, which then counts as begun (idle-agents.ts). */
-  bookTurn(): boolean {
-    return idleAgents.bookTurn.call(this)
+  bookTurn(options?: idleAgents.BookTurnOptions): boolean {
+    return idleAgents.bookTurn.call(this, options)
   }
 
   tryRefreshAgentRuntime(managed: ManagedSession, reason: string): Promise<void> {
@@ -1478,6 +1510,10 @@ export class SessionManager implements ISessionManager {
     return asks
   }
 
+  askAboutText(sessionId: string, ask: import('@nexgile/shared/message-rules').AskAboutText, signal?: AbortSignal): Promise<boolean> {
+    return messageRules.askAboutText.call(this, sessionId, ask, signal)
+  }
+
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void {
     return turnLifecycle.onSessionActivity.call(this, sessionId, listener)
   }
@@ -1570,6 +1606,7 @@ export class SessionManager implements ISessionManager {
   ): boolean {
     // Computer use asks per app from the session layer, not the agent: its answers end here.
     if (computerUse.resolveComputerUsePermission.call(this, requestId, allowed, alwaysAllow)) return true
+    if (messageRules.answerTextAsk.call(this, requestId, allowed)) return true
     return permissions.respondToPermission.call(this, sessionId, requestId, allowed, alwaysAllow, options)
   }
 

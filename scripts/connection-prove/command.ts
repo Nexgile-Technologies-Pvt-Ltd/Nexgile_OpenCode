@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { Check, copyOf, type CheckReport, type LeftBehind, versionOf } from '@nexgile/agent-connectors/proof'
+import { Check, copyOf, type CheckReport, type LeftBehind, NO_ACCOUNT, versionOf } from '@nexgile/agent-connectors/proof'
 import { COPY_RECORDS } from '@nexgile/agent-connectors/proof/copies'
 import { ROUNDS } from '@nexgile/agent-connectors/proof/rounds'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
@@ -120,10 +120,11 @@ async function prove(args: readonly string[], terminal: Terminal): Promise<numbe
     return 0
   }
 
-  terminal.say(`\nThis account of ${app.name} is "${shownAs(account.name)}".`)
-  if (!values['reads-only'] && !values['clean-up']) terminal.say(`The check makes things in it, changes them, and takes them away again. Each of them is called "Nexgile check" with a number.\nTake an account that is there for tests, and never one with which people work.`)
-  const typed = await terminal.ask('Is it there for tests? Then type its name:')
-  if (typed !== shownAs(account.name)) {
+  // where everybody reads the same and nobody changes anything, there is nobody whose things could suffer
+  const isOpenToAll = signed.words === NO_ACCOUNT && Object.values(app.actions).every(({ changes }) => !changes)
+  terminal.say(isOpenToAll ? `\n${app.name} knows no accounts, and the check only reads there.` : `\nThis account of ${app.name} is "${shownAs(account.name)}".`)
+  if (!values['reads-only'] && !values['clean-up'] && !isOpenToAll) terminal.say(`The check makes things in it, changes them, and takes them away again. Each of them is called "Nexgile check" with a number.\nTake an account that is there for tests, and never one with which people work.`)
+  if (!isOpenToAll && (await terminal.ask('Is it there for tests? Then type its name:')) !== shownAs(account.name)) {
     terminal.say(`That is not its name, so the check does not begin. Nothing was changed.`)
     return 2
   }

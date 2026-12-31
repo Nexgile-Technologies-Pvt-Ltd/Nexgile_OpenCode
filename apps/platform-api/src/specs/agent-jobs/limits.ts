@@ -8,7 +8,7 @@
  *   plus the cap of every job not final yet, a reservation) plus the new job's cap must stay within it, else 402
  *   `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'`;
  * - concurrency (what the organisation set, else `SPECS_AGENT_ORG_CONCURRENT_JOBS`) is not a refusal: the dispatcher leaves a job `queued` while the
- *   organisation has that many `dispatched` or `running` (`activeRunningJobs`).
+ *   organisation has that many `dispatched` or `running` (`activeRunningJobs`), and a new one lets those that waited longer go first.
  *
  * The decisions are pure functions of what the queries count (`personRateDecision`, `dailyCostDecision`), so the
  * limits and the UTC day boundary are unit-tested without a database (`__tests__/limits.test.ts`). SAG-09's Ask the

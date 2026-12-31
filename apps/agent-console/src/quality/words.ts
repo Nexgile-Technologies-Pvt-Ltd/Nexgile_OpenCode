@@ -186,6 +186,26 @@ export interface Gap {
   isOver: boolean
 }
 
+export interface OneRelease {
+  version: string
+  /** From 0 to 1, at the time of the day at which it came. */
+  at: number
+}
+/**
+ * The names of releases above a chart, each beside its line: behind it, and close to the end before it. `needs`: the room for a name, as a share of the width. Releases whose names
+ * would stand on each other have one name, which counts them (`count`): their versions are in the table.
+ */
+export function namesOf(releases: readonly OneRelease[], needs: number): Array<OneRelease & { isAtEnd: boolean; count: number }> {
+  const names: Array<OneRelease & { isAtEnd: boolean; count: number }> = []
+  for (const one of releases) {
+    const isAtEnd = one.at > 1 - needs
+    const last = names.at(-1)
+    if (last && (isAtEnd ? one.at - needs : one.at) < (last.isAtEnd ? last.at : last.at + needs)) last.count++
+    else names.push({ ...one, isAtEnd, count: 1 })
+  }
+  return names
+}
+
 /** Days on which a sample was taken and nothing was judged. Days beside each other with the same reason stand together. */
 export function gapsOf(days: readonly ScoreDay[]): Gap[] {
   const gaps: Gap[] = []

@@ -17,6 +17,7 @@ import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call } from './callers.ts'
+import { ALL_ON } from './all-parts.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { newInvoice, refundsOf } from './undo-things.ts'
@@ -701,7 +702,9 @@ describe('several tries', () => {
     expect(results.map(({ costUsd }) => Number(costUsd) > 0)).toEqual([true, true])
     expect(Number(results[0]!.costUsd)).toBeCloseTo(Number(results[1]!.costUsd) * 10, 4)
     expect([...stepsOf(quick).values()].map(({ key, state }) => [key, state])).toEqual([['read-letter', 'done'], ['found', 'done'], ['not-found', 'done']])
-    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'try-out')!.models).toEqual([{ role: 'main', model: 'careful-1' }, { role: 'quick', model: 'quick-1' }])
+    // with "models" Studio also hears what stands in the list of the vendors' models about each one
+    const facts = ALL_ON ? { facts: expect.any(Object) } : {}
+    expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'try-out')!.models).toEqual([{ role: 'main', model: 'careful-1', ...facts }, { role: 'quick', model: 'quick-1', ...facts }])
     expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'finance')!.models).toBeUndefined()
   }, 60_000)
 

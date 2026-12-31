@@ -1,7 +1,7 @@
 /** Find personal data, secrets and hidden orders in texts (SHP-3). See `docs/agents/content-checks.md`. */
 export { addedRules, type AddedRules, addsNothing } from './added.ts'
 export { awayWords, CheckAway } from './check-away.ts'
-export { createContentChecks, type ContentChecksOptions } from './checks.ts'
+export { createContentChecks, type ContentChecksOptions, type SeenText } from './checks.ts'
 export { forgottenValues, MemoryHiddenValues, type CaseRef, type HiddenValues, type ValueToHide } from './hidden-values.ts'
 export { MeaningsAway, processMeaningFinder, type MeaningFinder, type MeaningFinderOptions, type WhyAway } from './meaning/finder.ts'
 export { TopicsInSearch, type TopicsInSearchParts } from './fit/in-search.ts'
@@ -17,7 +17,7 @@ export { DEFAULT_HARM_POLICY, HARM_ANSWERS, harmLevels, isInOrder, looksForHarm,
 export { hidesInNames, type HidesInName } from './names.ts'
 export { holdsNotKept, type HoldsNotKept } from './not-kept.ts'
 export { joinEqual, joinPolicies, looserPlaces, type LooserPlace, withAtLeast, writeContentPolicy } from './join.ts'
-export { policyOfPackage, withPackage } from './of-package.ts'
+export { policyOfPackage, rulesOfRelease, withPackage } from './of-package.ts'
 export { createSealer, type Sealer } from './seal.ts'
 export { SIGN, signsIn, type SignPlace } from './signs.ts'
 export { MOVE_OF_RECORDINGS } from './days/kept.ts'
@@ -27,4 +27,4 @@ export type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 export { LONGEST_OWN, whyNoPattern, type OwnRule } from './own-rules.ts'
 export { LONGEST_READABLE, READABLE_MOST } from './readable.ts'
 export { topicCheck, TOPIC_CHECK } from './topics.ts'
-export { asksForHarm, asksForMeanings, chosenIn, chosenLines, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, keepsFrom, keepsFromModels, NOTHING_ASKED, parseContentPolicy, rulesForFiles, withoutChosen, SHAPES_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type MarkRule, type RulesForFiles, type Topic, type TopicRule } from './policy.ts'
+export { asksForHarm, asksForMeanings, chosenIn, chosenLines, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, keepsFrom, keepsFromModels, NOTHING_ASKED, parseContentPolicy, rulesForFiles, withoutChosen, KINDS_FOR_PEOPLE, TOPIC_RULES, type ContentPolicy, type KindForPeople, type MarkRule, type RulesForFiles, type Topic, type TopicRule } from './policy.ts'

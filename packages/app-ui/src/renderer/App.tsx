@@ -21,6 +21,7 @@ import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
 import { undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
+import { gotNoAnswer } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
@@ -82,6 +83,7 @@ import {
 import { focusedSessionIdAtom, visibleSessionIdsAtom } from '@/atoms/panel-stack'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
+import { DatabaseAnswers } from '@/components/databases/DatabaseAnswers'
 import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
@@ -1736,7 +1738,8 @@ export default function App() {
         return
       }
       console.error('Failed to send message:', error)
-      if (isConnectionLoss(error)) {
+      // also when nobody answered in time: the service hung, and the chat that comes with the reconnect tells whether it arrived
+      if (gotNoAnswer(error)) {
         const send: FailedSend = { messageId: optimisticId ?? '', content: handedOver ?? rawMessage, text: rawMessage, attachments, replyTo }
         if (handedOver === null || isNeverSent(error)) {
           updateSessionById(sessionId, (s) => ({ isProcessing: wasProcessing, messages: s.messages.filter(m => m.id !== optimisticId) }))
@@ -2299,8 +2302,8 @@ export default function App() {
   }, [workspaces, handleSelectWorkspace])
 
   // Handle workspace refresh (e.g., after icon upload)
-  const handleRefreshWorkspaces = useCallback(() => {
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+  const handleRefreshWorkspaces = useCallback(async () => {
+    setWorkspaces(await window.electronAPI.getWorkspaces())
   }, [])
 
   // Handle cancel during onboarding
@@ -2616,6 +2619,7 @@ export default function App() {
           isReady={appState === 'ready'}
           isSessionsReady={sessionsLoaded}
         >
+          <DatabaseAnswers>
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
 
@@ -2695,6 +2699,7 @@ export default function App() {
             onPreview={linkInterceptor.previewFile}
             onReveal={linkInterceptor.showInFolder}
           />
+          </DatabaseAnswers>
         </NavigationProvider>
         </TooltipProvider>
         </ModalProvider>

@@ -41,7 +41,7 @@ const EIGHT: OrganizationRules = {
     places: { input: { iban: 'hide' }, from_outside: { iban: 'hide' }, to_model: { iban: 'hide', name: 'hide' }, to_system: { iban: 'hide' } }, own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], secret: true }, { name: 'Contracts', pattern: 'K-[0-9]{6}', then: 'note' }],
     harm: { places: { input: { hate: { medium: 'refuse' } } }, says: { refused: { en: 'Ask the works council about this text.' } } }, topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], shownToPeople: ['email'],
   },
-  checks: { 'azure-content-safety': { places: ['input'], away: 'stop', found: 'refuse' }, 'valid-sql': { places: ['to_system'], away: 'ask' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: ['agentcore', 'house'] },
+  checks: { 'azure-content-safety': { places: ['input'], away: 'stop', found: 'refuse' }, 'valid-sql': { places: ['to_system'], away: 'ask' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: ['agentcore', 'house'] }, outside: { places: ['e2b'] },
 }
 const NINE: OrganizationRules = { ...EIGHT, content: { ...EIGHT.content, places: { ...EIGHT.content!.places, input: { iban: 'hide', birth_date: 'hide' } } } }
 const runtime = (name: string, more: object = {}) => ({ id: IDS.user, name, state: 'connected', lastSeenAt: at, areas: ['finance'], number: 8, reach: 'holds', problem: null, notHeld: [], ...more })
@@ -66,7 +66,7 @@ const controls = (shown: string) => (shown.match(/<select|<textarea|data-rules-(
 describe('for somebody who may write', () => {
   test('nobody has written anything yet: each area decides, and the page says where a change goes', () => {
     const shown = view(page())
-    has(shown, ['Nobody has written rules yet. What you change here goes into version 1, a draft.', '19 kinds', 'Each area decides', 'No Runtime is connected.', 'No topics.', 'Every model is allowed.', 'Nothing stays readable.', 'Where agents remember'], ['Ask for approval', 'Versions', 'works everywhere'])
+    has(shown, ['Nobody has written rules yet. What you change here goes into version 1, a draft.', '29 kinds', 'Each area decides', 'No Runtime is connected.', 'No topics.', 'Every model is allowed.', 'Nothing stays readable.', 'Where agents remember'], ['Ask for approval', 'Versions', 'works everywhere'])
     expect(controls(shown)).toBeGreaterThan(10)
   })
   test('a version works, and nobody has begun the next', () => {

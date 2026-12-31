@@ -2,14 +2,17 @@
  * WIS-4 (#2366): a made-up shop in the PostgreSQL of this machine, to connect under Settings, Databases. For work by hand and for the browser tests; never for a server.
  *
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts make [name] [--tables <n>]   prints how it is reached: host, port, database, and an account that can only read
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts company <name>                       puts the company with 12 tables and 40 questions in the place of the shop (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
  * The people, their addresses and what they bought are made up. A second `make` with the same name starts anew.
  */
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
+import { openCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 
 const [command, given, ...options] = Bun.argv.slice(2)
 const name = `shop_${(given ?? 'demo').toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 40)}`
@@ -63,6 +66,13 @@ else if (command === 'make') {
     grant insert, update, delete on sales.orders to ${writer};
     analyze;`))
   console.log(JSON.stringify({ host: '127.0.0.1', port: Number(url.port || 5432), database: name, user: reader, writer, password }))
+} else if (command === 'company') {
+  const url = new URL(adminUrl)
+  url.pathname = `/${name}`
+  await withClient(url.toString(), async (client) => {
+    await client.query('drop schema sales, stock, hr cascade')
+    await openCompany((statement, values) => client.query(statement, values), [reader])
+  })
 } else if (command === 'questions') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -71,8 +81,15 @@ else if (command === 'make') {
     select gen_random_uuid(), c.org_id, c.id, c.name, c.created_by, 'Question ' || n, 'SELECT ' || n || ' FROM sales.orders', case when n % 5 = 0 then 'refused' else 'ok' end, case when n % 5 = 0 then 'writes' end, '["sales.orders"]'::jsonb,
       case when n % 5 = 0 then null else n end, 1000 * n, 1000 * n, 20, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'pages') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_pages (org_id, id, connection_id, title, statement, look, opens_with, kept, kept_rules, kept_at, created_by, created_at, updated_at)
+    select p.org_id, gen_random_uuid(), p.connection_id, 'Kept answer ' || n, p.statement, p.look, p.opens_with, p.kept, p.kept_rules, p.kept_at, p.created_by, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
+    from (select * from data_pages where connection_id = $1 order by created_at limit 1) p, generate_series(1, $2::int) n`, [given, Number(options[0])]))
 } else if (command === 'sql') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
   await withClient(url.toString(), (client) => client.query(options.join(' ')))
-} else throw new Error('Say make, drop, questions or sql.')
+} else throw new Error('Say make, company, drop, questions, pages or sql.')

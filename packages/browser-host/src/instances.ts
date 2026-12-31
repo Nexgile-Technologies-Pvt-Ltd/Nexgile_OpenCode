@@ -129,6 +129,8 @@ export interface HeadlessInstance {
   memoryState?: StorageState
   /** Calls on the page under way: a busy browser is never parked. */
   busy: number
+  /** The changes by hand on its page (SHW-5), once somebody asked for them. */
+  pageEditor?: import('@nexgile/server-core/browser/page-editor').PageEditor
   /** An element picker asked for and not running yet: a cancel before it runs ends it before it starts, and its member's input waits for `over`. */
   pickStarting?: { sub: string; cancelled: boolean; over: Promise<void> } | null
   /** A change the next call waits for (a new page size). */
