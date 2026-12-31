@@ -85,7 +85,7 @@ async function write(env: PullRequestsEnv, reader: PullRequestReader, orgId: str
   const commits = await reader.commits(orgId, repository, number, headSha).then((c) => c.commits, () => [])
   const question = questionOf({ title: request.title, body: request.body, headRef: request.headRef, baseRef: request.baseRef, commits }, files, groups)
   if (!question) throw new Ends('nothing')
-  const model = await env.models.of(orgId, null, held.askedBy)
+  const model = await env.models.of(orgId, null, { userId: held.askedBy, repositoryIds: [repositoryId] })
   if (!model) throw new Ends('no_model')
   try {
     const answer = await model.ask(question, { signal, maxTokens: QUESTION_LIMITS.answerTokens })

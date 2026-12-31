@@ -6,6 +6,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { rulesFor, within } from '../rule-sets/hold.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { PREVIEWS_LINKS_JOB } from './links.ts'
@@ -97,8 +98,9 @@ export function runnerPreviewHandlers(deps: AppDeps): { 'runner.previews.create'
           const workspace = await getWorkspace(tx, workspaceId)
           const rules = await readRules(tx)
           // For the workspace's owner, whose workstream says so, and with their right
-          const audiences = audiencesWithin(reachOf(rules.rules, placeIn('owner', { role: 'editor' })))
-          if (!workspace || workspace.state === 'deleted' || audiences.length === 0) return null
+          if (!workspace || workspace.state === 'deleted') return null
+          const audiences = audiencesWithin(within(reachOf(rules.rules, placeIn('owner', { role: 'editor' })), await rulesFor(tx, { workspaceId, people: [workspace.ownerUserId] })))
+          if (audiences.length === 0) return null
           const made = await makePreview(deps, tx, {
             workspaceId, app, there, audience: audiences.includes('org') ? 'org' : 'workspace', people: [], passwordHash: null, namesVisitors: false, inPullRequest: true, isTold, days: mostDays(rules, config), at,
             maker: workspace.ownerUserId, by: { actor: { type: 'system', id: 'previews.runner' }, requestId: ctx.requestId },

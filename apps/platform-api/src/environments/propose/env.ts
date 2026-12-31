@@ -26,7 +26,7 @@ export const PROPOSAL_USE = { work: 'other', source: 'environment_proposal', fak
 function models(deps: AppDeps): WikiModels {
   const all = wikiModels(deps, PROPOSAL_USE)
   const usesAi = (orgId: string) => deps.flags.isEnabled('cloud.ai', { orgId })
-  return { of: async (orgId, wanted, userId) => (usesAi(orgId) ? all.of(orgId, wanted, userId) : null), names: async (tx) => (usesAi(tx.orgId) ? all.names(tx) : []) }
+  return { of: async (orgId, wanted, by) => (usesAi(orgId) ? all.of(orgId, wanted, by) : null), names: async (tx, by) => (usesAi(tx.orgId) ? all.names(tx, by) : []) }
 }
 
 export function proposalsEnvOf(deps: AppDeps, env: EnvironmentsEnv = environmentsEnvOf(deps)): ProposalsEnv {

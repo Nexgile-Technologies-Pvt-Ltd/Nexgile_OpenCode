@@ -72,6 +72,7 @@ import { debug } from '../utils/debug.ts';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { getSessionPlansPath, getSessionPath, getSessionDataPath } from '../sessions/storage.ts';
 import { updatePreferences as updatePreferencesImpl } from '../config/preferences.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 
 // Re-export types that may be needed by consumers
 export type { SessionToolContext, SessionToolCallbacks } from '@nexgile/session-tools-core';
@@ -274,7 +275,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
       ask: (source) => askForOwnSignIn(sessionId, { config: source as unknown as FolderSourceConfig }),
     },
     expandMcpEnv: (sourceSlug, mcp) => {
-      const expansion = expandSourceMcpEnv(sourceSlug, mcp);
+      const expansion = forChat(sessionId, () => expandSourceMcpEnv(sourceSlug, mcp));
       return { mcp: expansion.config, message: expansion.message };
     },
 

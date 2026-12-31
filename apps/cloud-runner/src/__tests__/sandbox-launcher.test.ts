@@ -5,6 +5,8 @@
  * but the Git credential socket, and fails (counted, never run outside) when no sandbox can start.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { getSecretCommandEnv, setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -316,6 +318,30 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       if (before === undefined) delete process.env[SESSION_GIT_ENV]
       else process.env[SESSION_GIT_ENV] = before
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('CTL-6: a command has the secrets that the rules of its chat allow, a terminal those for everybody who is at it', async () => {
+    const strict = (secrets: string[]) => ({ rules: { secrets }, saidBy: {} })
+    setExtraCommandEnv(() => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x' }))
+    setRulesOfSessions(id => id === 'chat' ? strict(['NPM_*']) : id === null ? strict(['STRIPE_KEY']) : null)
+    const asked: string[] = []
+    try {
+      const launcher = createSandboxLauncher({
+        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return { secrets: [] } },
+        createSandbox: () => ({ wrapSpawn: async (f, a) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }),
+      })
+      const secrets = async (over: Partial<LaunchRequest>) => { const { env } = await launcher.launch(req(over)); return ['NPM_TOKEN', 'STRIPE_KEY'].filter(name => name in env) }
+      expect(await secrets({ sessionId: 'chat', purpose: 'mcp' })).toEqual(['NPM_TOKEN'])
+      expect(await secrets({ sessionId: 'free', purpose: 'mcp' })).toEqual(['NPM_TOKEN', 'STRIPE_KEY'])
+      // The preparing of the workspace is nobody's chat
+      expect(await secrets({ purpose: 'setup' })).toEqual(['STRIPE_KEY'])
+      expect(asked).toEqual([])
+      expect(await secrets({ sessionId: 'free', purpose: 'terminal', interactive: true })).toEqual([])
+      expect(new Set(asked)).toEqual(new Set(['free']))
+    } finally {
+      setExtraCommandEnv(null)
+      setRulesOfSessions(null)
     }
   })
 

@@ -3,165 +3,14 @@
  * and the signed answer that a workspace's runner gets. How rules are joined is tested alone in packages/shared/src/rule-sets. Run by `bun run test:platform`
  * with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { READY_SET_RULES, RULE_KINDS, RULE_SET_LIMITS, RuleSet, RuleSetList, RuleSetPlaces, RulePlaceCandidates, RulesHere, type RuleKind, type RulePlaceRef, type SetRules } from '@nexgile/platform-client'
-import { RULES_ANSWER_SECONDS, RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerHeartbeat, RunnerRules } from '@nexgile/platform-client/internal'
-import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
-import { createAuditSink } from '../../../audit/sink.ts'
-import { dbAuthorizer } from '../../../authz/authorize.ts'
-import { testConfig, type PlatformConfig } from '../../../config.ts'
-import { createCapturingLogger } from '../../../observability/logger.ts'
-import { createHttpMetrics } from '../../../observability/metrics.ts'
-import { createRunnerServices, type RunnerServices } from '../../runners/index.ts'
-import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
-import { RULE_SETS_FLAG } from '../switch.ts'
+import { READY_SET_RULES, RULE_KINDS, RULE_SET_LIMITS, RuleSet, RulePlaceCandidates, type RulePlaceRef } from '@nexgile/platform-client'
+import { RULES_ANSWER_SECONDS, rulesAudience, RunnerRules } from '@nexgile/platform-client/internal'
+import { uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { A, app, B, change, ctx, directoryGroup, events, give, group, here, list, log, make, openRulesWorld, path, places, repository, row, runner, task, turn, w, workspace } from './rules-world.ts'
 
-let w: OrgsWorld
-let ctx: TwoOrgContext
-let app: WorldApp
-let provider: FakeRunnerProvider
-let runners: RunnerServices
-let log: ReturnType<typeof createCapturingLogger>
-let config: PlatformConfig
-const A = () => ctx.orgA.id
-const B = () => ctx.orgB.id
-
-async function turn(on: boolean): Promise<void> {
-  await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${RULE_SETS_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
-    on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-  await app.deps.flags.refresh()
-}
-
-beforeAll(async () => {
-  const base = testConfig()
-  config = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
-  w = await orgsWorld({ config: { runners: config.runners } })
-  ctx = await twoOrgs(w, 'rules')
-  log = createCapturingLogger({ env: 'test', version: 'test' })
-  provider = new FakeRunnerProvider({ registers: true })
-  runners = createRunnerServices({
-    config, db: w.t.db, logger: log.logger, metrics: createHttpMetrics(), auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider,
-    inProcess: false, activity: { openConnections: async () => 0, runnerBusy: async () => false },
-  })
-  app = w.app({ config: { runners: config.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
-  await turn(true)
-})
-afterAll(async () => {
-  provider?.close()
-  await runners?.close()
-  await w?.close()
-})
-/** Audit rows stay for 90 days: a test reads the ones since it began. */
-let since = ''
-beforeEach(async () => {
-  // each test has its own minute for the limits on how often somebody may ask
-  w.clock.now += 60_000
-  since = (await w.t.admin<{ now: string }[]>`select clock_timestamp()::text as now`)[0]!.now
-  for (const table of ['org_rule_set_places', 'org_rule_sets', 'workspace_rules_held', 'org_groups', 'org_directory_groups', 'org_directory_people']) await w.t.admin.unsafe(`delete from ${table} where org_id is not null`)
-})
-
-const path = (rest = '', orgId = A()) => `/api/v1/orgs/${orgId}/rule-sets${rest}`
-const list = async (who: Person = ctx.members.A.admin) => RuleSetList.parse((await app.call(who, 'GET', path())).body)
-async function make(name: string, rules: SetRules, who: Person = ctx.members.A.admin, more: Record<string, unknown> = {}): Promise<RuleSet> {
-  const answer = await app.call(who, 'POST', path(), { name, rules, ...more })
-  if (answer.status !== 201) throw new Error(`create answered ${answer.status} ${answer.text}`)
-  return RuleSet.parse(answer.body)
-}
-const change = (set: { id: string; version: number }, to: Record<string, unknown>, who: Person = ctx.members.A.admin) => app.call(who, 'PATCH', path(`/${set.id}`), { expectedVersion: set.version, ...to })
-const give = (set: { id: string }, to: RulePlaceRef[], who: Person = ctx.members.A.admin) => app.call(who, 'POST', path(`/${set.id}/places`), { to })
-const places = async (set: { id: string }, query = '', who: Person = ctx.members.A.admin) => RuleSetPlaces.parse((await app.call(who, 'GET', path(`/${set.id}/places${query}`))).body)
-const here = async (query: Record<string, string>, who: Person = ctx.members.A.admin) => {
-  const answer = await app.call(who, 'GET', `/api/v1/orgs/${A()}/rules-here?${new URLSearchParams(query)}`)
-  if (answer.status !== 200) throw new Error(`here answered ${answer.status} ${answer.text}`)
-  return RulesHere.parse(answer.body)
-}
-const row = (from: RulesHere, kind: RuleKind) => {
-  const found = from.rules.find((one) => one.kind === kind)!
-  return { value: found.value, from: found.from.map((o) => (o.from === 'set' ? o.set.name : 'organization')) }
-}
-const events = () => w.t.admin<{ action: string; actor_id: string; target_type: string; target_id: string; details: Record<string, unknown> }[]>`
-  select action, actor_id, target_type, target_id, details from audit_events where org_id = ${A()} and action like 'rule_set.%' and occurred_at >= ${since}::text::timestamptz order by occurred_at, id`
-
-let made = 0
-async function repository(orgId = A()): Promise<{ id: string; name: string }> {
-  const [k, now, installation, id] = [++made, new Date(w.clock.now), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  const name = `rs-${k}/repo`
-  await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
-    values (${installation}, ${orgId}, 'github', ${String(45_000_000 + k)}, ${`rs-${k}`}, 'organization', 'selected', ${now}, ${now})`
-  await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-    values (${id}, ${orgId}, ${installation}, 'github', ${String(46_000_000 + k)}, ${name}, 'main', true, ${`http://127.0.0.1:4110/${name}`}, ${`http://127.0.0.1:4110/${name}.git`}, ${now})`
-  return { id, name }
-}
-async function workspace(by: Person = ctx.members.A.editor, repositoryIds?: string[]): Promise<string> {
-  w.clock.now += 400_000
-  const answer = await app.call(by, 'POST', `/api/v1/orgs/${A()}/workspaces`, { name: `rs-${made}`, repositoryIds: repositoryIds ?? [(await repository()).id] })
-  if (answer.status !== 201) throw new Error(`create answered ${answer.status} ${answer.text}`)
-  return (answer.body.workspace as { id: string }).id
-}
-async function start(id: string): Promise<void> {
-  for (let i = 0; i < 20; i++) {
-    const at = await runners.reconciler!.reconcileOne(A(), id)
-    if (at === 'settled' || at === 'gone') return
-    w.clock.now += 1_000
-  }
-}
-const BEAT: RunnerHeartbeat = {
-  state: 'ready', busy: false, busyReasons: [], idleSince: null, activeClients: 0, busySessions: 0, lastActivityAt: null, uptimeSeconds: 1, nextWakeAt: null, watchedPullRequests: [], githubTriggers: [], diskFull: false,
-  credentialKeyId: null, version: '1.4.0-test',
-}
-/** The workspace's runner: what it gets at its start, and how it asks. */
-async function runner(id: string) {
-  await start(id)
-  const call = async (method: 'GET' | 'POST', route: string, token: string, body?: unknown) => {
-    const answer = await app.request(`/internal/v1/runner/${route}`, { listener: 'internal', method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }) })
-    const text = await answer.text()
-    return { status: answer.status, body: (text ? JSON.parse(text) : null) as Record<string, any> }
-  }
-  const { status, body } = await call('POST', 'register', provider.bootstrapTokenOf(id)!, { runnerVersion: '1.4.0-test', protocolVersion: 1 })
-  if (status !== 200) throw new Error(`register answered ${status} ${JSON.stringify(body)}`)
-  const token = body.sessionToken as string
-  await start(id)
-  return {
-    registered: body,
-    ask: (method: 'GET' | 'POST', route: string, more?: unknown) => call(method, route, token, more),
-    async version(): Promise<unknown> {
-      w.clock.now += 30_000
-      const beat = await call('POST', 'heartbeat', token, BEAT)
-      if (beat.status !== 200) throw new Error(`heartbeat answered ${beat.status} ${JSON.stringify(beat.body)}`)
-      return beat.body.rulesVersion
-    },
-    async rules(): Promise<RulesAnswer> {
-      const answer = await call('GET', 'rules', token)
-      if (answer.status !== 200) throw new Error(`rules answered ${answer.status} ${JSON.stringify(answer.body)}`)
-      const { payload } = await jwtVerify(RunnerRules.parse(answer.body).answer, createLocalJWKSet(await w.deps.keys.signing.jwks()), {
-        issuer: w.config.publicUrl, audience: rulesAudience(id), typ: RULES_ANSWER_TYPE, currentDate: new Date(w.clock.now),
-      })
-      return RulesAnswer.parse(payload)
-    },
-  }
-}
-async function group(name: string, people: Person[]): Promise<string> {
-  const id = Bun.randomUUIDv7()
-  await w.t.admin`insert into org_groups (id, org_id, name, created_by) values (${id}, ${A()}, ${name}, ${ctx.members.A.owner.userId})`
-  for (const p of people) await w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${A()}, ${id}, ${p.userId})`
-  return id
-}
-async function directoryGroup(name: string, people: Person[], active = true): Promise<string> {
-  const id = Bun.randomUUIDv7()
-  await w.t.admin`insert into org_directory_groups (id, org_id, display_name) values (${id}, ${A()}, ${name})`
-  for (const p of people) {
-    const one = Bun.randomUUIDv7()
-    await w.t.admin`insert into org_directory_people (id, org_id, user_name, user_id, active) values (${one}, ${A()}, ${p.email}, ${p.userId}, ${active})`
-    await w.t.admin`insert into org_directory_members (org_id, group_id, person_id) values (${A()}, ${id}, ${one})`
-  }
-  return id
-}
-async function task(workspaceId: string, name: string): Promise<string> {
-  const id = `task-${++made}`
-  await w.t.admin`insert into cowork_tasks (org_id, workspace_id, task_id, name, enabled, runs) values (${A()}, ${workspaceId}, ${id}, ${name}, true, 'schedule')`
-  return id
-}
+openRulesWorld()
 
 describe('the sets', () => {
   test('one is made, changed, renamed and deleted, and each step stands in the audit log without the rules themselves', async () => {
@@ -228,7 +77,7 @@ describe('the sets', () => {
       Promise.all([
         app.call(who, 'GET', path('', orgId)), app.call(who, 'POST', path('', orgId), { name: 'X', rules: {} }), app.call(who, 'PATCH', path(`/${set.id}`, orgId), { expectedVersion: 1, name: 'X' }),
         app.call(who, 'GET', path(`/${set.id}/places`, orgId)), app.call(who, 'POST', path(`/${set.id}/places`, orgId), { to: [{ kind: 'door', id: 'ticket' }] }),
-        app.call(who, 'DELETE', path(`/${set.id}/places/${set.id}`, orgId)), app.call(who, 'GET', path(`/${set.id}/candidates?kind=door`, orgId)), app.call(who, 'DELETE', path(`/${set.id}?expectedVersion=1`, orgId)),
+        app.call(who, 'DELETE', path(`/${set.id}/places/${set.id}`, orgId)), app.call(who, 'GET', `/api/v1/orgs/${orgId}/rule-places?kind=door&setId=${set.id}`), app.call(who, 'DELETE', path(`/${set.id}?expectedVersion=1`, orgId)),
       ]).then((all) => all.map((a) => a.status))
     expect(await asked(ctx.members.A.editor)).toEqual(Array(8).fill(403))
     expect(await asked(ctx.members.A.viewer)).toEqual(Array(8).fill(403))
@@ -257,7 +106,7 @@ describe('where a set holds', () => {
     const automation = Bun.randomUUIDv7()
     const now = new Date(w.clock.now)
     await w.t.admin.begin(async (tx) => {
-      await tx`insert into spec_projects (id, org_id, name, key, visibility, created_by, created_at, updated_at) values (${project}, ${A()}, 'Shop', ${`RS${made}`}, 'organisation', ${ctx.members.A.owner.userId}, ${now}, ${now})`
+      await tx`insert into spec_projects (id, org_id, name, key, visibility, created_by, created_at, updated_at) values (${project}, ${A()}, 'Shop', 'RSSHOP', 'organisation', ${ctx.members.A.owner.userId}, ${now}, ${now})`
       await tx`insert into spec_project_members (org_id, project_id, user_id, role) values (${A()}, ${project}, ${ctx.members.A.owner.userId}, 'owner')`
     })
     await automationRow(automation, project)
@@ -281,8 +130,13 @@ describe('where a set holds', () => {
     expect((await list()).items[0]!.places.counts).toEqual({ repository: 1, group: 1, directory: 1, workspace: 1, task: 1, automation: 1, door: 1 })
     expect((await places(set, '?q=night')).items.map((one) => one.name)).toEqual(['Nightly check'])
     for (const { kind, name } of items) {
-      const { found } = RulePlaceCandidates.parse((await app.call(ctx.members.A.admin, 'GET', path(`/${set.id}/candidates?${new URLSearchParams({ kind, q: kind === 'door' ? '' : name })}`))).body)
-      expect(found.filter((one) => one.has).map((one) => one.name)).toContain(name)
+      const find = async (more: Record<string, string>) =>
+        RulePlaceCandidates.parse((await app.call(ctx.members.A.admin, 'GET', `/api/v1/orgs/${A()}/rule-places?${new URLSearchParams({ kind, q: kind === 'door' ? '' : name, ...more })}`)).body).found
+      expect((await find({ setId: set.id })).filter((one) => one.has).map((one) => one.name)).toContain(name)
+      // "What holds here?" asks without a set
+      const found = await find({})
+      expect(found.map((one) => one.name)).toContain(name)
+      expect(found.some((one) => one.has)).toBe(false)
     }
     // deleting it needs a word, and takes it from every place
     expect((await app.call(ctx.members.A.admin, 'DELETE', path(`/${set.id}?expectedVersion=1`))).body.error.details).toEqual({ reason: 'rule_set_in_use', places: 7 })

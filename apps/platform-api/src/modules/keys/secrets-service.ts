@@ -24,6 +24,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
+import { matchesGlob } from '@nexgile/shared/managed-settings/match'
 import {
   SECRET_HINT_MIN_LENGTH,
   SECRETS_PER_ORG,
@@ -256,10 +257,11 @@ export class SecretsService {
    * The version of what `resolveWithVersion` would answer now, in the caller's transaction (PLT-15's heartbeat answer
    * `secretsVersion`): a hash of the ids and change times of the secrets it would choose and of the platform secrets
    * that are set, so it changes when a secret is added, changed, deleted, shared or unshared, or expires, and when a
-   * platform secret changes at a restart. Reads no stored value.
+   * platform secret changes at a restart. Reads no stored value. `only`: the names, or patterns for them, that the sets of rules let the
+   * workspace have (CTL-6); null: all.
    */
-  async secretsVersion(tx: OrgTx, workspaceId: string): Promise<string> {
-    return this.versionIn(tx, workspaceId, new Date(this.now()))
+  async secretsVersion(tx: OrgTx, workspaceId: string, only: readonly string[] | null = null): Promise<string> {
+    return this.versionIn(tx, workspaceId, new Date(this.now()), only)
   }
 
   /**
@@ -276,9 +278,9 @@ export class SecretsService {
    * for the runner's engine only, never for commands; none for the machine of a build); and the `secretsVersion` of that same moment. A workspace or
    * shared organisation secret named like a platform secret is the customer's own and stays in `env`.
    */
-  async resolveWithVersion(tx: OrgTx, workspaceId: string): Promise<{ env: Record<string, string>; platformEnv: Record<string, string>; version: string }> {
+  async resolveWithVersion(tx: OrgTx, workspaceId: string, only: readonly string[] | null = null): Promise<{ env: Record<string, string>; platformEnv: Record<string, string>; version: string }> {
     const now = new Date(this.now())
-    const version = await this.versionIn(tx, workspaceId, now)
+    const version = await this.versionIn(tx, workspaceId, now, only)
     const platformEnv: Record<string, string> = {}
     // No agent works in the machine of a build, so nothing of the platform's own goes there.
     const [build] = await tx.named('secrets.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
@@ -286,7 +288,8 @@ export class SecretsService {
       const value = this.platformSecrets[name]
       if (value !== null && value !== '') platformEnv[name] = value
     }
-    return { env: await this.resolveIn(tx, workspaceId, now), platformEnv, version }
+    const env = await this.resolveIn(tx, workspaceId, now)
+    return { env: only ? Object.fromEntries(Object.entries(env).filter(([name]) => only.some((entry) => matchesGlob(entry, name)))) : env, platformEnv, version }
   }
 
   /** What a machine that builds an environment gets (MCH-3), and nothing else: the secrets of the organisation that somebody marked for it. */
@@ -295,7 +298,7 @@ export class SecretsService {
       and exists (select 1 from workspaces b where b.org_id = s.org_id and b.id = ${workspaceId} and b.kind = 'environment_build'))`
   }
 
-  private async versionIn(tx: OrgTx, workspaceId: string, now: Date): Promise<string> {
+  private async versionIn(tx: OrgTx, workspaceId: string, now: Date, only: readonly string[] | null): Promise<string> {
     const rows = await tx.named('secrets.version')<{ id: string; updated_at: Date }>`
       select s.id, s.updated_at from secrets s
       where s.org_id = ${tx.orgId} and (s.expires_at is null or s.expires_at > ${now})
@@ -311,6 +314,7 @@ export class SecretsService {
     const hash = createHash('sha256')
     for (const r of rows) hash.update(`${r.id}:${new Date(r.updated_at).toISOString()}\n`)
     hash.update(`platform:${this.platformFingerprint}\n`)
+    if (only) hash.update(`only:${JSON.stringify(only)}\n`)
     return `sv_${hash.digest('base64url').slice(0, 22)}`
   }
 

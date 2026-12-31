@@ -18,6 +18,7 @@ import { noCardInCloud, tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest } from './line/line.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
 import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, orgSuspended, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { mayHaveSize } from '../rule-sets/hold.ts'
 
 /**
  * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
@@ -91,6 +92,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   if (input.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
   const removed = input.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
   if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
+  await mayHaveSize(tx, input.resourceClass, { repositoryIds: input.repositoryIds, people: [asker.userId] })
   await lockOrgLimits(tx)
   const { placement } = deps.ownMachines
   // MCH-10: where it goes, by what was chosen and by the rules of the pools. A personal one is made without a machine, and its first start asks the rules.

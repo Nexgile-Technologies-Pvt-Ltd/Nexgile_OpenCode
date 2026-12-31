@@ -8026,7 +8026,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'ruleSets.candidates': {
     setup: async (ctx) => {
       const { setId, repositoryId, ids } = await aRuleSet(ctx)
-      return { input: { params: { orgId: A(ctx), setId }, query: { kind: 'repository' } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx), setId }, query: { kind: 'repository' } } }
+      return { input: { params: { orgId: A(ctx) }, query: { kind: 'repository', setId } }, ids: [...ids, repositoryId], mixed: { params: { orgId: B(ctx) }, query: { kind: 'repository', setId } } }
     },
   },
   // each member asks for themselves; a repository of A under B's organisation is none

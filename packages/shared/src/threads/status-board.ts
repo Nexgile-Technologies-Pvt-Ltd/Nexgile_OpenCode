@@ -115,6 +115,9 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.state.queued': 'Queued',
   'threads.state.waitsForMachine': 'Waits for a machine, place {{place}}',
   'threads.state.machineStarts': 'Its machine starts',
+  'threads.state.waitsForRules': 'Waits: a set of rules allows {{count}} at once',
+  'threads.state.noneAllowed': 'Waits: a set of rules allows no threads now',
+  'threads.state.stoppedByRules': 'Stopped by a set of rules',
   'threads.state.needsYou': 'Needs you',
   'threads.state.finished': 'Finished',
   'threads.state.blocked': 'Blocked',
@@ -166,7 +169,7 @@ function line(text: string): string {
 
 type BoardThread = Pick<ThreadRecord,
   | 'id' | 'title' | 'createdAt' | 'resolvedAt' | 'resolvedBy' | 'needsYou' | 'running' | 'stopped' | 'lastReport'
-  | 'sessionId' | 'setup' | 'budget' | 'waitFailed' | 'folderRequest' | 'asks' | 'pr' | 'machine'>
+  | 'sessionId' | 'setup' | 'budget' | 'waitFailed' | 'folderRequest' | 'asks' | 'pr' | 'machine' | 'heldBack'>
 
 /**
  * What a thread needs from the person now, in a line, or "" when it waits on nothing: its
@@ -191,7 +194,7 @@ export function statusBoardNeeds(thread: BoardThread, words: StatusBoardWords = 
   if (thread.running) return ''
   if (thread.stopped) {
     const reason = thread.stopped.reason
-    return reason === 'coordinator' || reason === 'rewound' ? '' : words('threads.statusBoard.needs.stopped')
+    return reason === 'coordinator' || reason === 'rewound' || thread.heldBack ? '' : words('threads.statusBoard.needs.stopped')
   }
   if (report?.outcome === 'blocked') return line(words('threads.statusBoard.needs.blocked', { text: report.waitsOn?.trim() || report.summary }))
   if (report?.outcome === 'failed') return line(words('threads.statusBoard.needs.failed', { text: report.summary }))

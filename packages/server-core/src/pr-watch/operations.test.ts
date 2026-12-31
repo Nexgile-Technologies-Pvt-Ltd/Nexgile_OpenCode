@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { BoundPr, PrMonitorState, PrSummary, PrWatchSessionState } from '@nexgile/shared/protocol'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import type { RepoInfo } from '../services/pr-watch/local-git'
 import { createPrWatchOps } from './operations'
 
@@ -123,6 +124,19 @@ describe('PR watch operations', () => {
     expect(result).toMatchObject({ ok: true, enabled: true, method: 'squash' })
     expect(calls.setAutoMerge).toBe(1)
     expect(calls.nudge).toBe(1)
+  })
+
+  it('setAutoMerge is not turned on where a set of rules says that a person merges, and can always be turned off (CTL-6)', async () => {
+    const { ops, calls } = fakes()
+    setRulesOfSessions(() => ({ rules: { mergeWhenReady: false }, saidBy: { mergeWhenReady: ['Payments'] } }), () => ({ rules: { mergeWhenReady: false }, saidBy: { mergeWhenReady: ['Payments'] } }))
+    try {
+      expect(await ops.setAutoMerge('s1', 'https://github.com/acme/app/pull/7', true, 'squash')).toEqual({ ok: false, error: expect.stringContaining('(set of rules: Payments)') })
+      expect([calls.setAutoMerge, calls.nudge]).toEqual([0, 0])
+      await ops.setAutoMerge('s1', 'https://github.com/acme/app/pull/7', false)
+      expect(calls.setAutoMerge).toBe(1)
+    } finally {
+      setRulesOfSessions(null)
+    }
   })
 
   it('unbind reconciles bindings and monitors, and re-syncs auto-fix', async () => {

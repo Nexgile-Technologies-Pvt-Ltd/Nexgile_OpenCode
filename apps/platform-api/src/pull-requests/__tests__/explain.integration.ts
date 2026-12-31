@@ -31,7 +31,7 @@ let x: PullRequestsWorld
 const model = { answer: (_n: number): ModelAnswer | Promise<ModelAnswer> => of(JSON.stringify(ANSWER)), isThere: true, asked: [] as Array<{ message: string; userId: string | null | undefined }> }
 const models: WikiModels = {
   names: async () => ['made-up'],
-  of: async (_orgId, _wanted, userId) => model.isThere ? { name: 'made-up', mostUsd: () => 0.1, ask: async ({ message }) => (model.asked.push({ message, userId }), model.answer(model.asked.length)) } : null,
+  of: async (_orgId, _wanted, { userId } = {}) => model.isThere ? { name: 'made-up', mostUsd: () => 0.1, ask: async ({ message }) => (model.asked.push({ message, userId }), model.answer(model.asked.length)) } : null,
 }
 let api: PullRequestsWorld['api']
 beforeAll(async () => {

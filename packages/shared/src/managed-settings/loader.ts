@@ -96,12 +96,16 @@ export function refreshManagedSettings(): ManagedSettingsState {
   const previous = cached;
   cached = null;
   const next = getManagedSettingsState();
-  if (!previous || fingerprint(previous) !== fingerprint(next)) {
-    for (const listener of listeners) {
-      try { listener(next); } catch { /* a listener's failure must not stop the others */ }
-    }
-  }
+  if (!previous || fingerprint(previous) !== fingerprint(next)) announceManagedSettings();
   return next;
+}
+
+/** Tells the listeners that what holds may be different now: the policies, or the sets of rules in them (CTL-6). */
+export function announceManagedSettings(): void {
+  const state = getManagedSettingsState();
+  for (const listener of listeners) {
+    try { listener(state); } catch { /* a listener's failure must not stop the others */ }
+  }
 }
 
 /** Called after `refreshManagedSettings()` finds a change. Returns an unsubscribe function. */

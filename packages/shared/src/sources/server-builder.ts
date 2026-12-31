@@ -11,8 +11,10 @@
  * - SourceServerBuilder: handles server configuration
  */
 
+import { basename } from 'node:path';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 import { isProductMcpServer } from '../managed-settings/own-servers.ts';
 import { mcpSourceIdentity } from './managed-mcp.ts';
 import type { LoadedSource, ApiConfig } from './types.ts';
@@ -371,7 +373,8 @@ export class SourceServerBuilder {
             continue;
           }
           const envIssues: McpEnvIssue[] = [];
-          let config = this.buildMcpServer(source, token ?? null, credential, envIssues);
+          // A session's folder has its name (CTL-6: which secrets this chat may have)
+          let config = forChat(sessionPath && basename(sessionPath), () => this.buildMcpServer(source, token ?? null, credential, envIssues));
           if (own) {
             const chosen = this.buildOwnMcpServer(source, own, config);
             if ('why' in chosen) {

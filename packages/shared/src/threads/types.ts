@@ -151,7 +151,7 @@ export const threadReportSchema = z.object({
 export type ThreadReport = z.infer<typeof threadReportSchema>
 
 /** Why a thread stopped without reporting (the reference's `threadStopReasonSchema`, the reasons used here). */
-export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived'])
+export const threadStopReasonSchema = z.enum(['person', 'coordinator', 'app_closed', 'cost_limit', 'error', 'paused', 'rewound', 'archived', 'rules'])
 export type ThreadStopReason = z.infer<typeof threadStopReasonSchema>
 
 /**
@@ -520,6 +520,16 @@ export const threadRewoundSchema = z.object({
 })
 export type ThreadRewound = z.infer<typeof threadRewoundSchema>
 
+/** CTL-6: a set of rules says how many threads of the workspace work at the same time, and there is no place for this one now. */
+export const threadHeldBackSchema = z.object({
+  atOnce: z.number().int().min(0),
+  /** The sets that say so. */
+  sets: z.array(z.string().max(200)).max(200),
+  /** What waits for the machine of a thread that has one of its own (`NoteBody` of threads/far/protocol.ts). */
+  waits: z.array(z.record(z.string(), z.unknown())).max(50).optional(),
+})
+export type ThreadHeldBack = z.infer<typeof threadHeldBackSchema>
+
 /** One thread of a project (the reference's `threadRecordSchema`, the fields OpenCode uses). */
 /** THR-17: an attempts card has 2 to 4 attempts at one task. */
 export const THREADS_MIN_ATTEMPTS = 2
@@ -625,6 +635,10 @@ export const threadRecordSchema = z.object({
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
   stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  /** CTL-6: what it comes from (`SessionWork.from`): the named sets of rules of the people, the scheduled task or the door behind it hold for it. */
+  from: z.array(nonEmpty.max(200)).max(200).optional().catch(undefined),
+  /** CTL-6: it waits, because a set of rules says how many threads of the workspace work at the same time. `sets`: which ones say so. */
+  heldBack: threadHeldBackSchema.optional().catch(undefined),
   /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
   autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
   /**

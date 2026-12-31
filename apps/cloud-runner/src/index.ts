@@ -587,6 +587,9 @@ const [
   { generateSessionId },
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
+  { WorkspaceRules },
+  { setRulesOfSessions },
+  { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -644,6 +647,9 @@ const [
   import('@nexgile/shared/sessions'),
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
+  import('./rules/index.ts'),
+  import('@nexgile/shared/rule-sets/in-force'),
+  import('./jwks.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
@@ -664,6 +670,22 @@ setPersonRights({
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
+// CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
+const rules = platformApi && session ? new WorkspaceRules({
+  api: platformApi,
+  token: session.token,
+  file: join(cfg.configDir, 'rules.json'),
+  keys: verifier.jwks ?? new JwksCache({ url: session.registration.platform.jwksUrl }),
+  issuer: session.registration.platform.issuer,
+  workspaceId: servedWorkspaceId,
+  repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
+  comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
+  changed: async () => { await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()]) },
+}) : null
+if (rules) {
+  setRulesOfSessions(rules.ofSession, rules.ofWork)
+  await rules.begin(session?.registration.rulesVersion)
+}
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -1028,6 +1050,8 @@ if (sandboxForced) {
     env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir), UV_PYTHON_INSTALL_DIR: pythonsFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
+    // CTL-6: whoever sits at a terminal of a chat brings the sets of rules of their groups
+    ...(rules ? { terminalRules: (sessionId) => rules.atTerminal(sessionId, terminals.peopleAt(sessionId)) } : {}),
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
@@ -1985,6 +2009,7 @@ const shutdown = createShutdown({
         taskStarts?.stop()
         personGit?.stop()
         personSources?.stop()
+        rules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
         databases?.stop()
@@ -2129,6 +2154,7 @@ if (platformApi && session) {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)
       people.onHeartbeat(answer)
+      void rules?.onHeartbeat(answer.rulesVersion)
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})

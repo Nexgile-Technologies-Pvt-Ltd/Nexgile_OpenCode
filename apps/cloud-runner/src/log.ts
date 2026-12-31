@@ -53,6 +53,9 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  // CTL-6: an answer with the sets of rules: taken, refused or not reached; and what holds from now on. Never their names
+  | 'rules.answer'
+  | 'rules.held'
   | 'person_sources.rules'
   | 'person_sources.for_all'
   | 'person_sources.file'

@@ -476,7 +476,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `roles.list` (GET /api/v1/orgs/:orgId/roles) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.take` (DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.update` (PATCH /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
-| `ruleSets.candidates` (GET /api/v1/orgs/:orgId/rule-sets/:setId/candidates) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
+| `ruleSets.candidates` (GET /api/v1/orgs/:orgId/rule-places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `ruleSets.create` (POST /api/v1/orgs/:orgId/rule-sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `ruleSets.delete` (DELETE /api/v1/orgs/:orgId/rule-sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |
 | `ruleSets.give` (POST /api/v1/orgs/:orgId/rule-sets/:setId/places) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-6 |

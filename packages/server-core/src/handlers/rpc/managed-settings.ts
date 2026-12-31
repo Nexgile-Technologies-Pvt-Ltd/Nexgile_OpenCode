@@ -7,14 +7,17 @@
  */
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { pushTyped, type RequestContext, type RpcServer } from '@nexgile/server-core/transport'
 import {
   getManagedSettingsState,
+  managedStateFor,
   onManagedSettingsChanged,
   refreshManagedSettings,
   type ManagedSettingsState,
 } from '@nexgile/shared/managed-settings'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
 import type { HandlerDeps } from '../handler-deps'
+import { personBehind } from '../message-author'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.managedSettings.GET,
@@ -42,9 +45,11 @@ export function registerManagedSettingsHandlers(server: RpcServer, deps: Handler
     pushTyped(server, RPC_CHANNELS.managedSettings.CHANGED, { to: 'all' }, next)
   })
 
-  server.handle(RPC_CHANNELS.managedSettings.GET, async (): Promise<ManagedSettingsState> => getManagedSettingsState())
+  // CTL-6: with the sets of rules that hold for whoever looks
+  const forWhom = (state: ManagedSettingsState, { principal }: RequestContext) => managedStateFor(state, fromPerson(personBehind(principal)))
+  server.handle(RPC_CHANNELS.managedSettings.GET, async (ctx): Promise<ManagedSettingsState> => forWhom(getManagedSettingsState(), ctx))
 
-  server.handle(RPC_CHANNELS.managedSettings.REFRESH, async (): Promise<ManagedSettingsState> => refreshManagedSettings())
+  server.handle(RPC_CHANNELS.managedSettings.REFRESH, async (ctx): Promise<ManagedSettingsState> => forWhom(refreshManagedSettings(), ctx))
 
   if (!refreshTimer) {
     refreshTimer = setInterval(() => {

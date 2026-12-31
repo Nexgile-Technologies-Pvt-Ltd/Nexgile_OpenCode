@@ -199,7 +199,7 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
         const { row, request } = await reader.at(orgId, repository, params.number, body.head)
         if (request.headSha !== body.head) throw headMoved(request.headSha)
         // nothing is kept of it: with a model it is written the next time somebody opens the page
-        if (!(await env.models.of(orgId, null, userId))) return { explanation: { ...NOTHING_YET, state: 'failed' as const, problem: 'no_model' as const } }
+        if (!(await env.models.of(orgId, null, { userId, repositoryIds: [repository.id] }))) return { explanation: { ...NOTHING_YET, state: 'failed' as const, problem: 'no_model' as const } }
         const rows = await inOrg(orgId, userId, 'explain', async (tx) => {
           const { id, isAsked } = await askFor(tx, row.id, body.head, { userId, isAgain: body.isAgain, at: new Date(env.now()) })
           if (isAsked) {

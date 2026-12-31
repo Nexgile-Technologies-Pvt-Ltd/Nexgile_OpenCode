@@ -8,7 +8,7 @@
  * GET    /api/v1/orgs/:orgId/rule-sets/:setId/places                ruleSets.places       rules.manage   token scope rules:write
  * POST   /api/v1/orgs/:orgId/rule-sets/:setId/places                ruleSets.give         rules.manage   token scope rules:write
  * DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId       ruleSets.take         rules.manage   token scope rules:write
- * GET    /api/v1/orgs/:orgId/rule-sets/:setId/candidates            ruleSets.candidates   rules.manage   a person only
+ * GET    /api/v1/orgs/:orgId/rule-places                            ruleSets.candidates   rules.manage   a person only
  * GET    /api/v1/orgs/:orgId/rules-here                             ruleSets.here         org.read for what one uses oneself, rules.manage for others
  *
  * A set says only what differs from the organisation. Where several meet, the strictest counts for each single rule, and what the organisation says always
@@ -43,7 +43,7 @@ export const RULE_SET_LIMITS = {
 
 /**
  * What a set can say, in the order of the page (what happens to the text of a message is CTL-13's, #2393). Each kind is held by a part of its own (docs/cloud/rule-sets.md names it), and
- * `apps/cloud-runner/src/rules/__tests__/kinds.test.ts` fails for one that nobody holds.
+ * `apps/cloud-runner/src/rules/__tests__/rules.test.ts` fails for one that nobody holds.
  */
 export const RULE_KINDS = ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'mergeWhenReady', 'sharing', 'size'] as const
 export type RuleKind = (typeof RULE_KINDS)[number]
@@ -235,9 +235,10 @@ export const RULE_SET_ROUTES = {
   'ruleSets.candidates': defineRoute({
     id: 'ruleSets.candidates',
     method: 'GET',
-    path: '/api/v1/orgs/:orgId/rule-sets/:setId/candidates',
-    params: One,
-    query: z.strictObject({ kind: z.enum(RULE_PLACES), q: z.string().trim().max(200).default('') }),
+    path: '/api/v1/orgs/:orgId/rule-places',
+    params: Org,
+    /** With `setId` each place says if it has that set (`has`); without one the search is for "What holds here?". */
+    query: z.strictObject({ kind: z.enum(RULE_PLACES), q: z.string().trim().max(200).default(''), setId: Id.optional() }),
     response: RulePlaceCandidates,
     auth: 'session',
     scope: 'org',

@@ -74,7 +74,7 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
   if (rules.network && toolName === 'WebSearch') return `The rules of this chat do not allow a web search: they name the addresses that it may reach${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person what you need to know.`
   if (rules.network && toolName === 'WebFetch') {
     const url = typeof input.url === 'string' ? URL.parse(/^[a-z]+:\/\//i.test(input.url) ? input.url : `https://${input.url}`) : null
-    if (!url || !hostAllowedByRules(sessionId, url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443))) {
+    if (!url || !hostAllowedByRules(rules, url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443))) {
       return `The rules of this chat do not allow the address ${url?.host ?? 'that you named'}${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person which address is missing.`
     }
   }

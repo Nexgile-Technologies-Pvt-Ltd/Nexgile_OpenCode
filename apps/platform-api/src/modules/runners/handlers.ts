@@ -67,6 +67,7 @@ import {
   type WorkspaceRow,
   type WorkspaceView,
 } from './store.ts'
+import { mayHaveSize } from '../rule-sets/hold.ts'
 
 type Routes = typeof ROUTES
 
@@ -319,6 +320,7 @@ export function workspaceHandlers(deps: AppDeps): {
               fields.push('name')
             }
             if (body.resourceClass !== undefined && body.resourceClass !== ws.resourceClass) {
+              await mayHaveSize(tx, body.resourceClass, { workspaceId: ws.id, people: [ws.ownerUserId] })
               const isElsewhere = await deps.ownMachines.placement.mayHaveSize(tx, ws.id, body.resourceClass)
               if (!isElsewhere && body.resourceClass === 'gpu' && !runners().cardOfCloud(tx.orgId)) throw noCardInCloud()
               await runners().quota.beforeResize(tx, body.resourceClass, isElsewhere)

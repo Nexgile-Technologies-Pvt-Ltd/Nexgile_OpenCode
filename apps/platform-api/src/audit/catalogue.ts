@@ -1604,8 +1604,11 @@ export const AUDIT_ACTIONS = {
   },
   'workspace.updated': {
     targetType: 'workspace',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional() }),
-    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name).',
+    details: z.strictObject({
+      fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional(),
+      was: ResourceClass.optional(), rule_set_ids: z.array(Uuid).min(1).max(20).optional(),
+    }),
+    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). With `rule_set_ids` it got a smaller machine at its start, because these sets of rules allow no larger one.',
     sample: { fields: ['resource_class'], resource_class: 'medium' },
   },
   'workspace.started': {

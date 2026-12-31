@@ -29,6 +29,7 @@ import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
 import { applyForcedSandboxSettings, isSandboxForced, readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
 import { getCommandLauncher } from '../sandbox/command-launcher.ts';
+import { forChat } from '../rule-sets/in-force.ts';
 import { launchStdioServer } from './stdio-launch.ts';
 import type { SandboxBackendInfo } from '../sandbox/backends.ts';
 
@@ -571,12 +572,14 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      const registered = await this.registerClient(slug, new CraftMcpClient(clientConfig, {
+      // The environment of its process is that of the chat (CTL-6)
+      const client = forChat(this.sandboxOptions?.sessionId, () => new CraftMcpClient(clientConfig, {
         logSource: slug,
         wrapStdio: this.wrapStdioFor(slug),
         managedCheckDone: true,
         ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
-      }), stillWanted);
+      }));
+      const registered = await this.registerClient(slug, client, stillWanted);
       if (!registered) {
         this.outputLog(slug, 'info', 'Stopped: it started when it was no longer wanted');
         return;

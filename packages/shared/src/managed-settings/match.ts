@@ -117,7 +117,7 @@ export function isMcpServerAllowed(settings: Pick<ManagedSettings, 'allowedMcpSe
 export function modelNotAllowedReason(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
   if (isModelAllowed(settings, modelId)) return null;
   const allowed = settings.allowedModels ?? [];
-  const list = allowed.length > 0 ? `Allowed models: ${allowed.join(', ')}.` : 'It does not allow any model.';
+  const list = allowed.length > 0 ? `Allowed models: ${allowed.map(shownEntry).join(', ')}.` : 'It does not allow any model.';
   const name = modelId?.trim().replace(/^pi\//i, '') || '(none)';
   return `Your organisation does not allow the model "${name}" (managed settings). ${list}`;
 }

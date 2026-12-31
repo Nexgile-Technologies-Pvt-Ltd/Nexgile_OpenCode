@@ -376,7 +376,7 @@ describe('the coordinator of a project', () => {
     await until(() => wakes.length === 1, 'the answer to Eli')
     await coordinator.idle('ws', id)
     expect(wakes[0]).toContain('From Eli')
-    expect(work.at(-1)).toEqual({ kind: 'thread', goesOnBy: 'sender', askedBy: eli.id })
+    expect(work.at(-1)).toEqual({ kind: 'thread', goesOnBy: 'sender', askedBy: eli.id, from: [`person:${eli.id}`] })
     ended.clear()
     coordinator.budgetsChanged()
     await until(() => wakes.length === 2, 'the answer to Erin')

@@ -155,7 +155,7 @@ async function write(held: Held): Promise<Next> {
   const { env, orgId, proposal: p } = held
   const { repository, offer, last } = await inOrg(held, async (tx) => ({ repository: await repositoryById(tx, p.repositoryId), offer: await env.offerOf(tx), last: await lastTry(tx, p) }))
   if (!repository) return inOrg(held, (tx, at) => failed(held, tx, at, 'repository', 'The repository is not connected any more.'))
-  const model = await env.models.of(orgId, null, p.askedBy)
+  const model = await env.models.of(orgId, null, { userId: p.askedBy, repositoryIds: [p.repositoryId] })
   if (!model) return inOrg(held, (tx, at) => failed(held, tx, at, 'no_model', 'The organisation has no AI connection that this service can ask.'))
   const at = connected(env.sources, orgId, repository)
   // Twenty minutes of builds for a pull request that cannot be opened help nobody

@@ -73,6 +73,7 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
+import { secretsOf } from '../rule-sets/hold.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
@@ -480,7 +481,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
-        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId)
+        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
         // ACC-5: a Specs agent workspace learns that Nexgile's own model came, went or changed (a new version)
         if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)

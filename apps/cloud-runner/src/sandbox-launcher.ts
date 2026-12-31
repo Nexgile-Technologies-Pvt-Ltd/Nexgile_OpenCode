@@ -28,6 +28,8 @@ import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
+import type { HeldRules } from '@nexgile/shared/rule-sets'
+import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
 import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEM_ENV, SANDBOX_SYSTEMS_ENV, SANDBOX_TRUSTED_ENV, trustedFiles, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 import { dockerDiskFolder, RUNNER_DOCKER_FOLDER } from './containers/folder.ts'
 import { editorFolder } from './web-editor/folder.ts'
@@ -171,6 +173,8 @@ export interface SandboxLauncherOptions {
   limitRun: () => readonly string[]
   /** MCH-12: false for commands that never reach into the company's network, such as the runner's own Git (which has a way of its own, RPO-9). */
   systems?: false
+  /** CTL-6: the rules of the terminals of a chat; without it those of the chat alone. */
+  terminalRules?: (sessionId: string) => HeldRules
   /** For tests: the sandbox of a launch (default: one `SessionSandbox` per purpose and session). */
   createSandbox?: (key: { purpose: LaunchPurpose; sessionId?: string; interactive: boolean }) => Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>
   /** Counts and logs each launch (`runner_sandbox_launch_total`, `sandbox.launch_refused`). */
@@ -210,6 +214,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
   type SandboxKey = Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive' | 'devServers'>
   /** PRQ-6: whose way to the Git servers a command has; null: the runner's own. */
   const gitOf = (req: SandboxKey): string | null => (opts.runnersOwn || req.purpose === 'script' || req.purpose === 'engine' ? null : !req.sessionId ? OTHER_COMMANDS : req.purpose === 'terminal' && req.interactive ? shellOf(req.sessionId) : req.sessionId)
+  /** CTL-6: a command of a chat goes by the rules of its chat, what the runner starts for the workspace by those of the workspace. A terminal has people at it, too. */
+  const rulesFor = ({ purpose, sessionId }: SandboxKey): HeldRules => (purpose === 'terminal' && sessionId ? opts.terminalRules?.(sessionId) : undefined) ?? rulesOfSession(sessionId ?? null)
   const reachesDevServers = (req: SandboxKey) => req.devServers === true && opts.devServerRoute !== undefined
   const keyOf = (req: SandboxKey) => `${req.purpose}:${req.sessionId ?? 'runner'}:${req.interactive === true ? 'pty' : 'pipe'}${reachesDevServers(req) ? ':dev' : ''}`
   const sandboxFor = (req: LaunchRequest) => {
@@ -220,8 +226,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       const id = `${opts.idPrefix ?? req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
       sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
         sessionId: id,
-        // CTL-6: a person's terminal and what the runner starts for the workspace go by the rules of the workspace, a command of a chat by its chat's
-        rulesOf: opts.runnersOwn ? false : req.purpose === 'terminal' ? null : req.sessionId ?? null,
+        rulesOf: opts.runnersOwn ? false : () => rulesFor(req),
         ...(opts.loadSettings ? { loadSettings: opts.loadSettings } : {}),
         // a session kept apart (the Specs agent's) sees its own folder of the workspace's only: the others are other people's chats
         ...(isSessionKeptApart(req.sessionId) ? {} : { workspaceRootPath: opts.paths.workspaceRoot }),
@@ -297,7 +302,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     return {
       file: argv[0]!,
       args: argv.slice(1),
-      env: withOwnGit(req, { ...commandEnv(req.env, req.purpose, opts.env), ...wrapped.env }),
+      env: withOwnGit(req, { ...underRules(rulesFor(req), () => commandEnv(req.env, req.purpose, opts.env)), ...wrapped.env }),
       ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
       ...(devServers ? { devServers: true as const } : {}),
     }

@@ -11,6 +11,8 @@
 import { throughOutage, type OrgTx } from '@nexgile/db'
 import type { SpendWork, WikiProblem } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
+import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
+import { type AskedFor, modelsAllowedFor } from '../modules/rule-sets/hold.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
 import { askModel, chatModelNamed, chatModelsOf, ChatProblem, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
 import type { Question } from './prompts.ts'
@@ -45,9 +47,9 @@ export class ModelRefused extends Error {
 }
 
 export interface WikiModels {
-  /** The model for an organisation; a wanted one that it does not have any more is its usual one. `userId`: who asked, whose budgets count too. */
-  of(orgId: string, wanted: string | null, userId?: string | null): Promise<WikiModel | null>
-  names(tx: OrgTx): Promise<string[]>
+  /** The model for an organisation; a wanted one that it does not have any more is its usual one. `by`: who asked, whose budgets count too, and for which repository (CTL-6). */
+  of(orgId: string, wanted: string | null, by?: AskedFor): Promise<WikiModel | null>
+  names(tx: OrgTx, by?: AskedFor): Promise<string[]>
 }
 
 /** For a model whose price is not known, so that a limit of money holds for it too: dollars for a million tokens, as the larger models cost. */
@@ -90,38 +92,40 @@ const toFake = (fakeUrl: string): typeof fetch =>
 export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>, use: ModelUse = FOR_WIKIS): WikiModels {
   const fakeUrl = deps.config.directModelFakeUrl
   /** In the local stack every connection of the organisation leads to the made-up model. */
-  const fakeOf = async (tx: OrgTx): Promise<{ asked: ChatModel; name: string } | null> => {
+  const fakeOf = async (tx: OrgTx, by: AskedFor): Promise<{ asked: ChatModel; name: string } | null> => {
     const [row] = await tx.named('wiki.model.fake')<{ model: string | null }>`
       select coalesce(default_model, models->>0) as model from org_ai_connections where org_id = ${tx.orgId} and workspace_scope = 'all' order by updated_at desc limit 1`
-    if (!row) return null
+    const allowed = await modelsAllowedFor(tx, null, by)
+    if (!row || (allowed && !isModelAllowed({ allowedModels: allowed }, row.model))) return null
     const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
     return like && { asked: { ...like, id: use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
   }
   return {
-    async names(tx) {
+    async names(tx, by = {}) {
       if (fakeUrl) {
-        const fake = await fakeOf(tx)
+        const fake = await fakeOf(tx, by)
         return fake ? [fake.name] : []
       }
-      return (await chatConnection(tx))?.models ?? []
+      return (await chatConnection(tx, undefined, by))?.models ?? []
     },
-    async of(orgId, wanted, userId = null) {
+    async of(orgId, wanted, by = {}) {
       let asked: ChatModel
       let name: string
       let priced = true
       let apiKey = 'made-up'
       if (fakeUrl) {
-        const fake = await deps.db.withOrg(orgId, fakeOf, { name: 'wiki.model' })
+        const fake = await deps.db.withOrg(orgId, (tx) => fakeOf(tx, by), { name: 'wiki.model' })
         if (!fake) return null
         ;({ asked, name } = fake)
       } else {
         const selected = await deps.db.withOrg(orgId, async (tx) => {
-          const one = (wanted === null ? null : await chatConnection(tx, wanted)) ?? (await chatConnection(tx))
+          const one = (wanted === null ? null : await chatConnection(tx, wanted, by)) ?? (await chatConnection(tx, undefined, by))
           return one && { asked: one.asked, priced: one.priced, name: one.model, apiKey: await apiKeyOf(deps, tx, one.row) }
         }, { name: 'wiki.model' })
         if (!selected) return null
         ;({ asked, priced, name, apiKey } = selected)
       }
+      const { userId = null } = by
       const work = { orgId, userId, work: use.work }
       return modelOf({ asked, priced }, name, {
         apiKey,

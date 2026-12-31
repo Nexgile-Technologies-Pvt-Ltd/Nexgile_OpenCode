@@ -23,6 +23,7 @@ import { writeSessionJsonl } from '@nexgile/shared/sessions/jsonl'
 import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
@@ -727,5 +728,70 @@ describe('what a chat program shows of it, and takes for it (DOR-4)', () => {
     const press = (key: string, answer = 'approve') => service.outside.answer('ws', { id: 'o1', askId: 'req_1', answer, key }).result
     expect([press('a'), press('a'), press('b'), press('b', 'deny')]).toEqual(['taken', 'taken', 'over', 'over'])
     expect(sessions.answers).toEqual([{ requestId: 'req_1', allowed: true }])
+  })
+})
+
+describe('a set of rules of the door (CTL-6)', () => {
+  let most: { threadsAtOnce?: number; threadsADay?: number }
+  beforeEach(() => {
+    most = {}
+    setRulesOfSessions(null, from => (from.includes('door:api') ? { rules: most, saidBy: { threadsAtOnce: ['Outside'], threadsADay: ['Outside'] } } : null))
+  })
+  afterEach(() => { setRulesOfSessions(null) })
+
+  it('a thread without a place is accepted, waits, and says so outside as one that is queued', async () => {
+    most = { threadsAtOnce: 0 }
+    expect(ok(await start())).toMatchObject({ state: 'queued' })
+    await until(() => !!record().heldBack)
+    expect([record().sessionId, sessions.sent]).toEqual([undefined, []])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(threadState(record())).toBe('working')
+  })
+
+  it('a message that finds no place is kept, marked as from outside, and read once when it goes on', async () => {
+    const thread = await working()
+    await reports(thread)
+    most = { threadsAtOnce: 0 }
+    expect(await send('And the docs?')).toMatchObject({ ok: true, now: { state: 'finished' } })
+    expect(await send('And the docs?')).toMatchObject({ ok: true, how: 'again' })
+    expect(sessions.to(thread.sessionId!)).toHaveLength(1)
+    expect(record().heldBack).toMatchObject({ atOnce: 0, sets: ['Outside'] })
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.to(thread.sessionId!).length === 2)
+    const { text, options } = sessions.to(thread.sessionId!).at(-1)!
+    expect(text.split('And the docs?')).toHaveLength(2)
+    expect(text).toContain('#shop')
+    // Its commits stand under the name of whoever sent the words, as they would without the wait
+    expect(options).toMatchObject({ author: EDDIE })
+    expect(record().heldBack).toBeUndefined()
+  })
+
+  it('one that was stopped for the rule is told as queued, and goes on; nothing is lost over a restart', async () => {
+    const thread = await working()
+    most = { threadsAtOnce: 0 }
+    await service.rulesChanged('ws')
+    await until(() => !record().running)
+    expect(record().stopped?.reason).toBe('rules')
+    await until(() => told.at(-1)?.change.state === 'queued')
+    await send('Hurry.')
+    await restarted()
+    expect(sessions.sent).toEqual([])
+    most = {}
+    await service.rulesChanged('ws')
+    await until(() => sessions.sent.length === 1)
+    expect(sessions.sent[0]).toMatchObject({ sessionId: thread.sessionId })
+    expect(sessions.sent[0]!.text.split('Hurry.')).toHaveLength(2)
+  })
+
+  it('one more than the day allows is refused with a code, and nothing is made', async () => {
+    most = { threadsADay: 1 }
+    ok(await start())
+    expect(await start({ id: 'o2' })).toMatchObject({ ok: false, code: 'daily_cap', message: expect.stringContaining('(set of rules: Outside)') })
+    expect(records()).toHaveLength(1)
+    // Another door has no such set
+    expect(await start({ id: 'o3', door: 'slack' })).toMatchObject({ ok: true })
   })
 })

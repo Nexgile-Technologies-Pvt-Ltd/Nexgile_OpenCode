@@ -83,7 +83,7 @@ import { tokenUsageNow } from './turn-usage-count'
 import type { SessionManager } from '../SessionManager'
 import type { SessionCompletionEvent } from './turn-helpers'
 import { budgetEndText } from './budget-end'
-import { actsForOf, setWorksFor, spendingOf, worksForOf, type SessionWork } from './turn-persons'
+import { actsForOf, comesFrom, setWorksFor, spendingOf, worksForOf, type SessionWork } from './turn-persons'
 
 /** How long after a turn's completion a child is checked again (a mode switch or a queued message may start a new turn). */
 const SETTLE_MS = 300
@@ -381,7 +381,7 @@ function wakeTeamMember(manager: SessionManager, member: WokenMember): void {
 
 /** Create the child session in its mode, on its mode's profile and effort. */
 /** A sub-task does its parent's work, and its parent waits for its answer: at the end of a budget it is told, and asks again when there is money (CTL-1). */
-const subtaskWork = (manager: SessionManager, parent: ManagedSession): SessionWork => ({ kind: spendingOf(parent, id => manager.sessions.get(id)).work, goesOnBy: 'sender' })
+const subtaskWork = (manager: SessionManager, parent: ManagedSession): SessionWork => ({ kind: spendingOf(parent, id => manager.sessions.get(id)).work, goesOnBy: 'sender', from: comesFrom(parent) })
 
 async function startChild(
   manager: SessionManager,
@@ -898,7 +898,7 @@ export async function delegateMessageTask(
   const mode = resolved.mode
   if (!record) childRecords.set(childId, { parentId, modeSlug: mode.slug, task: childSession.name ?? '', background: false, status: 'completed' })
   // What it is asked now is asked for the person whose request its parent works on
-  setWorksFor(childSession, worksForOf(parent))
+  setWorksFor(childSession, worksForOf(parent), { ...(childSession.work ?? subtaskWork(this, parent)), from: [...new Set([...childSession.work?.from ?? [], ...comesFrom(parent)])] })
   sessionLog.info(`Session ${parentId}: message_task to ${childId}${background ? ' (background)' : ''}`)
 
   if (background) {
