@@ -94,6 +94,14 @@ export async function readReadingHeads(tx: OrgTx, runId: string): Promise<Readin
     from recovery_readings where org_id = ${tx.orgId} and run_id = ${runId} order by position, id`
 }
 
+/** The files of Knowledge that were read to make the tree of a run, each of them to its end. */
+export async function filesOfTheTree(tx: OrgTx, runId: string): Promise<Set<string>> {
+  const rows = await tx.named('specs.recovery.tree_files')<{ id: string }>`
+    select p ->> 'id' as id from recovery_readings r cross join lateral jsonb_array_elements(r.part -> 'pieces') p
+    where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.kind = 'documents' and p ->> 'kind' = 'knowledge' group by 1 having bool_and(r.state = 'done')`
+  return new Set(rows.map((r) => r.id))
+}
+
 export async function readingOfJob(tx: OrgTx, agentJobId: string): Promise<ReadingRow | null> {
   const [row] = await tx.named('specs.recovery.reading_of_job')<ReadingRow>`select ${READING(tx)} from recovery_readings where org_id = ${tx.orgId} and agent_job_id = ${agentJobId}`
   return row ?? null

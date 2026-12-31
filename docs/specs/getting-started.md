@@ -343,7 +343,8 @@ The order is always the same, for everybody and for the agent:
    agent says what is wrong with a text, and a work item that you build whose
    [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
-4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
+4. **Something of yours is not finished**: a [run that writes the whole product](recovery-runs.md) which you started: its tree waits for your
+   approval, it is paused and goes on only when you say so, or it is over and pages of it are not in the project yet (for five weeks); after it a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
@@ -360,17 +361,17 @@ then the code against a document and the other code that is wrong; they come bef
 
 | The button says | It leads to |
 | --- | --- |
-| **Decide** | the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
+| **Decide** | the tree of the whole product that waits for your approval, the difference, the open point, the address that people cannot send feedback from, the call of the automation in its run, or the texts that wait for your word |
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | the pages that the agent wrote for you, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
+| **Read** | the pages that the agent wrote for you in a chat or in a run, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
-| **Go on** | the old system, with its next step open |
+| **Go on** | the run that is paused, or the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - What a line is about leads to the same place as its button.
@@ -386,7 +387,7 @@ then the code against a document and the other code that is wrong; they come bef
 ### Agents at work
 
 On the right stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
-runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
+runs of automations, runs that write the whole product or recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
 what it works on, at which step it is, since when, and what it waits for; press it to open the run.
 
 - What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You

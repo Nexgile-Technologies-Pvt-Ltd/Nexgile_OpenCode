@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { RecoveryRun, RecoveryStartAnswer, RecoveryTree } from '@nexgile/platform-client'
+import { RecoveryRun, RecoverySources, RecoveryStartAnswer, RecoveryTree } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { builtOf, treeCount } from '@nexgile/spec-model/product-tree'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
@@ -1467,6 +1467,9 @@ describe('a product without code', () => {
       ['knowledge', 'Brief.md', 1, 1, null],
       ['knowledge', 'Minutes.md', 1, 1, null],
     ])
+    // the page of the run says the same of them, before any page is written from them
+    const { files } = ok(await app.call(P.editor, 'GET', `${s.runs}/${first.id}/sources`), RecoverySources)
+    expect(files.map((f) => [f.name, f.state, f.why]).toSorted()).toEqual([['Brief.md', 'read', null], ['Minutes.md', 'read', null]])
     expect(t).toMatchObject({ isNew: true, count: { files: 0, inFeatures: 0, shared: 0, leftOut: 0 }, needs: ['Who approves when a manager is away?'] })
     expect(t.questions).toEqual([{ id: 'q1', text: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', options: [{ label: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { label: 'Yes', pro: 'Everything is in one place', con: 'Somebody scans' }], recommended: 0, answer: null }])
     expect(t.allowed).toEqual(['change', 'ask', 'answer', 'approve', 'budget'])

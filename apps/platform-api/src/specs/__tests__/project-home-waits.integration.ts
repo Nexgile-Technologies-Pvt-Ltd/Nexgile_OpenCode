@@ -10,7 +10,7 @@ import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectH
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, aMessage, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, aLongRun, aMessage, anApproval, anOldSystem, anOpenPoint, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -141,6 +141,7 @@ describe('the list', () => {
       ['wrong_code', 'differs', 'begin'],
       ['difference', 'differs', 'decide'],
       ['reworded_item', 'differs', 'read'],
+      ['long_run', 'unfinished', 'read'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -173,6 +174,7 @@ describe('the list', () => {
     expect(of.refused_feedback).toMatchObject({ title: expect.stringMatching(/^The shop \d+$/), from: 'https://shop.example', senderId: made.refused_feedback, byAgent: false, person: null })
     expect(of.chat_question).toMatchObject({ title: 'A basket on every device', chatId: made.chat_question, waiting: 2, byAgent: true, person: null })
     expect(of.page_alert).toMatchObject({ title: null, person: null, byAgent: false, alert: 'untested', count: 2, document: { kind: 'requirements', specName: 'Count the stock' } })
+    expect(of.long_run).toMatchObject({ title: null, runId: made.long_run, needs: 'pages', waiting: 1, byAgent: true, person: null })
     expect(of.old_system).toMatchObject({ title: 'The old till', systemId: made.old_system, step: 'read', person: null, byAgent: false })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
     expect(of.meeting).toMatchObject({ title: expect.stringMatching(/^Weekly \d+$/), waiting: 1, fileId: expect.any(String), byAgent: true, person: null })
@@ -484,6 +486,69 @@ describe('the list', () => {
       expect((await waitsOf(P.mia, p)).missing).toEqual([])
     } finally {
       await flag('specs.agent_chat', true)
+    }
+  })
+
+  test('WLK-1: a long run waits for its person: its tree, a pause that a person ends, and the pages that nobody took over; not that of an old system, and nothing without the switch', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const DAYS = PROJECT_HOME_LIMITS.writtenPageDays
+    const mine = async (who = P.mia) => (await allOf(who, p, 100, '&kind=long_run')).map((e) => (e.kind === 'long_run' ? [e.runId, e.needs, e.action, e.waiting] : []))
+    const tree = await aLongRun(w.t.admin, o)
+    expect((await listOf(P.mia, p)).items).toMatchObject([{ id: `long_run:${tree}`, kind: 'long_run', needs: 'tree', weight: 'unfinished', action: 'decide', title: null, byAgent: true, person: null, dueOn: null, since: new Date(w.clock.now - MINUTE).toISOString() }])
+    // its person alone: not an Owner either
+    expect(await mine(P.owner)).toEqual([])
+    // approved: it writes, and nobody is waited for
+    await w.t.admin`update recovery_runs set state = 'running', started_by = created_by, started_at = now() where id = ${tree}`
+    expect(await mine()).toEqual([])
+    expect(await stateOf(P.mia, p, `long_run:${tree}`)).toEqual({ waits: false, done: null })
+    // paused: somebody has to let it go on, but not where it goes on by itself the next day
+    await w.t.admin`update recovery_runs set state = 'paused', pause = 'failures' where id = ${tree}`
+    expect(await mine()).toEqual([[tree, 'go_on', 'go_on', 0]])
+    await w.t.admin`update recovery_runs set pause = 'daily_limit' where id = ${tree}`
+    expect(await mine()).toEqual([])
+    // stopped before it wrote a page: nothing is left to do
+    await w.t.admin`update recovery_runs set state = 'stopped', pause = null, ended_at = ${new Date(w.clock.now)} where id = ${tree}`
+    expect(await mine()).toEqual([])
+
+    // over, with three pages; one of them is with somebody else, who has it as a page that was sent
+    const over = await aLongRun(w.t.admin, o, { state: 'done', pages: 3 })
+    expect(await mine()).toEqual([[over, 'pages', 'read', 3]])
+    const [{ id: answer }] = (await w.t.admin`select message_id as id from recovery_documents where run_id = ${over} limit 1`) as [{ id: string }]
+    const listed = async () => (await ok(w.call(P.mia, 'GET', at(p, `/recovery-runs/${over}/pages`)))).items.filter((page: { state: string }) => page.state === 'waits').length
+    expect(await listed()).toBe(3)
+    await w.t.admin`insert into page_sends (id, org_id, project_id, message_id, proposal_id, sent_by, sent_to, sent_at) values (${Bun.randomUUIDv7()}, ${A}, ${p}, ${answer}, 'p3', ${P.mia.userId}, ${P.editor.userId}, ${new Date(w.clock.now)})`
+    expect(await mine()).toEqual([[over, 'pages', 'read', 2]])
+    const [{ chat }] = (await w.t.admin`select chat_id as chat from spec_agent_chat_messages where id = ${answer}`) as [{ chat: string }]
+    for (const left of [1, 0]) {
+      await ok(w.call(P.mia, 'POST', `/api/v1/orgs/${A}/agent-chats/${chat}/messages/${answer}/apply`, { proposalId: `p${2 - left}` }))
+      expect(await mine()).toEqual(left > 0 ? [[over, 'pages', 'read', left]] : [])
+    }
+
+    // not today, forgotten after five weeks, of a colleague
+    const again = await aLongRun(w.t.admin, o, { state: 'done', pages: 1 })
+    await aLongRun(w.t.admin, o, { state: 'done', pages: 1, at: new Date(w.clock.now - DAYS * DAY - MINUTE) })
+    const theirs = await aLongRun(w.t.admin, o, { state: 'done', pages: 1, person: P.editor.userId })
+    expect([await mine(), await mine(P.editor)]).toEqual([[[again, 'pages', 'read', 1]], [[theirs, 'pages', 'read', 1]]])
+    expect((await putOff(P.mia, p, `long_run:${again}`)).status).toBe(200)
+    expect(await mine()).toEqual([])
+    expect((await putOff(P.mia, p, `long_run:${again}`, { putOff: false, timeZone: 'UTC' })).status).toBe(200)
+
+    // the old system has a line of its own, with the step that is next
+    const system = await anOldSystem(w.t.admin, o)
+    const [{ repository }] = (await w.t.admin`select repository_id as repository from old_system_repositories where system_id = ${system}`) as [{ repository: string }]
+    await aLongRun(w.t.admin, o, { repositories: [repository] })
+    expect(await mine()).toEqual([[again, 'pages', 'read', 1]])
+
+    // who may write no page any more has nothing to do there, and without the switch the home is what it was before
+    await inA((tx) => putMember(tx, sctx, by(), p, P.mia.userId, 'commenter'))
+    expect(await mine()).toEqual([])
+    await inA((tx) => putMember(tx, sctx, by(), p, P.mia.userId, 'editor'))
+    await flag('specs.full_depth', false)
+    try {
+      expect(await mine()).toEqual([])
+    } finally {
+      await flag('specs.full_depth', true)
     }
   })
 
@@ -999,10 +1064,10 @@ describe('somebody was faster', () => {
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
-      const isOwn = ['sent_page', 'rule_check', 'expert_question', 'restricted_text', 'chat_question', 'written_page'].includes(entry.split(':')[0]!)
+      const isOwn = ['sent_page', 'rule_check', 'expert_question', 'restricted_text', 'chat_question', 'written_page', 'long_run'].includes(entry.split(':')[0]!)
       expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback|late_items):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
-    expect((await allOf(P.mia, p)).length).toBe(6)
+    expect((await allOf(P.mia, p)).length).toBe(7)
     // the editor did it, and is told so
     expect((await stateOf(P.editor, p, `comment:${made.comment}`)).done).toMatchObject({ byMe: true })
     // a thing that never was

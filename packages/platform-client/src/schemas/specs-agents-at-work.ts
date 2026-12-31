@@ -141,6 +141,8 @@ export const AgentWork = z.discriminatedUnion('kind', [
     runId: Id,
     /** `check`: it checks rules that are there, and writes nothing. */
     of: z.enum(['write', 'check']),
+    /** It writes a whole product from one tree of its features, whether there is code of it or not. */
+    isWhole: z.literal(true).optional(),
     /** `reading`: helpers read the code and the documents for one tree of features (WHL-1). */
     step: z.enum(['planning', 'reading', 'working']).nullable(),
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),

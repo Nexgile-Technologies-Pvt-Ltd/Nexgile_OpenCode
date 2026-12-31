@@ -257,6 +257,15 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-page-to-take]')).toHaveCount(0)
     },
   },
+  long_run: {
+    // WLK-1: the pages of a run that wrote the product and that nobody took over yet
+    opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Room 1' }),
+    async does(page) {
+      await page.locator('[data-page-to-take] [data-page-take]').first().click()
+      await expect(page.locator('[data-page-taken]')).toHaveCount(1, { timeout: 20_000 })
+      await expect(page.locator('[data-page-to-take]')).toHaveCount(0)
+    },
+  },
   written_page: {
     // BIG: the pages of the agent in a chat of theirs, all on one page
     opens: (page) => page.locator('[data-take-over-list] [data-page-to-take]').filter({ hasText: 'Shelf 1' }),
@@ -341,7 +350,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'long_run', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)

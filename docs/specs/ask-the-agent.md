@@ -189,7 +189,7 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
 - **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
-  the number of its pages; **Read** opens the list.
+  the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
   flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are

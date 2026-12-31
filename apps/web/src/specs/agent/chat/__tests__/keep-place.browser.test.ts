@@ -206,6 +206,37 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
     })
   }, 60_000)
 
+  test('WLK-1: the button that sends a choice comes into view with the choice, by a press and by a key, and what is typed moves nothing', async () => {
+    const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+    const one = answer({ status: 'done', finishedAt: at(5), text: '', questions: [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c', 'd'].map(option), other: true }] as never })
+    /** How far the button stands under the lower edge: 0 or less when all of it shows. */
+    const under = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-course-take]')!.getBoundingClientRect().bottom - document.getElementById('box')!.getBoundingClientRect().bottom))
+    const scrolled = (page: Page) => page.evaluate(() => document.getElementById('box')!.scrollTop)
+    for (const by of ['press', 'key'] as const)
+      await fixture.open(async (page) => {
+        await put(page, one)
+        await drawn(page)
+        expect(await under(page)).toBeGreaterThan(0)
+        if (by === 'press') await page.locator('[data-course-choice="1"]').click()
+        else {
+          await page.locator('[data-course-choice="1"] input').focus()
+          await page.keyboard.press('2')
+        }
+        await drawn(page)
+        expect(await under(page)).toBeLessThanOrEqual(0)
+        expect(await page.locator('[data-course-take]').isEnabled()).toBe(true)
+        // the same choice again, and words of the person's own: the page stays where they are
+        await scroll(page, 0)
+        await drawn(page)
+        await page.locator('[data-one-question] textarea').first().evaluate((el) => (el as HTMLTextAreaElement).focus({ preventScroll: true }))
+        await page.keyboard.type('In')
+        const typed = await scrolled(page)
+        await page.keyboard.type(' my own words')
+        await drawn(page)
+        expect(await scrolled(page)).toBe(typed)
+      })
+  }, 60_000)
+
   test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
     await fixture.open(async (page) => {
       await put(page, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))

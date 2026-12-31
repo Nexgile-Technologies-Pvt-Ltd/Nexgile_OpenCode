@@ -814,6 +814,9 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
 It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
 so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.
 
+**On the home of the project** a run waits for the person who started it, in [Waits for you](getting-started.md#waits-for-you): while its tree waits for the
+approval, while it is paused and nobody but a person lets it go on, and after it, as long as pages of it are not in the project.
+
 **On the home of the project and in the menu** the same stands small (`run-writing.ts`): "Agents at work" says how many features have their page, with a bar, and how
 many helpers are at work; beside Requirements in the menu a mark turns while a run writes. Whoever has a part of the project only, or is a guest, has no such mark.
 
