@@ -3608,6 +3608,7 @@
   "dictation.way": "Turned into text by",
   "dictation.wayHere": "This computer, {{model}}",
   "dictation.wayHereSize": "This computer, {{model}} ({{size}} MB to fetch)",
+  "dictation.working": "Turning it into text …",
   "diff.disableBackground": "Disable background highlighting",
   "diff.enableBackground": "Enable background highlighting",
   "diff.switchToSplit": "Switch to split view",

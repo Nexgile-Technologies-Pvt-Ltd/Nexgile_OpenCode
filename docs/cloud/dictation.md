@@ -27,6 +27,11 @@ it:
 
 It stays in this browser until you remove it under **Settings, AI, Dictation**.
 
+Twenty short requests in five languages, read by made-up voices, had 11 wrong words in 100: German 9, French 14 and Spanish 13 with the small model,
+Hindi 22 and Japanese 6 (counted in signs) with the middle one; 8 of the 10 names of files in them were right. On a server with 4 slow cores and no
+graphics card the words of a sentence stood there after 2 to 4 seconds with the small model and after 7 to 11 with the middle one, and `…` shows meanwhile
+that they are on their way. A graphics card makes it several times faster. `apps/web/e2e/dictation-voices.nightly.e2e.ts` measures it again.
+
 ## For an Owner or Admin: where speech is turned into text
 
 **Settings, AI, Dictation** has three choices:
