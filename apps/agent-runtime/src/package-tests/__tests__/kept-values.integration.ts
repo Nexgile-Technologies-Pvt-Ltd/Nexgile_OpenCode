@@ -1,11 +1,11 @@
 /** What workflows keep between their runs, in the tests of a package and with the program itself (#2084). */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { runTests } from '@nexgile/agent-runtime/evals'
+import { featuresOf } from '@nexgile/agent-runtime/releases'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type AgentPackage, CASE_OF_TEST, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { ProgramBench } from '../bench.ts'
 import { lettersFiles } from '../../__tests__/letters.ts'
-import { withFeatures } from '../../__tests__/test-program.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
 
 const read = readPackage(lettersFiles())
@@ -15,7 +15,8 @@ let world: BenchWorld
 let bench: ProgramBench
 beforeAll(async () => {
   world = await startBenchWorld()
-  bench = world.bench({ rooms: 30 }, world.settings(withFeatures('memory')))
+  // the area itself has none of the parts that the package needs: a test has them all the same
+  bench = world.bench({ rooms: 30 }, world.settings())
 }, 60_000)
 afterAll(async () => {
   await bench?.close()
@@ -33,6 +34,14 @@ test('the tests of the example pass: each begins with what it says, and sees not
   expect(await run(LETTERS.tests)).toEqual(passed as never)
   // once more, in the rooms that the first ones have used
   expect(await run(LETTERS.tests)).toEqual(passed as never)
+}, 60_000)
+
+test('a package that asks its area for more than that is tested too: tries of a schedule', async () => {
+  const pkg = structuredClone(LETTERS)
+  pkg.workflows['one-letter']!.triggers.push({ id: 'nightly', kind: 'schedule', cron: '0 3 * * *', when_missed: 'never', input: { number: 1, customer: 'C-1' }, try_again: { times: 2, errors: ['any'], longer: false } } as never)
+  expect(featuresOf(pkg)).toEqual(['memory', 'schedules'])
+  const { results } = await runTests(bench, pkg, {})
+  expect(results.map(({ test: name, result, problem }) => [name, result, problem?.message ?? null])).toEqual(Object.keys(LETTERS.tests).map((name) => [name, 'passed', null]))
 }, 60_000)
 
 test('a test that expects something else fails, and says what is kept', async () => {
