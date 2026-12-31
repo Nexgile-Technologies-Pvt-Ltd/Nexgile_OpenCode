@@ -44,6 +44,8 @@ test('what everybody can see says so first, in the name of the account and with 
   const html = read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.', files: ['file_1', 'gone'] })] }, { asksFirst: ['public'], files: [file] })
   expect(textOf(html)).toMatch(/It goes out as @acme-lamps Public .*A Acme lamps @acme-lamps Our reading lamp is back\. lamp\.png/)
   expect(html).toContain('/files/file_1/pages/1')
+  // what is deleted goes nowhere
+  expect(textOf(read({ as: { name: 'Acme lamps', handle: '@acme-lamps' }, parts: [letter({ to: null, title: null, text: 'Our reading lamp is back.' })] }, { asksFirst: ['deletes'] }))).toContain('What it changes It is done as @acme-lamps ')
   // of another person only the name
   expect(read({ parts: [letter({ files: ['file_1'] })] }, { files: [{ ...file, values: 'other_person' }] })).not.toContain('<img')
 })

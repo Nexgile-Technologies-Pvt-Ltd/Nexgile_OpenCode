@@ -29623,6 +29623,7 @@ export interface ApiRoutes {
       together: string | null
       peopleNeeded: number
       role: string
+      isTheirsAlone: boolean
       standIn: string | null
       standInAskedAt: string | null
       handedOverBy: string | null
@@ -30196,6 +30197,7 @@ export interface ApiRoutes {
         together: string | null
         peopleNeeded: number
         role: string
+        isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null
@@ -30677,6 +30679,7 @@ export interface ApiRoutes {
         together: string | null
         peopleNeeded: number
         role: string
+        isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null
@@ -31156,6 +31159,7 @@ export interface ApiRoutes {
         together: string | null
         peopleNeeded: number
         role: string
+        isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
         handedOverBy: string | null

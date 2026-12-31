@@ -246672,6 +246672,9 @@
                     "role": {
                       "type": "string"
                     },
+                    "isTheirsAlone": {
+                      "type": "boolean"
+                    },
                     "standIn": {
                       "type": [
                         "string",
@@ -248039,6 +248042,7 @@
                     "together",
                     "peopleNeeded",
                     "role",
+                    "isTheirsAlone",
                     "standIn",
                     "standInAskedAt",
                     "handedOverBy",
@@ -250739,6 +250743,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -252106,6 +252113,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
@@ -254112,6 +254120,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -255479,6 +255490,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
@@ -257466,6 +257478,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -258833,6 +258848,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",

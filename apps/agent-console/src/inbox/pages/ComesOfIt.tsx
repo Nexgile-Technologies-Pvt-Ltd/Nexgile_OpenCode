@@ -52,7 +52,7 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
             {as && (
               // with several accounts of one company, this is what goes wrong
               <span className="min-w-0 break-words">
-                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
+                <span className="text-label text-secondary">{t(asksFirst.includes('deletes') ? 'inbox.comes.by' : 'inbox.comes.as')}</span> <bdi className="text-title">{visible(as.handle ?? as.name)}</bdi>
               </span>
             )}
             {isPublic && <Pill tone="bad">{t('inbox.comes.public')}</Pill>}

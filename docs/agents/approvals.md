@@ -37,7 +37,7 @@ The package names a role or a person (`approval.by`), and somebody who stands in
 | Stands in | From the deadline on, or earlier when an approver gives it to them |
 | Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
 | Has the role, and somebody else wants it for themselves alone (`own.only`) | No, and they do not see it. See below |
-| Said no before and wanted exactly this instead | Never: it is their own request now |
+| Said no before and wanted this instead | Never: it is [their own request](#what-a-person-can-say) now |
 | Has no role in the area any more, or a closed account | No |
 
 With `people: 2`, two different persons have to say yes. One no is enough for a no.
@@ -87,6 +87,7 @@ Without a stand-in, those who were asked have all of this time: with a deadline 
 - **Yes**, for exactly what is shown. A yes with changes does not exist. It can say [when it goes out](#a-yes-for-later).
 - **No**, with a reason. The person can add what they want instead, such as 300.00 in place of 500.00. The run may then ask with that, as a new request.
 - **"Change the text"**, where an agent wants to send or publish something and the page shows its text. The person writes it as it should be. For the Runtime this is a no with what they want instead: the agent reads it and can ask again with it, and another person says yes, because the text is theirs.
+- **Whoever has said what they want instead does not say yes to it.** It is their own request then, and another person with the role decides, or the stand-in. The Runtime finds this out itself, in everything that was asked in the same case. A request is theirs when it says the same as what they wanted, or when a text that they wrote stands in it: also when the agent adds a hashtag, sends other pictures with it, or takes the same words for another network. So give a role that decides about texts to two people or name a stand-in, or nobody is left who can say yes. Whoever is asked [alone about something of their own](#who-may-decide) still decides it, also in their own words.
 - **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.

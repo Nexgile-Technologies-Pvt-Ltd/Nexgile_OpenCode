@@ -359,7 +359,7 @@ const REFUSED: Partial<Record<InboxRefusal, Record<Language, string>>> = {
   not_asked: { en: 'This waits for people with another role.', de: 'Das wartet auf Personen mit einer anderen Rolle.' },
   not_yet: { en: 'You stand in for this, and are asked only after the deadline. Until then others decide.', de: 'Sie sind hier die Vertretung und werden erst nach der Frist gefragt. Bis dahin entscheiden andere.' },
   own: { en: 'You started this, you made the key that started it, or it happens in your name. Another person has to decide.', de: 'Sie haben das gestartet oder den Schlüssel gemacht, der es gestartet hat, oder es geschieht in Ihrem Namen. Jemand anderes muss entscheiden.' },
-  wanted: { en: 'This is what you asked for instead of an earlier request. Another person has to decide.', de: 'Genau das haben Sie anstelle einer früheren Anfrage gewünscht. Jemand anderes muss entscheiden.' },
+  wanted: { en: 'This is what you asked for instead of an earlier request. Another person has to decide.', de: 'Das haben Sie anstelle einer früheren Anfrage gewünscht. Jemand anderes muss entscheiden.' },
   reason_missing: { en: 'A no needs a reason.', de: 'Ein Nein braucht eine Begründung.' },
   too_long: { en: 'This text is too long. 2,000 characters fit.', de: 'Dieser Text ist zu lang. Möglich sind 2.000 Zeichen.' },
   bad_character: { en: EN.field_bad_character, de: DE.field_bad_character },
