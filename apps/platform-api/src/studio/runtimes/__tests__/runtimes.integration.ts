@@ -9,7 +9,7 @@ import { unpackPackage } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, STUDIO_LINK_USE_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
-import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import type { StudioActor } from '../../projects/service.ts'
@@ -192,6 +192,16 @@ describe('pairing', () => {
     await wrong(newer.body.code, '10.1.0.4')
     expect(await shown(old.runtime.id)).toMatchObject({ state: 'waiting', codeExpiresAt: null })
     for (const over of [{ publicKey: 'x' }, { publicKey: 'x'.repeat(43) + '=' }, { version: 'one' }, { code: 'no' }]) expect([over, (await new MadeUpRuntime(w, w.clock).pair(used.pairing.code, over, '10.1.0.5')).status]).toEqual([over, 400])
+  })
+
+  test('a code of somebody who left the organisation does not work (LST-5)', async () => {
+    const leaver = await w.signIn(`leaver-${crypto.randomUUID().slice(0, 8)}@runtimes.test`)
+    await addMember(w, A, leaver, 'admin')
+    const { runtime, pairing } = await made(undefined, A, leaver)
+    expect((await w.call(c.members.A.owner, 'DELETE', `/api/v1/orgs/${A}/members/${leaver.userId}`)).status).toBe(204)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.9')).status).toBe(400)
+    const { code } = (await w.call(c.members.A.owner, 'POST', at(runtime.id, '/code'))).body as { code: string }
+    expect((await new MadeUpRuntime(w, w.clock).pair(code, {}, '10.1.0.9')).status).toBe(200)
   })
 
   test('another code replaces the Runtime: the old one is refused from the moment that the new one is there, and what it took is not given to the new one', async () => {

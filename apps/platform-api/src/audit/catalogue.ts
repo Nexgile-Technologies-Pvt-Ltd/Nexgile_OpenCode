@@ -1843,8 +1843,8 @@ export const AUDIT_ACTIONS = {
   },
   'machine.pair_refused': {
     targetType: 'machine_key',
-    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired']) }),
-    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, or its hour was over (`expired`). A key that never was one belongs to no organisation and is only logged.",
+    details: z.strictObject({ reason: z.enum(['used', 'withdrawn', 'expired', 'maker_gone']) }),
+    description: "MCH-9: somebody tried to pair a machine with a key of the organisation that does not work any more: it was `used`, `withdrawn`, its hour was over (`expired`), or whoever made it left the organisation or may not look after its machines any more (`maker_gone`). A key that never was one belongs to no organisation and is only logged.",
     sample: { reason: 'used' },
   },
   'machine.paired': {
