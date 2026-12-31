@@ -57,7 +57,7 @@ Now you are in the Console, as an administrator.
 
 ![The page of the release in the Console. It says that three connections and three knowledge bases are missing, and each name leads to its form](pictures/week-4-missing.webp)
 
-3. **Connections.** Fill in the address and the key, and press **Connect it**. For Microsoft 365 and Google Docs you sign in there and agree. The page there names the rights: they are the ones that this release needs, and no others. When your company lets only an administrator agree, the page says so and tells you what to send them.
+3. **Connections.** Fill in the address and the key, and press **Connect it**. For Microsoft 365 and Google Docs you sign in there and agree. The page there names the rights: they are the ones that this release needs, and no others. What the release needs is ticked already, and everything else of that system stands folded away below it. When your company lets only an administrator agree, the page says so and tells you what to send them.
 4. **Knowledge bases.** Say who answers for what stands in it. That can be a role that nobody has yet. Then press **Add a source** for a website, for SharePoint or for Confluence, or press **Add files**. In a system where not everybody may read everything, let the rights stay as they are there: an agent then finds for a person only what this person may open.
 5. Go back to the release. When nothing is missing any more, press **Activate …** and write why.
 6. Open **People and keys** and press **Give access** for each agent: who answers for it, until when, and which systems it uses.
