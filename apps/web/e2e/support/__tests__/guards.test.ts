@@ -81,12 +81,15 @@ describe('ConsoleGuard', () => {
     p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/api/v1/me/current-org due to access control checks.'))
     p.emit('console', message('error', 'Fetch API cannot load http://localhost:5180/assets/cedar_wasm_bg-BZ3oLoQZ.wasm due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/ due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/assets/specs-rule-why-CgW-e2la.js due to access control checks.'))
     expect(guard.problems()).toEqual([])
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/ due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/assets/x.wasm due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/api/v1/me due to access control checks.'))
-    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/assets/app.js due to access control checks.'))
-    expect(guard.problems()).toHaveLength(4)
+    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/data/app.js due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/assets/app.js due to access control checks.'))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)'))
+    expect(guard.problems()).toHaveLength(6)
   })
 
   it('allows Firefox\'s report of a lazily loaded app module a navigation cancelled, not of another site\'s or another error', () => {
