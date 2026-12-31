@@ -2483,6 +2483,8 @@ The base tables:
 - `0696_review_hosts.sql` (PRQ-3, [how a review begins on each code host](automatic-review.md#when-it-reviews)) adds to `review_repositories` when the host last told of a pull
   request, when Nexgile looked itself and what it saw (numbers, commits and last changes of the open pull requests, no names), and which right the token of the connection
   lacks. Expand only: columns that may be empty, which the release before neither reads nor writes.
+- `0699_value_places_in_files.sql` (SOU-3, [a changed value](../specs/value-changes.md)) lets a place of `value_change_places` be a passage of a file of
+  Knowledge (`found_on` and `stays` 'file'). Expand only: one more word in two lists.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

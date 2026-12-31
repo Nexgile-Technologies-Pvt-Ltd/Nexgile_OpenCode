@@ -114,7 +114,7 @@ const pageOf = async (tx: OrgTx, look: LookRow): Promise<PageRow | null> => (awa
 /** Where the old one still stands; null when there is no question: a rule that only moved to another page. */
 async function placesOf(tx: OrgTx, look: LookRow, change: WhatChanged): Promise<FoundPlaces | null> {
   const { facts } = change
-  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+  const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, change)).fileId })
   // what a meeting took out did not move
   if (facts.kind !== 'rule' || facts.near) return found
   const words = stemsIn(facts.text)
@@ -165,7 +165,7 @@ async function keep(env: LookEnv, tx: OrgTx, look: LookRow, page: PageRow, swaps
       await said(tx, env.events, null, before, 'over')
     } else if (before && !(await placesOfChange(before)).some((p) => p.state === 'changed' || p.state === 'suggested')) {
       const facts = { ...before.facts, now: (swap.facts as { now: unknown }).now } as ChangeRow['facts']
-      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId })
+      const found = await findPlaces(tx, look.projectId, facts, { documentId: look.documentId }, { decidedIn: (await decidedBy(tx, look, swap)).fileId })
       const key = changeKeyOf(facts)
       const other = held.find((c) => isUnderWay(c) && c !== before && c.changeKey === key)
       if (wasKeyOf(facts) !== nowKeyOf(facts) && !other) {

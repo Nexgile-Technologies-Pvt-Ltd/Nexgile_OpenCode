@@ -30,6 +30,12 @@ edge, "30 days" and "a month". What it finds, it finds without an agent, in a se
 each whether it means the same as the one that changed, another thing, or that it is not sure, with a reason of a few words. It costs less than 3 cents.
 Without an AI connection, or when the agent does not answer, everything is found all the same, and you say yourself what means the same.
 
+**Files in Knowledge stay as they are.** A brief that says "up to 5,000 euros one approval is enough" says what was true when somebody wrote it, and nobody
+rewrites it. Below the list stands which files still say the old value, each with its sentence and a link that opens the file there. So you know which
+of them a newer file should [replace](knowledge.md), or which one a later reader has to doubt. They do not count among the places that wait for you, and when only a
+file still says the old value, there is no list. Not named are the meeting that decided it, other transcripts and recordings, a file that is no longer valid,
+one that a newer file replaced, and a file that not everybody in the project may open.
+
 ## A rule that a meeting decided anew
 
 "Each night all approved invoices go to the ledger in one file" became "After its last approval an invoice goes to the ledger at once". No value and no name
@@ -100,6 +106,7 @@ You see only places in pages, code and test cases that you may open. Where there
 who has a role in a [part of the project](areas.md) only is not told that there are others: the number alone would say that a value stands in a page that
 they may not know of. For the same reason no agent reads the rest of the project in their name; their list says "not sure" until somebody else looks at it, and of a [rule](#a-rule-that-a-meeting-decided-anew) that they took over it has
 only the places with the old sentence itself.
+A file of Knowledge that you may not open is not in your list and is not counted either.
 Viewers see the list and change nothing. A personal API token does not reach it: these are decisions in a browser.
 
 ## The switch

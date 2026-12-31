@@ -38,14 +38,14 @@ export type ValueChangeState = (typeof VALUE_CHANGE_STATES)[number]
 /** `waiting`, `asked`: an agent says which places mean the same. `silent`: none did. */
 export const VALUE_CHANGE_MEANINGS = ['waiting', 'asked', 'said', 'silent'] as const
 export type ValueChangeMeaning = (typeof VALUE_CHANGE_MEANINGS)[number]
-export const VALUE_PLACES_FOUND_ON = ['page', 'title', 'test', 'data', 'item', 'term', 'comment', 'drawing', 'code', 'release'] as const
+export const VALUE_PLACES_FOUND_ON = ['page', 'title', 'test', 'data', 'item', 'term', 'comment', 'drawing', 'code', 'release', 'file'] as const
 export type ValuePlaceFoundOn = (typeof VALUE_PLACES_FOUND_ON)[number]
 /** Where the program writes the new value. In the others a person does: the data of a test and a drawing are made again, and code is changed by whoever builds. */
 export const VALUE_PLACES_WRITTEN_ON = ['page', 'title', 'test', 'item', 'term', 'comment'] as const satisfies readonly ValuePlaceFoundOn[]
 export const VALUE_PLACE_MEANS = ['waiting', 'same', 'other', 'unsure'] as const
 export type ValuePlaceMeans = (typeof VALUE_PLACE_MEANS)[number]
-/** Why a place is never changed. */
-export const VALUE_PLACE_STAYS = ['finished', 'approved', 'signed', 'released'] as const
+/** Why a place is never changed. `file`: a file of Knowledge says what somebody wrote then. */
+export const VALUE_PLACE_STAYS = ['finished', 'approved', 'signed', 'released', 'file'] as const
 export type ValuePlaceStays = (typeof VALUE_PLACE_STAYS)[number]
 export const VALUE_PLACE_STATES = [
   'open',
@@ -81,11 +81,11 @@ export const ValueChangePlace = z.object({
   documentId: Id.nullable(),
   /** What the address of its page is made of. */
   page: z.object({ kind: z.string(), name: z.string().nullable(), specSlug: z.string().nullable() }).nullable(),
-  /** The test case, the set of test data, the work item, the term, the comment, the drawing or the release. */
+  /** The test case, the set of test data, the work item, the term, the comment, the drawing, the release or the file of Knowledge. */
   objectId: Id.nullable(),
   /** `TC-12`, `INV-31`. */
   objectKey: z.string().nullable(),
-  /** Which text of a test case or a work item: `title`, `steps.2.expected`, `acceptance.0`. Of a page `code` for a line in a block of code. */
+  /** Which text of a test case or a work item: `title`, `steps.2.expected`, `acceptance.0`. Of a page `code` for a line in a block of code. Of a file the passage, by which its page opens there. */
   field: z.string().nullable(),
   path: z.string().nullable(),
   line: z.int().min(1).nullable(),

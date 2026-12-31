@@ -137,15 +137,18 @@ async function resultsOf(tx: OrgTx, points: readonly PointRow[]): Promise<Map<st
 const STATUSES = ['pending', 'accepted', 'rejected', 'open', 'resolved'] as const satisfies ReadonlyArray<Result['status']>
 const isStatus = (s: string | undefined): s is (typeof STATUSES)[number] => STATUSES.some((known) => known === s)
 
-/** Tokens that the agent reads and writes for one part of a meeting beside its words: the project's pages that the part may be about, and what it found. */
-const PAGES_TOKENS = 5_000
-const FOUND_TOKENS = 1_500
+/**
+ * Tokens that the agent reads and writes for one part of a meeting beside its words. Measured with a real model over half an hour of talk and a
+ * project of six pages (#2223): the pages are read again in each turn, and what is written is nearly all thinking.
+ */
+const PAGES_TOKENS = 30_000
+const FOUND_TOKENS = 14_000
 const CHARS_OF_TOKEN = 4
 
 /** SOU-4: jobs that go through the cases of what one part decided, and what each reads and writes beside the words of the meeting. */
-const CASE_JOBS = 2
-const CASES_TOKENS = 12_000
-const NEEDS_TOKENS = 2_500
+const CASE_JOBS = 3
+const CASES_TOKENS = 40_000
+const NEEDS_TOKENS = 48_000
 
 async function priceOfReading(tx: OrgTx, passages: Parameters<typeof meetingParts>[0], inDepth: boolean): Promise<MeetingPoints['price']> {
   const { parts } = meetingParts(passages)

@@ -84,6 +84,8 @@ export function placeName(p: Pick<PlaceRow, 'foundOn' | 'pageKind' | 'name' | 'r
       return `Code, ${p.path}, line ${p.line}`
     case 'release':
       return `Release ${p.name}`
+    case 'file':
+      return `File "${p.name}"${p.heading ? `, ${p.heading}` : ''}`
   }
 }
 

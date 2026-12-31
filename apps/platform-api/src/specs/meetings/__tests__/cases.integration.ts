@@ -321,6 +321,23 @@ describe('a meeting that was read, in full depth', () => {
     expect(await suggestionsOf(s)).toHaveLength(6)
   })
 
+  test('the price beside the button holds what such a reading cost with a real model, and is smaller without the cases', async () => {
+    // half an hour of talk: 26,000 characters. Read with a real model whose tokens cost 0.30 dollars for a million, it took 0.32 dollars (#2223).
+    const s = await scene({ lines: Array.from({ length: 60 }, (_, n) => [`00:${String(Math.floor(n / 2)).padStart(2, '0')}:${n % 2 === 0 ? '00' : '30'}`, n % 2 === 0 ? 'Olivia' : 'Mia Member', 'We talk about invoices and who approves them. '.repeat(9).trim()] as const) })
+    await w.t.admin`update org_ai_connections set model_details = jsonb_build_object(default_model, jsonb_build_object('inputPrice', 0.3, 'outputPrice', 1.2)) where org_id = ${A}`
+    try {
+      const price = async () => (await seen(s)).price!
+      const deep = await price()
+      expect([deep.lowUsd < 0.32, deep.highUsd > 0.32, deep.highUsd < 0.6]).toEqual([true, true, true])
+      await setSwitch(false)
+      const without = await price()
+      expect([without.lowUsd < 0.037, without.highUsd > 0.037, without.highUsd < 0.08]).toEqual([true, true, true])
+    } finally {
+      await setSwitch(true)
+      await w.t.admin`update org_ai_connections set model_details = '{}' where org_id = ${A}`
+    }
+  })
+
   test('one decision goes with its criteria, and the others stay as they are; what has no tick stays out', async () => {
     const s = await scene()
     agent.script = answering()

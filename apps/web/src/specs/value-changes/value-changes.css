@@ -129,6 +129,12 @@
 
 .value-change-note { color: var(--text-secondary); overflow-wrap: anywhere; }
 
+.value-change-files {
+  display: grid;
+  gap: .5rem;
+
+  & b { color: var(--text-primary); }
+}
 .value-change-code {
   display: flex;
   min-width: 0;

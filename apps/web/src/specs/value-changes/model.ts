@@ -11,7 +11,7 @@ import type { TFunction } from 'i18next'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangePlace, type ValueChangeSummary } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
-import { drawingsPath, drawingPath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
+import { drawingsPath, drawingPath, knowledgeFilePath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
 
 /** Beside every page the address says which change is open, so that the list goes with the person from place to place. */
 export const VALUE_PARAM = 'value'
@@ -57,9 +57,11 @@ export function decidedWords(c: Pick<ValueChangeSummary, 'how' | 'meeting' | 'de
   return t(c.how === 'typed' ? 'specs.valueChange.decided.typed' : c.how === 'flag' ? 'specs.valueChange.decided.flag' : 'specs.valueChange.decided.suggestion', values)
 }
 
-const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code'
+const isText = (p: Pick<ValueChangePlace, 'foundOn'>): boolean => p.foundOn !== 'code' && p.foundOn !== 'file'
 export const textPlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter(isText)
-export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => !isText(p) && p.means !== 'other')
+export const codePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'code' && p.means !== 'other')
+/** The files of Knowledge that still say it: those that mean the same, or that nobody could judge. */
+export const filePlaces = (c: Pick<ValueChange, 'places'>): ValueChangePlace[] => c.places.filter((p) => p.foundOn === 'file' && (p.means === 'same' || p.means === 'unsure'))
 
 /** An agent still reads the sentences. */
 export const isAsking = (c: Pick<ValueChange, 'state' | 'meaning'>): boolean => c.state === 'open' && (c.meaning === 'waiting' || c.meaning === 'asked')
@@ -201,7 +203,7 @@ export function wayWords(places: readonly ValueChangePlace[], ticked: ReadonlySe
   return words.length > 0 ? words.join(' ') : null
 }
 
-const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released' } as const
+const STAYS_KEYS = { finished: 'specs.valueChange.stays.finished', approved: 'specs.valueChange.stays.approved', signed: 'specs.valueChange.stays.signed', released: 'specs.valueChange.stays.released', file: 'specs.valueChange.stays.file' } as const
 const REASON_KEYS = {
   changed_meanwhile: 'specs.valueChange.reason.changedMeanwhile',
   gone: 'specs.valueChange.reason.gone',
@@ -275,6 +277,8 @@ export function placeHref(p: ValueChangePlace, changeId: string, at: ProjectAt):
       return id ? drawingPath(orgSlug, projectKey, id) : drawingsPath(orgSlug, projectKey)
     case 'code':
       return null
+    case 'file':
+      return id && knowledgeFilePath(orgSlug, projectKey, id, { passage: p.field })
   }
   const page = pageHref(p, at)
   if (!page) return null
