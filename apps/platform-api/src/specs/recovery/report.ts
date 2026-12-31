@@ -254,15 +254,16 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
 
 async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<RecoveryReportLeftOut[]> {
   const out: RecoveryReportLeftOut[] = []
-  for (const r of await readRepositories(tx, run.id)) {
-    for (const l of r.leftOut) {
-      const there = out.find((o) => o.why === l.reason)
-      if (there) Object.assign(there, { files: there.files + l.files, names: names([...there.names, ...l.folders]) })
-      else out.push({ why: l.reason, text: null, files: l.files, names: names(l.folders) })
-    }
+  // the same reason is said once
+  const add = (why: RecoveryReportLeftOut['why'], said: string | null, files: number, paths: readonly string[]): void => {
+    const text = said || null
+    const there = out.find((o) => o.why === why && o.text === text)
+    if (there) Object.assign(there, { files: there.files + files, names: names([...there.names, ...paths]) })
+    else out.push({ why, text, files, names: names(paths) })
   }
+  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, l.folders)
   if (run.treeVersion > 0) {
-    for (const l of (await readBeside(tx, run.id)).leftOut) out.push({ why: l.why, text: l.text, files: l.files, names: names(l.places.map((p) => p.path)) })
+    for (const l of (await readBeside(tx, run.id)).leftOut) add(l.why, l.text, l.files, l.places.map((p) => p.path))
     for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: 'person', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree

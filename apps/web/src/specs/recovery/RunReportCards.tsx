@@ -99,8 +99,9 @@ export function WhatWasLeftOut({ report, place }: { report: RecoveryReport; plac
       <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/80">
         {report.leftOut.map((l, i) => (
           <li key={i} className="min-w-0 wrap-anywhere" data-report-left={l.why}>
-            <bdi>{leftOutWords(l, say)}</bdi>
-            {!report.newProduct && <>. <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
+            <bdi>{leftOutWords(l, say)}</bdi>{!report.newProduct && '.'}
+            {/* a product without code has none, nor a plan that stands only in a document */}
+            {!report.newProduct && l.files > 0 && <> <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, report.runId)} className={`${SPECS_LINK} decoration-border`}>{leftOutFiles(l.files, say)}</ShellLink></>}
             {l.names.length > 0 && <span className="text-foreground/70"> (<bdi>{l.names.join(', ')}</bdi>)</span>}
           </li>
         ))}

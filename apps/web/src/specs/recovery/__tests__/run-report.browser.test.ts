@@ -59,7 +59,7 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await Promise.all([PAID, INVOICE, SHIPPED, GIFT].map((one) => does(page, one)))).toEqual(['decide', 'decide', 'ask', 'answer'])
     expect(await row(page, CHARGED).locator('[data-report-new]').count()).toBe(1)
     expect(await text(page, '[data-report-written]')).toBe('What was written Features 23 pages, 161 requirements Criteria 1,284, of them 402 for errors and limits Design 19 pages Map of the system 12 parts Checked against the code 1,262 of 1,284 agree Time and cost 52 minutes, $7.80')
-    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files')
+    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files Only a plan, no code: An app for the phone.')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
     await page.locator('[data-report-next-step="rule-reasons"]').waitFor()

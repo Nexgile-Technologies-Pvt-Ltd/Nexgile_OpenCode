@@ -138,12 +138,12 @@ describe('the file of the report', () => {
 
   test('nothing to decide is said, and what is missing comes before everything else in a run that ended early', () => {
     const missing = [{ what: 'areas_waiting' as const, count: 12, names: ['src', 'tools'] }]
-    const leftOut = [{ why: 'tools', text: 'Scripts that build the shop', files: 7, names: ['scripts'] }]
+    const leftOut = [{ why: 'tools' as const, text: 'Scripts that build the shop', files: 7, names: ['scripts'] }, { why: 'plan_only' as const, text: 'Gift cards.', files: 0, names: [] }]
     expect(paragraphs(below(tree({}), 'Documents and code differ, 0'))).toEqual(['Your documents and the code say the same.'])
     expect(heads(tree({ missing, leftOut }))).toEqual(['In short', 'Documents and code differ, 0', 'Nobody could say, 0', 'What was written', 'What is missing', 'What was left out'])
     const early = tree({ missing, leftOut, early: 'person' })
     expect(heads(early).slice(0, 2)).toEqual(['In short', 'What is missing'])
     expect(items(below(early, 'What is missing'))).toEqual(['12 parts were not written: src, tools and 10 more'])
-    expect(items(below(early, 'What was left out'))).toEqual(['Tools and build scripts: Scripts that build the shop. 7 files (scripts)'])
+    expect(items(below(early, 'What was left out'))).toEqual(['Tools and build scripts: Scripts that build the shop. 7 files (scripts)', 'Only a plan, no code: Gift cards.'])
   })
 })

@@ -150,8 +150,8 @@ export function useStateText(userId: string) {
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
     const { state, areas, allowed, pages } = run
-    // WHL-7: a product without code; while it is planned only the missing repositories say it
-    const isNew = run.isNew === true || run.repositories.length === 0
+    // WHL-7: a product without code
+    const isNew = run.isNew === true
     if (state === 'planning') return t(run.way !== 'tree' ? 'specs.recovery.now.planning' : isNew ? 'specs.recovery.now.planningNew' : 'specs.recovery.now.planningTree')
     if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')

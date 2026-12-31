@@ -86,6 +86,15 @@ export const cut = (text: string, max: number): string => {
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const title = (text: string) => cut(oneLine(text), L.titleChars)
 const says = (text: string) => cut(text, L.sideChars)
+const IS_FILE = /\.[a-z][a-z0-9]{0,5}$/i
+/** A sentence of the tree without the files that it names at its end, "… when the parcel is free. (07-delivery.md; src/price.ts)": they are where it comes from, and no part of the question. */
+export function withoutFiles(sentence: string): { text: string; files: string | null } {
+  const line = oneLine(sentence).trim().replace(/\.$/, '')
+  const at = line.endsWith(')') ? line.lastIndexOf('(') : -1
+  const [text, files] = [line.slice(0, Math.max(0, at)).trim(), line.slice(at + 1, -1).split(/[;,]/).map((f) => f.trim())]
+  // each of them is a file: a remark in brackets stays
+  return text && files.every((f) => IS_FILE.test(f)) ? { text, files: files.join(', ') } : { text: sentence, files: null }
+}
 const digest = (...parts: string[]) => new Bun.CryptoHasher('sha256').update(parts.join('\n')).digest('hex')
 
 const NO_SIDE = { name: null, says: null, headings: [], file: null, url: null } satisfies Omit<Side, 'who'>
@@ -295,13 +304,17 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
   return (await readFeatures(tx, run.id))
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
-      f.differences.flatMap((d, n): Unread[] => isFlagged(f, d.text) ? [] : [{
+      f.differences.flatMap((d, n): Unread[] => {
+        if (isFlagged(f, d.text)) return []
+        const { text, files } = withoutFiles(d.text)
+        const isLong = Array.from(oneLine(text)).length > L.titleChars
+        return [{
           id: `tree:${f.id}:${n}`,
           same: digest('tree', f.name.toLowerCase(), openQuestionKey(d.text)),
           kind: TREE_KIND[d.kind],
           // the few words of the tree ("code: 50 euros") say too little without it
-          title: title(d.text),
-          sides: Array.from(oneLine(d.text)).length > L.titleChars ? [{ ...NO_SIDE, who: 'agent', says: says(d.text) }] : [],
+          title: title(text),
+          sides: isLong || files ? [{ ...NO_SIDE, who: 'agent', says: says(isLong ? d.text : files!) }] : [],
           files: f.sources.flatMap((s) => s.fileId ?? []),
           now: null,
           page: pageOfFeature(f),
@@ -311,7 +324,8 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: r
           does: 'decide',
           settled: null,
           documents: f.documentId ? [f.documentId] : [],
-        }]),
+        }]
+      }),
     )
 }
 

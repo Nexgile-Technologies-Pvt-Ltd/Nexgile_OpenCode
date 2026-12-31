@@ -193,6 +193,7 @@ interface Left {
   questions?: AgentChatQuestion[]
   differences?: Array<{ kind: 'contradicts' | 'differs' | 'written_twice' | 'missing' | 'unclear'; short: string; text: string }>
   merges?: Array<[keep: number, drop: number, reason: string]>
+  leftOut?: Parameters<typeof writeTree>[2]['leftOut']
   state?: 'done' | 'stopped' | 'running' | 'paused' | 'planned'
   spentUsd?: number
   minutes?: number
@@ -238,7 +239,7 @@ async function aRun(left: Left = {}, inside?: { projectId: string; handbook: str
     }
     if (left.differences) {
       const features = treeOfDraft([{ name: 'Returns', code: 'RET', files: 8, sentence: 'Send it back', places: [], differences: left.differences }], { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS })
-      await writeTree(tx, run, { features, read: [], leftOut: [{ why: 'tools', text: 'Scripts that build the shop', files: 7, places: [] }], shared: [] }, at)
+      await writeTree(tx, run, { features, read: [], leftOut: left.leftOut ?? [{ why: 'tools', text: 'Scripts that build the shop', files: 7, places: [] }], shared: [] }, at)
       await tx.named('specs.test.approve')`update recovery_features set approved_at = ${at} where run_id = ${run.id}`
     }
     return { projectId, runId: run.id, areaId, documents }
@@ -345,6 +346,27 @@ describe('what the report says (WHL-5)', () => {
     expect(named(report, 'Rechnungen')).toMatchObject({ kind: 'missing', now: null, options: [] })
     // what is about money, the law and safety comes first, before anybody weighed it
     expect(titles(report).slice(0, 2).toSorted()).toEqual([FINGERS.says, HANDBOOK.says].toSorted())
+  })
+
+  test('a reason to leave something out stands in it once; the files that a sentence of the tree names are its source, not its words', async () => {
+    const place = (path: string) => ({ repositoryId: git, repository: 'acme/shop', path })
+    const ids = await aRun({
+      differences: [{ kind: 'missing', short: 'Bulky goods', text: 'The code adds 19 euros for bulky goods. (07-delivery.md; src/price.ts)' }],
+      leftOut: [
+        { why: 'no_code', text: '', files: 3, places: [place('compose.yaml'), place('package.json')] },
+        { why: 'no_code', text: '', files: 1, places: [place('README.md')] },
+        { why: 'plan_only', text: 'Gift cards', files: 0, places: [] },
+        { why: 'plan_only', text: 'An app for the phone', files: 0, places: [] },
+      ] as never,
+    })
+    const report = await get(ids)
+    expect(report.leftOut).toEqual([
+      { why: 'no_code', text: null, files: 4, names: ['compose.yaml', 'package.json', 'README.md'] },
+      { why: 'plan_only', text: 'Gift cards', files: 0, names: [] },
+      { why: 'plan_only', text: 'An app for the phone', files: 0, names: [] },
+    ])
+    expect(report.lines).toHaveLength(1)
+    expect(report.lines[0]).toMatchObject({ title: 'The code adds 19 euros for bulky goods.', sides: [{ who: 'agent', says: '07-delivery.md, src/price.ts' }] })
   })
 
   test('a page that is written later, changed or deleted counts at once', async () => {

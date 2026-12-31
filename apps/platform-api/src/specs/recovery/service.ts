@@ -394,7 +394,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     id,
     projectId,
     // there is nothing to plan: its rules are known at once
-    ...(checks ? { kind: 'check', state: 'planned' } : makesTree ? { way: 'tree' } : {}),
+    ...(checks ? { kind: 'check', state: 'planned' } : makesTree ? { way: 'tree', isNew: connected.length === 0 } : {}),
     filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
     withCovered: body.withCovered ?? false,
     withSources: !checks && fullDepthOf(tx.orgId),
