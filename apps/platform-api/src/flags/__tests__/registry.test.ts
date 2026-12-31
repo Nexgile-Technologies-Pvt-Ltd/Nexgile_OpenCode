@@ -950,6 +950,7 @@ describe('the registry', () => {
       'chatMoves.finish',
       'chatMoves.get',
       'chatMoves.part',
+      'chatMoves.targets',
       'codeSearches.continue',
       'codeSearches.estimate',
       'codeSearches.get',

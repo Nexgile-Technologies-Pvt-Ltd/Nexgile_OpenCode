@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1007 channels.
+1010 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 798 | 0 |
+| Served by runner | 801 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1429,6 +1429,18 @@ Works in the cloud:
 | `previews:start` | Served by runner | platform services only | SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api's previews service (runner only). |
 | `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
 | `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
+
+### chatMoves
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `chatMoves:prepare` | Served by runner | platform services only | CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api's chat-moves service (runner only). |
+| `chatMoves:take` | Served by runner | platform services only | CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api's chat-moves service (runner only). |
+| `chatMoves:drop` | Served by runner | platform services only | CLI-5: takes away what a move that did not end has made, from platform-api's chat-moves service (runner only). |
 
 ### workbench
 

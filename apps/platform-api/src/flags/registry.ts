@@ -475,9 +475,10 @@ export const FLAGS = [
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
+    needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-25',
-    gates: { routes: ['chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
+    gates: { routes: ['chatMoves.targets', 'chatMoves.ask', 'chatMoves.begin', 'chatMoves.part', 'chatMoves.finish', 'chatMoves.get'] },
     enforcedIn: 'modules/chat-moves/service.ts (the job chat_moves.take), and the runner, through the heartbeat (apps/cloud-runner/src/chat-moves.ts)',
   },
   {

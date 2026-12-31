@@ -3,6 +3,7 @@
  * (`packages/server-core/src/chat-moves`), asks here what the workspace has already, sends the file in parts, and the
  * workspace's runner makes the chat from it. What was sent is deleted as soon as the chat is there, at the latest after a day.
  *
+ * POST   /api/v1/orgs/:orgId/chat-moves/targets                                       chatMoves.targets where the chat can go in this organisation
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/ask                   chatMoves.ask     which commits and sources the workspace has
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves                       chatMoves.begin   a move, or what arrived of it before
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId/parts/:part   chatMoves.part    one part of the file
@@ -10,13 +11,14 @@
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId               chatMoves.get     how far it is
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/chat-moves/:moveId               chatMoves.drop    thrown away, without a rest
  *
- * All of them are for the workspace's owner and its editors, and one move is only there for the person who began it. The
+ * All but the first are for the workspace's owner and its editors, and one move is only there for the person who began it. The
  * number of a move comes from whoever sends: the same number again is the same move, however often it is asked.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
+import { WORKSPACE_STATES } from './workspaces.ts'
 
 const MiB = 1024 * 1024
 
@@ -59,6 +61,22 @@ export type ChatMoveFailure = (typeof CHAT_MOVE_FAILURES)[number]
 
 const WorkspaceParams = z.strictObject({ orgId: Id, workspaceId: Id })
 const MoveParams = WorkspaceParams.extend({ moveId: Id })
+
+export const ChatMoveTargetsRequest = z.strictObject({
+  /** The addresses of the Git hosts that the chat's folder has, without names and passwords. */
+  remotes: z.array(z.string().min(1).max(2048)).max(CHAT_MOVE_LIMITS.remotes),
+})
+export type ChatMoveTargetsRequest = z.infer<typeof ChatMoveTargetsRequest>
+
+export const ChatMoveTargets = z.object({
+  /** The workspaces in which the person may work: those with the repository first, then the one that was used last. */
+  workspaces: z.array(z.object({ id: Id, name: z.string(), state: z.enum(WORKSPACE_STATES), hasRepository: z.boolean() })),
+  /** The chat's repository, when the organisation connected it: a new workspace can have it. */
+  repository: z.object({ id: Id, fullName: z.string() }).nullable(),
+  /** Whether the person may make a workspace. They make it in the web app: the desktop app's sign-in opens workspaces only. */
+  mayCreate: z.boolean(),
+})
+export type ChatMoveTargets = z.infer<typeof ChatMoveTargets>
 
 export const ChatMoveFolder = z.strictObject({
   name: z.string().min(1).max(255),
@@ -127,6 +145,15 @@ export type ChatMovePartAnswer = z.infer<typeof ChatMovePartAnswer>
 const MAY = { auth: 'session_or_token', scope: 'org', scopes: ['workspaces:write', 'workspaces:connect'] } as const
 
 export const CHAT_MOVE_ROUTES = {
+  'chatMoves.targets': defineRoute({
+    id: 'chatMoves.targets',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/chat-moves/targets',
+    params: z.strictObject({ orgId: Id }),
+    body: ChatMoveTargetsRequest,
+    response: ChatMoveTargets,
+    ...MAY,
+  }),
   'chatMoves.ask': defineRoute({
     id: 'chatMoves.ask',
     method: 'POST',

@@ -170,7 +170,15 @@ async function takeObjects(reader: PackReader, source: PackedGit, repository: Gi
   for (const sha of source.bases) {
     if (!(await gitSays(root, ['cat-file', '-e', `${sha}^{commit}`]))) throw new CannotTakeError('commits_missing', 'The commits that this chat builds on are not here any more.')
   }
-  if (source.objects) await git(root, ['index-pack', '--stdin', '--fix-thin'], { input: reader.stream(source.objects), timeoutMs: 600_000 })
+  if (source.objects) {
+    try {
+      await git(root, ['index-pack', '--stdin', '--fix-thin'], { input: reader.stream(source.objects), timeoutMs: 600_000 })
+    } catch (error) {
+      // Git stops at the first byte that is wrong, and says so in its own words: a damaged file is one all the same
+      await reader.check(source.objects)
+      throw error
+    }
+  }
   await takeShallow(source, repository)
   if (source.head && !(await gitSays(root, ['rev-list', '--quiet', '--objects', source.head, ...(source.bases.length ? ['--not', ...source.bases] : [])], { timeoutMs: 600_000 }))) {
     throw new CannotTakeError('damaged', 'Commits of this chat are missing in what arrived.')

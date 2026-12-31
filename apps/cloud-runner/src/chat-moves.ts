@@ -102,6 +102,7 @@ class ContentGoneError extends Error {}
 export class RunnerChatMoves {
   private readonly folder: string
   private tidied: Promise<void> | null = null
+  private readonly running = new Map<string, Promise<ChatMovesTakeResult>>()
 
   constructor(private readonly o: RunnerChatMovesOptions) {
     this.folder = join(o.configDir, 'chat-moves')
@@ -128,8 +129,16 @@ export class RunnerChatMoves {
     return { has, known: checkouts.map(checkout => checkout !== null), sources: this.o.sources() }
   }
 
-  async take({ moveId, sizeBytes }: ChatMovesTakeArgs, personId: string): Promise<ChatMovesTakeResult> {
+  /** The platform asks again when it heard nothing: whoever asks while the chat is being made waits for the same answer. */
+  async take(args: ChatMovesTakeArgs, personId: string): Promise<ChatMovesTakeResult> {
     this.assertOn()
+    const { moveId } = args
+    const work = this.running.get(moveId) ?? this.takeNow(args, personId).finally(() => this.running.delete(moveId))
+    this.running.set(moveId, work)
+    return work
+  }
+
+  private async takeNow({ moveId, sizeBytes }: ChatMovesTakeArgs, personId: string): Promise<ChatMovesTakeResult> {
     this.o.used()
     await this.tidy()
     const started = performance.now()
@@ -156,6 +165,7 @@ export class RunnerChatMoves {
   }
 
   async drop({ moveId }: ChatMovesDropArgs): Promise<ChatMovesDropResult> {
+    await this.running.get(moveId)?.catch(() => {})
     await this.tidy()
     const host = this.host('')
     const isGone = await dropMove(host, moveId)

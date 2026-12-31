@@ -3,6 +3,7 @@ import type { ROUTES } from '@nexgile/platform-client'
 import { RUNNER_ROUTES, TRANSFER_CONTENT_TYPE, TRANSFER_PART_BYTES, TRANSFER_SIZE_HEADER } from '@nexgile/platform-client/internal'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
+import { orgScope } from '../../authz/authorize.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
@@ -10,8 +11,9 @@ import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { bodyBytesMoved } from '../storage/body-gc.ts'
 import { askWorkspace, beginMove, dropMove, finishMove, moveJson, putPart, readMove, type Mover } from './service.ts'
 import { findMove } from './store.ts'
+import { moveTargets } from './targets.ts'
 
-type Handled = 'chatMoves.ask' | 'chatMoves.begin' | 'chatMoves.part' | 'chatMoves.finish' | 'chatMoves.get' | 'chatMoves.drop'
+type Handled = 'chatMoves.targets' | 'chatMoves.ask' | 'chatMoves.begin' | 'chatMoves.part' | 'chatMoves.finish' | 'chatMoves.get' | 'chatMoves.drop'
 
 /** While a workspace wakes up it is asked every few seconds. */
 const ASKS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -27,7 +29,7 @@ const OWN_AUDIT = 'the module writes its own audit rows (chat_move.*) in the tra
 
 function moverOf(ctx: RequestContext): Mover {
   const { principal } = ctx
-  if (principal.kind !== 'user' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
+  if (principal.kind !== 'user' && principal.kind !== 'oauth' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', 'A chat belongs to a person, so a service token can not move one.', { details: { reason: 'person_needed' } })
   return {
     userId: principal.userId,
@@ -38,6 +40,16 @@ function moverOf(ctx: RequestContext): Mover {
 
 export function chatMoveHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<(typeof ROUTES)[K]> } & { 'runner.chatMoves.content': HandlerDef<(typeof RUNNER_ROUTES)['runner.chatMoves.content']> } {
   return {
+    'chatMoves.targets': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId' }, rateLimit: ASKS,
+      audit: { none: 'it reads which workspaces the person may work in, and changes nothing' },
+      handle: (ctx, { params, body }) => {
+        const { tx, role, standing } = orgScope(ctx)
+        const by = moverOf(ctx)
+        const mayMake = deps.flags.isEnabled('cloud.workspace.create', { orgId: params.orgId, userId: by.userId })
+        return moveTargets(tx, { userId: by.userId, standing: standing ?? { role } }, body.remotes, mayMake)
+      },
+    },
     'chatMoves.ask': {
       ...member, rateLimit: ASKS,
       audit: { none: 'it asks which commits and sources a workspace has, and changes nothing' },

@@ -6865,6 +6865,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // CLI-5: the chats that A's people move into their workspaces
+  'chatMoves.targets': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { remotes: [] } }, ids: [ws.id, ws.name] }
+    },
+  },
   'chatMoves.ask': {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)

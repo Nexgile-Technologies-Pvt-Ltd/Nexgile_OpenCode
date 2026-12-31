@@ -3356,7 +3356,7 @@ Off by default until the owner turns it on (`set cloud.handoff --enabled true`, 
   `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
   now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
-- **What stops**: `chatMoves.ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
+- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
   what was sent can be thrown away. The rest is deleted after a day.
 - **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
   ended; the log lines are `chat_moved` and `chat_move_failed` (platform-api) and `runner.chat_moved` (the runner).

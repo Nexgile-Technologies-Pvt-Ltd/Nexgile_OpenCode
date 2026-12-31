@@ -20,7 +20,7 @@ import { TRANSFER_PART_BYTES, TRANSFER_SIZE_HEADER } from '@nexgile/platform-cli
 import { CHAT_MOVE_MAX_BYTES } from '@nexgile/shared/chat-moves/types'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
-import { FlagService, staticFlagSource, type FlagRow } from '../src/flags/flags.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { CHAT_MOVES_SWEEP_JOB, registerChatMoveJobs, sweepChatMoves } from '../src/modules/chat-moves/jobs.ts'
 import { CHAT_MOVES_FLAG, TAKE_ATTEMPTS, TAKE_JOB } from '../src/modules/chat-moves/service.ts'
@@ -57,7 +57,7 @@ let A = ''
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'stranger' | 'outsider', Person>
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const registry = new JobRegistry()
-const rows = new Map<string, FlagRow>([[CHAT_MOVES_FLAG, { enabled: true }]])
+const { rows, ...source } = staticFlagSource()
 let flags: FlagService
 
 beforeAll(async () => {
@@ -71,7 +71,8 @@ beforeAll(async () => {
   P.outsider = c.members.B.owner
   P.stranger = await w.signIn(`cli5-stranger-${Date.now().toString(36)}@a.test`)
   await addMember(w, A, P.stranger, 'editor')
-  flags = new FlagService({ env: 'test', source: staticFlagSource(rows), logger: w.deps.logger })
+  flags = new FlagService({ env: 'test', source, logger: w.deps.logger })
+  rows.set(CHAT_MOVES_FLAG, { enabled: true, percent: 100 })
   await flags.start()
   runner = createFakeRunnerCalls()
   app = w.app({ deps: { flags, objectStore: w.deps.objectStore, runnerCalls: { ...w.deps.runnerCalls, ...runner.deps } } })
@@ -89,12 +90,11 @@ afterAll(async () => {
 /** What the workspace does with the next chat. */
 let take: (moveId: string) => unknown
 beforeEach(async () => {
-  w.clock.now += 61_000
-  rows.set(CHAT_MOVES_FLAG, { enabled: true })
+  rows.set(CHAT_MOVES_FLAG, { enabled: true, percent: 100 })
   await flags.refresh()
   // Each test begins with nobody's chat under way and nobody's hour used up
-  w.clock.now += HOUR
-  await w.t.admin`update chat_moves set state = 'dropped', finished_at = now() where state in ('uploading', 'taking')`
+  w.clock.now += 2 * HOUR
+  await w.t.admin`update chat_moves set state = 'dropped', failure = null, finished_at = now() where state in ('uploading', 'taking', 'failed')`
   await w.t.admin`delete from jobs where kind = ${TAKE_JOB}`
   runner.calls.length = 0
   runner.onCall('chatMoves:prepare', (args) => ({ has: (args[0] as { folders: unknown[] }).folders.map(() => []), known: (args[0] as { folders: unknown[] }).folders.map(() => true), sources: ['github'] }))
@@ -152,7 +152,7 @@ async function work(id: string, attempt = 1): Promise<void> {
   await registry.get(TAKE_JOB)!.handler(job.payload as never, ctx)
 }
 const row = async (id: string) => ((await w.t.admin`select * from chat_moves where id = ${id}`) as Array<Record<string, any>>)[0]
-const objectOf = async (moveId: string) => ((await w.t.admin`select id, state, deleted_at from objects where owner_ref = ${`chat_move:${moveId}`}`) as Array<{ id: string; state: string; deleted_at: Date | null }>)[0]
+const objectOf = async (moveId: string) => ((await w.t.admin`select id, state from objects where owner_ref = ${`chat_move:${moveId}`}`) as Array<{ id: string; state: string }>)[0]
 const audits = async (id: string) => ((await w.t.admin`select action, outcome, actor_type, actor_id, details from audit_events where target_id = ${id} and action like 'chat_move.%' order by occurred_at, id`) as Array<{ action: string; outcome: string; actor_type: string; actor_id: string; details: Record<string, unknown> }>)
 
 describe('a chat goes into a workspace', () => {
@@ -180,7 +180,7 @@ describe('a chat goes into a workspace', () => {
     expect(calls[0]).toMatchObject({ startingMs: 600_000, args: [{ folders: [] }], actingFor: { userId: P.editor.userId } })
     expect(calls[1]).toMatchObject({ args: [{ moveId: id, sizeBytes: bytes.length }], actingFor: { userId: P.editor.userId } })
     expect(moveOf(await get(P.editor, ws, id))).toMatchObject({ state: 'taken', chatId: `chat-${id.slice(-6)}`, branchRenamed: false, differs: 0, failure: null })
-    expect((await objectOf(id))!.state).toBe('deleted')
+    expect((await objectOf(id))!.state).toBe('deleting')
     const told = await audits(id)
     expect(told.map((x) => [x.action, x.outcome, x.actor_id])).toEqual([['chat_move.begun', 'success', P.editor.userId], ['chat_move.taken', 'success', P.editor.userId]])
     expect(told[1]!.details).toEqual({ workspace_id: ws, size_bytes: bytes.length, chat_id: `chat-${id.slice(-6)}` })
@@ -199,6 +199,61 @@ describe('a chat goes into a workspace', () => {
 
   test('the limits of the file are the ones that the desktop app packs by', () => {
     expect(CHAT_MOVE_LIMITS.bytes).toBe(CHAT_MOVE_MAX_BYTES)
+  })
+})
+
+describe('where a chat can go', () => {
+  const targets = (who: Person | null, remotes: string[], org = A, headers: Record<string, string> = {}) => app.call(who, 'POST', `/api/v1/orgs/${org}/chat-moves/targets`, { remotes }, headers)
+
+  test('the workspaces of the person, those with the repository first; a repository that is connected; whether a new one can be made', async () => {
+    const [installation, at] = [Bun.randomUUIDv7(), new Date(w.clock.now)]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at) values (${installation}, ${A}, 'github', '25375', 'cli5-shop', 'organization', 'selected', ${at}, ${at})`
+    const repository = async (id: string, fullName: string, external: string, more: { url?: string; removed?: boolean } = {}) => {
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, removed_at)
+        values (${id}, ${A}, ${installation}, 'github', ${external}, ${fullName}, 'main', true, 'https://github.com/x', ${more.url ?? `https://github.com/${fullName}.git`}, ${at}, ${more.removed ? at : null})`
+    }
+    const [shop, namesake, gone] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await repository(shop, 'cli5-shop/Shop-Demo', '26401')
+    await repository(namesake, 'another/shop-demo', '26402')
+    await repository(gone, 'cli5-shop/old', '26403', { removed: true })
+    const [plain, holds, newer, left] = [await workspace(), await workspace('stopped'), await workspace(), await workspace()]
+    await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${holds}, ${A}, ${shop}, 0), (${newer}, ${A}, ${namesake}, 0)`
+    await w.t.admin`update workspaces set last_active_at = ${at} where id = ${newer}`
+    await w.t.admin`update workspaces set desired_state = 'deleted', state = 'deleting' where id = ${left}`
+
+    // As it stands in the folder of a person who cloned over SSH
+    const found = await targets(P.editor, ['git@github.com:cli5-shop/shop-demo.git', 'https://gitlab.acme.test/x/y.git'])
+    expect(found.status).toBe(200)
+    expect(found.body.repository).toEqual({ id: shop, fullName: 'cli5-shop/Shop-Demo' })
+    expect(found.body.mayCreate).toBe(true)
+    const ids = found.body.workspaces.map((x: { id: string }) => x.id) as string[]
+    expect(ids.slice(0, 2)).toEqual([holds, newer])
+    expect(ids).toContain(plain)
+    expect(ids).not.toContain(left)
+    expect(found.body.workspaces[0]).toEqual({ id: holds, name: expect.any(String), state: 'stopped', hasRepository: true })
+    expect(found.body.workspaces.filter((x: { hasRepository: boolean }) => x.hasRepository)).toHaveLength(1)
+
+    for (const remotes of [[], ['/home/ana/shop-demo'], ['https://github.com/cli5-shop/unknown.git'], ['https://github.com/cli5-shop/old.git']]) expect((await targets(P.editor, remotes)).body.repository).toBeNull()
+    // A workspace that they only look at is none, and one that is not theirs neither
+    expect((await targets(P.viewer, ['https://github.com/cli5-shop/shop-demo'])).body).toEqual({ workspaces: [], repository: null, mayCreate: false })
+    expect((await targets(P.stranger, ['https://github.com/cli5-shop/shop-demo'])).body).toMatchObject({ workspaces: [], repository: { id: shop }, mayCreate: true })
+  })
+
+  test('nobody 401, another organisation 404, a body that is none 400, no new workspace while that is switched off, all of it off with the switch', async () => {
+    expect((await targets(null, [])).status).toBe(401)
+    expect((await targets(P.outsider, [])).status).toBe(404)
+    for (const body of [{}, { remotes: 'x' }, { remotes: [''] }, { remotes: Array(51).fill('x') }, { remotes: [], more: 1 }]) expect((await app.call(P.editor, 'POST', `/api/v1/orgs/${A}/chat-moves/targets`, body)).status).toBe(400)
+    const desktop = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['workspaces:connect'], resources: ['/api', '/gateway'], resource: '/api', now: new Date(w.clock.now) })
+    expect((await targets(null, [], A, { authorization: `Bearer ${desktop.accessToken}` })).status).toBe(200)
+    rows.set('cloud.workspace.create', { enabled: false })
+    await flags.refresh()
+    expect((await targets(P.editor, [])).body.mayCreate).toBe(false)
+    rows.delete('cloud.workspace.create')
+    rows.set(CHAT_MOVES_FLAG, { enabled: false })
+    await flags.refresh()
+    const off = await targets(P.editor, [])
+    expect([off.status, off.body.error.code]).toEqual([403, 'feature_disabled'])
   })
 })
 
@@ -239,7 +294,8 @@ describe('who may', () => {
     const as = async (token: string, id = Bun.randomUUIDv7()) => app.call(null, 'POST', path(ws), { id, sizeBytes: 10 }, { authorization: `Bearer ${token}` })
     const desktop = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['workspaces:connect'], resources: ['/api', '/gateway'], resource: '/api', now: at })
     const id = Bun.randomUUIDv7()
-    expect((await as(desktop.accessToken, id)).status).toBe(200)
+    const first = await as(desktop.accessToken, id)
+    expect([first.status, first.body.error]).toEqual([200, undefined])
     expect((await row(id))!.created_by).toBe(P.editor.userId)
     const reads = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['skills:read'], resources: ['/api'], now: at })
     expect((await as(reads.accessToken)).status).toBe(403)
@@ -399,7 +455,7 @@ describe('the workspace', () => {
     expect(await queued(id)).toHaveLength(2)
     await work(id)
     expect(moveOf(await get(P.editor, ws, id))).toMatchObject({ state: 'taken', chatId: 'again' })
-    expect((await objectOf(id))!.state).toBe('deleted')
+    expect((await objectOf(id))!.state).toBe('deleting')
   })
 
   test('it can not be started, it is too old, its disk is full, the file is damaged: each is said, at once where trying again does not help', async () => {
@@ -464,7 +520,7 @@ describe('stopping', () => {
     })
     await work(id)
     expect(runner.calls.map((x) => x.channel)).toEqual(['chatMoves:prepare'])
-    expect((await objectOf(id))!.state).toBe('deleted')
+    expect((await objectOf(id))!.state).toBe('deleting')
     expect(moveOf(await get(P.editor, ws, id)).state).toBe('dropped')
   })
 
@@ -505,7 +561,7 @@ describe('stopping', () => {
     // Another one is not there, and one whose workspace sleeps goes as well
     const gone = await failed()
     expect(moveOf(await drop(P.editor, ws, gone)).state).toBe('dropped')
-    expect((await objectOf(gone))!.state).toBe('deleted')
+    expect((await objectOf(gone))!.state).toBe('deleting')
     const asleep = await failed()
     runner.onCall('chatMoves:drop', () => { throw new RunnerCallError('workspace_unavailable', 'it sleeps', 'stopped') })
     expect(moveOf(await drop(P.editor, ws, asleep)).state).toBe('dropped')
@@ -538,7 +594,7 @@ describe('limits, the switch and what is left over', () => {
     }
     const more = await begin(P.editor, ws, Bun.randomUUIDv7(), 10)
     expect([more.status, reasonOf(more)]).toEqual([429, 'hourly'])
-    w.clock.now += HOUR
+    w.clock.now += 2 * HOUR
     expect((await begin(P.editor, ws, Bun.randomUUIDv7(), 10)).status).toBe(200)
   })
 
@@ -571,12 +627,12 @@ describe('limits, the switch and what is left over', () => {
     expect(await sweepChatMoves(deps)).toEqual({ expired: 2, deleted: 0 })
     expect(moveOf(await get(P.editor, ws, half)).state).toBe('expired')
     expect(moveOf(await get(P.editor, ws, whole)).state).toBe('taking')
-    expect([(await objectOf(broken))!.state, (await objectOf(whole))!.state]).toEqual(['deleted', 'ready'])
+    expect([(await objectOf(broken))!.state, (await objectOf(whole))!.state]).toEqual(['deleting', 'ready'])
     const again = await finish(P.owner, ws, broken)
     expect([again.status, reasonOf(again)]).toEqual([409, 'not_uploading'])
     w.clock.now += 4 * HOUR
     expect((await sweepChatMoves(deps)).expired).toBe(1)
-    expect((await objectOf(whole))!.state).toBe('deleted')
+    expect((await objectOf(whole))!.state).toBe('deleting')
     w.clock.now += 30 * 24 * HOUR
     expect(registry.get(CHAT_MOVES_SWEEP_JOB)!.schedule).toEqual({ everySeconds: 3600 })
     await sweepChatMoves(deps)
@@ -596,8 +652,13 @@ describe('what a runner reads', () => {
       activity: { openConnections: async () => 0, runnerBusy: async () => false },
     })
     const platform = w.app({ config: { runners: config.runners }, deps: { runners, flags, objectStore: w.deps.objectStore } })
+    const [installation, repository, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at) values (${installation}, ${A}, 'github', '25374', 'cli5', 'organization', 'selected', ${at}, ${at})`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${A}, ${installation}, 'github', '26374', 'cli5/shop', 'main', true, 'http://127.0.0.1:4110/cli5/shop', 'http://127.0.0.1:4110/cli5/shop.git', ${at})`
     const aRunner = async () => {
-      const created = await platform.call(P.owner, 'POST', `/api/v1/orgs/${A}/workspaces`, { name: `cli5-runner-${++n}`, repositoryIds: [] })
+      const created = await platform.call(P.owner, 'POST', `/api/v1/orgs/${A}/workspaces`, { name: `cli5-runner-${++n}`, repositoryIds: [repository] })
       expect(created.status).toBe(201)
       const id = created.body.workspace.id as string
       for (let i = 0; i < 10 && provider.activeRunnerOf(id)?.phase !== 'running'; i++) {

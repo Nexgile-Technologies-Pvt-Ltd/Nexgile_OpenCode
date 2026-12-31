@@ -137,6 +137,11 @@ export class PackReader {
 
   size(name: string): number { return this.entry(name).size }
 
+  /** Reads the entry to its end. Throws when a byte is not what it was. */
+  async check(name: string): Promise<void> {
+    for await (const _ of this.stream(name));
+  }
+
   /** The entry as a stream, which fails at its end when a byte is not what it was. */
   stream(name: string): Readable {
     const { at, size, sha256 } = this.entry(name)
