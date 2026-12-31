@@ -292,6 +292,41 @@ describe('files', () => {
     expect(await words(marked)).toBe('H\none two\u000Bthree\nx\ny\n*no* a_b_c code gone\n')
     expect((await call(mia, 'GET', `${FILES}?q=${encodeURIComponent("fullText contains 'three'")}&fields=files(name)`)).body.files).toEqual([{ name: 'Up' }])
   })
+
+  it('go out as OpenDocument, Rich Text and EPUB, with what stands in them', async () => {
+    await make('# Äpfel & <Birnen> 🍏\n\nOne **bold** and *thin* [link](https://acme.test/a?b=1&c=2)\\\\{x}\n\n1. first\n   - below\n2. second\n\n| A | B |\n| --- | --- |\n| 1 | 2 |')
+    const open = unzipSync((await exported('application/vnd.oasis.opendocument.text')).bytes)
+    // What reads such a file wants to find its kind as the first one, not packed
+    expect([Object.keys(open)[0], strFromU8(open.mimetype!)]).toEqual(['mimetype', 'application/vnd.oasis.opendocument.text'])
+    const content = strFromU8(open['content.xml']!)
+    expect(content).toContain('<text:h text:outline-level="1">Äpfel &#38; &#60;Birnen&#62; 🍏</text:h>')
+    expect(content).toContain('<text:span text:style-name="B">bold</text:span>')
+    expect(content).toContain('xlink:href="https://acme.test/a?b=1&#38;c=2"')
+    expect(content.match(/<text:list /g)).toHaveLength(4)
+    expect(content.match(/<table:table-cell/g)).toHaveLength(4)
+    const rich = (await exported('application/rtf')).text
+    expect(rich).toStartWith('{\\rtf1\\ansi')
+    // Every sign beyond ASCII by its number, and the three signs of the format itself after a backslash
+    expect(rich).toContain('\\u196?pfel & <Birnen> \\u-10180?\\u-8369?')
+    expect(rich).toContain('{\\b bold}')
+    expect(rich).toContain('\\{x\\}')
+    expect((rich.match(/(?<!\\)\{/g) ?? []).length).toBe((rich.match(/(?<!\\)\}/g) ?? []).length)
+    const book = unzipSync((await exported('application/epub+zip')).bytes)
+    expect([Object.keys(book)[0], strFromU8(book.mimetype!)]).toEqual(['mimetype', 'application/epub+zip'])
+    expect(strFromU8(book['text.xhtml']!)).toContain('<h1><span>Äpfel &#38; &#60;Birnen&#62; 🍏</span></h1>')
+    expect(strFromU8(book['book.opf']!)).toContain('Made')
+  })
+
+  it('of Markdown with boxes become a list of boxes, and a list of points beside it stays one', async () => {
+    await make('- [ ] open\n- [x] done\n  - [ ] below\n\n- point')
+    const { body, lists } = await get()
+    const kinds = body.content.filter((c: any) => c.paragraph?.bullet).map((c: any) => { const { listId, nestingLevel = 0 } = c.paragraph.bullet; return [c.paragraph.elements[0].textRun.content, lists[listId].listProperties.nestingLevels[nestingLevel].glyphType ?? lists[listId].listProperties.nestingLevels[nestingLevel].glyphSymbol] })
+    expect(kinds.map(([text]: string[]) => text)).toEqual(['open\n', 'done\n', 'below\n', 'point\n'])
+    // Google gives a box as a sign of which it says nothing, and never whether it is ticked
+    expect(kinds.slice(0, 3).map(([, sign]: string[]) => sign)).toEqual(['GLYPH_TYPE_UNSPECIFIED', 'GLYPH_TYPE_UNSPECIFIED', 'GLYPH_TYPE_UNSPECIFIED'])
+    expect(kinds[3][1]).toBe('●')
+    expect(JSON.stringify(body)).not.toMatch(/\[x\]|ticked|checked/)
+  })
 })
 
 it('a document of a million signs is filled in time, and one more is refused', async () => {

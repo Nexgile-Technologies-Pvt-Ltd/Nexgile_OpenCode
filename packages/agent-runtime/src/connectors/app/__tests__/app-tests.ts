@@ -225,7 +225,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     return { ...example, request: size.in === 'body' ? { ...request, body: withPage(request.body, { [size.as]: entries }) } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
   }
   /** The same for a request of a function, which names its address itself. */
-  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
+  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, Object.keys(addresses).find((at) => seen.path.startsWith(`${baseOf(addresses[at]!, seen.path)}/`)) ?? 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)

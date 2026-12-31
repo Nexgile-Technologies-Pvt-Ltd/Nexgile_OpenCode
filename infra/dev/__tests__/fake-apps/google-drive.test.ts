@@ -645,3 +645,32 @@ describe('what is wrong in a call', () => {
     ])).toEqual([])
   })
 })
+
+describe('the revisions of a file', () => {
+  const versions = (id: string, access = mia, more = '') => get(`files/${id}/revisions?fields=nextPageToken,revisions(id,mimeType,modifiedTime,lastModifyingUser(emailAddress,me))${more}`, access)
+
+  it('say who has changed what is in it, the oldest first', async () => {
+    const id = await file({ name: 'Plan', type: 'document', text: 'One' })
+    await order('share_file', { file: id, with: 'olivia', role: 'writer' })
+    ahead = 60_000
+    await order('type_in_document', { document: id, text: ' two', at: 'end', by: 'olivia' })
+    const { revisions } = (await versions(id)).body
+    expect(revisions.map((one: any) => [one.lastModifyingUser.emailAddress.split('@')[0], one.lastModifyingUser.me, one.mimeType])).toEqual([['member', true, 'application/vnd.google-apps.document'], ['owner', false, 'application/vnd.google-apps.document']])
+    expect(Date.parse(revisions[1].modifiedTime) - Date.parse(revisions[0].modifiedTime)).toBeGreaterThanOrEqual(60_000)
+    // Another name is no other content
+    await change(id, { name: 'Plan 2' })
+    expect((await versions(id)).body.revisions).toHaveLength(2)
+    const first = (await versions(id, mia, '&pageSize=1')).body
+    expect([first.revisions.length, (await versions(id, mia, `&pageSize=1&pageToken=${first.nextPageToken}`)).body.revisions[0].id]).toEqual([1, revisions[1].id])
+  })
+
+  it('are only for those who may write, and no folder has any', async () => {
+    const id = await file({ name: 'Plan', type: 'document', text: 'One' })
+    await order('share_file', { file: id, with: 'olivia', role: 'commenter' })
+    const olivia = await asPerson('olivia', 'drive')
+    expect(await refusal(versions(id, olivia))).toEqual([403, 'insufficientFilePermissions'])
+    expect(await refusal(versions(id, await asPerson('eddie', 'drive')))).toEqual([404, 'notFound'])
+    const folder = (await make({ name: 'Folder', mimeType: FOLDER })).body.id
+    expect((await versions(folder)).status).toBe(403)
+  })
+})

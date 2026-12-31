@@ -16,7 +16,8 @@ import { changedBy, changeStyle, controlIn, createBatch, fieldsIn, findIn, index
 import type { Drive, Editor } from './drive.ts'
 import { DOCUMENT, type Item } from './drive-store.ts'
 import { cleaned, lookOf, OBJECT, PAGE_BREAK, Prose, ProseError, type Block, type Look, type Moved, type Paragraph, type Run } from './prose.ts'
-import { BULLETS, htmlOf, linked, markdownOf, pdfOf, plainOf, readMarkdown, readPlain, readWord, wordOf, type List, type Sheaf } from './prose-files.ts'
+import { BULLETS, htmlOf, linked, markdownOf, pdfOf, plainOf, readMarkdown, readPlain, readWord, wordOf, type List, type Sheaf, type Written } from './prose-files.ts'
+import { bookOf, openDocumentOf, richTextOf } from './prose-other-files.ts'
 import { scopesOf } from './scopes.ts'
 
 const DOCS = `${GOOGLE_DOCS}/docs/api`
@@ -116,26 +117,18 @@ export const DOC_EDITOR: Editor<Paper> = {
     const sheaf = type === WORD ? readWord(bytes, idOf) : type === 'text/markdown' ? readMarkdown(new TextDecoder().decode(bytes), idOf) : readPlain(new TextDecoder().decode(bytes))
     return sheaf && paperOf(sheaf)
   },
-  exports: { [WORD]: 'docx', 'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md', 'text/html': 'html' },
+  exports: { [WORD]: 'docx', 'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md', 'text/html': 'html', 'application/vnd.oasis.opendocument.text': 'odt', 'application/rtf': 'rtf', 'application/epub+zip': 'epub' },
   write(whole, type, _now, name) {
     // What was only suggested is not in a file. All tabs one after the other
     const paper = settled(copyPaper(whole), false)
     const written = paper.tabs.map(tab => ({ body: tab.body, lists: tab.lists, header: [...tab.headers.values()][0] ?? null, footer: [...tab.footers.values()][0] ?? null }))
-    const [first, ...others] = written as [(typeof written)[0], ...typeof written]
-    if (type === WORD) {
-      const body = first.body.copy()
-      const lists = new Map(first.lists)
-      for (const other of others) {
-        for (const [id, list] of other.lists) lists.set(id, list)
-        body.append(other.body)
-      }
-      return wordOf({ ...first, body, lists })
-    }
-    if (type === 'application/pdf') return pdfOf({ ...first, body: others.reduce((all, other) => (all.append(other.body), all), first.body.copy()), lists: new Map(written.flatMap(one => [...one.lists])) }, name)
     // Google begins a text with a byte order mark and ends its lines as Windows does
     if (type === 'text/plain') return Buffer.from(`\uFEFF${written.map(plainOf).join('\r\n')}`)
     if (type === 'text/markdown') return Buffer.from(written.map(markdownOf).join('\n'))
-    return Buffer.from(htmlOf({ ...first, body: others.reduce((all, other) => (all.append(other.body), all), first.body.copy()), lists: new Map(written.flatMap(one => [...one.lists])) }, name))
+    const [first, ...others] = written as [(typeof written)[0], ...typeof written]
+    const all = { ...first, body: others.reduce((body, other) => (body.append(other.body), body), first.body.copy()), lists: new Map(written.flatMap(one => [...one.lists])) }
+    const make = { [WORD]: wordOf, 'application/pdf': pdfOf, 'application/vnd.oasis.opendocument.text': openDocumentOf, 'application/rtf': richTextOf, 'application/epub+zip': bookOf, 'text/html': (what: Written, title: string) => Buffer.from(htmlOf(what, title)) }[type]!
+    return make(all, name)
   },
   text: textOf,
   // Nobody asks here for a copy with its comments and suggestions: `copyComments`, `includeSuggestions`

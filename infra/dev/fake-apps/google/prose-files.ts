@@ -58,7 +58,7 @@ export function readMarkdown(text: string, idOf: (n: number) => string): Sheaf {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const parts: Part[] = []
   const lists = new Map<string, List>()
-  let list: { id: string; ordered: boolean } | null = null
+  let list: { id: string; preset: string } | null = null
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     const heading = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line)
@@ -69,8 +69,10 @@ export function readMarkdown(text: string, idOf: (n: number) => string): Sheaf {
     }
     if (item && !heading) {
       const ordered = item[2] !== undefined
-      if (!list || (item[1] === '' && list.ordered !== ordered)) lists.set((list = { id: idOf(lists.size), ordered }).id, { ordered, preset: ordered ? NUMBERS : BULLETS })
-      parts.push({ kind: 'paragraph', runs: inline(item[3]!), paragraph: { style: NORMAL.style, bullet: { list: list.id, level: Math.min(8, Math.floor(item[1]!.replaceAll('\t', '    ').length / 2)) } } })
+      const box = ordered ? null : /^\[[ xX]\]\s+/.exec(item[3]!)
+      const preset = ordered ? NUMBERS : box ? 'BULLET_CHECKBOX' : BULLETS
+      if (!list || (item[1] === '' && list.preset !== preset)) lists.set((list = { id: idOf(lists.size), preset }).id, { ordered, preset })
+      parts.push({ kind: 'paragraph', runs: inline(item[3]!.slice(box?.[0].length ?? 0)), paragraph: { style: NORMAL.style, bullet: { list: list.id, level: Math.min(8, Math.floor(item[1]!.replaceAll('\t', '    ').length / 2)) } } })
       continue
     }
     list = null

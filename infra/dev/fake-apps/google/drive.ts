@@ -71,6 +71,7 @@ const KNOWN: Record<string, string> = {
   '/files/generateIds': 'kind,space,ids',
   '/files/{file}': FILE,
   '/files/{file}/copy': FILE,
+  '/files/{file}/revisions': `kind,nextPageToken,revisions(kind,id,mimeType,modifiedTime,keepForever,published,lastModifyingUser(${USER}),originalFilename,md5Checksum,size)`,
   '/files/{file}/permissions': `kind,nextPageToken,permissions(${PERMISSION})`,
   '/files/{file}/permissions/{permission}': PERMISSION,
   '/drives': `kind,nextPageToken,drives(${DRIVE})`,
@@ -731,6 +732,14 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
     { on: 'POST /drive/v3/files/{file}/watch', scopes: EVERY, query: [...ALL, 'acknowledgeAbuse'], body: CHANNEL_BODY, run: c => {
       const item = find(c, c.at.file!)
       return ok(channels.open(c, `file/${item.id}`, `https://${API_HOST}/drive/v3/files/${item.id}?alt=json`, { usual: 3_600_000, longest: DAY }))
+    } },
+    // the oldest first, and only for those who may write
+    { on: 'GET /drive/v3/files/{file}/revisions', scopes: EVERY, query: ['pageSize', 'pageToken'], run: c => {
+      const item = find(c, c.at.file!, 'reader', { anyDrive: true })
+      if (item.mime === FOLDER) throw refused('revisionsNotSupported', 'The file does not support revisions.')
+      if (rank(roleOf(c, item)) < rank('writer')) throw refused('insufficientFilePermissions', `The user does not have sufficient permissions for file ${item.id}.`)
+      const page = base.page(c, item.versions, { usual: 200, most: 1000, name: 'pageSize' })
+      return ok({ kind: 'drive#revisionList', ...page.next, revisions: page.items.map(({ id, at, by }) => ({ kind: 'drive#revision', id: String(id), mimeType: item.mime, modifiedTime: iso(at), ...(by ? { lastModifyingUser: userOf(c, by) } : {}) })) })
     } },
     { on: 'GET /drive/v3/files/{file}/permissions', scopes: EVERY, query: [...ALL, 'pageSize', 'pageToken', 'useDomainAdminAccess'], run: c => {
       const item = find(c, c.at.file!)
