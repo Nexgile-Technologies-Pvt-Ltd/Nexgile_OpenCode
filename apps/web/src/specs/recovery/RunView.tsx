@@ -385,6 +385,14 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     was.current = state
   }, [state, onChanged])
 
+  // Pause and Continue take turns in one place: whoever pressed one with a key stands on the other
+  const turned = useRef(false)
+  useEffect(() => {
+    if (!turned.current || busy) return
+    turned.current = false
+    if (isFocusLost() || document.activeElement === heading.current) document.querySelector<HTMLElement>('[data-recovery-press="pause"], [data-recovery-press="continue"]')?.focus({ preventScroll: true })
+  }, [busy, state])
+
   // A button of an area can be gone with what it did: then the caret goes on from the area, or from the list without it
   const pressed = useRef<string | null>(null)
   useEffect(() => {
@@ -426,7 +434,10 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     setOpen(null)
     show(now)
   }
-  const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => void send(async () => show(await client.call(route, { params })))
+  const press = (route: 'specs.recovery.pause' | 'specs.recovery.continue') => {
+    turned.current = true
+    void send(async () => show(await client.call(route, { params })))
+  }
   const isCheck = isCheckRun(run)
   const { rules, pages } = run
   const changesModel = run.model !== undefined && may('model') && mayChooseModel(words)

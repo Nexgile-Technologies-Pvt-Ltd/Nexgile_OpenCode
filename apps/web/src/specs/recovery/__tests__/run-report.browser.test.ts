@@ -503,6 +503,17 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await sheet(page, PAID).locator('form, input, textarea, select').count()).toBe(0)
   }), 60_000)
 
+  test('the address of a run that was deleted says so and leads to the others: there is nothing to try again', () => fixture.open(async (page) => {
+    for (const as of ['', '&as=part']) {
+      await page.goto(new URL(`?gone${as}`, page.url()).href)
+      await page.locator('[data-run-report-none]').waitFor()
+      expect(await text(page, '[data-run-report-none] p')).toBe('This run is not there any more.')
+      // somebody who sees a part of the project has no list of the runs
+      expect(await page.locator('[data-run-report-none] a').evaluateAll((all) => all.map((one) => (one as HTMLAnchorElement).getAttribute('href')))).toEqual(as ? [] : ['/o/acme-dev/specs/SHOP/recovery'])
+      expect(await page.locator('button').count()).toBe(0)
+    }
+  }), 60_000)
+
   test('whoever reads a part of the project is told so, and no link leads to what is not theirs', () => open('?as=part', async (page) => {
     await title(page, /^The shop is written down\. \d+ things? (is|are) open\.$/)
     expect(await text(page, '[data-report-head]')).toBe('1 feature page. Every page is taken over.')

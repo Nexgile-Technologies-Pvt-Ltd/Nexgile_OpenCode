@@ -33769,6 +33769,7 @@
   "specs.recovery.report.file.summary": "In short",
   "specs.recovery.report.forNow": "Written for now:",
   "specs.recovery.report.foundIn": "Found in {{part}}",
+  "specs.recovery.report.gone": "This run is not there any more.",
   "specs.recovery.report.gone_one": "{{formatted}} page was taken over and deleted since. It is in no number here.",
   "specs.recovery.report.gone_other": "{{formatted}} pages were taken over and deleted since. They are in no number here.",
   "specs.recovery.report.group.allDone": "Every one of them is decided, or somebody was asked.",

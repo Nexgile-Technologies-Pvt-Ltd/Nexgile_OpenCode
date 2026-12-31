@@ -112,6 +112,8 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
 
   // while the run works its own page has the lines that wait for people (WritingBoard)
   if (report?.state === 'running' || (!report && problem?.key === `${K}.refused.notReady`)) return <NoReport place={place} runId={runId} isPart={isPart} />
+  // an old address, or the run was deleted: nothing to try again, but the others are a press away
+  if (!report && problem?.key === 'specs.recovery.errors.gone') return <NoReport place={place} runId={null} isGone isPart={isPart} />
   if (!report) {
     return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
   }
@@ -178,11 +180,11 @@ function OrderState({ report, store }: { report: RecoveryReport; store: RunRepor
   )
 }
 
-function NoReport({ place, runId, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isPart: boolean }) {
+function NoReport({ place, runId, isGone = false, isPart }: { place: { orgSlug: string; projectKey: string }; runId: string | null; isGone?: boolean; isPart: boolean }) {
   const { t } = useTranslation()
   return (
     <ProjectEmpty icon={FileText} data-run-report-none="">
-      <p className="max-w-xl text-label-sm text-muted-foreground">{t(runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
+      <p className="max-w-xl text-label-sm text-muted-foreground">{t(isGone ? `${K}.gone` : runId ? `${K}.refused.notReady` : `${K}.none`)}</p>
       {!isPart && <ShellLink href={recoveryPath(place.orgSlug, place.projectKey, runId ?? undefined)} className={`${SPECS_LINK} text-label-sm text-accent`}>{t(runId ? `${K}.toRun` : `${K}.toRuns`)}</ShellLink>}
     </ProjectEmpty>
   )
