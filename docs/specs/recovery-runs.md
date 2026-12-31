@@ -733,6 +733,7 @@ the feature pages of the runs before, as these are **today** with everything tha
   source; new words are a new question. It stands in the report of the run that found it, and in that of the run that wrote the page.
 - What such a page lacks and what the code does otherwise is not said there: only what a new text says. The program refuses every other flag on these pages.
 - A file that not everybody of the project may open is not compared with them: nothing of it may stand on a page that everybody reads.
+- A run that had no page to write says so in its report ("every feature has a page already") and in its email ("No page was written"), above what needs a person.
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may

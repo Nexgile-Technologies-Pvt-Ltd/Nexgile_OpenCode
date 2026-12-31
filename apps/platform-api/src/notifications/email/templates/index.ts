@@ -1248,9 +1248,10 @@ function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended
     subject,
     heading: subject,
     paragraphs: [
-      { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
+      pages === 0 ? { key: `${key}.${costUsd === null ? 'noPage' : 'noPageFor'}`, params: took } : { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
       { key: `${key}.${things > 0 ? 'decide' : 'agrees'}${report.newProduct ? 'New' : ''}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
-      { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
+      // of a run that only compared what is new with the pages of earlier runs there is nothing to accept (#2420)
+      ...(pages === 0 && data.state === 'done' && data.failed === 0 ? [] : [{ key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` }]),
     ],
     action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
     reason: reason(ctx),
