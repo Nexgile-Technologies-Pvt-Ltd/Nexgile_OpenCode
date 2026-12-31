@@ -34,6 +34,7 @@ export type ShellRouteName =
   | 'orgNew'
   | 'oauthDone'
   | 'invite'
+  | 'preview'
   | 'guestInvite'
   | 'guestHome'
   | 'guestDocument'
@@ -215,6 +216,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'hostedRuntimes', pattern: '/hosted-runtimes', page: HostedRuntimesPage, signIn: true, area: 'studio' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
+  // SHW-1: the way to an app that runs in somebody's workspace; signed out it offers the sign-in itself
+  { name: 'preview', pattern: '/previews/:name', page: lazy(() => import('../previews/PreviewPage')), signIn: false, area: 'workspace' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },

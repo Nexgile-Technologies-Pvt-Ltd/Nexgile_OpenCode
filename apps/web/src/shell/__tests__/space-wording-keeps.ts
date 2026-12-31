@@ -760,6 +760,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.firstRun.join.colleagues_one': 'team',
   'web.firstRun.join.colleagues_other': 'team',
   'web.home.setup.signIn.off': 'team',
+  // An app that a colleague shares (SHW-1): a personal space has nobody to share it with
+  'web.preview.ask.text': 'team',
+  'web.preview.ask.textNobody': 'team',
+  'web.preview.first.title': 'team',
+  'web.preview.first.titleNobody': 'team',
   'web.home.setup.signIn.on': 'team',
   'web.notifications.email.feedback.live.from': 'team',
   'web.notifications.email.setup.handover_ending.body_unopened': 'team',

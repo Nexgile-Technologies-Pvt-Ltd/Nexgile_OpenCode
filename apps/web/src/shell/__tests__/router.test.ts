@@ -33,6 +33,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/invite', 'invite', {}],
   ['/guest-invite', 'guestInvite', {}],
   ['/setup-step', 'setupStep', {}],
+  ['/previews/brave-otter-41', 'preview', { name: 'brave-otter-41' }],
   ['/shared/acme', 'guestHome', { orgSlug: 'acme' }],
   ['/shared/acme/00000000-0000-4000-8000-000000000001', 'guestDocument', { orgSlug: 'acme', documentId: '00000000-0000-4000-8000-000000000001' }],
   ['/shared/acme/changes/00000000-0000-4000-8000-000000000001', 'guestChangeRequest', { orgSlug: 'acme', requestId: '00000000-0000-4000-8000-000000000001' }],
