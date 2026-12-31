@@ -216,9 +216,10 @@ export async function finishMove(deps: MovesDeps, at: MoveAddress, by: Mover): P
       },
     )
   } catch (error) {
-    if (!(error instanceof MultipartIncompleteError)) throw error
-    // The same was asked twice at once, and the other one was faster
+    // The same was asked twice at once, and the other one was faster: with its row when both joined the parts, or before that
     const after = await deps.db.withOrg(at.orgId, (tx) => ownMove(tx, at, by.userId), { userId: by.userId, name: 'chat_moves.finish_again' })
+    if (after.state === 'taking' || after.state === 'taken') return after
+    if (!(error instanceof MultipartIncompleteError)) throw error
     if (after.state !== 'uploading') return after
     if (error.reason !== 'upload_gone') throw conflict('parts_missing', 'Send every part first.', {})
     throw GONE()

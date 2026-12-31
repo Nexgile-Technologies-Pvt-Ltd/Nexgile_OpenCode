@@ -398,9 +398,9 @@ export class ChatsToCloud {
       other: { side: 'cloud', chatId: there.chatId, name: workspace, organization: organisation, address: url, workspaceId, orgSlug },
     })
     this.o.log.info(`[chat-move] ${move.id} is there: ${move.bytes} bytes`)
+    await this.removeFiles(move)
     // In memory until the next one, so that a window that was closed hears of it too
     Object.assign(move, { step: 'done', url, problem: null } satisfies Partial<Kept>)
-    await this.removeFiles(move)
     this.o.changed(this.say())
   }
 

@@ -404,6 +404,37 @@ describe('the way there', () => {
     expect((await audits(id)).map((x) => x.action)).toEqual(['chat_move.begun', 'chat_move.taken'])
   })
 
+  test('finished twice, and both joined the parts before one of them was written down: both hear the same, and the file is there', async () => {
+    const ws = await workspace()
+    const bytes = file(700)
+    const id = Bun.randomUUIDv7()
+    await begin(P.editor, ws, id, bytes.length)
+    await part(P.editor, ws, id, 1, bytes)
+    const store = w.deps.objectStore
+    const join = store.completeMultipart
+    let bothJoined = () => {}
+    const joined = new Promise<void>((resolve) => { bothJoined = resolve })
+    let first: ReturnType<typeof join> | undefined
+    let calls = 0
+    store.completeMultipart = async (...args) => {
+      const answer = await (first ??= join.apply(store, args))
+      if (++calls === 2) bothJoined()
+      await joined
+      return answer
+    }
+    try {
+      const done = await Promise.all([finish(P.editor, ws, id), finish(P.editor, ws, id)])
+      expect(done.map((a) => [a.status, a.body.move?.state])).toEqual([[200, 'taking'], [200, 'taking']])
+    } finally {
+      store.completeMultipart = join
+    }
+    expect(await queued(id)).toHaveLength(1)
+    const { object_id } = (await row(id))!
+    expect(new Uint8Array(await new Response(await app.deps.objects.read(A, object_id)).arrayBuffer())).toEqual(new Uint8Array(bytes))
+    await work(id)
+    expect(moveOf(await get(P.editor, ws, id)).state).toBe('taken')
+  })
+
   test('what was sent is gone from the storage: start again', async () => {
     const ws = await workspace()
     const id = Bun.randomUUIDv7()
