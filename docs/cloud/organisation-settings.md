@@ -36,6 +36,7 @@ A group without a page that your role can see is not shown.
 | Environments | add, change, build, stop, delete; the steps, the files and the log | as owner | read only: state, age, duration, size | read only |
 | Machines | pair a machine of your own, pause, rename, remove it, and say who may have workspaces there ([own-machines.md](own-machines.md)) | as owner | not shown | not shown |
 | Git | install, remove, refresh | as owner | read only | read only |
+| Automatic review | opened from Git: the settings and limits of each repository, the numbers, the rules, reviews to make up ([automatic-review.md](automatic-review.md)) | as owner | the numbers of repositories that they may open; adds lines to the rules | read only: the same numbers |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
 | Automations | pause and resume every automation | as owner | read only | read only |
 | New parts of Studio | turn on what is open, turn it off, ask for the rest | as owner | read only | read only |

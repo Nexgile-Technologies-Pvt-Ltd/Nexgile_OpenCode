@@ -738,6 +738,38 @@ describe('the branches of a tree (WHL-1)', () => {
       expect((await areas(ids)).map((a) => [a.tries, a.lastError])).toEqual(Array.from({ length: 12 }, (_, i) => [i < 6 ? 0 : 1, null]))
     })
 
+    test('silent while a feature is written, while its design is, and while the features are compared: it is asked again and again, and nothing of it counts as a try', async () => {
+      const silent = new Map<string, number>()
+      const kindOf = (t: AgentTurn) => (t.place === 'designs' || t.place === 'merge' ? t.place : 'feature')
+      const silentFor = (minutes: number, kind: string) => void silent.set(kind, w.clock.now + minutes * MINUTE)
+      const talks = (then: Script): Script => (t) => (w.clock.now < (silent.get(kindOf(t)) ?? 0) ? NO_ANSWER : then(t))
+      const ids = await worded(FOUR.slice(0, 1))
+      ok(await approve(ids))
+      script = talks(writes)
+      silentFor(20, 'feature')
+      silentFor(50, 'designs')
+      for (const [minutes, kind, rows] of [[17, 'feature', 1], [30, 'designs', 2]] as const) {
+        await pass(ids, minutes)
+        // more often than a row may be tried
+        expect(turns.filter((t) => kindOf(t) === kind).length).toBeGreaterThan(3)
+        const list = await areas(ids)
+        expect([list.length, list.at(-1)!.tries, list.at(-1)!.lastError, list.at(-1)!.state]).toEqual([rows, 0, 'model_away', 'waiting'])
+      }
+      await pass(ids, 60, isOver(ids))
+      expect(await run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
+
+      const areasAlone = await started([{ place: 'src/one/' }, { place: 'src/two/' }])
+      await w.t.admin`update recovery_runs set model_word = 'recommended' where id = ${areasAlone.runId}`
+      script = talks(usual)
+      silentFor(40, 'merge')
+      await pass(areasAlone, 90, isOver(areasAlone))
+      expect((await run(areasAlone)).state).toBe('done')
+      const compared = (await jobs(areasAlone)).filter((j) => j.kind === 'merge')
+      expect(compared.length).toBeGreaterThan(3)
+      expect([compared.at(-1)!.state, compared.at(-2)!.error]).toEqual(['done', 'model_away'])
+      expect(problems).toEqual([])
+    })
+
     test('with a weaker one allowed at the start it begins after five minutes of silence, and the strong one takes over again', async () => {
       const ids = await worded(FOUR)
       ok(await approve(ids, { mayBeWeaker: true }))
@@ -786,9 +818,23 @@ describe('the branches of a tree (WHL-1)', () => {
         expect(asked()).toEqual(['CAT default'])
         const shown = await run(ids)
         expect([shown.model, shown.allowed.includes('model')]).toEqual([undefined, false])
-        expect((await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })).status).toBe(403)
+        const closed = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([closed.status, JSON.stringify(closed.body)]).toEqual([403, expect.stringContaining('feature_disabled')])
       } finally {
         await change(true)
+      }
+      // the words alone can be switched off too
+      const words = async (on: boolean) => {
+        await changeFlag(w.t.db, 'specs.model_words', () => ({ enabled: on }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'TIM-3 test' })
+        await w.deps.flags.refresh()
+      }
+      await words(false)
+      try {
+        expect((await run(ids)).model).toBeUndefined()
+        const alone = await setModel(ids, { word: 'quick', was: { word: 'strong', mayBeWeaker: false } })
+        expect([alone.status, JSON.stringify(alone.body)]).toEqual([403, expect.stringContaining('specs.model_words')])
+      } finally {
+        await words(true)
       }
     })
 
@@ -796,7 +842,8 @@ describe('the branches of a tree (WHL-1)', () => {
       await offerModels(w.t.admin, A, connection.slug, [SONNET], null)
       const ids = await worded(FOUR.slice(0, 2))
       const { factors } = await treeOf(ids)
-      expect(factors).toEqual({ recommended: { usd: 1, minutes: 1 }, strong: { usd: 1, minutes: 1 }, quick: { usd: 1, minutes: 1 } })
+      expect([factors.strong.usd, factors.strong.minutes, factors.strong.branchUsd > 0, factors.strong.pageUsd > 0]).toEqual([1, 1, true, true])
+      expect([factors.recommended, factors.quick]).toEqual([factors.strong, factors.strong])
       ok(await approve(ids, { model: 'quick' }))
       await pass(ids, 60, isOver(ids))
       expect(asked()).toEqual([`CAT ${SONNET}`, `ORD ${SONNET}`])

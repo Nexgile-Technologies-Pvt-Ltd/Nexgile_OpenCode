@@ -170,7 +170,7 @@ const ownerOf = ({ content: { owner } }: MapEntry): string | undefined => (typeo
 const isDraft = (entry: MapEntry) => entry.state === 'draft' || entry.state === 'tested'
 
 /** The entry's file: with its approval, as an outdated entry, or as a draft that may still miss something. */
-async function fileWith({ tx, project, key, row }: Situation, entry: MapEntry): Promise<StudioFileInput> {
+async function fileWith({ tx, project, key, row }: Pick<Situation, 'tx' | 'project' | 'key' | 'row'>, entry: MapEntry): Promise<StudioFileInput> {
   const path = fileOf(key.kind, key.id)
   const before = row.inPackage ? (await readFiles(tx, project.id, project.version, [path]))[0]?.content : undefined
   const value = { ...entry.content, state: entry.state, ...(entry.approved && !isDraft(entry) && { approved: entry.approved }) }
@@ -194,6 +194,30 @@ async function rewrite(at: Situation, entry: MapEntry, message: string, put: str
     row: { ...next, ...(entry.state === 'approved' && { saysApproved: true as const }) },
     version: await save(at, { files: [await fileWith(at, entry)] }, message, 'person', wrote.filter((id) => id !== UNKNOWN)),
   }
+}
+
+/** What a person wrote for several entries at once: one version of the project for those in the package, and a decision and an audit row for each of them. */
+export async function rewriteAll(
+  env: StudioEnv, tx: OrgTx, actor: MapActor, project: ProjectRow, changed: ReadonlyArray<{ row: MapRow; entry: MapEntry }>, at: Date, messageFor: (titled: string, more: number) => string,
+): Promise<{ rows: NewRow[]; version: number | null }> {
+  const inPackage = changed.filter(({ row }) => row.inPackage)
+  const of = ({ row }: (typeof changed)[number]) => ({ tx, project, key: { kind: row.entry.kind, id: row.entry.content.id }, row })
+  const files: StudioFileInput[] = []
+  for (const one of inPackage) files.push(await fileWith(of(one), one.entry))
+  const version = files.length > 0 ? await save({ env, tx, actor, project }, { files }, messageFor(titled(inPackage[0]!.entry), files.length - 1), 'person') : null
+  const rows: NewRow[] = []
+  const decisions: NewDecision[] = []
+  for (const one of changed) {
+    const { row, entry } = one
+    const { saysApproved: _says, writers: _writers, ...rest } = row
+    rows.push({ ...rest, entry, restart: true, ...(row.inPackage ? entry.state === 'approved' && { saysApproved: true as const } : { writers: [...(await writersOf(tx, project.id, of(one).key, row)), actor.userId] }) })
+    const key = { kind: entry.kind, id: entry.content.id }
+    const digestAfter = await digestOf(entry)
+    decisions.push({ key, decision: 'change', digest: row.digest, digestAfter, revision: row.revision, personId: actor.userId, at, note: '', version: row.inPackage ? version : null })
+    await record(env, tx, actor, 'studio.entry.changed', project.id, { entry: `${key.kind}/${key.id}`, digest: row.digest, digestAfter, version: row.inPackage ? version : null })
+  }
+  await insertDecisions(tx, project.id, decisions)
+  return { rows, version }
 }
 
 /** What an approval of this person makes of the entry: its file, or no file yet while somebody else has to approve it too. */

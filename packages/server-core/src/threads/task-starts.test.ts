@@ -114,7 +114,7 @@ function app(settings: Partial<ThreadsSettings> = {}, over: { hold?: () => boole
     startKeptIn: ({ workspaceId: ws, projectId, threadId, start }) => service.startKeptIn(ws, projectId, threadId, start),
     tellThreadRun: ({ workspaceId: ws, ...asked }) => service.taskRunEvents?.tell(ws, asked),
   })
-  const starts = (...list: unknown[]): Promise<TaskStartResult[]> => manager.startTasks(workspaceId, list)
+  const starts = (...list: unknown[]): Promise<TaskStartResult[]> => manager.startTasks(workspaceId, list).then(({ results }) => results)
   /** The thread's turn ended with a report: it is idle. */
   const finish = (threadId: string) => updateThreads(root, project.slug, list => {
     const th = list.find(t => t.id === threadId)!
@@ -308,15 +308,15 @@ describe('a task whose runs are chats', () => {
       },
     })
     const start = startOf()
-    expect((await manager.startTasks(workspaceId, [start]))[0]).toMatchObject({ state: 'refused', code: 'failed', message: 'killed' })
+    expect((await manager.startTasks(workspaceId, [start])).results[0]).toMatchObject({ state: 'refused', code: 'failed', message: 'killed' })
     kill = false
-    expect((await manager.startTasks(workspaceId, [start]))[0]).toEqual({ id: start.id, state: 'started', sessionId: 'chat-1', repeated: true })
-    expect((await manager.startTasks(workspaceId, [start]))[0]).toEqual({ id: start.id, state: 'started', sessionId: 'chat-1', repeated: true })
+    expect((await manager.startTasks(workspaceId, [start])).results[0]).toEqual({ id: start.id, state: 'started', sessionId: 'chat-1', repeated: true })
+    expect((await manager.startTasks(workspaceId, [start])).results[0]).toEqual({ id: start.id, state: 'started', sessionId: 'chat-1', repeated: true })
     expect(created).toHaveLength(1)
     expect(created[0]).toMatchObject({ name: 'Look into errors', permissionMode: 'safe', triggeredBy: { startId: start.id, automationId: 'task1' } })
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('approves nothing')
-    expect((await manager.startTasks(workspaceId, [startOf()]))[0]).toEqual({ id: expect.any(String), state: 'started', sessionId: 'chat-2' })
+    expect((await manager.startTasks(workspaceId, [startOf()])).results[0]).toEqual({ id: expect.any(String), state: 'started', sessionId: 'chat-2' })
   })
 })
 

@@ -81,17 +81,21 @@ export interface FakeGithubHelpers {
    * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
    * the open pull requests from one branch.
    */
-  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string }; user: { login: string } }>>
+  /** `GET /repos/:owner/:repo/commits?sha=<branch>`: the commits of a branch, newest first. */
+  commits(repo: string, branch: string): Promise<Array<{ sha: string; commit: { message: string; author: { name: string; email: string }; committer: { name: string; email: string } } }>>
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
   reviewComments(repo: string, number: number): Promise<Array<{ id: number; path: string; line: number | null; body: string; in_reply_to_id?: number }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
-  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; draft?: boolean; labels?: string[] }): Promise<number>
+  openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null> }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
   changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
+  /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
+  renameRepository(repo: string, fullName: string): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
   /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
@@ -313,6 +317,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async openPullRequestsFrom(repo, branch) {
       return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
     },
+    async commits(repo, branch) {
+      return get(repo, `/commits?per_page=100&sha=${encodeURIComponent(branch)}`)
+    },
     async pullRequestFiles(repo, number) {
       return get(repo, `/pulls/${number}/files?per_page=100`)
     },
@@ -330,6 +337,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async setCollaboratorRole(repo, login, role) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/collaborators`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, role }) })
       await json(r, `POST /_dev/repos/${repo}/collaborators`)
+    },
+    async renameRepository(repo, fullName) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
     },
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })

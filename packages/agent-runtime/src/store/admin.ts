@@ -376,6 +376,7 @@ export interface FoundKey {
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
+  createdAt: Date
   lastUsedAt: Date | null
 }
 
@@ -383,7 +384,7 @@ export interface FoundKey {
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
     await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
@@ -404,8 +405,11 @@ export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: D
   return rows.map(({ id }) => id)
 }
 
-export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
-  await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
+/** `before`: the use that was known. False: another call has written its own since then. */
+export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date, before?: Date | null): Promise<boolean> {
+  const part = partOf(tx)
+  const rows = await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId} ${before === undefined ? part`` : part`and last_used_at is not distinct from ${before}::timestamptz`} returning id`
+  return rows.length > 0
 }
 
 /** Stops the whole Runtime: every area sees it. */
@@ -908,6 +912,22 @@ export async function putInstallation(tx: AdminTx, { life, known, beat, beatAt, 
 /** The mark of this life is in the object store. From now on it is missed when it is gone. */
 export async function noteMarked(tx: AdminTx, { life, waits }: Pick<InstallationRow, 'life' | 'waits'>): Promise<void> {
   await sqlOf(tx)`update installation set is_marked = true where life = ${life} and waits = ${waits} and not is_marked`
+}
+
+/** The moment to which the database came back, while an area waits since then. Where one goes back further than the others, that one. Null: none waits. */
+export async function waitsSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id in (select id from recoveries where opened_at is null)`
+  return row?.at ?? null
+}
+/** The moment to which this restore took the database, for all its areas. */
+export async function wentBackTo(tx: AdminTx, recoveryId: string): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select min(back_to) as at from recoveries where id = ${recoveryId}`
+  return row?.at ?? null
+}
+/** Since when no area waits after a restore. Null: one does, or there was none. */
+export async function allOpenSince(tx: AdminTx): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select case when bool_and(opened_at is not null) then max(opened_at) end as at from recoveries`
+  return row?.at ?? null
 }
 
 const RESTORED_AGAIN = 'server:restored-again'

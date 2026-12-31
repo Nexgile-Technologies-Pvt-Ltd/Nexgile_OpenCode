@@ -133,7 +133,7 @@ const otherWords = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): P
     return hits.length
   })
   function change({ tab, part, block }: Pick<Hit, 'tab' | 'part' | 'block'>, paragraph: Paragraph, row: Row | null, from: number, to: number, words: string): void {
-    compared.add(paragraph, tab)
+    compared.add(paragraph, tab, block.kind === 'table' && row ? { table: block, row } : null)
     const turn = replaceIn(draft, { tab, part }, paragraph, from, to, typed(words))
     if (!touched.some((one) => one.paragraph === paragraph)) touched.push({ holder: row ?? block, paragraph })
     if (turn) turns.set(paragraph, [...(turns.get(paragraph) ?? []), turn])

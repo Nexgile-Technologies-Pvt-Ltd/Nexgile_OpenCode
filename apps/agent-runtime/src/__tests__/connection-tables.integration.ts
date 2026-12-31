@@ -1,6 +1,7 @@
 /** What the page "Questions in plain language" of a connection asks the Runtime (KNW-6), over HTTP, with a real PostgreSQL behind the connection. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
+import { ROUTES } from '../routes/index.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { figuresClock, figuresIn, FiguresWorld } from './figures-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -65,6 +66,11 @@ describe('what the releases say', () => {
 })
 
 describe('who may', () => {
+  test('without the part `questions` nothing of it is there', () => {
+    // `features.integration.ts` asks each route of a part with the part turned off
+    expect(ROUTES.filter(({ path }) => path.includes('/connections/:connection/questions')).map(({ feature }) => feature)).toEqual(Array(4).fill('questions'))
+  })
+
   test('everybody who sees connections reads it, and nobody else', async () => {
     for (const [who, status] of [[ada, 200], [bob, 200], [olga, 200], [theo, 200], [lena, 403], [gina, 404]] as const) {
       for (const path of [ONE, `${ONE}/table?place=trade.orders`]) expect({ path, status: (await ask(who, 'GET', path)).status }).toEqual({ path, status })

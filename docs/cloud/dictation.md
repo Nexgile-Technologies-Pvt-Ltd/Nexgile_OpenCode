@@ -4,6 +4,29 @@ Say what you want instead of typing it, in your own language, wherever you write
 `cloud.dictation_languages` ([kill-switches.md](../runbooks/kill-switches.md#clouddictation_languages)). While it is off, the
 microphone of the chat works as before, in English.
 
+## How to use it
+
+- Press the microphone in the message box of a chat, or the one at a long field: a comment, a document in Specs, a description. Or
+  press **Ctrl+Shift+Space** (**⌘⇧Space** on a Mac) while you write, and again to stop.
+- The words appear while you speak; faint ones may still change. A pause does not end it. After five minutes without a word it ends by itself.
+- **Enter** or **Stop** ends it, **Send** sends what you said, **Esc** drops what is not written yet. What is written stays.
+- The language is found by itself. Choose yours at the left of the bar when it is not.
+- In a workspace, names of files, functions and packages of the project are written as they are in the code, and stand out in bold until you stop.
+- When the speech service does not answer, go on talking: what you said is kept, and **Try again** writes it. Or turn it into text on this computer.
+
+### On this computer
+
+Where no connection listens, or your organisation wants it so, a model in the browser turns speech into text. It is fetched once, after you chose
+it:
+
+| Model | Size | Good for |
+|---|---|---|
+| Small | 80 MB | English, German, French, Spanish and other languages with Latin letters, on any computer |
+| Middle | 252 MB (413 MB for a graphics card) | the same with fewer mistakes, and Hindi, Japanese and other scripts |
+| Large | 566 MB | the fewest mistakes; needs a graphics card |
+
+It stays in this browser until you remove it under **Settings, AI, Dictation**.
+
 ## For an Owner or Admin: where speech is turned into text
 
 **Settings, AI, Dictation** has three choices:
@@ -23,6 +46,12 @@ microphone of the chat works as before, in English.
 
 What speech costs is in **Settings, Usage** as transcription, for the person who spoke, and counts in the [budgets](budgets.md). In the browser it
 costs nothing. Who may only read (a Viewer) sends nothing to a connection and has the browser.
+
+## In the desktop app
+
+The same, in every chat and long field, at the AI connections of the workspace that the window shows or with a model on the computer. It is off until
+`NEXGILE_FEATURE_DICTATION_LANGUAGES=1` stands in the app's environment; without it, the microphone of before stays. There the model comes straight
+from its publisher (`huggingface.co`), and what the organisation chose counts in its workspaces in the cloud.
 
 ## What is kept
 

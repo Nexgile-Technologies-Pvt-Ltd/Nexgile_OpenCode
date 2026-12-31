@@ -1,7 +1,9 @@
 /** What goes to a database of documents and what comes from it, without a server. `mongodb.container.ts` asks a real one the same. */
 import { describe, expect, test } from 'bun:test'
+import { NotAllowed } from '@nexgile/agent-ontology/questions'
 import { BSON, Decimal128, Double, Int32, Long, ObjectId, UUID } from 'mongodb'
 import { randomFrom } from '../../../testing/random.ts'
+import { askMongo } from '../documents/ask.ts'
 import { docFrom } from '../documents/bson.ts'
 import { fieldsIn, unnamedIn } from '../documents/fields.ts'
 import { type Filter, filterOf, onlyCompares } from '../documents/filter.ts'
@@ -23,6 +25,19 @@ const codeOf = (work: () => unknown): string => {
     return error.code
   }
 }
+
+describe('a question that is about to leave', () => {
+  test('is looked at once more, whoever has made its steps, before the database hears of it', async () => {
+    const asked: string[] = []
+    const db = new Proxy({}, { get: (_, name) => { asked.push(String(name)); throw new Error('The database was asked') } }) as never
+    for (const stages of [[{ $out: 'stolen' }], [{ $merge: { into: 'orders' } }], [{ $match: { $where: 'sleep(1)' } }], [{ $lookup: { from: 'payroll', localField: 'a', foreignField: 'b', as: 'c' } }], [{ $project: { a: { $function: { body: 'x', args: [], lang: 'js' } } } }]]) {
+      const question = { collection: 'orders', stages, first: null, others: ['people'], names: ['a'] }
+      const outcome = await askMongo(db, { question, limit: 10, timeoutMs: 1_000, mostBytes: 1_000 }, new AbortController().signal).catch((error: unknown) => error)
+      expect(outcome).toBeInstanceOf(NotAllowed)
+    }
+    expect(asked).toEqual([])
+  })
+})
 
 describe('a filter of MongoDB', () => {
   test('a value stands for everything that its writing can mean, because each document has sorts of its own', () => {

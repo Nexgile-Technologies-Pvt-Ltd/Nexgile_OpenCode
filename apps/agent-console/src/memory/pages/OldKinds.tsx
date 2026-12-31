@@ -13,6 +13,7 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { clockIn } from '../../ui/time.ts'
 import { goesOnFor, isUnderWay, looked, money, MOST_USD, type Old, type Work } from '../old-kinds.ts'
 import { CARD, SOON_MS } from './AroundMemory.tsx'
 import { NotDone } from './entry.tsx'
@@ -121,7 +122,7 @@ function Amount({ label, hint, value, wrong, onWrite }: { label: string; hint: s
       <label htmlFor={id} className="mb-1 block font-medium">
         {label}
       </label>
-      <p id={`${id}-hint`} className="mb-1 text-secondary">
+      <p id={`${id}-hint`} className="mb-2 text-secondary">
         {hint}
       </p>
       <input id={id} inputMode="decimal" autoComplete="off" maxLength={10} value={value} aria-invalid={wrong !== null} aria-describedby={`${id}-hint${wrong ? ` ${id}-wrong` : ''}`} onChange={({ target }) => onWrite(target.value)} className={`${FIELD} max-w-40`} />
@@ -152,6 +153,7 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
   const [isWrong, setWrong] = useState(false)
   const text = (value: number): string => value.toLocaleString(language)
   const offered = goesOnFor(old, job)
+  const isAtWork = job.state === 'open' && job.restsUntil === null && !old.isStopped
   const written = more ?? (language === 'de' ? offered.replace('.', ',') : offered)
   const isStill = (now: Old): boolean => now.job?.number === job.number && isUnderWay(now.job)
   const end = (): void => void act.run(() => client('memory.give_old_kinds', { params: { area }, body: { does: 'stop' } }), { isDone: (now) => !isStill(now), said: t('oldKinds.ended'), onDone: toHeading })
@@ -171,8 +173,13 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
         <div className="h-full rounded-full bg-accent-solid" style={{ width: `${Math.min(100, (100 * looked(job)) / Math.max(job.entries, 1))}%` }} />
       </div>
       <p className="text-secondary">
-        {t('oldKinds.numbers', { words: text(job.byWords), model: text(job.byModel), without: text(job.without) })} {t(job.state === 'open' ? 'oldKinds.spending' : 'oldKinds.spent', { usd: dollarsIn(language, job.usd), most: dollarsIn(language, job.mostUsd) })}
+        {t('oldKinds.numbers', { words: text(job.byWords), model: text(job.byModel), without: text(job.without) })} {t(isAtWork ? 'oldKinds.spending' : 'oldKinds.spent', { usd: dollarsIn(language, job.usd), most: dollarsIn(language, job.mostUsd) })}
       </p>
+      {job.state === 'open' && old.isStopped ? (
+        <p className="font-medium">{t('oldKinds.stopped')}</p>
+      ) : (
+        job.restsUntil && <p className="font-medium">{t('oldKinds.rests', { time: clockIn(language, Date.parse(job.restsUntil), old.timeZone) })}</p>
+      )}
       {job.why && <p className="font-medium">{t(WHY[job.why])}</p>}
       {mayGive && isOfMoney && (
         <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />

@@ -57,6 +57,7 @@ import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
+import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
@@ -116,6 +117,7 @@ import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
+import { SPECS_SEVERAL_ANSWERS_ROUTES } from './schemas/specs-several-answers.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
 import { SPECS_MAP_FEATURE_ROUTES } from './schemas/specs-map-features.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
@@ -192,6 +194,7 @@ import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywhere.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
+import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -259,6 +262,7 @@ export const ROUTES = {
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
+  ...DATA_CONNECTION_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
@@ -336,6 +340,7 @@ export const ROUTES = {
   ...SPECS_PAGE_DEPTH_ROUTES,
   ...SPECS_MAP_FEATURE_ROUTES,
   ...SPECS_DEPTH_ROUTES,
+  ...SPECS_SEVERAL_ANSWERS_ROUTES,
   ...SPECS_SCOPE_ROUTES,
   ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,
@@ -445,6 +450,7 @@ export const ROUTES = {
   ...SPECS_THEME_ANSWER_ROUTES,
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
+  ...CODE_SEARCH_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,

@@ -387,6 +387,8 @@ mail:
 network:
   # Calls to this machine never go to a proxy, whatever the shell says
   noProxy: [127.0.0.1, localhost]
+  # A program that somebody writes on this machine can be called back: it is at https://localhost:<port>
+  insideHosts: [localhost]
 ${wayToMadeUp(ports, features)}${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }

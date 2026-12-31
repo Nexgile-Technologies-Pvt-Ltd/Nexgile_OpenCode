@@ -286,6 +286,13 @@ export interface GitAccountEvent {
   message: Message
 }
 
+/** A sign-in at a source that the chat waits for (CTL-7): added, then replaced once it is there or not needed */
+export interface SourceSignInEvent {
+  type: 'source_sign_in'
+  sessionId: string
+  message: Message
+}
+
 /** What a skill's or command's `!` commands did (SKL-07): the chat's "Ran N commands for X" row */
 export interface SkillCommandsRanEvent {
   type: 'skill_commands_ran'
@@ -673,6 +680,7 @@ export type AgentEvent =
   | HookConfirmEvent
   | SkillProposalEvent
   | GitAccountEvent
+  | SourceSignInEvent
   | SkillCommandsRanEvent
   | StatusEvent
   | InfoEvent

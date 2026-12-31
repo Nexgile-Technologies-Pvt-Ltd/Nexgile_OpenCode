@@ -16,6 +16,7 @@
  */
 import { Suspense, useLayoutEffect, type ReactNode } from 'react'
 import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
+import { DictationFields } from '../dictation/DictationFields'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
 import { NotificationsRuntime } from '../notifications/shell-parts'
@@ -88,6 +89,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   const workspace = inWorkspace ? route : retained ? matchShellRoute(retained, routes) : null
   const membership = session?.memberships.find(item => item.slug === workspace?.params.orgSlug)
   const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
+  const here = session?.memberships.find(item => item.slug === route.params.orgSlug)
   useLayoutEffect(() => {
     if (entryPath) return trackWorkspaceEntry(entryPath)
   }, [entryPath])
@@ -107,6 +109,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
       <ReauthNotice />
       <NewerApp />
       <KeptTyping />
+      {here && !here.suspended && <DictationFields orgId={here.orgId} inWorkspace={inWorkspace} />}
       <LeaveQuestion />
       <RestrictedAskHost />
       <RouteAnnouncer />

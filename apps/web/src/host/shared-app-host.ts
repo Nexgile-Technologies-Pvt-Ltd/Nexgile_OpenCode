@@ -45,10 +45,13 @@ export interface SharedAppHostExtras {
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
   /** What starts a scheduled task from outside (AUT-1, `cloud/tasks/host-task-starts.tsx`). */
   taskStarts?: AppHost['taskStarts']
+  dictation?: AppHost['dictation']
   /** MCH-1: the machines of its threads */
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
+  sourceSignIns?: AppHost['sourceSignIns']
 }
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
@@ -70,8 +73,10 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

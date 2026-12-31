@@ -29,6 +29,7 @@ import { buildTestApp, type TestApp } from './test-app.ts'
 import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerDepthCheckResolver } from '../../src/specs/depth/check-routes.ts'
+import { registerSeveralAnswersResolver } from '../../src/specs/several-answers/routes.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
@@ -56,7 +57,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
 /** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
-const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' ? { ...flag, defaultOn: true } : flag))
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number
@@ -152,6 +153,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
   registerDepthCheckResolver(workspaces.grants)
+  registerSeveralAnswersResolver(workspaces.grants)
   // SPC-10: the spec_work_item resolver
   registerWorkItemResolver(workspaces.grants)
   // SPC-06: the spec_document_version resolver

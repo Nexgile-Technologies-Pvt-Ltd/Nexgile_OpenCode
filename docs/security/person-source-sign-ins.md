@@ -34,7 +34,8 @@ When one of them does not hold, nothing is sent, and an answer that is under way
   (`packages/platform-client/src/source-address.ts`).
 - Over HTTPS only, and never into a private network: the name is looked up once, and the connection goes to the address that was checked
   (`apps/platform-api/src/http/safe-fetch.ts`).
-- A redirect is not followed with the sign-in.
+- A redirect is not followed with the sign-in, with one exception: an MCP server that has its place at the same address with a slash at the end sends there with 307 or
+  308, and that is the same address.
 - What a workspace says of a source, such as its pages to sign in or the header for a key, is a proposal. The administrator sees the host where people will sign
   in before they choose. From then on what is kept with the choice holds, whatever is changed in the workspace. The pages of Google, Microsoft and Slack are
   written in the code, and their sign-ins go to hosts of theirs only.
@@ -63,6 +64,7 @@ comes back has to be the one who began, signed in to Nexgile in the same browser
 | Somebody who works in the workspace | Reads the token of a colleague on the disk, in a process or on the line | It is not there |
 | The same | Lets the runner make a call for a colleague who is not there | The colleague has to have worked in this workspace a moment ago. **What is left**: whoever controls the runner can, while a colleague works in the same workspace, make a call for them. A workspace is a place for people who trust each other with what the agent does; the service's own record, the time of the last use on the person's page and the log of the platform show such a call |
 | The same | Points a source at a server of their own, to collect tokens | The sign-in belongs to the address. Another address is another source, for which an administrator has not chosen anything |
+| The same | Asks through a connection that is open for a colleague: a list of prompts, a button on a page, the page of the server | Each connection is one person's. A button asks for whoever pressed it, over a connection of their own, and what a server says to one person is not shown on the page that everybody reads |
 | The owner of another workspace | Adds a source with the same address, so that a colleague's sign-in serves there | It serves the colleague's own messages there and nobody else's |
 | A server that is a source | Answers with the token in its text, or sends a redirect to another host | The word is replaced in the answer, and the redirect goes without it |
 | A server that is a source | Makes the platform call something in Nexgile's own network | Private addresses are refused, for the source, its pages to sign in and its redirects |

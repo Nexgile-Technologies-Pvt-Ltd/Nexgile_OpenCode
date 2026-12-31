@@ -46,6 +46,7 @@ import {
   type BuildStatus,
   type PullRequestText,
 } from './bitbucket-host-client.ts'
+import { bitbucketServerReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
 /** The largest file of which a diff is made, before or after. */
@@ -326,6 +327,61 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     return wholeSha(pr.head)
   }
 
+  // ── PRQ-4: a pull request to read (https://developer.atlassian.com/server/bitbucket/rest/v1002/api-group-pull-requests/) ──
+
+  async openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }> {
+    const list = await this.pages('pull_requests.list', `/pull-requests?state=OPEN&order=NEWEST&limit=${REQUESTS_PAGE}`, max, { scope: READ })
+    const items: OpenRequest[] = []
+    for (const found of list?.items ?? []) {
+      const pr = serverPullRequestOf(found)
+      if (pr) items.push(openRequestOf(pr, found, (await this.pageOf(pr.number)).url))
+    }
+    return { items, isMore: list?.more ?? false }
+  }
+
+  async requestToRead(number: number): Promise<RequestToRead | null> {
+    const found = await this.requestOf(number)
+    if (!found) return null
+    const pr = serverPullRequestOf(found)
+    if (!pr) throw new BitbucketHostRequestError('pull_requests.get', 200, 'Bitbucket gave the pull request no state or branch.', false)
+    const [builds, missing, { files }, { url }] = await Promise.all([
+      pr.head === null ? null : this.find('statuses.list', `//build-status/latest/commits/${enc(pr.head)}?limit=100`, { scope: READ }),
+      pr.state === 'open' ? this.approvalsMissing(number) : false,
+      this.listPullRequestFiles(number, COUNTED_FILES, false),
+      this.pageOf(number),
+    ])
+    const checks = bitbucketChecks(bitbucketBuildsOf(builds))
+    return {
+      ...openRequestOf(pr, found, url),
+      ...summaryOf(pr.state, pr.draft, checks, bitbucketReview(bitbucketVerdictsOf(found), missing)),
+      body: pr.description,
+      baseSha: wholeSha(text(obj(found.toRef).latestCommit)),
+      checks: checks.map(checkOf),
+      reviewers: bitbucketServerReviewersOf(found),
+      approvalsMissing: null,
+      additions: null,
+      deletions: null,
+      files: files.length,
+      commits: null,
+      mergedAt: pr.mergedAt?.toISOString() ?? null,
+    }
+  }
+
+  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+    const list = await this.pages('pull_requests.commits', `/pull-requests/${number}/commits?limit=500`, max, { scope: READ })
+    const commits = (list?.items ?? []).flatMap((c) => {
+      const id = text(c.id)
+      const by = obj(c.author)
+      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(by.displayName) ?? text(by.name), at: whenOf(c.authorTimestamp)?.toISOString() ?? null }] : []
+    })
+    return { commits: commits.reverse(), isMore: list?.more ?? false }
+  }
+
+  async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {
+    const { files, truncated } = await this.listPullRequestFiles(number, max)
+    return { files: files.map((f) => fileOf(f, false)), isMore: truncated }
+  }
+
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
     return pr && { state: pr.state, branch: pr.sourceBranch, headSha: await this.headOf(pr), mergeCommitSha: wholeSha(pr.mergeCommit), body: pr.description }
@@ -424,6 +480,18 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
       this.ok('comments.update', res)
       return 'updated'
     }
+  }
+}
+
+/** Files that are counted for the size of a pull request in a list. */
+const COUNTED_FILES = 2_000
+
+function openRequestOf(pr: BitbucketPullRequest, found: Record<string, unknown>, url: string): OpenRequest {
+  const user = obj(obj(found.author).user)
+  return {
+    number: pr.number, title: pr.title, state: pr.draft ? 'draft' : 'open', url, headRef: pr.sourceBranch, baseRef: pr.targetBranch, headSha: wholeSha(pr.head),
+    author: personOf(user.id, user.name, user.displayName), isByProgram: user.type === 'SERVICE',
+    openedAt: whenOf(found.createdDate)?.toISOString() ?? null, changedAt: whenOf(found.updatedDate)?.toISOString() ?? null,
   }
 }
 

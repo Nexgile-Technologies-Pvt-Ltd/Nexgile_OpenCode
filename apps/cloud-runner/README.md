@@ -1285,6 +1285,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
 | `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
+| `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
 | `outsideThreadsOff` | installed | Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
@@ -1338,6 +1339,22 @@ server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oau
 MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
 refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
 viewers refused) and a grant revoked at the server behind the runner's back.
+
+### Sources that each person signs in to themselves (CTL-7)
+
+An Owner or Admin can choose for a source that each person uses their own account there
+([personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md)). `src/person-sources/` is the runner's side:
+
+- `report.ts` tells the platform which sources there are: the name, the address and how one signs in, never a secret. The answer says for which addresses
+  somebody chose something. It is kept in `person-sources.json` of the config folder, so a runner that starts while the platform is away goes on with it.
+- `connection.ts` makes the calls: each goes to the platform, which adds the sign-in and calls the source. No sign-in is ever in the runner. A call that did not
+  reach the platform waits up to 45 seconds and goes out once. One whose answer got lost is not repeated when it may have done something; the agent hears that.
+- `index.ts` holds what chats wait for, in the same file. It looks every 5 seconds, after ten minutes every 15 seconds and after an hour every minute, and tells
+  a chat until the chat's next turn has begun. After seven days it stops looking.
+- Where each has their own, the sign-in of the workspace is ended at the source and deleted, and `oauth:start` and `sources:saveCredentials` refuse a new one.
+
+The engine asks for whom a call is at each call (`packages/shared/src/sources/own-sign-ins.ts`), and shows the card in the chat
+(`packages/server-core/src/sessions/session-manager/own-sign-ins.ts`).
 
 ## AI providers (RUN-11)
 
@@ -2340,7 +2357,9 @@ load, `code` of a failure; `step: list` for a start whose list failed), never a 
 WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
 `refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
 `callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
-`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins").
+`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins"). CTL-7 adds `person_sources.rules` (`result`, and how many
+`sources` have a choice), `person_sources.for_all` (the sign-in of the workspace was taken out, or why not) and `person_sources.file` (warn: the file could not be
+read or written), never a name, an address or a person.
 
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with

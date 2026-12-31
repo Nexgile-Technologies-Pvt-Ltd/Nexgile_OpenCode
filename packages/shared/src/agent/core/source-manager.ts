@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { LoadedSource } from '../../sources/types.ts';
 import type { McpListCount } from '../../mcp/mcp-pool.ts';
 import { sourceNeedsAuthentication } from '../../sources/credential-manager.ts';
+import { ownSignInRuleOf } from '../../sources/own-sign-ins.ts';
 import type { SourceManagerConfig } from './types.ts';
 import {
   describeMcpEnvIssues,
@@ -217,7 +218,8 @@ export class SourceManager {
       (s) => this.intendedSlugs.has(s.config.slug)
     );
     const sourcesNeedingAttention = activeSources.filter(
-      (s) => s.config.connectionStatus === 'needs_auth' || s.config.connectionStatus === 'failed'
+      // What a source needs that people sign in to themselves is said with the turn (CTL-7)
+      (s) => (s.config.connectionStatus === 'needs_auth' || s.config.connectionStatus === 'failed') && !ownSignInRuleOf(s)
     );
 
     // Check if this is the first message (no sources known yet)

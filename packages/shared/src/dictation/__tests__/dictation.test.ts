@@ -118,6 +118,14 @@ describe('models', () => {
   })
 })
 
+test('where names stand in a text: only what is written exactly as in the project', () => {
+  const names = dictationNames(['total.ts', 'applyVoucher', '@acme/ui', 'src'])
+  const marked = (text: string) => names.marks(text).map(({ at, end }) => text.slice(at, end))
+  expect(marked('Ändere applyVoucher in total.ts. Dann applyvoucher, total und @acme/ui!')).toEqual(['applyVoucher', 'total.ts', '@acme/ui'])
+  expect(marked('')).toEqual([])
+  expect(dictationNames([]).marks('total.ts')).toEqual([])
+})
+
 test('where the organisation lets it be turned into words', () => {
   expect([mayDictateAt({ kind: 'any' }, 'a'), mayDictateAt({ kind: 'connection', connection: 'a' }, 'a'), mayDictateAt({ kind: 'connection', connection: 'a' }, 'b'), mayDictateAt({ kind: 'browser' }, 'a')]).toEqual([true, true, false, false])
 })

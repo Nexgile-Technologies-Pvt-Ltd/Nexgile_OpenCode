@@ -58,7 +58,7 @@ export function ReasonsTable({ rows, caption, orgSlug, projectKey, openId, onOpe
               <input type="checkbox" checked={all === 'checked'} ref={(box) => { if (box) box.indeterminate = all === 'mixed' }} onChange={tickAll} aria-label={t('specs.ruleReasons.chosen.all')} data-reasons-tick-all="" />
             </th>
           )}
-          <th scope="col">{t('specs.ruleReasons.column.rule')}</th>
+          <th scope="col" className="reasons-rule">{t('specs.ruleReasons.column.rule')}</th>
           <th scope="col" className="reasons-why">{t('specs.ruleReasons.column.reason')}</th>
           <th scope="col">{t('specs.ruleReasons.column.fits')}</th>
           <th scope="col">{t('specs.ruleReasons.column.since')}</th>

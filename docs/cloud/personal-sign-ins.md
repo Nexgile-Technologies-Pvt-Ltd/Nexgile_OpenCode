@@ -24,8 +24,8 @@ An Owner or Admin of the organisation opens the page of the source in a workspac
   starts](start-a-task.md), a run in the cloud. When it is on, such work uses the sign-in of the person who owns it: who started the run, or else the owner
   of the workspace. When it is off, it has the sign-in for all where there is one, to read, and otherwise none.
 - **What can have it**: remote MCP servers that people sign in to, APIs with a sign-in page or with a key, and sources of Google, Microsoft and Slack.
-- **What cannot**: a source without a sign-in, a program or a folder in the workspace, an MCP server with a key in its address, and a source at an address
-  that only the company's own network reaches. These keep the one sign-in of the workspace.
+- **What cannot**: a source without a sign-in, a program or a folder in the workspace, an MCP server of the older kind (SSE), a source with a key or a variable
+  (`${NAME}`) in its address, and a source at an address that only the company's own network reaches. These keep the one sign-in of the workspace.
 
 Going back to **One for all** ends everybody's own sign-in there. The workspace has to be signed in again.
 
@@ -39,7 +39,11 @@ You do it once. Every workspace of the organisation that has the source uses it 
 service offers that, there too.
 
 When you ask an agent for something and have not signed in yet, a card in the chat says **Sign in to … to go on**. The thread waits until you did, and then goes
-on by itself. You can press **Go on without** instead: then the agent works without the source. Others in the chat see for whom it waits.
+on by itself, for you. You can press **Go on without** instead: then the agent works without the source. Others in the chat see for whom it waits.
+
+- It waits for seven days. After that, press **Sign in** on the card again, or write a message.
+- A workspace that went to sleep goes on when somebody opens it again. A thread of a paused project goes on after **Resume**.
+- A button on a page that the agent made uses the account of whoever pressed it.
 
 ## Whose sign-in is used
 

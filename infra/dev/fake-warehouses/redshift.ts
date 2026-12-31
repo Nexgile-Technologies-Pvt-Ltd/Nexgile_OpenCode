@@ -131,7 +131,7 @@ const typeOf: VendorSql['typeOf'] = (name, args) => {
 
 /** Only the machine that plans has them, and it cannot join them with rows of a user. */
 const LEADER_VIEWS = new Set(['pg_namespace', 'pg_class', 'pg_attribute', 'pg_attrdef', 'pg_constraint', 'pg_description', 'pg_user', 'pg_get_late_binding_view_cols'])
-const LEADER_FUNCTIONS = new Set(['current_schema', 'has_table_privilege', 'has_schema_privilege', 'has_database_privilege', 'substr', 'format_type', 'pg_get_constraintdef', 'pg_get_userbyid', 'obj_description', 'array_to_string', 'version'])
+const LEADER_FUNCTIONS = new Set(['current_schema', 'has_table_privilege', 'has_schema_privilege', 'has_database_privilege', 'substr', 'format_type', 'pg_get_constraintdef', 'pg_get_viewdef', 'pg_get_userbyid', 'obj_description', 'array_to_string', 'version'])
 const SYSTEM_VIEWS = new Set(['svv_relation_privileges', 'svv_schema_privileges', 'svv_database_privileges', 'svv_system_privileges', 'svv_user_grants', 'sys_query_history', 'sys_query_detail'])
 
 const SEES = "(select rolsuper from pg_roles where rolname = session_user)"
@@ -194,6 +194,8 @@ const CATALOGUE = `
       if upper(privilege) not in ('CREATE', 'TEMP', 'TEMPORARY', 'USAGE') then raise exception using errcode = '22023', message = 'unrecognized privilege type: "' || privilege || '"'; end if;
       return upper(privilege) like 'TEMP%' or ${SEES} or exists (select from wh.granted g where g.scope = 'DATABASE' and g.privilege in (upper($2), 'ALL') and (g.grantee in (wh.plain(session_user), 'public')
         or exists (select from pg_catalog.pg_roles r join wh.grantees k on k.name = g.grantee and k.kind = 'group' where r.rolname like 'fake\\_%' and wh.plain(r.rolname) = g.grantee and pg_has_role(session_user, r.oid, 'member')))); end $$;
+  -- the statement behind "as", also of a view that is bound late
+  create function wh_redshift.pg_get_viewdef(which oid) returns text stable language sql as $$ select regexp_replace(m.text, '^\\s*?create\\s+view\\s+.*?\\s+as\\s+', '', 'i') || ';' from wh.made m where m.rel = which $$;
   create function wh_redshift.pg_get_userbyid(who oid) returns text stable language sql as $$ select coalesce((select wh.plain(rolname) from pg_catalog.pg_roles where oid = who), 'unknown') $$;
   create function wh_redshift.current_schema() returns text stable language sql as $$ select s::text from unnest(pg_catalog.current_schemas(false)) with ordinality as p(s, n) where s not in ('wh_redshift', 'pg_catalog') order by n limit 1 $$;
   -- it makes no text of a yes or no

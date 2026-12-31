@@ -2981,6 +2981,54 @@
       },
       "private": "AAHNH5RYHjmchgkOLZCPSdE3oqmL9xPH+oUvlMo4PdJSyOjE9vzZ0K8L3iItUuT8f0luXA1bfsZn6rsJ0A1FXIAvK6VX",
       "digest": "4b7694049d7568b851e5f146d32e78c1ce8cdd823142f5a14b66efdf11ca14dd"
+    },
+    {
+      "number": 112,
+      "key": "example-112",
+      "at": "2026-12-04T10:01:52.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.page_read",
+      "v": 1,
+      "previousDigest": "4b7694049d7568b851e5f146d32e78c1ce8cdd823142f5a14b66efdf11ca14dd",
+      "details": {
+        "type": "file.page_read",
+        "v": 1,
+        "file": "file-1",
+        "page": 2,
+        "reader": "main",
+        "model": "eu-model example-vision-2",
+        "pieces": 7,
+        "unsure": 1,
+        "why": null,
+        "costUsd": "0.003"
+      },
+      "private": null,
+      "digest": "0ff661d82327cc378c766bf2941e13da1e361f49332ef89d9c475a1fa1536ecb"
+    },
+    {
+      "number": 113,
+      "key": "example-113",
+      "at": "2026-12-04T10:01:53.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.piece_corrected",
+      "v": 1,
+      "previousDigest": "0ff661d82327cc378c766bf2941e13da1e361f49332ef89d9c475a1fa1536ecb",
+      "details": {
+        "type": "file.piece_corrected",
+        "v": 1,
+        "file": "file-1",
+        "page": 2,
+        "piece": 3,
+        "kind": "handwriting"
+      },
+      "private": "AAERDSTUxGZV6Qm4JeydyWAoLGn+QuT6LBzdj/BC2Do4iphl6qHae+NRLnDgWZyYX8cfdChvIoD91U7ZjuX+dO8f42kPXOgc/RpwRjhAF8UwuwTsNmH+p+EjPJnG0QA3dW81il8EQuulRLp2AYX7BAmZc8XihbtBtoG+uOQU6ONDC5xogILk/a1vajuj",
+      "digest": "2d7ee1e57d9c3d787d2e2ea48a1e896266995cfcfd46f3ce47f10c4a9b626011"
     }
   ]
 }

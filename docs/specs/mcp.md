@@ -3099,8 +3099,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   and how to hand them in again. It is no refusal, and a requirement is named once. A rule of one line beside such requirements is named too. A
   page whose rules are one line each keeps its form, and nothing is said of it (`specs/agent-chat/page-depth.ts`).
 - **2026-12 (DPH-4, #2239):** `propose_document` takes `cases`: of each requirement in its text, by title, every case of the project with the number
-  of the criterion that answers it, `?` when a question asks it, or why it does not apply. The answer then names the cases that nothing answers,
-  and a requirement whose cases all have an answer is left alone, however short it is. Without `cases` it asks for them. A page is never refused over
+  of the criterion that answers it, `?` when a question asks it, or why it cannot happen. The answer then names the cases that nothing answers,
+  and a requirement whose cases all have an answer is left alone, however short it is. One with fewer than eight criteria and more than three reasons is
+  named once with the cases that it leaves out. Without `cases` it asks for them. A page is never refused over
   how the cases are written down, and nothing of it is kept (`specs/agent-chat/said-cases.ts`). Some descriptions are shorter; they say the same.
 - **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
   parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and

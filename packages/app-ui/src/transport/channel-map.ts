@@ -861,6 +861,13 @@ export const CHANNEL_MAP = {
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
+  // Docker and the system packages of a cloud workspace (MCH-5); the desktop answers none
+  'containers.state': invoke(RPC_CHANNELS.containers.STATE),
+  'containers.setOn': invoke(RPC_CHANNELS.containers.SET_ON),
+  'containers.reset': invoke(RPC_CHANNELS.containers.RESET),
+  'containers.addPackages': invoke(RPC_CHANNELS.containers.ADD_PACKAGES),
+  'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
+  'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
@@ -1087,6 +1094,10 @@ export const CHANNEL_MAP = {
   updateProjectSchedule: invoke(RPC_CHANNELS.automations.UPDATE_SCHEDULE),
   runScheduleNow: invoke(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
+  getTaskLimits: invoke(RPC_CHANNELS.automations.GET_LIMITS),
+  setTaskLimits: invoke(RPC_CHANNELS.automations.SET_LIMITS),
+  raiseTaskLimits: invoke(RPC_CHANNELS.automations.RAISE_LIMITS),
+  onTaskLimitsChanged: listener(RPC_CHANNELS.automations.LIMITS_CHANGED),
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
   listHooks: invoke(RPC_CHANNELS.hooks.LIST),

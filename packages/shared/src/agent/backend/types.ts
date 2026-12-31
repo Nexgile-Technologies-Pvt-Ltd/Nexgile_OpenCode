@@ -12,6 +12,7 @@
  * - AsyncGenerator for streaming: Consistent with existing CraftAgent API
  */
 
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { AgentEvent } from '@nexgile/core/types';
 import type { FileAttachment } from '../../utils/files.ts';
 import type { ThinkingLevel } from '../thinking-levels.ts';
@@ -399,6 +400,12 @@ export type SdkMcpServerConfig =
       headers?: Record<string, string>;
       /** Environment variable name containing bearer token (Codex-specific) */
       bearerTokenEnvVar?: string;
+      /** How its requests are sent, where the app does not call the server itself (CTL-7). */
+      fetch?: typeof fetch;
+      /** What a connection with `fetch` belongs to: with another key it is made anew. */
+      key?: string;
+      /** Asked before each call of a tool. A sentence for the agent refuses it. */
+      mayCall?: (tool: Tool) => string | null;
     }
   | {
       type: 'stdio';

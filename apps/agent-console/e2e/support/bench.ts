@@ -7,6 +7,9 @@ import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 
 type Roles = Record<string, string[]>
 
+/** The mode in which every new part is on: `NEXGILE_TEST_PARTS=all` (docs/agents/new-parts.md#tests-with-every-part-on). */
+export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
+
 export class Bench {
   constructor(
     /** Where people open the Runtime, `http://127.0.0.1:…/agents`. */
@@ -21,9 +24,9 @@ export class Bench {
     return response.json()
   }
 
-  /** From now on the area has only the parts that the settings of the bench write, also in the mode "all on": for a test that is about a part that is off. */
+  /** Until the test is over, these areas have only the parts that the settings of the bench write, also in the mode "all on": for a test that is about a part that is off. */
   async asWritten(...areas: string[]): Promise<void> {
-    for (const area of areas) await this.tell('asWritten', { area })
+    await this.tell('asWritten', { areas })
   }
 
   /** Signs a new person in, without the way over the sign-in service. */
@@ -82,7 +85,7 @@ export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegEx
       await use()
       await bench.tell('over', {})
     },
-    { auto: process.env.NEXGILE_TEST_PARTS === 'all' },
+    { auto: ALL_ON },
   ],
 })
 export const { expect } = test

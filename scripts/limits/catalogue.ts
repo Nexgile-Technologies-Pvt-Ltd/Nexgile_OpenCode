@@ -17,6 +17,8 @@ import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
   CODE_RULE_LIMITS,
+  DATA_DEFAULTS,
+  DATA_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -207,6 +209,7 @@ import {
   STUDIO_MAP_LIMITS,
   STUDIO_TEST_SETS_LIMITS,
   STUDIO_TESTS_LIMITS,
+  STUDIO_TOOL_TEXTS_LIMITS,
   STUDIO_TRY_FILE_LIMITS, STUDIO_TRY_PIN_LIMITS,
   STUDIO_TRY_LIMITS,
   STUDIO_PROJECT_LIMITS,
@@ -277,6 +280,8 @@ import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
+import { bytesInWords, PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
+import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
@@ -469,6 +474,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
   ['wiki.*', 'WIS-3'],
+  ['data.*', 'WIS-4'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
@@ -541,6 +547,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
   ['security.*', 'SCN-1'],
+  ['codeSearches.*', 'SCN-2'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeOwners.*', 'RPO-12'],
   ['specs.configTables.*', 'DBR-2'],
@@ -575,6 +582,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentModels.list', 'AGT-7'],
   ['specs.agentChats.removeQueued', 'AGT-9'],
   ['specs.agentChats.changeWaiting', 'TIM-4'],
+  ['specs.severalAnswers.*', 'NXT-2'],
   ['specs.checks.*', 'SPC-08'],
   ['specs.versions.*', 'SPC-06'],
   ['specs.exports.*', 'SPC-13'],
@@ -711,6 +719,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.answers.*', 'DAT-6'],
   ['studio.examples.*', 'DAT-6'],
   ['studio.tours.*', 'LIB-5'],
+  ['studio.toolTexts.*', 'TOL-3'],
   ['studio.map.*', 'ONT-6'],
   ['studio.pipeline.*', 'OPN-1'],
   ['studio.progress.*', 'STU-1'],
@@ -2328,6 +2337,34 @@ function wikiArea(): LimitArea {
   }
 }
 
+/** WIS-4's databases that a chat can ask (docs/cloud/data-connections.md). */
+function dataArea(): LimitArea {
+  const [d, usual] = [DATA_LIMITS, DATA_DEFAULTS]
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-4' })
+  const invalid = '400 `validation_failed`'
+  const size = (from: number, to: number) => `${bytesInWords(from)} to ${bytesInWords(to)}`
+  const notAsked = (reason: string) => `the question is not asked, and stands in the record with ${code(reason)}`
+  return {
+    title: 'Databases that a chat can ask',
+    intro: 'WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the limits of each connection between the smallest and the largest one here.',
+    limits: [
+      row('Connections', 'organisation', num(d.connections), '422 `limit_reached` (`details.limit`: `data_connections`)'),
+      row('What one question may read, by the estimate of the database', 'connection', `${bytesInWords(usual.bytes)}; ${size(d.bytesMin, d.bytesMax)} can be set`, notAsked('bytes')),
+      row('What one person may read', 'connection and person', `${bytesInWords(usual.personDayBytes)}; ${size(d.bytesMin, d.bytesMax)} can be set`, notAsked('day'), '1 day (UTC)'),
+      row('How long the database works on one question', 'connection', `${usual.seconds} s; ${d.secondsMin} to ${d.secondsMax} s can be set`, 'the database stops it, and the record says `time`'),
+      row('How long a question waits for a database that has to wake up, on top of that', 'question', duration(WAKE_MS / 1000), 'the same'),
+      row('Rows of an answer', 'connection', `${num(usual.rows)}; ${num(d.rowsMin)} to ${num(d.rowsMax)} can be set`, 'the first ones are given, and it is said that there are more'),
+      row('Questions at the same time', 'connection and person', num(PERSON_AT_ONCE), notAsked('too_many_at_once')),
+      row('Questions at the same time', 'connection and instance', num(AT_ONCE), 'the others wait up to 20 s'),
+      row('The length of a statement', 'question', `${num(d.statementChars)} characters`, invalid),
+      row('Tables and views that are read of a database', 'connection', num(d.tablesKept), 'the others cannot be asked, and the page says so'),
+      row('Rules for hidden columns', 'connection', num(d.hidden), invalid),
+      row('Schemas and single tables that may be seen', 'connection', `${num(d.schemas)} and ${num(d.tables)}`, invalid),
+      row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
+    ],
+  }
+}
+
 function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
@@ -2365,6 +2402,7 @@ function studioArea(): LimitArea {
       { what: 'Entries of a business map, without those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
       { what: 'One entry that comes into a business map with a file or from a program', key: 'entry', limit: `${m.entryBytes / 1024 / 1024} MB`, window: '—', over: 'left out and counted in the answer (`notReadable`); the others come in', owner: 'ONT-6' },
       { what: 'Drafts in one import, and the guesses, questions and warnings of one of them', key: 'request', limit: `${num(m.entries)} and ${num(m.points)}`, window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
+      { what: 'Tools of a service in one round of better texts, and texts that are taken over in one request', key: 'request', limit: `${num(STUDIO_TOOL_TEXTS_LIMITS.calls)} and ${num(STUDIO_TOOL_TEXTS_LIMITS.page)}`, window: '—', over: '400 `validation_failed`; every open proposal of a round goes in one request', owner: 'TOL-3' },
       { what: 'Entries that one click approves together', key: 'request', limit: num(m.together), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Decisions, problems and changed fields in the answer about one entry', key: 'answer', limit: `${num(m.history)}, ${num(m.problems)} and ${num(m.changes)}`, window: '—', over: 'the others are left out', owner: 'ONT-6' },
@@ -3125,6 +3163,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     notificationArea(config),
     specsArea(config),
     wikiArea(),
+    dataArea(),
     studioArea(),
   ]
 }

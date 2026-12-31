@@ -20,6 +20,7 @@ import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -386,14 +387,24 @@ test.describe('Settings, Previews', () => {
     await expect(page.getByText(p('empty'))).toBeVisible()
     expect(world.ended).toEqual([{ ids: [many(2)[1]!.id] }, { createdBy: many(1)[0]!.createdBy!.userId }, { all: true }])
 
-    world.all = many(1_000)
+    // Put in inside the page: `page.route` switches the browser's store of files off, so each visit would load the whole app anew.
+    // And the page itself notes when the rows are there: asked from outside, a poll adds up to a second.
+    await page.unrouteAll({ behavior: 'wait' })
+    await page.addInitScript(({ path, answer }) => {
+      const ask = window.fetch
+      window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (new URL(input instanceof Request ? input.url : String(input), location.href).pathname === path ? Response.json(answer) : ask(input, init))) as typeof fetch
+      const look = (): void => {
+        if (document.querySelectorAll('main tbody tr').length === answer.previews.length) (window as { __rowsAt?: number }).__rowsAt = performance.now()
+        else requestAnimationFrame(look)
+      }
+      look()
+    }, { path: `/api/v1/orgs/${org.id}/previews`, answer: { previews: many(ORG_PREVIEWS_PAGE), total: 1_000, nextCursor: many(ORG_PREVIEWS_PAGE).at(-1)!.id } })
     const { value: times } = await alone(async () => {
       const taken: number[] = []
       for (let i = 0; i < 20; i++) {
         await page.goto('about:blank')
-        await page.goto(settingsPage(org), { waitUntil: 'commit' })
-        await expect(rows(page)).toHaveCount(ORG_PREVIEWS_PAGE)
-        taken.push(await page.evaluate(() => performance.now()))
+        await gotoReady(page, settingsPage(org), () => expect(rows(page)).toHaveCount(ORG_PREVIEWS_PAGE))
+        taken.push(await page.evaluate(() => (window as { __rowsAt?: number }).__rowsAt!))
       }
       return taken
     })

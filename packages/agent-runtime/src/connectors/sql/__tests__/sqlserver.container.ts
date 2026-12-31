@@ -12,6 +12,7 @@ import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../ind
 import { comparedBy } from '../sqlserver.ts'
 import { askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
+import { contentsTests } from './contents-tests.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
@@ -43,6 +44,13 @@ askedReadTests('sqlserver', async () => {
     system: 'sqlserver', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`),
     rename: (table, name) => `exec sp_rename '${table}', '${name}'`, close: () => shop.close(),
   }
+})
+
+contentsTests('sqlserver', async () => {
+  const shop = await openSqlServerShop(server)
+  const q = (name: string) => `[${name}]`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  return { connect: { settings: shop.settings, password: shop.secret }, run: (statement) => shop.run(statement), t, q, grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), text: '^varchar\\(100\\)$', database: null, saysViews: false, close: () => shop.close() }
 })
 
 describe('the tests of every connector, with a proxy before the server', () => {

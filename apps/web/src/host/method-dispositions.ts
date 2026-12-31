@@ -62,6 +62,7 @@ type FunctionKeys<T> = { [K in keyof T]-?: Extract<T[K], AnyFn> extends never ? 
 export const API_NAMESPACES = [
   'browserPane',
   'screen',
+  'containers',
   'browserCookies',
   'chromeBrowser',
   'browserWorkflow',
@@ -201,6 +202,13 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'screen.input': RUNNER,
   'screen.onStateChanged': RUNNER,
   'screen.onFrame': RUNNER,
+  // Docker and the system packages (MCH-5), in the Environment of a project's settings
+  'containers.state': RUNNER,
+  'containers.setOn': RUNNER,
+  'containers.reset': RUNNER,
+  'containers.addPackages': RUNNER,
+  'containers.removePackages': RUNNER,
+  'containers.onStateChanged': RUNNER,
   // browser-settings (15)
   'browserSettings.get': RUNNER,
   'browserSettings.set': RUNNER,

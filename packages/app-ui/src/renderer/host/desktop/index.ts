@@ -9,6 +9,7 @@ import type { ElectronAPI } from '../../../shared/types'
 import type { AppHost } from '../types'
 import { createDesktopCapabilities, desktopFilesPlatform } from './capabilities'
 import { createDesktopCrashReporter } from './crash'
+import { createDesktopDictation } from './dictation'
 import { createDesktopLogger } from './logger'
 import { createDesktopMember } from './member'
 
@@ -21,6 +22,7 @@ export function createDesktopHost(): AppHost {
   const api = (window as unknown as { electronAPI?: ElectronAPI }).electronAPI
   if (!api) throw new Error('The desktop preload did not expose window.electronAPI')
   const person = createDesktopMember(api)
+  const dictation = createDesktopDictation(api)
   return {
     api,
     // HND-05: they follow the window's workspace (a cloud workspace offers what RUN-10's table puts on the runner)
@@ -28,6 +30,7 @@ export function createDesktopHost(): AppHost {
     logger: createDesktopLogger(),
     crash: createDesktopCrashReporter(),
     filesPlatform: desktopFilesPlatform(),
+    ...(dictation ? { dictation } : {}),
     // HND-05: who the person is in a cloud workspace, and their role there
     get workspaceAccess() { return person.workspaceAccess },
     get memberId() { return person.memberId },

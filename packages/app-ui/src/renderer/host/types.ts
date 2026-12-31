@@ -10,10 +10,12 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
+import type { HostDictation } from '../dictation/source'
 import type { ProviderHostKind } from '@config/provider-availability'
 
 export type HostKind = 'desktop' | 'web' | 'test'
@@ -206,6 +208,8 @@ export interface HostTaskRun {
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether it has an address; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number; hasAddress: boolean } | null
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
@@ -241,6 +245,18 @@ export interface HostPreviews {
   /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
   useIsOffered(): boolean
   Share: ComponentType<HostPreviewsProps>
+}
+
+/**
+ * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
+ * host draws it.
+ */
+export interface HostSourceSignIns {
+  /** In a chat that waits for the person: the button with which they sign in, its `children` beside it, and below them what became of it. */
+  SignIn: ComponentType<{ card: SourceSignInCard; onSignedIn(): void; children: ReactNode }>
+  /** On the page of a source: whose sign-in is used, the person's own, and for administrators all the others. Draws nothing where nobody has
+   *  one. `onChanged`: what the source has for this person is not what it was. */
+  OfSource: ComponentType<{ slug: string; name: string; onChanged(): void }>
 }
 
 export interface AppHost {
@@ -299,10 +315,14 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
+  dictation?: HostDictation
   /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
+  sourceSignIns?: HostSourceSignIns
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

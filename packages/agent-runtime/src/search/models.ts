@@ -61,7 +61,7 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
   const tools = { fetch: network.fetch, secrets, google, azure, now: () => machineNow(clock) }
 
   const modelOf = (connection: ConnectionSettings, uses: Uses): VectorModel | null => {
-    if (connection.kind === 'anthropic') return null
+    if (connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
     if (connection.kind === 'on-this-machine') {
       // each of them has processes with the whole model in their memory, so all areas with the same files have one together
       const { folder, processes } = connection
@@ -104,7 +104,7 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
         return connection?.kind === 'on-this-machine' ? sortsBeside(connection.folder) : null
       }
       const connection = allowed(areaId, choice)
-      if (connection === null || connection.kind === 'anthropic') return null
+      if (connection === null || connection.kind === 'anthropic' || connection.kind === 'google-gemini') return null
       if (connection.kind === 'on-this-machine') return sortsBeside(connection.folder)
       if (!canSort(connection)) return null
       const key = JSON.stringify([connection, choice.connection, choice.model, choice.knownAs])

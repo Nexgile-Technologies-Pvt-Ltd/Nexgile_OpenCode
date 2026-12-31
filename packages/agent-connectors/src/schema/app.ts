@@ -137,7 +137,7 @@ const PersonalSchema = z
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
-  includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
+  includes: z.array(line(500)).max(40).describe('Smaller rights that this one has in it.').optional(),
   of_program: line(500).nullable().describe('What the same right is called for a program that signs in without a person, when it has another name there. Null: only a person can have it.').optional(),
   by_vendor: link.describe('The vendor gives it to a program only after it has looked at that program: the page on which one applies for it. Until then the system says no.').optional(),
   by_administrator: z.literal(true).describe('A person cannot agree to it alone: over there an administrator has to do it, also for the account of a person.').optional(),

@@ -293,6 +293,21 @@ describe('what is one change, and what is none', () => {
     await x.settle()
   })
 
+  test('a suggestion that has only the letters that differ is known by its sentence, not by another one with the same letters', async () => {
+    const s = await x.scene()
+    const page = await x.page(s, 'feature', 'Ledger', '# About\n\n## Behaviour and rules\n\n- REQ-LED-001: The ledger number is shown within 5 seconds.\n- REQ-LED-002: At most 5 people look at one invoice.\n- REQ-LED-003: The Ledger service keeps it.\n')
+    await x.page(s, 'product', 'Promises', '# Promises\n\nThe number is there after 5 seconds. The Ledger service is our own. We are 5 people.\n')
+    const [people, seconds] = [(await x.suggestion(page.id, '5', '10', x.P.commenter, 'At most ')).id, (await x.suggestion(page.id, '5', '10', x.P.commenter, 'is shown within ')).id]
+    const file = await x.meeting(s, seconds, 70, { kind: 'change', documentId: page.id, was: 'The ledger number is shown within 5 seconds.', text: 'Within ten or so.' })
+    for (const id of [seconds, people]) expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${id}/accept`, {})).status).toBe(200)
+    await x.until(async () => (await x.list(s)).length === 2)
+    const of = (now: string) => x.list(s).then((all) => all.find((c) => c.now === now)!)
+    expect([(await of('10 seconds')).how, (await of('10 seconds')).meeting]).toEqual(['meeting', { fileId: file, name: 'Weekly.md', day: null, second: 70 }])
+    const other = (await x.list(s)).find((c) => c.now !== '10 seconds')!
+    expect([other.was, other.how, other.meeting]).toEqual(['5', 'suggestion', null])
+    await x.settle()
+  })
+
   test('while the switch is off nothing is kept, looked at or answered; what was found before waits', async () => {
     const s = await x.scene()
     const feature = await x.page(s, 'feature', 'Approval', FEATURE)

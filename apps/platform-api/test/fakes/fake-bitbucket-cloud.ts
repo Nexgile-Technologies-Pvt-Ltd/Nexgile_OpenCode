@@ -704,6 +704,10 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       }
       return { status: 200, body: pullRequestJson(r, pr, true) }
     }
+    if (at.sub === 'commits' && method === 'GET') {
+      const count = r.git.count(baseOf(r, pr), headOf(r, pr))
+      return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
+    }
     if (at.sub === 'diffstat' || at.sub === 'diff') {
       return { status: 302, headers: { location: `${apiOf(r)}/${at.sub}/${r.fullName}:${short(headOf(r, pr))}%0D${short(baseOf(r, pr))}?from_pullrequest_id=${pr.id}&topic=true` }, body: '' }
     }

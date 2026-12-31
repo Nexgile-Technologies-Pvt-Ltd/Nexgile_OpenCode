@@ -10,7 +10,7 @@
  */
 import { join } from 'node:path'
 import { DICTATION_MODEL_PART_BYTES, type DictationModelState } from '@nexgile/platform-client'
-import { DICTATION_MODEL_FILES, dictationModelFiles, type DictationDevice, type DictationModelFile, type DictationModelId } from '@nexgile/shared/dictation'
+import { dictationModelAddress, dictationModelFiles, type DictationDevice, type DictationModelFile, type DictationModelId } from '@nexgile/shared/dictation'
 import type { Logger } from '../../observability/logger.ts'
 import type { ObjectStore } from '../storage/object-store.ts'
 
@@ -28,11 +28,6 @@ export interface ModelFilesOptions {
   dir: string | null
   fetch?: typeof fetch
   now?: () => number
-}
-
-export const publishedAt = (model: DictationModelId, file: DictationModelFile): string => {
-  const { repo, revision } = DICTATION_MODEL_FILES[model]
-  return `https://huggingface.co/${repo}/resolve/${revision}/${file.path}`
 }
 
 export class ModelFiles {
@@ -78,7 +73,7 @@ export class ModelFiles {
     const silent = new AbortController()
     let timer = setTimeout(() => silent.abort(), SILENCE_MS)
     try {
-      const res = await (this.o.fetch ?? fetch)(publishedAt(model, file), { signal: silent.signal })
+      const res = await (this.o.fetch ?? fetch)(dictationModelAddress(model, file), { signal: silent.signal })
       if (!res.ok || !res.body) throw new Error(`the publisher answered ${res.status}`)
       const counted = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, out) {

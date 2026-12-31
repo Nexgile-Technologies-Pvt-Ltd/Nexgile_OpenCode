@@ -900,7 +900,7 @@ async function converseWith(env: AgentJobsEnv, ctx: JobContext, p: Prepared, tur
   const pushes = env.runnerCalls.subscribeRunner(target, PUSH, { service: 'specs-agent', actingFor, signal: abort.signal })[Symbol.asyncIterator]()
   const hold: HeldJob = { env, job: started, answered: false, handedOn: false, abort }
   const runner: TurnRunner = {
-    begin: (request) => beginTurn(env, target, actingFor, runnerWs.id, { ...request, ...modelOf(p) }),
+    begin: (request) => beginTurn(env, target, actingFor, runnerWs.id, { ...modelOf(p), ...request }),
     stop: (turnId) => env.runnerCalls.callRunner<Partial<SpecAgentJobStop> | null>(target, 'specs:cancelAgentJob', [runnerWs.id, turnId], { service: 'specs-agent', actingFor, wake: false, timeoutMs: 10_000 }),
     results: {
       async next() {

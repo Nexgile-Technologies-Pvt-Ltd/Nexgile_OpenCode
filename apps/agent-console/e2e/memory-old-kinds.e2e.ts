@@ -131,6 +131,46 @@ test('while it is under way the page says how far it is, and a person ends it', 
   await expect(card(page)).toContainText('3 entries have no kind')
 })
 
+test('the model does not answer: the page says when it is asked again', async ({ context, bench }) => {
+  await kept(bench)
+  const page = await open(bench, context)
+  await begin(page, '0')
+  await expect(card(page)).toContainText('3 entries have no kind')
+  const until = Date.now() + 16 * 60_000
+  await bench.tell('kindsRest', { until: new Date(until).toISOString() })
+  await page.reload()
+  const rests = card(page, 'Entries get a kind')
+  // by the clock of the area, not by that of the browser
+  await expect(rests).toContainText(`The model does not answer. It is asked again at ${new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' })}.`)
+  await expect(rests).toContainText('It has cost USD 0.004 of USD 0.02 at the most.')
+  await expectAccessible(page)
+  await settled(page)
+  await rests.getByRole('button', { name: 'End it' }).click()
+  await expect(card(page)).toContainText('3 entries have no kind')
+})
+
+test('somebody has stopped the area: the page says that the work waits for this', async ({ context, bench }) => {
+  await kept(bench)
+  const page = await open(bench, context)
+  const stops = `${bench.address}/api/v1/areas/${AREA}/stops`
+  const headers = { origin: new URL(bench.address).origin }
+  const made = await page.request.post(stops, { headers, data: { covers: 'area', form: 'pause', reason: 'A test' } })
+  expect(await made.text()).toContain('stopId')
+  const { stop } = (await made.json()) as { stop: { stopId: string } }
+  try {
+    await begin(page, '1')
+    const waits = card(page, 'Entries get a kind')
+    await expect(waits).toContainText('This waits, because this area is stopped. It goes on when somebody lifts that.')
+    await expect(waits).toContainText('0 of 4 entries are looked at.')
+    await expectAccessible(page)
+    await settled(page)
+    await waits.getByRole('button', { name: 'End it' }).click()
+    await expect(card(page)).toContainText('4 entries have no kind')
+  } finally {
+    await page.request.delete(`${stops}/${stop.stopId}`, { headers, data: { reason: 'The test is over' } })
+  }
+})
+
 test('it waits when the money is used up, and goes on for more; with another reason it goes on as it was', async ({ context, bench }) => {
   await listen(context)
   await kept(bench)
@@ -179,6 +219,8 @@ test('without a model only the words of the area say it, and the dialog says so'
   await dialog(page).getByRole('button', { name: 'Begin' }).click()
   await expect(card(page)).toContainText('3 entries have no kind')
   await expect(chip(page, /warranty/)).toHaveText(/1$/)
+  // this area has none of the usual kinds, and the example for a program names one that it has
+  await expect(main(page).getByRole('group', { name: 'How a program written in Python remembers something' })).toContainText('kind="warranty"')
 })
 
 test('two people at the same time: the second one reads that somebody was faster, and an auditor sees it and changes nothing', async ({ context, bench, browser }) => {

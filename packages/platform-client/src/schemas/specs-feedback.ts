@@ -6,6 +6,7 @@
  *
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/feedback                specs.feedback.submit        feedback.submit (a member, or a token with feedback:write)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback                specs.feedback.list          feedback.read
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-around         specs.feedback.around        feedback.read
  * GET    /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.get           feedback.read
  * PATCH  /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.update        feedback.triage
  * DELETE /api/v1/orgs/:orgId/feedback/:itemId/sender                          specs.feedback.forgetSender  feedback.triage
@@ -112,6 +113,8 @@ export const FEEDBACK_LIMITS = {
   formIntroChars: 2000,
   /** Items one list page holds. */
   pageItems: 100,
+  /** Before and after an item, in one answer (EAS-3). */
+  aroundItems: 20,
   /** What a search matches against (title and body), at most. */
   queryChars: 200,
   /** The longest time the inbox's `days` filter looks back. */
@@ -373,16 +376,33 @@ export const SubmittedFeedback = z.strictObject({
 export type SubmittedFeedback = z.infer<typeof SubmittedFeedback>
 
 /** The inbox's filters: status, theme (an id, or `none`), source, what came in the last `days` days (SHL-2), and a search of title and body. */
-export const FeedbackListQuery = z.strictObject({
+const InboxFilterFields = {
   status: z.enum(FEEDBACK_STATUSES).optional(),
   theme: z.union([Id, z.literal('none')]).optional(),
   source: z.enum(FEEDBACK_SOURCES).optional(),
   days: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.queryDays).optional(),
   query: z.string().trim().min(1).max(FEEDBACK_LIMITS.queryChars).optional(),
+}
+export const FeedbackListQuery = z.strictObject({
+  ...InboxFilterFields,
   limit: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.pageItems).default(50),
   cursor: z.string().min(1).max(512).optional(),
 })
 export type FeedbackListQuery = z.infer<typeof FeedbackListQuery>
+
+/**
+ * EAS-3: what stands before and after the item `at`, at most `each` of them on each side: in the inbox with these filters, or, with `saidIn`, in what
+ * people said in that theme (`specs.themes.reports`), which has no filters.
+ */
+export const FeedbackAroundQuery = z
+  .strictObject({
+    ...InboxFilterFields,
+    saidIn: Id.optional(),
+    at: z.string().regex(FEEDBACK_KEY_PATTERN),
+    each: z.coerce.number().int().min(1).max(FEEDBACK_LIMITS.aroundItems).default(10),
+  })
+  .refine((q) => q.saidIn === undefined || Object.keys(InboxFilterFields).every((filter) => q[filter as keyof typeof InboxFilterFields] === undefined), { path: ['saidIn'], message: 'stands without the filters of the inbox' })
+export type FeedbackAroundQuery = z.infer<typeof FeedbackAroundQuery>
 
 /**
  * A triage change. `updatedAt` is the item's `updatedAt` as the person saw it: when someone changed the item since,
@@ -530,6 +550,18 @@ export type FeedbackItem = z.infer<typeof FeedbackItem>
 
 export const FeedbackPage = Page(FeedbackSummary)
 export type FeedbackPage = z.infer<typeof FeedbackPage>
+/**
+ * EAS-3: the place of an item in the inbox with some filters, or in what people said in a theme, in the order of that list. `ahead` items stand
+ * before its place, also when the item itself is not in the list (any more): then `isIn` is false. `previous` and `next` begin with the nearest one.
+ */
+export const FeedbackAround = z.strictObject({
+  total: z.number().int().min(0),
+  ahead: z.number().int().min(0),
+  isIn: z.boolean(),
+  previous: z.array(FeedbackRef).max(FEEDBACK_LIMITS.aroundItems),
+  next: z.array(FeedbackRef).max(FEEDBACK_LIMITS.aroundItems),
+})
+export type FeedbackAround = z.infer<typeof FeedbackAround>
 export const FeedbackAnswer = z.strictObject({ item: FeedbackItem })
 export type FeedbackAnswer = z.infer<typeof FeedbackAnswer>
 /** FDB-3: the item without its sender, and on how many items of the project the same address stood. */
@@ -851,6 +883,16 @@ export const SPECS_FEEDBACK_ROUTES = {
     params: ProjectParams,
     query: FeedbackListQuery,
     response: FeedbackPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedback.around': defineRoute({
+    id: 'specs.feedback.around',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-around',
+    params: ProjectParams,
+    query: FeedbackAroundQuery,
+    response: FeedbackAround,
     auth: 'session',
     scope: 'org',
   }),

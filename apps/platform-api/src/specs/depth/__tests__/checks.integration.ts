@@ -996,15 +996,20 @@ describe('an answer of a long run', () => {
     const checked = async (word: string | null, may = false) => {
       await w.t.admin`update recovery_runs set model_word = ${word}, may_be_weaker = ${may} where id = ${runId}`
       agent.requests.length = 0
-      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS, requirement(2, 'Give a voucher back', FULL), requirement(3, 'Print a voucher', FULL)))], { costUsd: 0.1 })
       await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 0.5, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
       await settle()
-      const [row] = (await w.t.admin`select state, reason, model from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; model: { model: string; step: string; insteadOf?: string } | null }]
-      return { state: row.state, reason: row.reason, chosen: row.model?.model, step: row.model?.step, insteadOf: row.model?.insteadOf, asked: [...new Set(agent.requests.map((r) => r.model))] }
+      const [row] = (await w.t.admin`select state, reason, model, max_cost_usd::float8 as most from depth_checks where message_id = ${a.messageId}`) as [{ state: string; reason: string | null; most: number; model: { model: string; step: string; insteadOf?: string } | null }]
+      return { state: row.state, reason: row.reason, most: row.most, chosen: row.model?.model, step: row.model?.step, insteadOf: row.model?.insteadOf, asked: [...new Set(agent.requests.map((r) => r.model))] }
     }
     try {
-      expect(await checked('strong')).toMatchObject({ state: 'done', chosen: OPUS, step: 'complete', asked: [OPUS] })
-      expect(await checked('recommended')).toMatchObject({ state: 'done', chosen: HAIKU, asked: [HAIKU] })
+      const strong = await checked('strong')
+      expect(strong).toMatchObject({ state: 'done', chosen: OPUS, step: 'complete', asked: [OPUS] })
+      const recommended = await checked('recommended')
+      expect(recommended).toMatchObject({ state: 'done', chosen: HAIKU, asked: [HAIKU] })
+      // a look with the strong one costs several times as much: with the limit of the quick one it stopped in the middle, and what it found was lost
+      expect(recommended.most).toBe(0.3)
+      expect(strong.most).toBeGreaterThan(0.6)
       // a run from before has no word: the quick model of the project, as in every other check
       const before = await checked(null)
       expect([before.state, before.chosen]).toEqual(['done', undefined])

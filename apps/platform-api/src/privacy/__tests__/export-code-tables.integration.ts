@@ -279,9 +279,9 @@ describe('code, old systems and rules in the export of an organisation', () => {
         [null, second.fileId, word('two', 'old_spec_findings', 'document_quote')], [null, second.fileId, word('two', 'old_spec_findings', 'document_quote')],
       ])
       // SOU-5: an entry of it as a change request, and what it says of a rule
-      for (const r of of('rule_wishes', second.projectId)) expect([r.key, r.name, r.title, r.body, r.section, r.file_id]).toEqual([null, null, null, null, null, second.fileId])
+      for (const r of of('rule_wishes', second.projectId)) expect([r.key, r.name, r.title, r.body, r.section, r.url, r.named, r.files, r.file_id]).toEqual([null, null, null, null, null, null, null, null, second.fileId])
       expect(of('rule_wishes', first.projectId)[0]).toMatchObject({ body: word('one', 'rule_wishes', 'body'), request_number: 3 })
-      for (const r of of('rule_reason_pairs', second.projectId)) expect([r.quote, r.words, r.fit]).toEqual([null, null, 3])
+      for (const r of of('rule_reason_pairs', second.projectId)) expect([r.quote, r.words, r.files, r.fit]).toEqual([null, null, null, 3])
       expect(of('rule_reason_pairs', first.projectId)[0]).toMatchObject({ quote: word('one', 'rule_reason_pairs', 'quote') })
       expect(out.text).toContain(word('two', 'old_spec_decisions', 'reason'))
       expect(of('vendor_upgrade_findings', second.projectId).map((r) => [r.names, r.said_file, r.said_passage, r.reason])).toEqual(Array(2).fill([[], second.fileId, null, word('two', 'vendor_upgrade_findings', 'reason')]))

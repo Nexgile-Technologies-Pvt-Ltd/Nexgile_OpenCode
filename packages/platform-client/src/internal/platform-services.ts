@@ -44,7 +44,8 @@ export const PLATFORM_SERVICES = {
    * `specs:agentChatHelperStop` (one helper of a turn ends). RPO-5.1 opens the
    * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
    * DBR-3.2 asks which commits changed the lines a rule rests on (`codeHistory:lines`). PAS-1 asks what was merged into the
-   * default branch of a repository (`codeHistory:merged`).
+   * default branch of a repository (`codeHistory:merged`). SCN-2 asks what a repository holds before agents search it
+   * for weaknesses, and for the files that they name (`security:surveyRepository`, `security:readCode`).
    */
   'specs-agent': {
     channels: [
@@ -73,6 +74,8 @@ export const PLATFORM_SERVICES = {
       'codeRelease:compare',
       'codeHistory:lines',
       'codeHistory:merged',
+      'security:surveyRepository',
+      'security:readCode',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },
@@ -101,7 +104,7 @@ export const PLATFORM_SERVICES = {
    * (`threads:cardAction`, `threads:answerBudget` and `threads:prAction` are not in it): that stays with a person in the app. The
    * thread's changes come back as the runner event `outside_thread.changed`.
    */
-  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
+  'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
   /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the

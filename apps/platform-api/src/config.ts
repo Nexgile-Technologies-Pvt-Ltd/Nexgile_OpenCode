@@ -331,6 +331,8 @@ export interface PlatformConfig {
   operators: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
+  /** WIS-4: the databases that a chat can ask. */
+  dataHosts: DataHostsConfig
   /**
    * PLATFORM_DIRECT_MODEL_FAKE_URL: development and test only, refused elsewhere: an OpenAI-compatible address (the local stack's
    * fake model) that is asked in place of the provider where this program asks a model by itself without a workspace: the wikis of
@@ -402,6 +404,14 @@ export interface SsoConfig {
    * itself keeps working; logged `sso_enforcement_off` at `warn` at startup.
    */
   enforcementOff: boolean
+}
+
+export interface DataHostsConfig {
+  /**
+   * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4): CIDRs whose addresses a database of an organisation may have although they are private, loopback or link-local, for
+   * a company that runs the platform itself. Only there a connection may go without encryption. Empty by default.
+   */
+  allowPrivateAddresses: readonly string[]
 }
 
 export interface GitHostsConfig {
@@ -1369,6 +1379,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DIRECT_MODEL_FAKE_URL',
   'DICTATION_MODEL_DIR',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
+  'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
   'OPEN_GIT_FAKE_URL',
@@ -1696,6 +1707,7 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_DIRECT_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
+  PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
@@ -2445,18 +2457,24 @@ function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' |
   return fake
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
-function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+/** A comma list of CIDRs, each checked: PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4). */
+function rangesOf(e: z.infer<typeof EnvSchema>, name: 'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS' | 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems: string[]): readonly string[] {
   const out: string[] = []
-  for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+  for (const raw of (e[name] ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
     const p = parseCidr(raw)
-    if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
+    if (!p) problems.push(`${name}: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
+  return Object.freeze(out)
+}
+
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
+function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+  const allowed = rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS', problems)
   const azure = fakeUrlOf(e, 'AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141, problems)
   const bitbucket = fakeUrlOf(e, 'BITBUCKET_FAKE_URL', 'Bitbucket', 4142, problems)
   const openGit = fakeUrlOf(e, 'OPEN_GIT_FAKE_URL', 'open repositories', 4143, problems)
-  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
+  return { allowPrivateAddresses: allowed, ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
 /** OWN_MACHINES_DIR and OWN_MACHINES_PEER_URL (MCH-9). */
@@ -3212,6 +3230,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
+  const dataHosts: DataHostsConfig = { allowPrivateAddresses: rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems) }
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
   const sso = parseSso(e, problems)
@@ -3364,6 +3383,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     givenCheckers,
     operators,
     gitHosts,
+    dataHosts,
     ownMachines,
     dictationModelDir: e.DICTATION_MODEL_DIR?.trim() ? resolvePath(process.cwd(), e.DICTATION_MODEL_DIR.trim()) : null,
     directModelFakeUrl,
@@ -3575,6 +3595,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     hosted_certificates: config.hosted?.certificates?.directory ?? null,
     hosted_own_keys: config.hosted?.ownKeys?.providers ?? [],
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
+    data_allow_private_addresses: config.dataHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,
     sso_enforcement_off: config.sso.enforcementOff,

@@ -123,7 +123,7 @@ export function OwnClientRedirect({ source }: { source: LoadedSource }) {
 }
 
 /**
- * The Sources page's sign-in for an OAuth source in the cloud: Sign in, the wait for the provider (with the
+ * The Sources page's sign-in for an OAuth source in the cloud that has one sign-in for all: Sign in, the wait for the provider (with the
  * Continue sign-in link when the popup was blocked), and how it ended. Hidden for viewers and on desktop. The wait is
  * kept in `sign-in-runs`, so it survives the panel being mounted again.
  */
@@ -161,7 +161,8 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
     void runSignIn(key, onSignInLink => window.electronAPI.performOAuth({ sourceSlug: slug, restart, onSignInLink }), t('web.sourceOAuth.failed'))
   }
 
-  if (!shared || !mayStart || !isOAuthSource(source.config)) return null
+  // Each person signs in with their own account there (CTL-7): the host's part of the page offers that
+  if (!shared || !mayStart || !isOAuthSource(source.config) || source.ownSignIn?.mode === 'own') return null
   const running = state?.kind === 'running'
   const blocked = running && !!signInLinkHref(state.link)
 

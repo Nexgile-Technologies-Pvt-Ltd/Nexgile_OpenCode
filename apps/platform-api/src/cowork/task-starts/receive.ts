@@ -11,7 +11,9 @@
  * 7. 400, 415 or 422 for what cannot be read, in words that say why.
  * 8. 409 `task_off` while the task is switched off.
  * 9. 429 while a thousand messages of the task wait already.
- * 10. 202 with the message's number. It is kept: from here on it is not lost. One that was here before gives its number again.
+ * 10. 202 with the message's number. It is kept: from here on it is not lost. One that was here before gives its number again. While a limit
+ *     of the task skips what comes in (AUT-5), the answer says `skipped`: it stands in the list and wakes no workspace. A tool that is told
+ *     of a failure would only send again.
  *
  * What was refused in the steps 6 to 8 stands in the task's list with its reason, for the person who looks why nothing happens.
  *
@@ -32,8 +34,9 @@ import { isOn, TASK_STARTS_FLAG, type TaskStartsEnv } from './env.ts'
 import { REFUSED_NOTED, START_FLOOD, START_MESSAGES, WRONG_ADDRESSES } from './limits.ts'
 import { hidden, idOf, readContent, readForm, titleOf } from './message.ts'
 import { signatureProblem, type SignatureProblem } from './signature.ts'
+import { planLimitNotice } from './limit-notices.ts'
 import { planStart } from './start.ts'
-import { addMessages, addRefused, dropOldContents, openAddress, readTask, type AddressRow, type NewMessage, type Taken } from './store.ts'
+import { addMessages, addRefused, dropOldContents, fullNow, openAddress, readTask, type AddressRow, type NewMessage, type Taken } from './store.ts'
 
 /** Messages that one transaction takes at most. */
 const TOGETHER = 50
@@ -84,7 +87,8 @@ export function receiveHandler(deps: AppDeps, env: TaskStartsEnv): Pick<Handlers
         if (!address) return messages.map(() => ({ result: 'gone' as const }))
         if (!task.enabled) return messages.map(() => ({ result: 'off' as const }))
         const now = new Date(env.now())
-        const { taken, isNew } = await addMessages(tx, address, messages.map((m) => ({ ...m, inNameOf: address.madeBy })), now)
+        const { taken, isNew, skipped } = await addMessages(tx, address, messages.map((m) => ({ ...m, inNameOf: address.madeBy })), now, fullNow(task.full, now.getTime()))
+        await planLimitNotice(tx, env, address, task.toldAt, skipped, now)
         await tx.named('cowork.task_address_used')`update cowork_task_starts set last_used_at = ${now} where org_id = ${tx.orgId} and id = ${address.id}`
         await dropOldContents(tx, address.workspaceId, [address.taskId])
         if (isNew) await planStart(tx, env, address.workspaceId, now)
@@ -142,9 +146,9 @@ export function receiveHandler(deps: AppDeps, env: TaskStartsEnv): Pick<Handlers
       throw refused(ctx, 'task_off', new ApiError('task_off', 'This task is switched off, so the message started nothing.'))
     }
     if (outcome.result === 'too_many') throw refused(ctx, 'too_many', tooMany(env.now() + 60_000, 'Too many messages of this task wait for its workspace. Send this one again later.'))
-    deps.metrics.taskMessages.inc({ outcome: outcome.repeated ? 'repeated' : 'taken' })
-    ctx.log.info('A message to the address of a task was taken', { event: 'task_starts.taken', org_id: orgId, workspace_id: address.workspaceId, message_id: outcome.id, number: outcome.number, repeated: outcome.repeated })
-    return { number: outcome.number, repeated: outcome.repeated }
+    deps.metrics.taskMessages.inc({ outcome: outcome.repeated ? 'repeated' : outcome.skipped ? 'skipped' : 'taken' })
+    ctx.log.info('A message to the address of a task was taken', { event: 'task_starts.taken', org_id: orgId, workspace_id: address.workspaceId, message_id: outcome.id, number: outcome.number, repeated: outcome.repeated, skipped: outcome.skipped })
+    return { number: outcome.number, repeated: outcome.repeated, ...(outcome.skipped ? { skipped: true as const } : {}) }
   }
 
   return {

@@ -1,7 +1,8 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { useRoleAllows } from '@/host'
+import { useDictationHost, useRoleAllows } from '@/host'
+import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
@@ -132,6 +133,7 @@ import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
 import { SendButton } from './SendButton'
 import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_SURFACE, COMPOSER_TOOLBAR_ROW } from './composer-styles'
 import { VoiceInputButton } from './VoiceInputButton'
+import { type ComposerDictation, useComposerDictation } from './useComposerDictation'
 import { withDictation } from './voice-audio'
 import { withInserted } from '@/components/projects/threads/composer-inserts'
 import { ChatPromptHint } from './ChatPromptHint'
@@ -167,6 +169,8 @@ export interface FreeFormInputProps {
     onFile(file: File): void
     /** Hints for a first message (EVR-6): the host's switch, its files, and the repository while none is chosen. */
     promptHints?: Pick<PromptHintLineProps, 'files' | 'code'> & { isOn: boolean }
+    /** Dictation in the person's language (EVR-3), where the page has no host of the app. */
+    dictation?: HostDictation
   }
   /** A console snippet was pasted (`$ cmd` lines or a fenced shell block): offer to run it in the background */
   onConsoleSnippetPaste?: (snippet: { command: string; text: string }) => void
@@ -578,7 +582,12 @@ export function FreeFormInput({
   // Sync immediately on unmount to preserve input across mode switches
   // Also cleanup any pending debounced sync
   const inputRef = React.useRef(input)
-  inputRef.current = input // Keep ref in sync with state
+  // In sync with the state, but never back to an older text: a paint for something else may come between a dictated word and its own
+  const drawnInputRef = React.useRef(input)
+  if (drawnInputRef.current !== input) {
+    drawnInputRef.current = input
+    inputRef.current = input
+  }
 
   React.useEffect(() => {
     return () => {
@@ -1649,6 +1658,7 @@ export function FreeFormInput({
       : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : 'Ctrl+Enter', queue: queueKeyLabel }))
     : undefined
 
+  const dictationRef = React.useRef<ComposerDictation | null>(null)
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // During IME composition, ESC should cancel composition, not trigger app/menu ESC behavior.
     if (e.key === 'Escape' && e.nativeEvent.isComposing) {
@@ -1764,6 +1774,9 @@ export function FreeFormInput({
         }
       }
     }
+
+    // While somebody dictates, the send key ends that; nothing is sent that they have not read
+    if (dictationRef.current?.onKey(e, e.key === 'Enter' && (sendMessageKey === 'enter' ? !e.shiftKey : e.metaKey || e.ctrlKey))) return
 
     // Skip submission during IME composition - user is confirming composed characters, not sending
     // Handle send key based on user preference:
@@ -2090,9 +2103,36 @@ export function FreeFormInput({
     }, 0)
   }
 
+  const submitRef = React.useRef(submitMessage)
+  submitRef.current = submitMessage
+  const dictationHost = useDictationHost(hostComposer?.dictation)
+  const dictation = useComposerDictation({
+    host: dictationHost,
+    chatId: sessionId,
+    folder: workingDirectory,
+    box: richInputRef,
+    text: input,
+    textRef: inputRef,
+    isOpenOn: (chatId) => openSessionRef.current === (chatId ?? null),
+    onText: (text) => {
+      inputRef.current = text
+      setInput(text)
+      syncToParent(text)
+    },
+    changeDraft: (chatId, change) => {
+      if (!appShellCtx) return
+      const draft = change(coerceInputText(appShellCtx.getDraft(chatId)))
+      appShellCtx.onInputChange(chatId, draft)
+      window.dispatchEvent(new CustomEvent('craft:restore-input', { detail: { sessionId: chatId, text: draft } }))
+    },
+    onSend: () => submitRef.current(inputRef.current),
+    disabled,
+  })
+  dictationRef.current = dictation
+
   const sendButton = (
     <div className="flex items-center gap-1">
-      <VoiceInputButton key={sessionId ?? 'none'} onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />
+      {dictation.mic ?? <VoiceInputButton key={sessionId ?? 'none'} onText={handleVoiceText} disabled={disabled} isFocusedPanel={isFocusedPanel} sessionId={sessionId} />}
       <SendButton
         isProcessing={isProcessing}
         disabled={!hasContent || disabled || disableSend}
@@ -2106,6 +2146,7 @@ export function FreeFormInput({
     <form onSubmit={handleSubmit} data-composer-agent={agentId || 'default'} data-composer-mode={sessionModeSlug}>
       <div
         ref={containerRef}
+        data-own-dictation={dictationHost ? '' : undefined}
         className={cn(
           // Own the panel query boundary: standalone/playground composers must collapse chips
           // at the input's width too, not depend on an AppShell ancestor being present.
@@ -2232,7 +2273,7 @@ export function FreeFormInput({
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}
         <div
           className={detachedToolbar
-            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT)
+            ? cn(COMPOSER_CARD, isFocusedPanel && COMPOSER_LIFT, dictation.bar && 'grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]')
             : 'contents'}
           data-message-box={detachedToolbar ? '' : undefined}
         >
@@ -2304,7 +2345,8 @@ export function FreeFormInput({
             setIsFocused(false)
             onFocusChange?.(false)
           }}
-          placeholder={workingPlaceholder ?? shownSuggestion ?? effectivePlaceholder}
+          pending={dictation.pending}
+          placeholder={dictation.placeholder ?? workingPlaceholder ?? shownSuggestion ?? effectivePlaceholder}
           disabled={disabled}
           skills={skills}
           sources={sources}
@@ -2325,9 +2367,11 @@ export function FreeFormInput({
         )}
 
         </div>
-        {detachedToolbar && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
+        {/* While somebody dictates, Stop and Send stand in the bar under the words */}
+        {detachedToolbar && !dictation.isOn && <div className={cn(COMPOSER_CARD_EDGE, "sticky bottom-0 pr-1.5")}>{sendButton}</div>}
         </div>
         </div>
+        {dictation.bar && <div className="col-span-2 min-w-0 shrink-0" data-composer-dictation="">{dictation.bar}</div>}
         </div>
 
         {/* EVR-6: what a first message leaves out. Not in the box that edits a setting (compact, without its
@@ -2348,7 +2392,7 @@ export function FreeFormInput({
         )}
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
-        <div className="relative shrink-0" data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>
+        <div className={cn("relative shrink-0", dictation.isOn && !detachedToolbar && "hidden")} data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>
           {/* Status slot overlay - escape interrupt (highest priority), browser status, etc. */}
           <ToolbarStatusSlot
             showEscapeOverlay={isProcessing && showEscapeOverlay}

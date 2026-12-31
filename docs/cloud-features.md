@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-994 channels.
+1007 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 785 | 0 |
+| Served by runner | 798 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1342,6 +1342,17 @@ Works in the cloud:
 | `codeGraph:unused` | Served by runner | platform services only | DBR-8: code that is probably never used, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:jobs` | Served by runner | platform services only | DBR-6: the batch jobs of the code with the data files they read and write, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 
+### security
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `security:surveyRepository` | Served by runner | platform services only | SCN-2: where data comes into a repository, its dangerous places and what changed, as paths, line numbers and names, for the search for weaknesses, from platform-api's specs-agent service (runner only). |
+| `security:readCode` | Served by runner | platform services only | SCN-2: files of the commit that is searched for weaknesses, so that what an agent says of a line is held against the code, from platform-api's specs-agent service (runner only). |
+
 ### codeReading
 
 4 channels: 4 work.
@@ -1564,6 +1575,21 @@ Works in the cloud:
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
+### containers
+
+6 channels: 6 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `containers:state` | Served by runner | viewer and up | Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added. |
+| `containers:set-on` | Served by runner | editor and up | The switch of this workspace; off ends Docker and its containers. The organisation's own switch stands above it. |
+| `containers:reset` | Served by runner | editor and up | Deletes all images, containers and volumes of the workspace. |
+| `containers:add-packages` | Served by runner | editor and up | Installs system packages for every command of the workspace, as `apt-get install` does there. |
+| `containers:remove-packages` | Served by runner | editor and up | Removes system packages that were added. |
+| `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
+
 ### browserCookies
 
 2 channels: 0 work, 2 not offered.
@@ -1687,7 +1713,7 @@ Works in the cloud:
 
 ### automations
 
-13 channels: 13 work.
+17 channels: 17 work.
 
 Works in the cloud:
 
@@ -1706,6 +1732,10 @@ Works in the cloud:
 | `automations:runScheduleNow` | Served by runner | editor and up | Runs a scheduled task now; its schedule stays put. |
 | `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+| `automations:getLimits` | Served by runner | viewer and up | AUT-5: what a task may use at most, and what it used in this hour, today and in this month. |
+| `automations:setLimits` | Served by runner | owner and up | AUT-5: the limits of a task. An editor starts a task by hand, within them. |
+| `automations:raiseLimits` | Served by runner | owner and up | AUT-5: "Raise for today", until midnight in the workspace's time zone, or the end of it. |
+| `automations:limitsChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### hooks
 
@@ -1790,7 +1820,7 @@ Works in the cloud:
 
 ### threads
 
-71 channels: 69 work, 2 not offered.
+72 channels: 70 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1865,6 +1895,7 @@ Works in the cloud:
 | `threads:answerWait` | Served by runner | platform services only | EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then. |
 | `threads:startOutsideThread` | Served by runner | platform services only | DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api's cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override). |
 | `threads:sendToOutsideThread` | Served by runner | platform services only | DOR-1: a later message from outside the app for such a thread, from the same service. |
+| `threads:readOutsideThread` | Served by runner | platform services only | DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace. |
 
 Not offered:
 

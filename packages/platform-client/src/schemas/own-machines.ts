@@ -207,6 +207,8 @@ export type MachineSelf = z.infer<typeof MachineSelf>
 
 export const PairMachineBody = z.strictObject({
   key: z.string().max(23).regex(MACHINE_KEY),
+  /** Where the program found the platform. Each connection is signed for that address, so it has to be the platform's own. */
+  platform: z.url().max(500),
   publicKey: PublicKey,
   /** Of a new machine. One that is paired again keeps its own. */
   name: MachineName,

@@ -223,7 +223,7 @@ export type RecoveryTreeCount = z.infer<typeof RecoveryTreeCount>
 export const RecoveryTreeRates = z.strictObject({
   /** Criteria of one requirement. */
   criteria: z.number().min(1),
-  /** US dollars for one requirement with its criteria, its check and its part of the design. */
+  /** US dollars for one requirement with its criteria, the look at whether it is complete and the checks of its rules. */
   lowUsd: z.number().min(0),
   highUsd: z.number().min(0),
   /** Minutes that one helper works on it, and how many work at the same time. */
@@ -234,8 +234,11 @@ export const RecoveryTreeRates = z.strictObject({
 })
 export type RecoveryTreeRates = z.infer<typeof RecoveryTreeRates>
 
-/** TIM-3: what a word does to the cost and the time of a requirement, compared with `rates`, which are those of Strong: from what the models behind it cost. */
-const WordFactor = z.strictObject({ usd: z.number().min(0), minutes: z.number().min(0) })
+/**
+ * TIM-3: what a word does to the cost and the time of a requirement, compared with `rates`, which are those of Strong: from what the models behind it cost.
+ * `branchUsd`: what a branch costs however little it writes, because it reads its sources first; `pageUsd`: what a page of the design costs.
+ */
+const WordFactor = z.strictObject({ usd: z.number().min(0), minutes: z.number().min(0), branchUsd: z.number().min(0), pageUsd: z.number().min(0) })
 export const RecoveryTreeFactors = z.strictObject({ recommended: WordFactor, strong: WordFactor, quick: WordFactor })
 export type RecoveryTreeFactors = z.infer<typeof RecoveryTreeFactors>
 

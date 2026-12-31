@@ -832,6 +832,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeGraph:flagReads': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-5: where the code reads feature flags, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:jobs': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-6: the batch jobs of the code with the data files they read and write, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
+  // security (1): What a repository holds before an agent searches it for weaknesses (SCN-2), for platform-api only.
+  'security:surveyRepository': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SCN-2: where data comes into a repository, its dangerous places and what changed, as paths, line numbers and names, for the search for weaknesses, from platform-api\'s specs-agent service (runner only).' },
+  'security:readCode': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SCN-2: files of the commit that is searched for weaknesses, so that what an agent says of a line is held against the code, from platform-api\'s specs-agent service (runner only).' },
+
   // codeReading (4): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
   'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api\'s specs-agent service (runner only).' },
@@ -968,6 +972,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
+  // containers (6): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
+  'containers:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added.' },
+  'containers:set-on': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The switch of this workspace; off ends Docker and its containers. The organisation\'s own switch stands above it.' },
+  'containers:reset': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Deletes all images, containers and volumes of the workspace.' },
+  'containers:add-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Installs system packages for every command of the workspace, as `apt-get install` does there.' },
+  'containers:remove-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Removes system packages that were added.' },
+  'containers:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: Docker started, ended or uses more, or the system packages changed.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },
@@ -1041,7 +1052,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'lsp:diagnostics': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its files\' diagnostics.' },
   'lsp:status': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its servers\' states.' },
 
-  // automations (13): Automations and schedules: owners configure them.
+  // automations (17): Automations and schedules: owners configure them.
   'automations:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'automations:test': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runs the automation once while editing it.' },
   'automations:setEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
@@ -1055,6 +1066,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'automations:runScheduleNow': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runs a scheduled task now; its schedule stays put.' },
   'automations:startTasks': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'AUT-1: runs of tasks that something from outside started (a message to a task\'s address), each once, from platform-api\'s task-starts service acting for the owner of the workspace who allowed it.' },
   'automations:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  'automations:getLimits': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'AUT-5: what a task may use at most, and what it used in this hour, today and in this month.' },
+  'automations:setLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: the limits of a task. An editor starts a task by hand, within them.' },
+  'automations:raiseLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: "Raise for today", until midnight in the workspace\'s time zone, or the end of it.' },
+  'automations:limitsChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // hooks (14): Hooks run commands: owners configure them.
   'hooks:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1181,6 +1196,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:answerWait': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then.' },
   'threads:startOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api\'s cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override).' },
   'threads:sendToOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a later message from outside the app for such a thread, from the same service.' },
+  'threads:readOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace.' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

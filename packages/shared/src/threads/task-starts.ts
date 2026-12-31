@@ -10,6 +10,7 @@
  * Pure and browser-safe: the platform, the cloud runner and the task's page use it.
  */
 
+import type { FullTask, TaskLimitName } from '../automations/task-limits.ts'
 import { THREADS_TITLE_MAX } from './types.ts'
 
 /** What can start a task from outside. */
@@ -52,6 +53,8 @@ export interface TaskStart {
   left?: number
   /** Who started the task again from it, when it did not start it by itself. */
   againBy?: string
+  /** AUT-5: how many messages of the task the platform skipped by itself until then, since the task began, and the limit of the last one. */
+  skippedBefore?: { total: number; by?: string }
 }
 
 /** Why a start did not become a run. */
@@ -61,8 +64,24 @@ export type TaskStartRefusal = (typeof TASK_START_REFUSALS)[number]
 /** What became of one start. `skipped`: the task did not want another run now, with the reason in words. */
 export type TaskStartResult =
   | { id: string; state: 'started'; threadId?: string; projectId?: string; sessionId?: string; continued?: true; repeated?: true }
-  | { id: string; state: 'skipped'; reason: string }
+  /** `limit`: of the task (AUT-5), until when: null while somebody has to change it. */
+  | { id: string; state: 'skipped'; reason: string; limit?: { by: TaskLimitName; until: string | null } }
   | { id: string; state: 'refused'; code: TaskStartRefusal; message: string }
+
+/** AUT-5: a task that wants its starts later: they stay with the platform. `until` null: until one of its runs ends. */
+export interface HeldTask {
+  taskId: string
+  by: TaskLimitName
+  until: string | null
+}
+
+/** What `automations:startTasks` answers. A start without a result comes again; those of a held task when it has room. */
+export interface TaskStartsAnswer {
+  results: TaskStartResult[]
+  held: HeldTask[]
+  /** Of the tasks that were asked, those that a limit holds back now: the platform keeps to it at once. */
+  full: FullTask[]
+}
 
 /** What the workspace tells the platform of a run that a start began, each time it changes. */
 export const TASK_RUN_STATES = ['queued', 'working', 'needs_you', 'finished', 'blocked', 'failed', 'stopped'] as const
@@ -148,11 +167,18 @@ export function taskStartWords(start: Pick<TaskStart, 'kind' | 'number'>): strin
   return `${KIND_WORDS[start.kind]} (message ${start.number})`
 }
 
+/** What came in from outside, or a start that waited for the limits of its task (AUT-5), by its id. */
+export type StampedStart = Pick<TaskStart, 'number' | 'at'> | { waited: string }
+
+/** AUT-5: what a run is told that could not begin at once. */
+export const waitedWords = (waited: string): string => `It waited for room within the limits of the task ${taskStartStamp({ waited })}.`
+
 /**
  * How one start is told from every other one of the same task in the words of a run: its number and its moment. The workspace looks
  * for it before it gives a thread the same start a second time.
  */
-export function taskStartStamp(start: Pick<TaskStart, 'number' | 'at'>): string {
+export function taskStartStamp(start: StampedStart): string {
+  if ('waited' in start) return `(start ${start.waited})`
   return `(message ${start.number}), received ${start.at}`
 }
 
@@ -194,6 +220,11 @@ function cutAt(text: string, max: number): string {
   return `${text.slice(0, end).trimEnd()}…`
 }
 
+const skippedBefore = (value: unknown): TaskStart['skippedBefore'] => {
+  const { total, by } = (value ?? {}) as { total?: unknown; by?: unknown }
+  return Number.isInteger(total) && (total as number) > 0 ? { total: total as number, ...(typeof by === 'string' ? { by: by.slice(0, 32) } : {}) } : undefined
+}
+
 /** Whether a value the platform sent is a start that can be used; null when it is not. */
 export function parseTaskStart(value: unknown): TaskStart | null {
   if (!value || typeof value !== 'object') return null
@@ -215,6 +246,7 @@ export function parseTaskStart(value: unknown): TaskStart | null {
       ...(Number.isInteger(field.cut) && (field.cut as number) > 0 ? { cut: field.cut as number } : {}),
     })
   }
+  const before = skippedBefore(v.skippedBefore)
   const missing = Array.isArray(v.missing) ? v.missing.filter((name): name is string => typeof name === 'string').slice(0, TASK_START_FIELDS_MAX) : []
   return {
     id,
@@ -227,5 +259,6 @@ export function parseTaskStart(value: unknown): TaskStart | null {
     ...(missing.length ? { missing } : {}),
     ...(Number.isInteger(v.left) && (v.left as number) > 0 ? { left: v.left as number } : {}),
     ...(typeof v.againBy === 'string' && v.againBy.trim() ? { againBy: v.againBy.slice(0, 200) } : {}),
+    ...(before ? { skippedBefore: before } : {}),
   }
 }

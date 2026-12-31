@@ -1,0 +1,239 @@
+/**
+ * How a search is cut into questions, in which order they are asked, and what they will cost (SCN-2). Pure.
+ *
+ * A part is what one agent reads at once: files of one folder that belong together, small enough to be read completely. The parts where somebody from
+ * outside gets furthest come first, so that a limit in dollars is spent on them; what the limit does not reach is named in the result.
+ */
+import type { RepositorySurvey, SurveyedFile } from '@nexgile/shared/security-scan/survey'
+import type { Suspicion } from '@nexgile/spec-model/agent-jobs-search'
+
+export const PLAN = {
+  /** Of one part. A larger file is a part of its own. */
+  lines: 1_200,
+  files: 5,
+  places: 40,
+  parts: 1_500,
+  /** Claims, and known findings, in one question of the second look. */
+  claims: 4,
+  known: 6,
+} as const
+
+export type PartFile = Pick<SurveyedFile, 'path' | 'lines' | 'bytes' | 'ways' | 'dangers'>
+
+export interface PlannedPart {
+  files: PartFile[]
+  title: string
+  /** Ways in and marked places. */
+  places: number
+  bytes: number
+  weight: number
+}
+
+/** How much harm the places of a kind do when they are what they look like. */
+const HARM: Readonly<Record<string, number>> = {
+  sql_injection: 9, command_injection: 10, code_injection: 10, unsafe_deserialization: 9, path_traversal: 7, request_forgery: 7, secret_in_code: 8, unsafe_upload: 6, weak_sign_in: 7, missing_access_check: 6,
+  cross_site_scripting: 5, xml_entities: 5, prototype_pollution: 5, insecure_connection: 4, open_redirect: 3, race_condition: 3, cross_site_request: 3, insecure_setting: 2, data_exposed: 2, weak_cryptography: 2, resource_exhaustion: 2,
+}
+
+const placesOf = (file: PartFile): number => file.ways.length + Object.values(file.dangers).reduce((sum, lines) => sum + lines!.length, 0)
+const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+
+/** A way in beside a dangerous place is what an attacker looks for. */
+function weightOf(files: readonly PartFile[]): number {
+  const kinds = new Set(files.flatMap((file) => Object.keys(file.dangers)))
+  const harm = [...kinds].map((kind) => HARM[kind] ?? 1).sort((a, b) => b - a).slice(0, 4).reduce((sum, n) => sum + n, 0)
+  const ways = files.reduce((sum, file) => sum + file.ways.length, 0)
+  return harm + (ways > 0 ? 10 + Math.min(10, ways) : 0)
+}
+
+function commonFolder(paths: readonly string[]): string {
+  let common = folderOf(paths[0]!).split('/')
+  for (const path of paths) {
+    const parts = folderOf(path).split('/')
+    let same = 0
+    while (same < common.length && common[same] === parts[same]) same++
+    common = common.slice(0, same)
+  }
+  return common.join('/')
+}
+
+/** What a part is called: its file, or the folder with the names of its files. */
+export function titleOf(files: ReadonlyArray<Pick<PartFile, 'path'>>): string {
+  const paths = files.map((file) => file.path)
+  if (paths.length === 1) return cutTitle(paths[0]!)
+  const folder = commonFolder(paths)
+  const names = paths.map((path) => (folder === '' ? path : path.slice(folder.length + 1)))
+  return cutTitle(`${folder === '' ? '' : `${folder}/`}${names.join(', ')}`)
+}
+const cutTitle = (title: string): string => {
+  const chars = [...title]
+  return chars.length <= 1_000 ? title : `${chars.slice(0, 999).join('')}…`
+}
+
+const asPart = (files: PartFile[]): PlannedPart => ({ files, title: titleOf(files), places: files.reduce((sum, f) => sum + placesOf(f), 0), bytes: files.reduce((sum, f) => sum + f.bytes, 0), weight: weightOf(files) })
+
+/** The parts of what a survey found, the heaviest first. `left`: files for which there is no part any more. */
+export function partsOf(survey: Pick<RepositorySurvey, 'files' | 'since'>): { parts: PlannedPart[]; left: PartFile[] } {
+  const near = survey.since ? new Set([...survey.since.changed, ...survey.since.users]) : null
+  const files = survey.files
+    .filter((file) => near === null || near.has(file.path))
+    .map(({ path, lines, bytes, ways, dangers }): PartFile => ({ path, lines, bytes, ways, dangers }))
+    .sort((a, b) => (folderOf(a.path) < folderOf(b.path) ? -1 : folderOf(a.path) > folderOf(b.path) ? 1 : a.path < b.path ? -1 : 1))
+  const parts: PartFile[][] = []
+  let open: PartFile[] = []
+  const close = () => {
+    if (open.length > 0) parts.push(open)
+    open = []
+  }
+  for (const file of files) {
+    const isFull =
+      open.length >= PLAN.files || open.reduce((sum, f) => sum + f.lines, file.lines) > PLAN.lines || open.reduce((sum, f) => sum + placesOf(f), placesOf(file)) > PLAN.places || (open.length > 0 && !belongs(open[0]!.path, file.path))
+    if (isFull) close()
+    open.push(file)
+  }
+  close()
+  const all = parts.map(asPart).sort((a, b) => b.weight - a.weight || (a.title < b.title ? -1 : 1))
+  return { parts: all.slice(0, PLAN.parts), left: all.slice(PLAN.parts).flatMap((part) => part.files) }
+}
+
+/** The same folder, or two small folders beside each other below the same one. */
+function belongs(a: string, b: string): boolean {
+  const [x, y] = [folderOf(a), folderOf(b)]
+  if (x === y) return true
+  const [above, other] = [folderOf(x), folderOf(y)]
+  return above !== '' && above === other && above.includes('/')
+}
+
+// ── what it costs ───────────────────────────────────────────────────────────
+
+/** US dollars for a million tokens. */
+export interface ModelPrice {
+  input: number
+  output: number
+  cacheRead: number
+}
+
+/** For a model of which nobody entered a price: as the larger ones cost, so that a limit holds for it too. */
+export const UNKNOWN_PRICE: ModelPrice = { input: 5, output: 25, cacheRead: 0.5 }
+
+/**
+ * Tokens that one question takes, measured with the made-up set (scripts/security-eval, docs/cloud/code-searches.md#what-it-costs). `cached`: what the provider
+ * reads again from its cache each time that the agent uses a tool.
+ */
+export const TOKENS = {
+  targets: { input: 30_000, cached: 200_000, output: 3_500 },
+  follow: { input: 18_000, inputOfByte: 0.7, cached: 120_000, cachedOfByte: 6, output: 3_000, outputOfPlace: 90 },
+  disprove: { input: 20_000, cached: 150_000, output: 2_500 },
+  /** Questions of the second look for each part, before anybody knows what the first one brings. */
+  disproveOfPart: 0.3,
+} as const
+
+const usd = (price: ModelPrice, tokens: { input: number; cached: number; output: number }): number => (tokens.input * price.input + tokens.cached * price.cacheRead + tokens.output * price.output) / 1_000_000
+
+export const costOf = {
+  targets: (price: ModelPrice): number => usd(price, TOKENS.targets),
+  follow(price: ModelPrice, part: { bytes: number; places: number }): number {
+    const t = TOKENS.follow
+    // a part is read once, however large: a file of a megabyte is read in pieces, not whole
+    const bytes = Math.min(part.bytes, 250_000)
+    return usd(price, { input: t.input + bytes * t.inputOfByte, cached: t.cached + bytes * t.cachedOfByte, output: t.output + Math.min(part.places, 80) * t.outputOfPlace })
+  },
+  disprove: (price: ModelPrice): number => usd(price, TOKENS.disprove),
+}
+
+/** What a whole search costs. */
+export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>): number {
+  if (parts.length === 0) return 0
+  return costOf.targets(price) + parts.reduce((sum, part) => sum + costOf.follow(price, part), 0) + Math.max(1, Math.ceil(parts.length * TOKENS.disproveOfPart)) * costOf.disprove(price)
+}
+
+/** Shares by which a survey is guessed from the sizes of the files alone: of the bytes of code, and places for each kilobyte. */
+export const GUESS = { marked: 0.6, placesOfKilobyte: 1.2, bytesOfLine: 34 } as const
+
+/** Parts as they will probably be, for the estimate before anybody read the repository. Settings and pages count as code: what is in them is looked at too. */
+export function guessedParts(files: ReadonlyArray<{ path: string; bytes: number }>): Array<{ bytes: number; places: number }> {
+  const parts: Array<{ bytes: number; places: number }> = []
+  const most = PLAN.lines * GUESS.bytesOfLine
+  let open = { folder: '', files: 0, bytes: 0 }
+  const close = () => {
+    if (open.files > 0) parts.push({ bytes: open.bytes, places: Math.max(1, Math.round((open.bytes / 1_000) * GUESS.placesOfKilobyte)) })
+    open = { folder: '', files: 0, bytes: 0 }
+  }
+  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    const folder = folderOf(file.path)
+    if (open.files > 0 && (open.files >= PLAN.files / GUESS.marked || open.bytes + file.bytes * GUESS.marked > most || !belongs(`${open.folder}/x`, file.path))) close()
+    open = { folder: open.files === 0 ? folder : open.folder, files: open.files + 1, bytes: open.bytes + file.bytes * GUESS.marked }
+  }
+  close()
+  return parts.slice(0, PLAN.parts)
+}
+
+// ── the second look ─────────────────────────────────────────────────────────
+
+export interface Claim extends Suspicion {
+  id: string
+  /** The part that brought it. */
+  part: number
+  /** The lines around its place, with their numbers. */
+  extract: string
+}
+
+const RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const
+const sign = (claim: Suspicion): string => {
+  const at = claim.steps.at(-1)!
+  return `${claim.kind}\0${at.file}\0${at.line}`
+}
+
+/** What several parts found at the same place is one claim: the one with the longer way, as bad as the worst of them. */
+export function joinClaims<T extends Suspicion>(claims: readonly T[]): T[] {
+  const by = new Map<string, T>()
+  for (const claim of claims) {
+    const key = sign(claim)
+    const same = by.get(key)
+    if (!same) by.set(key, claim)
+    else {
+      const fuller = claim.steps.length > same.steps.length ? claim : same
+      const worse = RANK[claim.severity] < RANK[same.severity] ? claim : same
+      by.set(key, { ...fuller, severity: worse.severity, cwe: [...new Set([...same.cwe, ...claim.cwe])] })
+    }
+  }
+  return [...by.values()]
+}
+
+/** The questions of the second look, the worst claims first; those that end in one file go to one agent, which reads it once. */
+export function inQuestions<T extends Suspicion>(claims: readonly T[], size: number = PLAN.claims): T[][] {
+  const byFile = new Map<string, T[]>()
+  for (const claim of [...claims].sort((a, b) => RANK[a.severity] - RANK[b.severity])) {
+    const file = claim.steps.at(-1)!.file
+    const same = byFile.get(file)
+    if (same) same.push(claim)
+    else byFile.set(file, [claim])
+  }
+  const questions: T[][] = []
+  const small: T[] = []
+  for (const claimsOfFile of byFile.values()) {
+    for (let i = 0; i < claimsOfFile.length; i += size) {
+      const some = claimsOfFile.slice(i, i + size)
+      if (some.length === size) questions.push(some)
+      else small.push(...some)
+    }
+  }
+  for (let i = 0; i < small.length; i += size) questions.push(small.slice(i, i + size))
+  return questions.sort((a, b) => RANK[a[0]!.severity] - RANK[b[0]!.severity])
+}
+
+// ── the limit ───────────────────────────────────────────────────────────────
+
+/** A question that costs more than this many times what is expected goes round in circles, and is ended. */
+export const MOST_TIMES = 4
+export const LEAST_USD = 0.01
+
+/**
+ * How much the next question may cost at the most, or null when the limit has no room for it. `spent`: with the most that the questions at work can still cost;
+ * `kept`: for what comes after this step. A question begins only when what is expected of it fits; how far it may go beyond is also bounded by the limit.
+ */
+export function mostFor(expected: number, money: { limit: number; spent: number; kept: number }): number | null {
+  const room = money.limit - money.spent - money.kept
+  if (room < Math.max(LEAST_USD, expected)) return null
+  return Math.floor(Math.min(room, Math.max(LEAST_USD * 5, expected * MOST_TIMES)) * 10_000) / 10_000
+}

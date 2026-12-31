@@ -100,7 +100,7 @@ export interface Runtime {
   /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
   readonly help: HelpDoors | null
   /** After a restore: the actions of an area that went out after the moment of the copy, the oldest first. Null: nobody knows. */
-  doneSince(areaId: string): Promise<{ count: number; actions: ReadonlyArray<{ at: string; action: string; key: string; runId: string; isSure: boolean }> } | null>
+  doneSince(areaId: string, restore: { id: string; beganAt: Date }): Promise<{ count: number; actions: ReadonlyArray<{ at: string; action: string; key: string; runId: string; isSure: boolean }> } | null>
   /** It is a copy beside the Runtime that people only look into: nothing in it works, and nothing can be changed. */
   readonly isLook: boolean
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */

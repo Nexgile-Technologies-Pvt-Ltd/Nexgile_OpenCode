@@ -41,7 +41,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   cnx: {
     title: 'Connect systems',
-    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command.',
+    does: 'A catalogue of business systems that are ready to use, MCP servers, and services taken in from a file, an address or a pasted command. A model proposes better texts for their tools.',
     needs: A_RUNTIME, parts: ['connections', 'mcp', 'web', 'settings'],
     leaves: 'The names of fields come from the Runtime to Studio, where an administrator of the Runtime allows it. No key and no record does.',
     tried: { with: 'made_up', on: '2026-12-29', how: 'With made-up services that refuse what the documents of the vendors refuse. Not with a real account yet.' },

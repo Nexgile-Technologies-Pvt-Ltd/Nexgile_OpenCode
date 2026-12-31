@@ -143,6 +143,8 @@ export interface SessionCompletionEvent {
   budgetEnd?: BudgetEndNotice
   /** With `budgetEnd`: it goes on by itself then, with another turn. Its work is not over. */
   goesOn?: boolean
+  /** It waits for somebody to sign in at a source (CTL-7), in one sentence. It goes on by itself then. */
+  waitsFor?: string
   /** With `reason` `error`: what kind of error it was, as its row names it. */
   errorCode?: string
   /**

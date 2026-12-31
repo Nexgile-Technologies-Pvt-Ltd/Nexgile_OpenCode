@@ -16,6 +16,7 @@ import { type BroughtBy, listDocumentsOfCase, settleSteps, stepIsRead, stepsAreG
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
+import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { isSeenBy } from './source-readers.ts'
 import { cutName, deleteDocuments, partsAreOfNow, READING, takeShelf } from './search.ts'
 
@@ -244,6 +245,7 @@ const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf
   const gone = all(await sqlOf(tx)<{ id: string }>`
     update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and state <> 'gone' and ${which} returning id`)
   if (gone.length > 0) await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and file_id = any(${words(tx, gone.map(({ id }) => id))})`
+  if (gone.length > 0) await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   return gone.length
 }
 

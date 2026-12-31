@@ -100,6 +100,21 @@ describe('six branches at the same time (WHL-3)', () => {
     }
   })
 
+  test('DGN-3: a feature with 15 parts: each has a design of its own, and the whole hears of its parts, and a part of its whole', async () => {
+    const features = families(1, 15)
+    const ids = await started(features)
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    await isWhole(ids, features)
+    const [whole, ...parts] = allTitles(features)
+    const said = new Map<string, string>()
+    for (const t of b.turns.filter((x) => x.kind === 'designs'))
+      for (const own of t.req.prompt.split(/^(?=#### Feature \d+$)/m).slice(1)) said.set(/<untrusted_title>\n(.+)\n/.exec(own)![1]!, /<untrusted_tree>\n([\s\S]*?)\n<\/untrusted_tree>/.exec(own)?.[1] ?? '')
+    expect([...said.keys()].toSorted()).toEqual([whole!, ...parts].toSorted())
+    expect([...said.get(whole!)!.matchAll(/^- a part of it: \[(.+)\]\(\S+\)$/gm)].map((m) => m[1]).toSorted()).toEqual(parts.toSorted())
+    for (const part of parts) expect(said.get(part)).toMatch(new RegExp(`^- above it: \\[${whole}\\]\\(\\S+\\)$`))
+  })
+
   test('one feature', async () => {
     const ids = await started([{ code: 'ONLY' }])
     await b.go(ids)

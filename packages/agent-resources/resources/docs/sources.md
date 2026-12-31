@@ -967,6 +967,12 @@ Use `source_test` with the source slug:
 - Source requires authentication
 - Use appropriate auth trigger tool
 
+**Everybody uses their own account at the source:**
+- In a cloud workspace an administrator can choose this for a source. The auth trigger tools then show a card to the person who asked, and nobody else's account is ever used
+- After the card, stop and say in one sentence what waits for it. You go on by yourself as soon as they are signed in
+- Do not ask for a token in the chat, and do not add the source a second time to get around it: the choice is for its address
+- `isAuthenticated: false` in its config.json is right then, and nothing to repair
+
 **"failed" status:**
 - Check `connectionError` in config.json
 - Verify URL is correct

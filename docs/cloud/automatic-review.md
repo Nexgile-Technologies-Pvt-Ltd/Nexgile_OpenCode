@@ -55,7 +55,7 @@ Write what matters to your team into a file `REVIEW.md` at the top of the reposi
   same place in another pull request. Somebody who repaired the line and closes the conversation teaches nothing.
 - After three such answers to one kind of finding, that kind is not written any more, and the page proposes a line for `REVIEW.md`. An Editor or above changes the
   words and presses **Add a line to the file**: Nexgile opens a pull request with it, and a person merges it. Lines that are added while it is open join it.
-- **Later** puts the line away, and the kind is still not written. **Write them again** forgets the answers; after three new ones it is proposed again.
+- **Not now** puts the line away, and the kind is still not written. **Write it again** forgets the answers; after three new ones it is proposed again.
 - Answers in a pull request from a fork count for that pull request alone: a stranger cannot teach the reviews anything.
 
 ## Limits
@@ -71,7 +71,7 @@ Write what matters to your team into a file `REVIEW.md` at the top of the reposi
 ## The numbers
 
 The page counts for each repository and month: pull requests that were reviewed, findings by severity, how many of them a commit repaired, how many were closed as
-no problem, and what it cost, also for each pull request. **Export** gives the same as a file for up to 13 months. The cost is the one of **Usage and plan** for the
+no problem, and what it cost, also for each pull request. **Save as CSV** gives the same as a file, of the month or of the twelve months to it; the interface for programs gives up to 13 months. The cost is the one of **Usage and plan** for the
 workspaces of the reviews.
 
 Owners and Admins see all repositories. Everybody else sees those of the workspaces that they may open.
@@ -149,6 +149,7 @@ work "reviews", for the organisation and for no person, because nobody asked for
 | Nexgile itself is restarted | Another copy goes on with the step that was open. Nothing is written twice. |
 | A limit, or a budget, is reached | The check says so. The review starts with the next commit, with **Re-run**, or when an Owner or Admin has it made up. |
 | The rules cannot be read | It waits, as for everything at the code host: a review without the team's rules would be wrong. |
+| A repository gets another name, moves to another account, or is taken from the App and given back | Its settings, its numbers and what was learned stay with it. While it is away nothing is reviewed, and it is not on the page. |
 
 ## For developers
 
@@ -185,6 +186,8 @@ Everything is in `apps/platform-api/src/review`. A code host is one implementati
   `bun scripts/review-eval/run.ts` opens the pull requests, waits for the reviews and says how many mistakes were found, how much was written on the clean
   ones, how long it took and what it cost. All 60 take about 12 minutes and less than 1 US dollar; `--only=ts-merged,py-folder` runs some of them,
   and `--lines=200` makes each one that long, to measure the time.
+  `--rules=on` opens eight others in a repository with files `REVIEW.md` (`rules.ts`): six break one rule each and have to be told which one, two keep to all of
+  them. `--rules=off` opens the same without the files; then nothing names a rule.
 - **Try it.** The made-up GitHub (`infra/dev/fake-github`) opens a pull request with files, pushes to it, answers under a comment and closes a conversation
   (`dev-pulls.ts` and `reviews.ts` list the addresses).
 

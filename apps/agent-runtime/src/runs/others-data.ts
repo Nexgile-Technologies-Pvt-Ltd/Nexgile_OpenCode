@@ -119,6 +119,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.deleted':
     case 'results.left':
     case 'file.corrected':
+    case 'file.piece_corrected':
     case 'helper.asked':
     case 'code.asked':
     case 'code.ended':
@@ -179,6 +180,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.tried_again':
     case 'case.kept_back':
     case 'job.stopped':
+    // how much was found on a page, and none of it
+    case 'file.page_read':
     case 'computer.opened':
     case 'computer.taken':
     case 'computer.given_back':
@@ -294,6 +297,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'file.deleted':
         case 'results.left':
         case 'file.corrected':
+        case 'file.piece_corrected':
           return isShared
         default:
           return false
@@ -343,7 +347,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected' || event.type === 'file.piece_corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       // the query can repeat what was read before with an account of the application
       if (event.type === 'database.asked') return event.person === person && isBefore(number)

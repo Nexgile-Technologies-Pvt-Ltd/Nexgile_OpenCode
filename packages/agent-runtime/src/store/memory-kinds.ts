@@ -31,9 +31,12 @@ export interface KindJob {
   begunAt: Date
   endedAt: Date | null
   rests: number
+  /** The model has not answered: it is asked again then. */
+  restsUntil: Date | null
 }
 const jobColumns = (tx: AreaTx) => partOf(tx)`number, state, why, step, case when after_memory is not null then json_build_object('memory', after_memory, 'number', after_number) end as after, entries, by_words as "byWords",
-  by_model as "byModel", without, most_usd::text as "mostUsd", usd::text as usd, begun_by as "begunBy", begun_at as "begunAt", ended_at as "endedAt", rests`
+  by_model as "byModel", without, most_usd::text as "mostUsd", usd::text as usd, begun_by as "begunBy", begun_at as "begunAt", ended_at as "endedAt", rests,
+  case when state = 'open' and rests > 0 and held_by is null then held_until end as "restsUntil"`
 
 /** The one that is under way, or the last one. */
 export async function getKindJob(tx: AreaTx): Promise<KindJob | null> {

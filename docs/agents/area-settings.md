@@ -72,7 +72,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 - Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with **Back to the settings file**. Where the file says nothing about it, the button is called **Take away what is set here**.
 - Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
 - Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
-- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. Whoever has said that they know what speaks against a change has that in it too, under `knew`.
+- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. `allowsMore` says that a change allows more than what held before it. Whoever has said that they know what speaks against a change has that in it too, under `knew`.
 
 **No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections, to the bots of [channels](channels.md) and to [providers of models](models.md#providers-on-the-page), and are [stored encrypted](secrets.md).
 
@@ -94,13 +94,18 @@ From then on only the file shall count? Take `settings` out of `features` in it,
 | Route | What it does |
 | --- | --- |
 | `GET /api/v1/areas/{area}/settings` | Each setting: its value, whether it comes from the file, from here or both, what a page may do, and the newest change. Also what waits for a second administrator |
-| `GET …/settings/changes` | All changes, the newest first, with `search`, `name`, `before` and `limit` |
+| `GET …/settings/changes` | All changes, the newest first, with `search`, `name`, `before` and `limit`. With `days`, or `from` and `to`, those of a time, and with `person` and `result` those of a person and of a kind |
 | `GET …/settings/changes/{number}` | One change with its value and its differences. `?beside=now` compares it with what holds now |
 | `PUT …/settings/{name}` | A new value: `{ "value": …, "replaces": 7, "reason": "…" }`. `replaces` is the number of the newest change, or null |
 | `POST …/settings/{name}/back` | Back to the value of a change: `{ "to": 3, "replaces": 7, "reason": "…" }`. `"to": 0` is the settings file |
 | `GET …/settings/proposals` | What waits for a second administrator |
 | `POST …/settings/proposals/{proposal}/approve` | Agrees, with the `digest` of the value that was looked at |
 | `POST …/settings/proposals/{proposal}/refuse` | Refuses it, or takes one's own back |
+| `GET …/changes/overview` | With the part `changes_overview`, as all below: the numbers [above the list](audit-overview.md#in-the-runtime), with the same filters |
+| `GET …/changes/not-done` | What another administrator refused, and what was overtaken |
+| `GET …/changes/looks` | What is worth a look in a time, and who has seen it |
+| `POST …/changes/looks/seen`, `…/looks/unseen` | Somebody has seen it: `{ "id": "…", "note": "…" }`. And takes it back: `{ "id": "…" }` |
+| `GET …/changes/seal` | Whether the record of the area is as it was written. The answer holds for 10 minutes; `POST` reads everything again |
 
 A refusal has a word for programs in `reason`:
 

@@ -129,7 +129,8 @@ describe('a new version', () => {
   test('that does not start makes way for the one before, by itself; the page and the audit log say so', async () => {
     if (await isSkipped()) return
     await serve('1.2.0', `registry.test/runner@sha256:${'b'.repeat(64)}`)
-    await program.run('update')
+    const said = await program.run('update')
+    expect([said.code, said.text]).toEqual([1, expect.stringContaining('Version 1.2.0 was not taken')])
     expect((await shown('1.1.0', 'went_back', 'not_started')).update!.version).toBe('1.2.0')
     await until(answers, 20_000, 'the runner is reached')
     expect(await failures(m, program.machineId)).toEqual([expect.objectContaining({ version: '1.2.0', stays: '1.1.0', reason: 'did_not_start' })])

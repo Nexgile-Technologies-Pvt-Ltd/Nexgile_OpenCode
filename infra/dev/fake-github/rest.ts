@@ -188,7 +188,18 @@ export function pushCommitFiles(s: FakeState, fullName: string, sha: string, par
 }
 
 /** How much a pull request changes, as GitHub counts it (`changed_files`, `additions`, `deletions`, `commits`). */
-export function pullCounts(s: FakeState, p: Pull, b: Bases): { changed_files: number; additions: number; deletions: number; commits: number } {
+export function pullCounts(s: FakeState, p: Pull, b: Bases): PullCounts {
+  const at = `${p.repo} ${s.baseSha(p)} ${s.headSha(p)}`
+  const kept = counted.get(s) ?? new Map<string, PullCounts>()
+  counted.set(s, kept)
+  if (!kept.has(at)) kept.set(at, countPull(s, p, b))
+  return kept.get(at)!
+}
+/** Two commits always differ by the same, and each count is several `git` processes: a list of 50 asks for each number of each one. */
+const counted = new WeakMap<FakeState, Map<string, PullCounts>>()
+interface PullCounts { changed_files: number; additions: number; deletions: number; commits: number }
+
+function countPull(s: FakeState, p: Pull, b: Bases): PullCounts {
   const files = pullFilesJson(s, p, b) as Array<{ additions: number; deletions: number }>
   const head = s.headSha(p)
   const base = s.baseSha(p)
@@ -205,6 +216,8 @@ export function pullJson(s: FakeState, p: Pull, b: Bases) {
     draft: p.draft, labels: p.labels.map((name) => ({ name })), head: refJson(s, p, p.head, s.headSha(p), b, p.fork), base: refJson(s, p, p.base, s.baseSha(p), b),
     merged: p.merged, mergeable: p.state === 'open' ? mergeable === 'MERGEABLE' : null,
     mergeable_state: p.state !== 'open' ? 'unknown' : mergeable === 'CONFLICTING' ? 'dirty' : p.draft ? 'draft' : 'clean',
+    requested_reviewers: (p.asked ?? []).filter((who) => !who.startsWith('team/')).map((who) => authorJson(s, who, b)),
+    requested_teams: (p.asked ?? []).filter((who) => who.startsWith('team/')).map((who) => ({ slug: who.slice(5), name: who.slice(5) })),
     comments: p.comments.length, review_comments: p.reviewComments.length, auto_merge: p.autoMerge ? { merge_method: p.autoMerge.toLowerCase() } : null,
   }
 }

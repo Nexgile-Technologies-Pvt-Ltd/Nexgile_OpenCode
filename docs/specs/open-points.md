@@ -17,6 +17,10 @@ source. It looks through all points of the chosen state and filters, not only th
 other states have the words, the page says how many, and **Show them** lists them. The words stand in the address with the
 other filters, so a copied address, a reload and Back show the same list. **Oddities** has the same search.
 
+A point that is opened from the list has two arrows at the top with its place, **4 of 12**. They go to the points before and after it, with the filters
+and in the order of the list, and so do **K** and **J** while you type in no field. A comment that you began is there again when you come back to the point, and
+the way back stands in the list at the point that you read last. From a link the arrows go through the points that are open.
+
 ## What a point is
 
 - **Its key**: `OP-1`, `OP-2`, … in each project. A document can name it: "[open: which limit holds, OP-12]".

@@ -87,7 +87,7 @@ export function built(commands: string[][] = [], env: Record<string, string> = {
 const PRINTS: Record<Example, RegExp> = {
   // the same letter in every language, so only the first one books it
   refund: /^run\.started\n[\s\S]*\nrun\.done\n.*inv-1001/,
-  helpdesk: /inv-1011 over 500[\s\S]*It asks for a yes: ?.*book-refund[\s\S]*Nothing was booked/,
+  helpdesk: /inv-1011 over 500[\s\S]* completed[\s\S]*It asks for a yes: ?.*book-refund[\s\S]*Nothing was booked/,
   guard: /^changed .*\[person 1 \w+\].*\nask_a_person [\s\S]*More than 1,000 EUR\.[\s\S]*\nchanged [\s\S]*\[person 1 \w+\][\s\S]*\nchanged Dear Kim Schneider, your money is on its way\.\nYou wrote: My name is Kim Schneider, IBAN AT611904300234573201\. Where is my money\?\n$/,
   more: /input_wrong[\s\S]*customerId[\s\S]*file-[\s\S]* ready\n[\s\S]*Nothing more for a second\n401\n$/,
   // a second time it stands there, after the correction it has changed, and another language may correct it at this moment

@@ -2309,6 +2309,10 @@ The base tables:
   of a workspace as its runner told them last, so that a message can be checked while it sleeps; `cowork_task_starts`, what can start a task, such as an address,
   of which only a SHA-256 is kept; `cowork_task_messages`, what came in for a task in the last 30 days and what became of it; and `cowork_task_queues`, the
   workspaces with messages that wait, and which server looks after each now. They go with the workspace. Expand only: new tables.
+- `0672_cowork_task_limits.sql` (AUT-5, [limits of a scheduled task](task-limits.md)) adds to `cowork_tasks` which limit holds back a start now and until when, as
+  the workspace said it last, whether messages wait or are skipped until then and how many more may be before the task switches itself off, how many
+  were skipped, and when the owner heard of it. Expand only: columns that are null or have a constant default. `0673_cowork_task_limits_index.sql` builds the
+  index by which the oldest skipped messages of a task are found, while people write.
 - `0631_private_network.sql` (MCH-12, [systems in the company's network](inner-systems.md)) adds what a relay offers to the programs in
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
@@ -2412,7 +2416,24 @@ The base tables:
   tables on the tenant convention: `review_workspaces`, which repository a workspace of reviews was for; `review_rules`, the files `REVIEW.md` of a branch as they were read
   last; and `review_kinds`, the kinds of finding that people closed three times. They go with the repository. Expand only: columns that may be empty, or have a usual value,
   and new tables. `0670_review_rules_indexes.sql` builds three indexes of the findings while reviews go on.
-- `0671_studio_model_tries.sql` (BLD-2, [Studio proposes a model](../agents/models.md#studio-proposes-one)) adds `studio_model_tries` on the tenant convention with
+- `0671_code_searches.sql` (SCN-2, [searches of a whole repository](code-searches.md)) adds three tables on the tenant convention: `code_search_settings`, what a
+  repository is searched for by itself; `code_searches`, one search with its commit, its step, who holds it, its limit and what it cost; and `code_search_parts`, the pieces that
+  agents read, with their answers, which go after a month. They go with the repository. `workspaces.kind` may be `search_agent`, by a wider check that is validated
+  after it is added. Expand only: new tables.
+- `0674_data_connections.sql` (WIS-4, [databases that a chat can ask](data-connections.md)) adds four tables on the tenant convention: `data_connections`, one row for each
+  database with its account, its secret encrypted with the organisation's key, what of it may be seen and what a question may take; `data_connection_people`, who may ask it
+  where it is not everybody; `data_tables`, the names of its tables, views and columns as they were read last, and no value; and `data_questions`, the record of what was
+  asked, for 180 days and without the rows. Expand only: new tables.
+- `0675_several_answers.sql` (NXT-2, [ask several](../specs/ask-the-agent.md#ask-several)) adds `several_answers` on the tenant convention with `area_limit`:
+  a question that several models answer, with the answer (`message_id`) and the question of its chat, the models under the letters A to D, what it would cost
+  and what it cost, the names of what they read with a digest of it (`sources_sha`), and what was said: each answer, each judgement and what was left
+  (`course`, at most 1 MB). `spec_agent_chat_messages` gets `several_answers`: how that stands, as the chat shows it. Both go with the chat. Expand only: a new
+  table and a column that may be empty; the code of before shows such an answer as any other.
+- `0676_studio_tool_texts.sql` (TOL-3, [better texts for tools](../agents/tool-texts.md)) adds two tables on the tenant convention: `studio_tool_text_rounds`, one round of
+  proposals for each service or MCP server of a business map, with the last measure as JSON; and `studio_tool_text_proposals`, one row for each of its calls, with what the call
+  said before and what a model proposes. They go with the project. `studio_chats.purpose` is `texts` for the answers that do the work of a round: no list of chats has them.
+  Expand only: two new tables and a column that may be empty.
+- `0677_studio_model_tries.sql` (BLD-2, [Studio proposes a model](../agents/models.md#studio-proposes-one)) adds `studio_model_tries` on the tenant convention with
   `project_access`: with which models the tests of an agent ran and what came of it, and what a model said about how hard its work is. Each row has the id of its
   order in `studio_runtime_orders` and stays when that is deleted after 30 days, until there are twenty newer ones of the agent. Expand only: one new table.
 

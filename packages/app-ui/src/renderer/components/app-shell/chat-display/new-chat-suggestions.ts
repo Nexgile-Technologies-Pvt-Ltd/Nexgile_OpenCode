@@ -93,7 +93,8 @@ function isSuggestible(source: LoadedSource): boolean {
   const status = deriveConnectionStatus(source)
   // A server the folder's own files declare starts only once it is approved: until it has run, its name is a stranger's
   if (source.config.projectMcp) return source.config.connectionStatus === 'connected'
-  return status === 'connected' || status === 'untested'
+  // With accounts of their own (CTL-7) the chat asks whoever is not signed in
+  return status === 'connected' || status === 'untested' || status === 'own_sign_in'
 }
 
 /**

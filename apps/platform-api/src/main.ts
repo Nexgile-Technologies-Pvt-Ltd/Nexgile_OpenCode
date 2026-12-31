@@ -111,6 +111,9 @@ import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { depthCheckEnv, startDepthChecks } from './specs/depth/check-env.ts'
 import { registerDepthCheckResolver } from './specs/depth/check-routes.ts'
 import { registerDepthCheckJobs } from './specs/depth/check-watch.ts'
+import { severalEnvOf, startSeveralAnswers } from './specs/several-answers/env.ts'
+import { registerSeveralAnswersJobs } from './specs/several-answers/kind.ts'
+import { registerSeveralAnswersResolver } from './specs/several-answers/routes.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
@@ -175,6 +178,7 @@ import { registerFilmJobs } from './handoff/films/keep.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -253,6 +257,8 @@ import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy
 import { followFindings } from './security/findings/follow.ts'
 import { findingsEnv, watchRepairs } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
+import { registerSearchExportParts } from './security/search/privacy.ts'
+import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -335,6 +341,9 @@ import { registerLookAround } from './studio/improve/looking.ts'
 import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
+import { dataEnv } from './data-connections/env.ts'
+import { registerDataJobs } from './data-connections/jobs.ts'
+import { registerDataExportParts } from './data-connections/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -397,6 +406,7 @@ import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { registerSearchHosts } from './modules/runners/search-workspace.ts'
 import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
 import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
 import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
@@ -554,6 +564,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerCommentResolvers()
   // DPH-5: a check of depth resolves to its project (idempotent)
   registerDepthCheckResolver()
+  // NXT-2: a question to several models resolves to its project; whose chat it is in, the routes ask (idempotent)
+  registerSeveralAnswersResolver()
   // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
   registerWorkItemResolver()
   // SPC-11: a person who leaves the organisation loses their personal saved views (idempotent)
@@ -601,6 +613,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PRQ-6: the commits that the workspaces tell of, with whose name stands on them (`session.committed`)
   const removeCommitsSink = registerCommitsSink(deps)
   deps.lifecycle.onShutdown('git.commits_sink', async () => removeCommitsSink())
+  // AUT-5: that a task reached a limit, and what a person changed about its limits (`task_limits.reached`, `task_limits.changed`)
+  const removeTaskLimitSinks = registerTaskLimitSinks(() => taskStartsEnvOf(deps))
+  deps.lifecycle.onShutdown('cowork.task_limit_sinks', async () => removeTaskLimitSinks())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
@@ -618,6 +633,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
   const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // SCN-2: the workspace of a search reaches its model and its Git host, and nothing else
+  const removeSearchHosts = registerSearchHosts(deps.db, config)
+  deps.lifecycle.onShutdown('runners.search_hosts', async () => removeSearchHosts())
   // RPO-17: and this service, when its workspace has code that was uploaded, which it fetches from here
   const removeImportHosts = registerImportHosts(deps.db, config)
   deps.lifecycle.onShutdown('code_imports.egress_hosts', async () => removeImportHosts())
@@ -874,6 +892,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       const review = reviewEnv(deps)
       const stopReviewDeliveries = subscribeReviewDeliveries(deps.git.bus, () => review)
       deps.lifecycle.onShutdown('review.deliveries', async () => stopReviewDeliveries())
+      // SCN-2: a push to a branch of a version is searched for weaknesses
+      const stopSearchPushes = subscribeSearchPushes(deps.git.bus, searchEnv(deps))
+      deps.lifecycle.onShutdown('code_search.pushes', async () => stopSearchPushes())
     }
     // DOC-1.2: a spec's activity that finishes it queues the update of each feature it changes (both roles enqueue
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
@@ -914,6 +935,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // DPH-5: a second agent looks whether a page is complete
     const stopDepthChecks = startDepthChecks(deps)
     deps.lifecycle.onShutdown('specs.depth_checks', async () => stopDepthChecks())
+    // NXT-2: several models answer a question and judge each other
+    const stopSeveralAnswers = startSeveralAnswers(deps)
+    deps.lifecycle.onShutdown('specs.several_answers', async () => stopSeveralAnswers())
     deps.lifecycle.onShutdown('specs.recovery_reading', async () => stopReading())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
@@ -1077,6 +1101,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const review = reviewEnv(deps)
     registerReviewJobs(registry, () => review)
     deps.lifecycle.onShutdown('review.runs', () => handOnReviews())
+    // SCN-2: code_search.run, code_search.due every half a minute and the daily code_search.retention; searches that this instance works on go on in another one
+    const search = searchEnv(deps)
+    registerCodeSearchJobs(registry, () => search)
+    deps.lifecycle.onShutdown('code_search.runs', () => handOnSearches())
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
     // The jobs this instance waits for go on in their runners: another instance takes them over
@@ -1332,6 +1360,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
+    // WIS-4: the databases that a chat can ask: their checks, and what is over
+    registerDataJobs(registry, () => dataEnv(deps))
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1424,10 +1454,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)
+    // SCN-2: the searches of repositories, and those that a person started
+    registerSearchExportParts(deps.git)
     // MCH-3: the environments with their builds, what a person started of them, and the copies of disks when an organisation goes
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
+    // WIS-4: the databases that a chat can ask, and what a person asked them
+    registerDataExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()
@@ -1521,6 +1555,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPageTakesJob(registry, () => pageTakesEnv(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
+    registerSeveralAnswersJobs(registry, () => severalEnvOf(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)

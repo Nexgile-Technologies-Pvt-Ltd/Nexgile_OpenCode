@@ -201,7 +201,7 @@ test('the models: another one than the organisation allows gets no word, in a ru
   await upload(program, admin, 8, { models: { names: ['made-up-*'], labels: ['eu'] } })
   const refused = await ask('sales')
   expect(refused).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('The rules of the organization ask for a connection with the label "eu", which this one does not have in the settings file.') })
-  expect((await call(program, admin, 'GET', RULES)).body.version.models).toEqual({ names: ['made-up-*'], labels: ['eu'] })
+  expect((await call(program, admin, 'GET', RULES)).body.version.models).toEqual({ names: ['made-up-*'], labels: ['eu'], notFrom: [], notIn: [] })
   await upload(program, admin, 9, { models: { names: ['another-*'] } })
   expect(await ask('finance')).toMatchObject({ kind: 'failed', code: 'not_for_agent', message: expect.stringContaining('do not allow the model "made-up-large"') })
 })
@@ -230,7 +230,7 @@ test('the models: what an administrator of an area says about their own connecti
   // a deployment that somebody gave an allowed name is still the model that it is
   await upload(program, admin, 9, { models: { names: ['made-up-*'] } })
   expect(await ask()).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('do not allow the model "another-large"') })
-  expect(await inSales()).toMatchObject({ model: 'made-up-letters', knownAs: 'another-large', notAllowed: { labels: [] } })
+  expect(await inSales()).toMatchObject({ model: 'made-up-letters', knownAs: 'another-large', notAllowed: { labels: [], makers: [], places: [] } })
   // what the role had before does not hold up another change, and nobody can choose the next one that is not allowed
   expect((await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'another-large', prices: { ...prices, input: '4.00' } })).status).toBe(200)
   const wrong = await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'another-small', prices })
@@ -239,6 +239,35 @@ test('the models: what an administrator of an area says about their own connecti
   expect(wrong.says).toContain('is not allowed by the rules of the organisation')
   expect((await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'made-up-large', prices })).status).toBe(200)
   expect(await inSales()).toMatchObject({ model: 'made-up-letters', knownAs: 'made-up-large', notAllowed: null })
+})
+
+test('the models: a maker and a place that the organisation forbids get no word, also behind a service that sends it on, and nobody can choose them (BLD-1)', async () => {
+  const program = await start()
+  const admin = await everywhere(program)
+  const ask = () => program.runtime.models.call({ areaId: 'sales', runId: 'run', releaseDigest: 'a'.repeat(64), role: 'main', instructions: 'x', messages: [{ role: 'user', parts: [{ kind: 'text', text: 'Hello' }] }], tools: [], schema: null } as never, new AbortController().signal)
+  let replaces: number | null = null
+  const save = async (name: string, value: unknown) => {
+    const { status, body } = await call(program, admin, 'PUT', `/api/v1/areas/sales/settings/${name}`, { value, replaces: name === 'models.main' ? replaces : null, reason: 'For a test' })
+    if (status === 200 && name === 'models.main') replaces = body.number
+    return { status, says: JSON.stringify(body) }
+  }
+  const main = (connection: string, model: string) => save('models.main', { connection, model, prices: { input: '3.00', output: '15.00' } })
+  // no key is asked for: whatever goes out would be seen as a try
+  for (const [name, address] of [['swift', 'https://api.groq.com/openai/v1'], ['deep', 'https://api.deepseek.com'], ['router', 'https://openrouter.ai/api/v1']] as const) expect((await save(`modelConnections.${name}`, { kind: 'openai-compatible', address, key: 'none' })).status).toBe(200)
+  expect((await main('swift', 'openai/gpt-oss-120b')).status).toBe(200)
+  await upload(program, admin, 8, { models: { notFrom: ['groq'], notIn: ['china'] } })
+  expect((await call(program, admin, 'GET', RULES)).body.version.models).toEqual({ names: null, labels: [], notFrom: ['groq'], notIn: ['china'] })
+  expect(await ask()).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('The rules of the organization keep every text from Groq, and what is sent to this model can go there.') })
+  expect((await call(program, admin, 'GET', '/api/v1/areas/sales/models')).body.roles[0].models[0]).toMatchObject({ notAllowed: { labels: [], makers: ['groq'], places: [] } })
+  for (const [connection, model, says] of [['deep', 'deepseek-flash', 'can send a text to China, and'], ['router', 'openai/gpt-oss-120b', 'can send a text to Groq or China, and'], ['router', 'openai/gpt-6', 'can send a text to China, and']] as const) {
+    const refused = await main(connection, model)
+    expect(refused).toMatchObject({ status: 400, says: expect.stringContaining(says) })
+  }
+  await upload(program, admin, 9, { models: { notFrom: ['groq'] } })
+  expect(await main('router', 'openai/gpt-oss-120b')).toMatchObject({ status: 400 })
+  // what its maker and the clouds alone have cannot come to Groq
+  expect(await main('router', 'openai/gpt-6')).toMatchObject({ status: 200 })
+  expect((await call(program, admin, 'GET', '/api/v1/areas/sales/models')).body.roles[0].models[0]).toMatchObject({ model: 'openai/gpt-6', notAllowed: null })
 })
 
 test('a server of the organisation is asked in every area, and one that is not set up is named', async () => {

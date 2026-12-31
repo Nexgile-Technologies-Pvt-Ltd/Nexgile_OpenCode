@@ -61,6 +61,20 @@ export const PARTS: readonly Part[] = [
         where c.org_id = ${tx.orgId} and c.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    // TOL-3: up to 1,000 of each round
+    table: 'studio_tool_text_proposals', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_tool_text_proposals')`
+      delete from studio_tool_text_proposals where org_id = ${tx.orgId} and ctid = any(array(
+        select p.ctid from studio_tool_text_rounds r join studio_tool_text_proposals p on p.org_id = r.org_id and p.round_id = r.id
+        where r.org_id = ${tx.orgId} and r.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_tool_text_rounds', rows: 50,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_tool_text_rounds')`
+      delete from studio_tool_text_rounds where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_tool_text_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_chats', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_chats')`
       delete from studio_chats where org_id = ${tx.orgId} and ctid = any(array(

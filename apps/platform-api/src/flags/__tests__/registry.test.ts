@@ -25,11 +25,13 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
       ['cloud.findings', false, '2027-06-27'],
+      // SCN-2: the search of whole repositories, off until the owner turns it on
+      ['cloud.weakness_search', false, '2027-06-27'],
       // MCH-3: environments that are built ahead, off until the owner turns it on
       ['cloud.environments', false, '2027-06-27'],
       ['cloud.start_outside', false, '2027-06-28'],
@@ -56,6 +58,8 @@ describe('the registry', () => {
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
+      // WIS-4: databases that a chat can ask, off until the owner turns it on
+      ['cloud.data_agent', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
       // MCH-1: threads on machines of their own, off until the owner turns it on
@@ -65,6 +69,8 @@ describe('the registry', () => {
       ['specs.arriving_meetings', false, '2027-06-25'],
       // #2219: "Specs in full depth", off until WLK-5
       ['specs.full_depth', false, '2027-06-25'],
+      // NXT-2: several models answer one question, off until the owner turns it on
+      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -867,6 +873,9 @@ describe('the registry', () => {
       'workspaces.line.ask': 'specs.full_depth',
       'specs.projects.workspaceLine': 'specs.full_depth',
       'specs.agentChats.changeWaiting': 'specs.full_depth',
+      // NXT-2: what was answered before stays readable
+      'specs.severalAnswers.offer': 'specs.several_answers',
+      'specs.severalAnswers.again': 'specs.several_answers',
     }
     // in the registry's order: a switch of the cloud comes before the one of Specs
     const before: string[] = ['cloud.code_graph']
@@ -891,6 +900,8 @@ describe('the registry', () => {
     }
     // SCN-1: every route of the page Security
     for (const id of routes.keys()) if (id.startsWith('security.')) expect(routes.get(id)).toEqual(['cloud.findings'])
+    // SCN-2: every route of the page Searches
+    for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
     // STU-1: every route of Studio
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
@@ -929,6 +940,28 @@ describe('the registry', () => {
       'budgets.mine',
       'budgets.people',
       'budgets.update',
+      'codeSearches.continue',
+      'codeSearches.estimate',
+      'codeSearches.get',
+      'codeSearches.list',
+      'codeSearches.of',
+      'codeSearches.settings',
+      'codeSearches.start',
+      'codeSearches.stop',
+      // WIS-4: databases that a chat can ask
+      'data.ask',
+      'data.check',
+      'data.create',
+      'data.delete',
+      'data.estimate',
+      'data.get',
+      'data.list',
+      'data.question',
+      'data.questions',
+      'data.table',
+      'data.tables',
+      'data.update',
+      'data.workspaceQuestions',
       'environments.build',
       'environments.builds.get',
       'environments.builds.list',

@@ -47,7 +47,7 @@ import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { projectMcpReviewsAtom, requestProjectMcpReview, reviewForProjectRoot } from '@/atoms/project-mcp'
 import { EgressRefusedAlert, SourceSignInPanel, sourceHosts, useEgressCheck } from '@/components/sources/SourceSignIn'
-import { useRoleAllows } from '@/host'
+import { sourceSignInsOfHost, useRoleAllows } from '@/host'
 
 interface SourceInfoPageProps {
   sourceSlug: string
@@ -151,6 +151,7 @@ function getStatePill(source: LoadedSource, localMcpEnabled: boolean, serverFail
     case 'needs_auth': return { tone: 'warn', label: t('sourcesList.statusAuthRequired') }
     case 'untested': return { tone: 'off', label: t('sourcesList.statusNotTested') }
     case 'local_disabled': return { tone: 'off', label: t('sourcesList.statusDisabled') }
+    case 'own_sign_in': return { tone: 'ok', label: t('sourcesList.statusOwnSignIn') }
     default: return { tone: 'bad', label: t('sourcesList.statusDisconnected') }
   }
 }
@@ -455,6 +456,10 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   // Get source name for header
   const sourceName = source?.config.name || sourceSlug
 
+  // Whose sign-in is used there, drawn by the host that has one for each person (CTL-7)
+  const reloadTools = useCallback(() => setToolsReloadKey((key) => key + 1), [])
+  const OwnSignIns = sourceSignInsOfHost()?.OfSource
+
   const isMcpServerAllowed = useMcpServerAllowed()
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
@@ -578,6 +583,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
           )}
 
           {/* Sign in from the browser (the cloud's editors and owner) */}
+          {OwnSignIns && <OwnSignIns slug={sourceSlug} name={sourceName} onChanged={reloadTools} />}
           <SourceSignInPanel source={source} />
 
           {/* Connection */}

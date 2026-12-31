@@ -4,15 +4,17 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { BEAT_EVERY_MS, Installation, isNotOurs, type OwnObjects, Recoveries } from '@nexgile/agent-runtime/recovery'
-import { RecordLists, type RecordSigner } from '@nexgile/agent-runtime/record'
+import { BEAT_EVERY_MS, dropDoneSince, Installation, isNotOurs, type OwnObjects, readDoneSince, Recoveries } from '@nexgile/agent-runtime/recovery'
+import { currentSigner, RecordLists, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import type { ObjectStore, Store } from '@nexgile/agent-runtime/store'
+import { type ObjectStore, type Store, wentBackTo } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { Runtime } from './runtime.ts'
 
 /** A pause after which somebody may have brought back a copy of everything. The Runtime cannot see that by itself. */
 const LONG_PAUSE_MS = 15 * 60_000
+const DAY_MS = 86_400_000
 
 interface Base {
   /** In development the database and the folder are the developer's own: whoever empties one of them has restored nothing. */
@@ -21,15 +23,15 @@ interface Base {
   /** The object store of `store`, which learns here how to know itself again. */
   objects: OwnObjects
   questions: PostgresQuestions
-  signer: RecordSigner
+  keys: RuntimeKeys
   copies: ObjectStore | null
   clock: Clock
   log: Log
 }
 
-export function createRecovery({ isDevelopment, store, objects, questions, signer, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; part: Part } {
+export function createRecovery({ isDevelopment, store, objects, questions, keys, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; doneSince: Runtime['doneSince']; part: Part } {
   const installation = new Installation({ store, clock })
-  const lists = new RecordLists({ store, clock, signer, ...(copies ? { copies } : {}) })
+  const lists = new RecordLists({ store, clock, signer: currentSigner(keys), ...(copies ? { copies } : {}) })
   const recoveries = new Recoveries({ store, questions, clock, lostLists: (areaId) => lists.lost(areaId) })
   const stopped = new AbortController()
   let loop = Promise.resolve()
@@ -42,6 +44,23 @@ export function createRecovery({ isDevelopment, store, objects, questions, signe
     else if (isStart && clock.now().getTime() - lastBeatAt.getTime() > LONG_PAUSE_MS) log.info('last_at_work', { at: lastBeatAt.toISOString(), hint: 'if the database and the object store came back from a backup together, say so: recovery restored' })
   }
 
+  /** What the database of before said, when somebody asked it: `recovery since`. */
+  const doneSince: Runtime['doneSince'] = async (areaId, { id, beganAt }) => {
+    const backTo = await store.asAdministrator((tx) => wentBackTo(tx, id), 'recovery.since')
+    const all = backTo && (await readDoneSince({ objects, keys }, { backTo, beganAt }).catch((err: unknown) => {
+      log.warn('done_since_not_read', errorWords(err))
+      return null
+    }))
+    return all && (all.areas[areaId] ?? { count: 0, actions: [] })
+  }
+  let droppedAt = -Infinity
+  const drop = async (): Promise<void> => {
+    const now = clock.now()
+    if (now.getTime() - droppedAt < DAY_MS) return
+    if (await dropDoneSince(store, now)) log.info('done_since_deleted')
+    droppedAt = now.getTime()
+  }
+
   /** What the log has said of a failure: it is said once, and not every ten seconds. */
   let said: string | null = null
   const say = (event: string, tell: () => void): void => {
@@ -52,6 +71,7 @@ export function createRecovery({ isDevelopment, store, objects, questions, signe
     try {
       await beat(false)
       await recoveries.round()
+      await drop()
       if (said !== null) log.info('installation_compared_again')
       said = null
     } catch (err) {
@@ -70,6 +90,7 @@ export function createRecovery({ isDevelopment, store, objects, questions, signe
   return {
     installation,
     recoveries,
+    doneSince,
     part: {
       name: 'recovery',
       async start() {

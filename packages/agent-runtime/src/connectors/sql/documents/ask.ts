@@ -71,12 +71,18 @@ async function sizeOf(db: Db, collection: string, options: Asked): Promise<Size 
 
 const goesThroughAll = (plan: unknown): boolean => typeof plan === 'object' && plan !== null && ((plan as { stage?: unknown }).stage === 'COLLSCAN' || Object.entries(plan).some(([name, inside]) => name !== 'rejectedPlans' && goesThroughAll(inside)))
 
+/** The database stops after so many documents. Null: something before the limit needs more of them than it lets through. */
+function endsAfter(stages: readonly Stage[]): number | null {
+  const at = stages.findIndex((stage) => '$limit' in stage)
+  return at >= 0 && stages.slice(0, at).every((stage) => '$project' in stage || '$set' in stage) ? Number(stages[at]!.$limit) : null
+}
+
 /** What the question would look at. Null: nobody can say it, and then only the limit of time holds. */
-async function lookedAt(db: Db, { collection, first, others }: PipelineQuestion, mostBytes: number, options: Asked, leftMs: () => number): Promise<Looked | null> {
+async function lookedAt(db: Db, { collection, stages, first, others }: PipelineQuestion, mostBytes: number, options: Asked, leftMs: () => number): Promise<Looked | null> {
   const [own, ...beside] = await Promise.all([collection, ...others].map((name) => sizeOf(db, name, options)))
   if (!own) return null
   const filter = first ? (bsonOf(first) as Document) : {}
-  let documents = own.documents
+  let documents = Math.min(own.documents, endsAfter(stages) ?? own.documents)
   if (first && documents > 0) {
     const explained = await db.command({ explain: { find: collection, filter, collation: EACH_LETTER }, verbosity: 'queryPlanner' }, options)
     if (!goesThroughAll(explained.queryPlanner)) {

@@ -65,6 +65,8 @@ const MATRIX: Record<Action, string> = {
   'automations.pause': '✓ ✓ · ·',
   'wiki.manage': '✓ ✓ · ·',
   'wiki.edit': '✓ ✓ ✓ ·',
+  'data.manage': '✓ ✓ · ·',
+  'data.ask': '✓ ✓ ✓ ·',
   'skills.read': '✓ ✓ ✓ ✓',
   'skills.publish': '✓ ✓ ✓ ·',
   'skills.review': '✓ ✓ · ·',

@@ -16,7 +16,7 @@ import { awsMachine, type AwsIdentity } from '../secrets/aws.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { VectorProblem, type VectorProblemCode } from './vectors.ts'
 
-export type VendorConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' | 'anthropic' }>
+export type VendorConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' | 'anthropic' | 'google-gemini' }>
 
 export interface VendorTools {
   fetch: Fetch

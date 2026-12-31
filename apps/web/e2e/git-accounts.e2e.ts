@@ -9,22 +9,13 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { LINK_ROUTE, unlinkGithub } from './support/git-accounts.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
 const ACCOUNT = '/account/git-accounts'
-const LINK_ROUTE = '/api/v1/me/git-identities/github'
 /** The fake's first user, whom its authorize page signs in when no `login` is asked for. */
 const LOGIN = 'acme-owner'
-
-/** Unlinks the signed-in person's GitHub account as the app does (Origin and the session's CSRF token): 204, or 404 when none. */
-async function unlinkAsThePage(page: Page): Promise<number> {
-  const me = await page.request.get(`${stack.web}/api/v1/me`)
-  if (me.status() !== 200) return me.status()
-  const { csrfToken } = (await me.json()) as { csrfToken: string }
-  const res = await page.request.delete(`${stack.web}${LINK_ROUTE}`, { headers: { origin: new URL(stack.web).origin, 'x-csrf-token': csrfToken } })
-  return res.status()
-}
 
 /** Nothing wider than the window: no sideways scrolling at a phone's width. */
 async function expectNoSidewaysScroll(page: Page, width: number): Promise<void> {
@@ -36,13 +27,13 @@ test.describe('Git accounts (BRN-4)', () => {
   test.describe.configure({ mode: 'serial' })
 
   test.afterEach(async ({ page }) => {
-    // owner@acme.test is shared: leave it unlinked (204, or 404 when already)
-    expect([204, 404]).toContain(await unlinkAsThePage(page))
+    // owner@acme.test is shared: leave it unlinked
+    await unlinkGithub(page)
   })
 
   test('link through the fake GitHub with the keyboard: said once, kept on reload and back; unlink in one tab, the other says it was already unlinked', async ({ page, context, signInAs }) => {
     await signInAs(page, 'owner@acme.test', ACCOUNT)
-    expect([204, 404]).toContain(await unlinkAsThePage(page))
+    await unlinkGithub(page)
     await page.goto(ACCOUNT)
     await expect(page.getByRole('heading', { level: 2, name: en('web.account.gitAccounts.heading') })).toBeVisible()
     const row = page.locator('[data-git-account="github"]')
@@ -109,7 +100,7 @@ test.describe('Git accounts (BRN-4)', () => {
 
   test('a cancel on GitHub says nothing was linked; a double click starts one link; an unknown error code is never shown as it came; 320 px', async ({ page, signInAs }) => {
     await signInAs(page, 'owner@acme.test', ACCOUNT)
-    expect([204, 404]).toContain(await unlinkAsThePage(page))
+    await unlinkGithub(page)
     await page.goto(ACCOUNT)
     // GitHub's page answers as when the person presses Cancel: the callback gets error=access_denied and the state
     await page.route(`${stack.fakeGithub}/login/oauth/authorize**`, async (route) => {

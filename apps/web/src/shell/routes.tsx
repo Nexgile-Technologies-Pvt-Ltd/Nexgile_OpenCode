@@ -62,6 +62,7 @@ export type ShellRouteName =
   | 'workspace'
   | 'workspaceCreation'
   | 'security'
+  | 'searches'
   | 'wiki'
   | 'orgSettingsHome'
   | 'orgSettings'
@@ -121,6 +122,7 @@ const HomePage = lazy(loadHome)
 const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
+const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
@@ -245,6 +247,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
   // SCN-1: what is weak in the code, and one finding (docs/cloud/security-findings.md)
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
+  // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md)
+  { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
   { name: 'wiki', pattern: '/o/:orgSlug/agents/wiki/*', page: WikiPage, signIn: true, area: 'agents', flag: 'cloud.repository_wiki', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07

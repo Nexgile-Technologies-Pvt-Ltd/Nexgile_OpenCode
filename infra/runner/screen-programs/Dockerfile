@@ -33,4 +33,6 @@ RUN gcc /programs/src/till.c -o /programs/till-gtk $(pkg-config --cflags --libs 
 
 FROM scratch
 COPY --from=programs /programs /opt/screen-programs
+# Nothing starts from this image; the user is the runner image's, so that it never names root
+USER 10001:10001
 CMD ["none"]

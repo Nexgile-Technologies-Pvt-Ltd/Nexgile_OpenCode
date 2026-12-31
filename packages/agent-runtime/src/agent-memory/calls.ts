@@ -74,9 +74,8 @@ export class MemoryCalls {
   /** What was done in this time. A look counts once, however much it has given, and everything else by its entries. */
   async activity(areaId: string, period: Period, timeZone: string): Promise<MemoryActivity> {
     const { store, clock } = this.options
-    const now = clock.now()
-    const times = timesOf(period, now, timeZone)
-    const rows = await store.inArea(areaId, (tx) => countMemoryCalls(tx, { times, now }), 'memory.activity')
+    const times = timesOf(period, clock.now(), timeZone)
+    const rows = await store.inArea(areaId, (tx) => countMemoryCalls(tx, times), 'memory.activity')
     const found: MemoryActivity = { times: times.map((at) => ({ at, counts: nothing() })), all: nothing(), agents: [] }
     const agents = new Map<string, MemoryActivity['agents'][number]>()
     for (const { after, package: name, agent, did, calls, entries } of rows) {

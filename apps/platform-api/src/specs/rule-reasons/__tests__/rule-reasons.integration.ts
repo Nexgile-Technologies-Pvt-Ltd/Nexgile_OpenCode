@@ -18,7 +18,8 @@ import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
 import { connectionsOf } from '../../connections/service.ts'
 import { readExcel } from '../../old-system-files/__tests__/read-excel.ts'
 import { readerOf } from '../../requirement-sources.ts'
-import { reasonLine, registerRuleReasonsBriefSection } from '../agent.ts'
+import { briefSectionIds } from '../../work-items/brief.ts'
+import { reasonLine, registerRuleReasonsBriefSection, RULE_REASONS_BRIEF_SECTION } from '../agent.ts'
 import { inPrompt, noAnswer, ruleReasonsWorld, sha, SHOP, workOf, type CodeRule, type RuleReasonsWorld } from './rule-reasons-world.ts'
 
 setDefaultTimeout(120_000)
@@ -839,6 +840,8 @@ describe('the reason in the other places', () => {
   })
 
   test('an agent reads the reason before it changes a rule: of the rules that its item names, and of those that it comes near to', async () => {
+    // the routes of the items put it into every brief; here it follows the switch of this world
+    expect(briefSectionIds()).toContain(RULE_REASONS_BRIEF_SECTION)
     registerRuleReasonsBriefSection((orgId) => r.deps.flags.isEnabled('specs.full_depth', { orgId }))
     const s = await scene()
     const items = `/api/v1/orgs/${r.A}/spec-projects/${s.projectId}/work-items`

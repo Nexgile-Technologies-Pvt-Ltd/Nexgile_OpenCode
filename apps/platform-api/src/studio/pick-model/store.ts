@@ -1,5 +1,5 @@
 /**
- * What was asked and tried about the model of an agent, in the database (BLD-2; migration 0671_studio_model_tries.sql says what each column is), and the areas in which it can be
+ * What was asked and tried about the model of an agent, in the database (BLD-2; migration 0677_studio_model_tries.sql says what each column is), and the areas in which it can be
  * done. Rules are in service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { TaskLevel } from '@nexgile/agent-spec/pick-model'

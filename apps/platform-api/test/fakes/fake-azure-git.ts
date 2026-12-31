@@ -443,6 +443,15 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
       },
     }
   }
+  if (sub === 'commits' && get && !item) {
+    // the newest first; the last one of a page as the token of the next
+    const last = pr.iterations.at(-1)
+    const all = last ? c.git.history(last.head, c.git.count(last.base, last.head)) : []
+    const from = Number(query.get('continuationToken') ?? 0)
+    const top = countOf(query.get('$top'), 100, 1_000)
+    const part = all.slice(from, from + top)
+    return { ...listOf(part.map((i) => ({ commitId: i.sha, author: { name: i.author.name, email: i.author.email, date: at(i.author.date) }, comment: i.message, url: `${c.url}/commits/${i.sha}` }))), ...(from + top < all.length ? { headers: { 'x-ms-continuationtoken': String(from + top) } } : {}) }
+  }
   if (sub === 'labels' && get) return listOf(pr.labels.map((name) => ({ id: idOf(name), name, active: true })))
   if (sub === 'statuses') {
     const shown = (s: FakeStatus) => ({ id: s.id, state: s.state, description: s.description, context: { name: s.name, genre: s.genre }, targetUrl: s.targetUrl, iterationId: s.iteration, creationDate: at(new Date(c.now())) })

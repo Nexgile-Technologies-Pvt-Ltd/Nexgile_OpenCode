@@ -162,6 +162,14 @@ export class TestClient {
     return answer!
   }
 
+  /** Whether this program is ready, as often as this changes, until its port is shut. */
+  async healthFollowed(): Promise<string[]> {
+    const said: string[] = []
+    const open = this.line.makeServerStreamRequest('/grpc.health.v1.Health/Watch', same, same, encode('grpc.health.v1.HealthCheckRequest', {}), new grpc.Metadata())
+    open.on('data', (value: Buffer) => void said.push(String(decode('grpc.health.v1.HealthCheckResponse', value, { isRequest: false }).status)))
+    return await new Promise((done) => open.on('error', () => done(said)).on('end', () => done(said)))
+  }
+
   /** Whether this program is ready, as Kubernetes asks it. */
   async health(service = ''): Promise<string> {
     return await new Promise((done) => this.line.makeUnaryRequest('/grpc.health.v1.Health/Check', same, same, encode('grpc.health.v1.HealthCheckRequest', { service }), new grpc.Metadata(), { deadline: Date.now() + 10_000 },

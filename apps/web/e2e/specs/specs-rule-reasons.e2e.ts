@@ -127,7 +127,7 @@ test('the whole way: five kept, two refused, one taken back, and the tickets tha
   await expect(page.locator('[data-wish-nearest]')).toContainText('REQ-CAT-009')
   await page.screenshot({ path: test.info().outputPath('wishes.png') })
   await page.locator('[data-wish-nearest]').click()
-  await expect(page).toHaveURL(/features\/catalogue/)
+  await expect(page).toHaveURL(/\/features\/[^/?]+\?place=REQ-CAT-009$/)
   await page.goBack()
   await expect(page.locator('[data-wish-row]')).toHaveCount(1)
   await page.locator('[data-reasons-search]').fill('gold')

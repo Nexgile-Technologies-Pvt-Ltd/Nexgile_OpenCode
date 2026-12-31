@@ -29,6 +29,8 @@ import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agen
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
+import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
+import type { SignInNotice } from './own-sign-ins'
 import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
@@ -150,8 +152,8 @@ export interface ManagedSession {
     contextWindow?: number
     /** Current occupancy, separate from cumulative/billable counters. */
     contextUsage?: ContextUsageSnapshot
-    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`). */
-    lastRunningTotals?: { costUsd: number; outputTokens: number }
+    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`); `told`: the last ones that the backend itself said, when a turn that was stopped was counted by an estimate. */
+    lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } }
   }
   /** What the running turn used so far, not in `tokenUsage` yet (`turn-usage-count.ts`). */
   openTurnUsage?: AgentEventUsage
@@ -400,7 +402,7 @@ export interface ManagedSession {
   // Token refresh manager for OAuth token refresh with rate limiting
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
-  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
+  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string; waited?: string }
   /** The agent is being made: whoever wants it waits (`getOrCreateAgent`). */
   agentInMaking?: Promise<unknown>
   // Promise that resolves when the agent instance is ready (for title gen to await)
@@ -413,6 +415,12 @@ export interface ManagedSession {
   turnGit?: ActingAt[]
   agentGitEnv?: string
   gitAccountThere?: string
+  /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
+  ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
+  signInFor?: Map<string, string>
+  signInNotice?: SignInNotice
+  /** The source for which the turn that runs went on. */
+  signInWentOn?: string
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

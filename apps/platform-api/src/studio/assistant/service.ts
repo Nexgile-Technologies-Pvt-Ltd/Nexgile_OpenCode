@@ -32,7 +32,7 @@ import { takeDocuments } from './documents.ts'
 import { bringUpToDate, noteOutdated } from './draft.ts'
 import {
   answersSince, chatJson, countMessages, endAnswer, findChat, findMessage, insertAnswer, insertChat, insertMessage, keepFinalCost, lastAnswer, lastProposals, listChats, lockChat, markChatDeleted, messageJson, touchChat,
-  type ChatRow, type MessageRow,
+  type ChatPurpose, type ChatRow, type MessageRow,
 } from './store.ts'
 import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
@@ -76,7 +76,7 @@ const usd = (amount: number): number => Math.round(amount * 10_000) / 10_000
 export async function ownChat(tx: OrgTx, userId: string, projectId: string, chatId: string): Promise<ChatRow> {
   await openProject(tx, projectId)
   const chat = await findChat(tx, chatId)
-  if (!chat || chat.userId !== userId || chat.projectId !== projectId) throw new ApiError('not_found', 'There is no such chat.')
+  if (!chat || chat.userId !== userId || chat.projectId !== projectId || chat.purpose !== null) throw new ApiError('not_found', 'There is no such chat.')
   return chat
 }
 
@@ -157,12 +157,7 @@ export async function send(env: AssistantEnv, orgId: string, actor: AssistantAct
       const words = await wordsOf(tx, chat, body)
       // DSI-6: what the organisation's rules about personal data refuse is refused, and what they mask is hidden
       const text = await enforceText(tx, words.text, words.answers ? L.answerChars : L.messageChars)
-      const readiness = await assistantReadiness(tx, false)
-      if (!readiness.ready) throw new ApiError('agent_not_ready', undefined, { details: { reason: readiness.reason } })
-
-      const now = env.now()
-      const at = new Date(now)
-      const maxCostUsd = await room(env, tx, actor.userId, now)
+      const { maxCostUsd, at } = await roomFor(env, tx, actor.userId)
       const id = chat?.id ?? Bun.randomUUIDv7()
       if (!chat) await insertChat(tx, { id, projectId, userId: actor.userId, title: titleOf(text), at })
       // the assistant looks at the project as it is now, and hears which of its changes others overtook
@@ -170,25 +165,63 @@ export async function send(env: AssistantEnv, orgId: string, actor: AssistantAct
       const messageId = Bun.randomUUIDv7()
       await insertMessage(tx, { id: messageId, chatId: id, role: 'person', text, answers: words.answers, at })
       if (body.documents) await takeDocuments(tx, { projectId, userId: actor.userId, chatId: id, messageId, ids: body.documents })
-      const answerId = Bun.randomUUIDv7()
-      try {
-        await insertAnswer(tx, { id: answerId, chatId: id, maxCostUsd, at })
-      } catch (error) {
-        if (sqlState(error) === '23505') throw new ApiError('turn_in_progress')
-        throw error
-      }
-      await touchChat(tx, id, at)
-      const turn: AssistantTurn = { orgId, projectId, chatId: id, messageId: answerId, userId: actor.userId, maxCostUsd, timeoutMs: env.config.chatWorkflowTimeoutMs }
-      // ends the answer when the instance that writes it goes away
-      await env.queue.enqueue({ kind: STUDIO_WATCHDOG_JOB, payload: { messageId: answerId }, dedupeKey: `${STUDIO_WATCHDOG_JOB}:${answerId}`, maxAttempts: 3, runAt: new Date(now + turn.timeoutMs + WATCHDOG_AFTER_MS) }, tx)
-      const [message, answer] = [await findMessage(tx, messageId), await findMessage(tx, answerId)]
+      const turn = await beginAnswer(env, tx, { projectId, chatId: id, userId: actor.userId, maxCostUsd, at })
+      const [message, answer] = [await findMessage(tx, messageId), await findMessage(tx, turn.messageId)]
       return { turn, sent: { chat: chatJson((await findChat(tx, id))!), message: messageJson(message!), answer: messageJson(answer!) } }
     },
     { userId: actor.userId, name: 'studio.assistant.send' },
   )
-  env.logger.info('Studio assistant: an answer starts', { event: 'studio.assistant.started', org_id: orgId, chat_id: turn.chatId, message_id: turn.messageId, max_cost_usd: turn.maxCostUsd })
-  env.startTurn(turn)
+  startAnswer(env, turn)
   return sent
+}
+
+/** Refused without a connection to a model, and when the person or the day has no room for another answer. */
+async function roomFor(env: AssistantEnv, tx: OrgTx, userId: string): Promise<{ maxCostUsd: number; at: Date }> {
+  const readiness = await assistantReadiness(tx, false)
+  if (!readiness.ready) throw new ApiError('agent_not_ready', undefined, { details: { reason: readiness.reason } })
+  const now = env.now()
+  return { maxCostUsd: await room(env, tx, userId, now), at: new Date(now) }
+}
+
+/** Stores an answer that begins, with the job that ends it when the instance that writes it goes away. */
+async function beginAnswer(env: AssistantEnv, tx: OrgTx, { at, ...of }: Pick<AssistantTurn, 'projectId' | 'chatId' | 'userId' | 'maxCostUsd'> & { at: Date }): Promise<AssistantTurn> {
+  const turn: AssistantTurn = { orgId: tx.orgId, ...of, messageId: Bun.randomUUIDv7(), timeoutMs: env.config.chatWorkflowTimeoutMs }
+  const { messageId, chatId, maxCostUsd } = turn
+  try {
+    await insertAnswer(tx, { id: messageId, chatId, maxCostUsd, at })
+  } catch (error) {
+    if (sqlState(error) === '23505') throw new ApiError('turn_in_progress')
+    throw error
+  }
+  await touchChat(tx, chatId, at)
+  await env.queue.enqueue({ kind: STUDIO_WATCHDOG_JOB, payload: { messageId }, dedupeKey: `${STUDIO_WATCHDOG_JOB}:${messageId}`, maxAttempts: 3, runAt: new Date(at.getTime() + turn.timeoutMs + WATCHDOG_AFTER_MS) }, tx)
+  return turn
+}
+
+/** After the commit. */
+export function startAnswer(env: AssistantEnv, turn: AssistantTurn): void {
+  env.logger.info('Studio assistant: an answer starts', { event: 'studio.assistant.started', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, max_cost_usd: turn.maxCostUsd })
+  env.startTurn(turn)
+}
+
+/**
+ * Work of a model for a person that is no conversation: an answer in a chat of its own, which no list has. So it has the limits, the place in line and the
+ * record of every other answer. The caller hands it to `startAnswer` after the commit.
+ */
+export async function beginWork(env: AssistantEnv, tx: OrgTx, actor: AssistantActor, projectId: string, { purpose, title }: { purpose: ChatPurpose; title: string }): Promise<AssistantTurn> {
+  const { maxCostUsd, at } = await roomFor(env, tx, actor.userId)
+  const chatId = Bun.randomUUIDv7()
+  await insertChat(tx, { id: chatId, projectId, userId: actor.userId, title: titleOf(title), at, purpose })
+  return beginAnswer(env, tx, { projectId, chatId, userId: actor.userId, maxCostUsd, at })
+}
+
+/** Ends the answer of such work, whoever asked for it. */
+export async function stopWork(env: AssistantEnv, orgId: string, messageId: string): Promise<boolean> {
+  const ended = await finish(env, orgId, messageId, { status: 'canceled' })
+  if (!ended) return false
+  const chat = await env.db.withOrg(orgId, (tx) => findChat(tx, ended.chatId), { name: 'studio.assistant.stopped_of' })
+  if (chat) env.stopTurn({ orgId, chatId: chat.id, messageId, userId: chat.userId })
+  return true
 }
 
 // ── the end of an answer ─────────────────────────────────────────────────────

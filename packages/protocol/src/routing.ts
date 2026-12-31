@@ -335,6 +335,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
+  RPC_CHANNELS.containers.STATE,
+  RPC_CHANNELS.containers.SET_ON,
+  RPC_CHANNELS.containers.RESET,
+  RPC_CHANNELS.containers.ADD_PACKAGES,
+  RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -925,6 +932,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
+  RPC_CHANNELS.automations.LIMITS_CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -1050,6 +1061,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.ANSWER_WAIT,
   RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,
@@ -1153,6 +1165,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.FLAG_READS,
   RPC_CHANNELS.codeGraph.UNUSED,
   RPC_CHANNELS.codeGraph.JOBS,
+  // security — SCN-2: what a repository holds, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.security.SURVEY_REPOSITORY,
+  RPC_CHANNELS.security.READ_CODE,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,

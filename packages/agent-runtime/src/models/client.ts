@@ -14,10 +14,11 @@ import { pause } from '../clock/index.ts'
 import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { azureTokens, type AzureTokens } from './azure.ts'
+import { alwaysThinks } from './by-maker.ts'
 import { chancesOf } from './chances.ts'
 import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
-import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
+import { failureOf, MAY_PASS, retryAfterIn, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
 import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
 import { type AboutCall, aboutCall, askInTurn, type AwayOfList, reasonOf, refusalOf, saysNothing } from './in-turn.ts'
@@ -25,13 +26,13 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { CallWatch, RequestWatch } from './measure.ts'
-import { costOf, highestCostOf, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
+import { costOf, highestCostOf, inProportion, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
 import { leadsElsewhere } from './repair.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
-import { type ConnectionSettings, labelsInWords, lacksLabels, newWay, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
+import { type ConnectionSettings, labelsInWords, lacksLabels, makerFor, newWay, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
 import { digestOfTest } from './test-of.ts'
 import { knownLeftOut, leftOutOf, type ModelValues, refusedValue, valuesOf, without } from './values.ts'
 import { type ModelStates, statesInMemory } from './states.ts'
@@ -262,7 +263,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function normalCostOf(request: ModelRequest, { usage, costUsd }: ModelAnswer): Promise<Decimal | null> {
     if (request.level === 'decides' || usage === null) return '0'
     const prices = costUsd === null ? null : ((await chosenFor(withoutLevel(request), request.role))?.prices ?? null)
-    return prices && costOf(prices, usage)
+    return prices && costOf(prices, usage, parts.clock.now())
   }
 
   async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
@@ -399,7 +400,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
     let isBlind = !hasPictures
     // a model that thinks has chosen before it writes the word
-    let withChances = request.chances !== undefined && chosen.choice.thinking === 'off' && (noChances.get(keyOf(chosen)) ?? 0) < ASKED_FOR_CHANCES
+    let withChances = request.chances !== undefined && !thinks(chosen) && (noChances.get(keyOf(chosen)) ?? 0) < ASKED_FOR_CHANCES
     let refusedChances = 0
     let why = ''
     for (;;) {
@@ -442,28 +443,35 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** One request to one vendor, and how long it took. */
   async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
-    if (!parts.measures?.(request.areaId)) return send(request, chosen, values, tries, about, asking, null)
-    const watch = new RequestWatch(parts.clock.now())
+    const begun = parts.clock.now()
+    if (!parts.measures?.(request.areaId)) return send(request, chosen, values, tries, about, asking, begun, null)
+    const watch = new RequestWatch(begun)
     const before = tries.length
-    const answer = await send(request, chosen, values, tries, about, asking, watch)
-    const { usage } = answer
+    const answer = await send(request, chosen, values, tries, about, asking, begun, watch)
+    const { usage, costUsd } = answer
+    const { prices } = chosen
+    /** The vendor can have charged less than its list says, and then a part of it was less too. */
+    const partOf = (part: Decimal): Decimal => {
+      const counted = costOf(prices!, usage!, begun)
+      return costUsd === null || costUsd === counted ? part : inProportion(part, counted, costUsd)
+    }
     const measured = watch.ends({
       text: answer.kind === 'answer' ? answer.message.text : '',
-      thinkingUsd: tokens => (chosen.prices && usage ? thinkingCostOf(chosen.prices, usage, tokens) : null),
+      thinkingUsd: tokens => (prices && usage ? partOf(thinkingCostOf(prices, usage, tokens, begun)) : null),
       // what was written into a cache costs more, also when the vendor does not say what came out of it
-      savedUsd: isTold => (chosen.prices && usage && (isTold || usage.cacheRead > 0 || usage.cacheWrite > 0) ? savedOf(chosen.prices, usage) : null),
+      savedUsd: isTold => (prices && usage && (isTold || usage.cacheRead > 0 || usage.cacheWrite > 0) ? partOf(savedOf(prices, usage, begun)) : null),
       tries: tries.slice(before),
     })
     return { ...answer, measured, ...(chosen.choice.keepsThinking && answer.kind === 'answer' && { keepsThinking: true as const }) }
   }
 
-  async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, watch: RequestWatch | null): Promise<ModelAnswer> {
+  async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
     /** `why`: a sentence that says more than the usual one for this code. */
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
-      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), ...(why !== null && { message: withAnswer(why, said) }) }
+      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), costUsd: usage === null ? '0' : costNow(usage), ...(why !== null && { message: withAnswer(why, said) }) }
       about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
       // a vendor that does not allow this question may allow the next one, without it
       if (code === 'model_gone' || (code === 'not_allowed' && !withChances) || code === 'not_set_up') {
@@ -471,6 +479,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
       return answer
     }
+    /** What the vendor says that it has charged, and else what its prices make of the tokens. The customer's own price comes before both. */
+    const costNow = (usage: ModelUsage): Decimal | null => (billed !== null && chosen.prices?.from !== 'settings' ? billed : chosen.prices ? costOf(chosen.prices, usage, begun) : null)
+    let billed: Decimal | null = null
+    /** The thinking that its vendor charges beside the output that it names. */
+    let beside = 0
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
     const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
@@ -520,7 +533,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       throw error
     }
 
-    const chances = withChances && request.chances ? chancesOf(request.chances, vendor.model.api, vendor.options) : null
+    const chances = withChances && request.chances && !vendor.hasNoChances ? chancesOf(request.chances, vendor.model.api, vendor.options) : null
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
@@ -551,6 +564,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         },
         onProviderStreamEvent: piece => {
           pieces++
+          vendor.reads?.(piece)
           heard?.piece(piece)
           clearTimeout(timer)
           timer = endAfter('next', chosen.connection.nextPieceWithin)
@@ -558,6 +572,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           const facts = vendor.factsOf(piece)
           if (facts.usage !== 'none') counted.usage = facts.usage
           counted.version ??= facts.version
+          billed = facts.billed ?? billed
+          if (facts.isThinkingApart) beside = facts.thinking!
           watch?.piece(facts)
         },
       })
@@ -574,7 +590,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
       answer = await stream.result()
       watch?.stops(answer.rawStopReason)
-      if (watch && watch.besideOutput > 0) answer = { ...answer, usage: { ...answer.usage, output: answer.usage.output + watch.besideOutput } }
+      // an area without the part gets the numbers that it always got, but for the makers that are new with it
+      if (beside > 0 && (watch !== null || makerFor(chosen.connection) !== null)) answer = { ...answer, usage: { ...answer.usage, output: answer.usage.output + beside } }
       // a server that writes no pieces sends all of it at the end
       if (reader && !hasText && answer.stopReason !== 'aborted' && answer.stopReason !== 'error') for (const part of answer.content) if (part.type === 'text' && typeof part.text === 'string') reader.text(part.text)
     } finally {
@@ -587,14 +604,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       record('canceled')
       // a vendor that had said no by then did no work
       const usage = pieces === 0 && seen.status !== null && seen.status >= 400 ? null : usageSoFar(answer, counted.usage, request, chosen)
-      return { ...failed('canceled', chosen, '', tries, usage), model: nameOf(chosen, counted.version) }
+      return { ...failed('canceled', chosen, '', tries, usage), costUsd: usage === null ? '0' : costNow(usage), model: nameOf(chosen, counted.version) }
     }
 
     if (reader?.enough.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
       record(null)
       const usage = usageSoFar(answer, counted.usage, request, chosen)
       const message = fromPi({ ...answer, content: answer.content.filter(({ type }) => type === 'text') }, { ...placeOf(chosen), api: vendor.model.api, tokens: null, countedFor: '' })
-      return { kind: 'answer', message, ended: 'enough', model: nameOf(chosen, counted.version), usage, costUsd: chosen.prices ? costOf(chosen.prices, usage) : null, tries }
+      return { kind: 'answer', message, ended: 'enough', model: nameOf(chosen, counted.version), usage, costUsd: costNow(usage), tries }
     }
 
     const usage = usageOf(answer, counted.usage, request, chosen)
@@ -610,7 +627,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         ended: answer.stopReason === 'length' ? 'length' : message.toolCalls.length > 0 ? 'tool_calls' : 'finished',
         model: nameOf(chosen, counted.version),
         usage,
-        costUsd: chosen.prices ? costOf(chosen.prices, usage) : null,
+        costUsd: costNow(usage),
         tries,
         ...(likely && { chances: likely }),
       }
@@ -639,6 +656,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
             })
     const repair = pieces === 0 && late === null ? (leadsElsewhere(chosen.connectionId, chosen.choice.model, seen.status) ?? vendor.repair?.(seen.status, own.words) ?? null) : null
     record(repair?.code ?? code)
+    if (code === 'rate_limited') seen.retryAfterMs ??= retryAfterIn(said)
     about.isSilent = late === 'first'
     about.isSlow = late === 'first' && slowAfter !== undefined
     about.said = own.words
@@ -810,9 +828,10 @@ const SAYS_IT_WORKS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['bad_req
 
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 
+const thinks = ({ choice, connection, listed }: Chosen): boolean => choice.thinking !== 'off' || alwaysThinks(connection, listed)
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({
   inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null, seesPictures(chosen.choice, chosen.listed) ? pictureTokensOf(chosen.choice) : 0),
-  outputTokens: mostOutputTokens(request, chosen.choice.thinking !== 'off'),
+  outputTokens: mostOutputTokens(request, thinks(chosen)),
 })
 
 /** The same answer, whose body ends with an error after so many bytes. The libraries of the vendors keep a piece until it ends, and one may never end. */

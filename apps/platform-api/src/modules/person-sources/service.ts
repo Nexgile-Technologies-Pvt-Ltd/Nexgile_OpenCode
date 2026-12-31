@@ -324,10 +324,10 @@ export class PersonSources {
   }
 
   /** In every organisation of the person, by name. */
-  async mine(userId: string, { q, limit, cursor }: { q?: string | undefined; limit: number; cursor?: string | undefined }): Promise<MySourceList> {
+  async mine(userId: string, { q, source: id, limit, cursor }: { q?: string | undefined; source?: string | undefined; limit: number; cursor?: string | undefined }): Promise<MySourceList> {
     const after = partsOfCursor(cursor, 2)
     const all: store.MineRow[] = []
-    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q }), { userId, name: 'person_sources.mine' })))
+    for (const orgId of await this.orgsOf(userId)) if (this.enabled(orgId)) all.push(...(await this.deps.db.withOrg(orgId, (tx) => store.mySources(tx, userId, { q, id }), { userId, name: 'person_sources.mine' })))
     const keyOf = (s: store.MineRow): [string, string] => [s.name.toLowerCase(), s.id]
     const isBefore = (a: readonly string[], b: readonly string[]) => a[0]! < b[0]! || (a[0] === b[0] && a[1]! < b[1]!)
     all.sort((a, b) => (isBefore(keyOf(a), keyOf(b)) ? -1 : 1))

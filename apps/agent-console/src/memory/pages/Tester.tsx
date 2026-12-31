@@ -252,7 +252,7 @@ function GivenRow({ area, one, timeZone, hasWords, isWordsOnly }: GivenProps & {
         )}
       </RowName>
       <Cell of="score">
-        <p className="font-semibold tabular-nums">{numberOf(language, score.score)}</p>
+        <span className="font-semibold tabular-nums">{numberOf(language, score.score)}</span>
         <p className="text-secondary">{scoreText(texts, one, isWordsOnly)}</p>
         {hasWords && by === null && score.fits !== null && <p className="text-secondary">{t('memoryTry.room')}</p>}
       </Cell>

@@ -28,6 +28,7 @@ import { type FollowedHost, type FollowedRequest, type ListedRequest, type Reque
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { branchesOf, commitTextOf, firstBranches, type FirstCommit, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost } from './gitlab-host-client.ts'
+import type { CommitToRead, FileToRead, OpenRequest, RequestsToRead, RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 
 /** What the client needs of the connection: made when it first calls Bitbucket. */
@@ -202,7 +203,7 @@ export interface BitbucketComment {
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
-export abstract class BitbucketHostClient implements GitHostClient, FollowedHost {
+export abstract class BitbucketHostClient implements GitHostClient, FollowedHost, RequestsToRead {
   private access: Promise<BitbucketAccess> | null = null
   private rulesUsed: FetchRules | undefined
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
@@ -586,6 +587,13 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   // SPC-12: the pull requests that work items follow
   abstract followedRequest(number: number, wanted?: (pr: ListedRequest) => boolean): Promise<FollowedRequest | null>
   abstract followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]>
+
+  // ── PRQ-4: a pull request to read ────────────────────────────────────────
+
+  abstract openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }>
+  abstract requestToRead(number: number): Promise<RequestToRead | null>
+  abstract commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }>
+  abstract filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }>
 
   /** The pull request; null when there is none with this number. */
   abstract pullRequest(number: number): Promise<BitbucketPullRequest | null>

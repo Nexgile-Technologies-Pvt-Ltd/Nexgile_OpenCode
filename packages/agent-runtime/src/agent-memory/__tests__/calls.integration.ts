@@ -162,7 +162,7 @@ describe('each thing that is done stands there once', () => {
     const [first, second] = one.memory < other.memory ? [one, other] : [other, one]
     await w.sql`insert into agent_memory_findings (area_id, id, what, memory_id, number, version, other_memory_id, other_number, other_version, likeness, state, by_model, look, found_at)
       values ('finance', 'pair', 'same', ${first.memory}, ${first.number}, 1, ${second.memory}, ${second.number}, 1, 0.9, 'open', false, 1, ${w.clock.now()})`
-    const repairs = new MemoryRepairs({ ...optionsWith(), healthOf: () => null, timeZoneOf: () => 'UTC', ring: () => {} })
+    const repairs = new MemoryRepairs({ ...optionsWith(), healthOf: () => null, timeZoneOf: () => 'UTC', isStopped: async () => false, ring: () => {} })
     expect(await repairs.repair('finance', 'pair', { does: 'join', stays: { memory: one.memory, number: one.number } }, OLGA, OPERATOR)).toBe('done')
     expect((await done()).at(-1)).toEqual(['person', 'olga', 'refunds/helper', 'deleted', 'same', 1])
   })
@@ -200,7 +200,11 @@ describe('what the page shows', () => {
     // 23:30 the day before in Berlin is 22:30 in UTC, and 00:30 is still the day before there
     await at(10 * HOUR_MS, () => remember(id, 'The evening before.'))
     await at(9 * HOUR_MS, async () => agents().recall(await place(id), null, { requestKey: 'look' }))
-    await at(0, async () => programs().put('finance', CRM, ALL, [sent(id, 'One.'), sent(id, 'Two.'), sent(id, 'Three.', { kind: 'animal' })]))
+    const first = sent(id, 'One.')
+    await at(0, async () => programs().put('finance', CRM, ALL, [first, sent(id, 'Two.'), sent(id, 'Three.', { kind: 'animal' })]))
+    // what stood there already is in the list, and no number counts it
+    await at(0, async () => programs().put('finance', CRM, ALL, [first]))
+    expect((await list())[0]).toMatchObject({ did: 'known', count: 1 })
     const none = { kept: 0, read: 0, changed: 0, deleted: 0, refused: 0 }
     const day = await calls().activity('finance', 'day', BERLIN)
     expect(day.times).toHaveLength(24)
@@ -236,6 +240,29 @@ describe('what the page shows', () => {
     const textsFor = async (viewer: typeof OPERATOR) => (await list({ did: 'read', agent: 'helper' }, viewer))[0]!.entries.map((one) => (one.is === 'there' ? one.text : one.is)).toSorted()
     expect(await textsFor(OPERATOR)).toEqual(['Two years of warranty.', 'Wants mails.'])
     expect(await textsFor(AUDITOR)).toEqual(['Wants mails.', 'not_yours'])
+  })
+
+  test('an entry of a call that is over, or that somebody is deleting, is gone; a call is in the list for 35 days', async () => {
+    const id = who()
+    await remember(id, 'Is on leave.', { keepMs: DAY_MS })
+    const wants = await remember(id, 'Wants mails.')
+    await remember(id, 'Likes tea.')
+    const seen = async () => (await list()).map(({ entries }) => entries.map((one) => (one.is === 'there' ? one.text : one.is)))
+    expect(await seen()).toEqual([['Likes tea.'], ['Wants mails.'], ['Is on leave.']])
+    w.clock.at = START + 2 * DAY_MS
+    await w.sql`update agent_memory_state set deletion_id = 'memory-deletion-1' where memory_id = ${wants.memory} and number = ${wants.number}`
+    expect(await seen()).toEqual([['Likes tea.'], ['gone'], ['gone']])
+    w.clock.at = START + 35 * DAY_MS
+    expect(await list()).toHaveLength(3)
+    w.clock.at += 1
+    expect(await list()).toEqual([])
+  })
+
+  test('of a call with many entries twenty are named, and all of them count', async () => {
+    const id = who()
+    await programs().put('finance', CRM, ALL, Array.from({ length: 25 }, (_, at) => sent(id, `Number ${at}.`)))
+    const [put] = await list()
+    expect([put!.did, put!.count, put!.entries.length]).toEqual(['kept', 25, 20])
   })
 
   test('the data of a case is deleted: nothing leads to it any more, and what went counts', async () => {

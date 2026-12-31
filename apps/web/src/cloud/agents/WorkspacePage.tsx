@@ -78,7 +78,9 @@ import { takeChatConnection } from './chat-launch'
 import { forgetTrustReturn, goBackAfterTrust, useTrustReturn } from './trust-return'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
+import { hostSourceSignIns } from '../source-sign-ins/host-source-sign-ins'
 import { hostTaskStarts } from '../tasks/host-task-starts'
+import { keepWorkspaceDictation, workspaceDictation } from '../../dictation/host'
 
 /**
  * The start the page asked for was refused: the environment runs as many runners as it may (OPS-13), or a limit of the plan
@@ -388,8 +390,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // PRQ-1: what the automatic review found, on the cards of pull requests
   const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, role: org.role }), [org.orgId, org.role])
   const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // EVR-3: dictation at the workspace's own connections
+  const dictation = useMemo(() => workspaceDictation(org.orgId, access), [org.orgId, access])
+  useEffect(() => keepWorkspaceDictation(org.orgId, dictation), [org.orgId, dictation])
   // MCH-1: the machines that its threads have for themselves
   const ofThreads = useMemo(() => threadMachines({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // CTL-7: signing in to its sources with an account of one's own
+  const sourceSignIns = useMemo(() => hostSourceSignIns({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   const openApp = useCallback(() => {
@@ -498,8 +505,10 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               PullRequestReview={PullRequestReview}
               useAnswerHandoffs={useAnswerHandoffs}
               taskStarts={taskStarts}
+              dictation={dictation}
               threadMachines={ofThreads}
               previews={previews}
+              sourceSignIns={sourceSignIns}
             />
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}

@@ -12,8 +12,9 @@
  *
  * A call is a POST of the type `PERSON_SOURCE_CALL_TYPE`: its first line is `PersonSourceCall` as JSON, and what follows it goes to the
  * source as it is. (Not in a header: those have to be short, and a path or a header of a call may be long.) The answer is the source's
- * own, status and body as they come. What the platform itself refuses has `PERSON_SOURCE_NO_HEADER` with one of `PERSON_SOURCE_NOS`, and
- * a sentence for the agent in the usual form of an error.
+ * own, status and body as they come, with `PERSON_SOURCE_ANSWER_HEADER`. What the platform itself refuses has `PERSON_SOURCE_NO_HEADER`
+ * with one of `PERSON_SOURCE_NOS`, and a sentence for the agent in the usual form of an error. An answer with neither is not the source's
+ * either: too many calls, or something between the two programs.
  *
  * Answers accept extra fields, as every runner answer does. Browser-safe: zod only, no Node imports.
  */
@@ -29,6 +30,7 @@ export const PERSON_SOURCE_CALL_TYPE = 'application/x-nexgile-call'
 /** The first line of a call. */
 export const PERSON_SOURCE_LINE_BYTES = 128 * 1024
 export const PERSON_SOURCE_NO_HEADER = 'x-nexgile-no'
+export const PERSON_SOURCE_ANSWER_HEADER = 'x-nexgile-answer'
 
 export const RUNNER_PERSON_SOURCES_MAX = 200
 /** What one call may send to a source. */

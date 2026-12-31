@@ -6,6 +6,7 @@
  * - Words from outside are the person's, marked as from outside: no command, nothing that the app loads, no yes to anything.
  * - A stop of the app in any moment loses no word and gives none twice, and a chat that never got its task starts again.
  * - Every refusal is a code, and nothing is made for one.
+ * - What a caller reads (DOR-2) is the chat without the app's own words, and the thread's own files.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
@@ -21,6 +22,7 @@ import { getSessionFilePath, loadSession, type StoredSession } from '@nexgile/sh
 import { writeSessionJsonl } from '@nexgile/shared/sessions/jsonl'
 import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
+import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -83,6 +85,7 @@ class Sessions {
     cancelProcessing: async (sessionId: string) => { this.end(sessionId, 'interrupted') },
     deleteSession: async (sessionId: string) => { this.deleted.push(sessionId) },
     isWaitingForPerson: () => false,
+    getSession: async (id: string) => ({ id, messages: loadSession(root, id)!.messages.map(({ type, ...message }) => ({ timestamp: 1, ...message, role: type })) }) as never,
     getSessionSnapshot: (id: string) => ({ id, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: this.spentUsd } }) as never,
     getProjectUsage: async () => this.usage as never,
     setSessionThinkingLevel: () => {},
@@ -550,5 +553,71 @@ describe('what the platform hears', () => {
     await restarted()
     service.tellOutsideThreads('ws', loadWorkspaceProjects(root)[0]!.config.id)
     expect(told.map(t => [t.change.outsideId, t.change.state, t.change.report])).toEqual([['o1', 'finished', 'The build is green.']])
+  })
+})
+
+describe('what a caller reads (DOR-2)', () => {
+  const messages = (over: Record<string, unknown> = {}) => service.outside.read('ws', { id: 'o1', what: 'messages', limit: 50, ...over })
+  const changes = () => service.outside.read('ws', { id: 'o1', what: 'changes' })
+  const texts = (result: ReadOutsideThreadResult) => {
+    if (!result.ok || result.what !== 'messages') throw new Error(`no messages: ${JSON.stringify(result)}`)
+    return [result.messages.map(m => `${m.from}: ${m.text}`), result.more]
+  }
+
+  it('is the chat in pages, before the thread works, while it does and after a restart', async () => {
+    settings = { ...settings, maxAtOnce: 1 }
+    await working({ id: 'o0' })
+    ok(await start())
+    const task = 'person: Repair the nightly build.\nIt fails in cart.test.ts.'
+    expect(texts(await messages())).toEqual([[task], false])
+    await reports(record('o0'))
+    await until(() => !!record().sessionId && sessions.to(record().sessionId!).length > 0)
+    const thread = record()
+    sessions.add(thread.sessionId!, 'assistant', 'I look at it.', { isIntermediate: true })
+    sessions.add(thread.sessionId!, 'tool', 'ran a command')
+    await send('Which test fails?')
+    sessions.add(thread.sessionId!, 'assistant', 'The one of the cart.')
+    const all = [task, 'agent: I look at it.', 'person: Which test fails?', 'agent: The one of the cart.']
+    expect(texts(await messages())).toEqual([all, false])
+    const first = await messages({ limit: 2 })
+    expect(texts(first)).toEqual([all.slice(0, 2), true])
+    const last = first.ok && first.what === 'messages' && first.messages.at(-1)!.id
+    await restarted()
+    // it reads also while such work is switched off
+    off = true
+    expect(texts(await messages({ after: last }))).toEqual([all.slice(2), false])
+    expect(await messages({ after: 'm999' })).toMatchObject({ ok: false, code: 'unknown_message' })
+    expect(await messages({ id: 'o9' })).toMatchObject({ ok: false, code: 'thread_gone' })
+  })
+
+  it('is the files that the thread changed, saved or not, and never those of the folder', async () => {
+    const thread = await working()
+    expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, base: 'origin/main' })
+    const at = (name: string) => join(thread.worktree!, name)
+    writeFileSync(at('cart.ts'), 'export const total = 2\nexport const tax = 1\n')
+    git(thread.worktree!, ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-qam', 'work'])
+    writeFileSync(at('new file.ts'), 'one\ntwo\n')
+    writeFileSync(at('logo.png'), Buffer.from([0x89, 0x50, 0, 1, 2, 0]))
+    writeFileSync(join(folder, 'mine.txt'), 'somebody works here')
+    // the base goes on: that is not the thread's work
+    writeFileSync(join(folder, 'other.ts'), 'x\n')
+    git(folder, ['add', 'other.ts'])
+    git(folder, ['commit', '-qm', 'other'])
+    git(folder, ['push', '-q', 'origin', 'main'])
+    expect(await changes()).toEqual({
+      ok: true, what: 'changes', more: false, base: 'origin/main',
+      files: [
+        { path: 'cart.ts', status: 'modified', added: 2, removed: 1 },
+        { path: 'logo.png', status: 'added', added: 0, removed: 0, binary: true },
+        { path: 'new file.ts', status: 'added', added: 2, removed: 0 },
+      ],
+    })
+
+    // its worktree went when it was resolved: its branch still has what it saved
+    rmSync(thread.worktree!, { recursive: true, force: true })
+    updateThreads(root, slug(), threads => { threads[0]!.worktreeRemovedAt = new Date().toISOString() })
+    expect(await changes()).toMatchObject({ files: [{ path: 'cart.ts' }] })
+    git(folder, ['update-ref', '-d', `refs/heads/${thread.branch!}`])
+    expect(await changes()).toEqual({ ok: true, what: 'changes', files: [], more: false, gone: true })
   })
 })

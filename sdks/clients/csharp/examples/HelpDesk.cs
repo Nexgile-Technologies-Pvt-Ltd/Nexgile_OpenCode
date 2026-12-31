@@ -6,7 +6,9 @@ public static class HelpDesk
     public static async Task RunAsync()
     {
         var desk = new NexgileRuntime().Area("finance").Agent("refunds").Talk();
-        Console.WriteLine((await desk.SayAsync("Is inv-1011 paid?")).Text);
+        var answer = desk.StreamAsync("Is inv-1011 paid?");
+        await foreach (var piece in answer) Console.Write(piece);
+        Console.WriteLine($" {answer.Task?.State}");
 
         var said = await desk.SayAsync("Then please refund it.");
         if (said.Approval is { } approval)

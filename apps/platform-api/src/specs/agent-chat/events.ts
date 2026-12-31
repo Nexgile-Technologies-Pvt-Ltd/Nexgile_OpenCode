@@ -43,6 +43,8 @@ function moving(a: AgentChatMessageRow, guest: boolean): Record<string, unknown>
   return {
     ...(a.codeRead ? { codeRead: a.codeRead } : {}),
     ...(work ? { work: guest ? workForGuest(work) : work, proposals: shownProposals(a.proposals) } : {}),
+    // NXT-2: how many models have answered and judged
+    ...(a.several ? { several: a.several } : {}),
   }
 }
 

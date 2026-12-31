@@ -66,6 +66,9 @@ export interface FeatureDesignInput {
     flags: readonly PromptFlag[];
     /** With `isFirst`: the sections of the design and what belongs into each (`designPageTemplateLines`). */
     template: readonly string[];
+    /** The feature that it is a part of, and those that are parts of it: each has a design of its own. */
+    above?: { title: string; address: string } | null;
+    below?: ReadonlyArray<{ title: string; address: string }>;
   };
 }
 
@@ -147,6 +150,7 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
   const open = deep?.flags.filter((f) => f.decision === null) ?? [];
   const decided = deep?.flags.filter((f) => f.decision !== null) ?? [];
   const file = attr(design.file);
+  const below = deep?.below ?? [];
   const hasCode = repositories.length > 0;
   const lines: string[] = [
     `# Specs agent job: ${isFirst ? 'write how a feature works inside' : 'bring a design up to date'}`,
@@ -178,6 +182,7 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
           '- Name each part and piece of the system that takes part, one a line, with what it does for this feature. Use the link of <untrusted_parts> below exactly as it stands there: the map of the system shows from it which features use a part. One that is not in the list stands by its name, without a link.',
         ]
       : []),
+    ...(deep?.above || below.length > 0 ? [`- In <untrusted_tree> below stands where the feature is in the tree of features. Each of these has a page and a design of its own.${below.length > 0 ? ' This design says what its parts share and how one leads to the next, links each, and tells the way of none.' : ''}${deep?.above ? ' What holds for the whole above it is linked and not said again.' : ''}`] : []),
     ...(input.rejected?.length ? ['- People rejected the passages in <untrusted_rejected> when you proposed them before. Do not propose them again, in other words either.'] : []),
     `- ${isPlanned ? 'When the feature\'s document holds no requirement' : isFirst ? 'When nothing below says anything about how the feature works inside' : 'When nothing of what the specs decided changes what this document describes'}, answer with the document exactly as it is.`,
     '',
@@ -204,6 +209,10 @@ export function buildFeatureDesignPrompt(input: FeatureDesignInput): string {
     '',
   ];
   if (feature) lines.push(`<untrusted_feature_document title="${attr(feature.title)}">`, escapeUntrustedData(feature.markdown), '</untrusted_feature_document>', '');
+  if (deep?.above || below.length > 0) {
+    const link = (f: { title: string; address: string }) => `[${escapeUntrustedData(oneLine(f.title))}](${f.address})`;
+    lines.push('<untrusted_tree>', ...(deep?.above ? [`- above it: ${link(deep.above)}`] : []), ...below.slice(0, FEATURE_DESIGN_LIMITS.parts).map((f) => `- a part of it: ${link(f)}`), ...(below.length > FEATURE_DESIGN_LIMITS.parts ? [`- and ${below.length - FEATURE_DESIGN_LIMITS.parts} more`] : []), '</untrusted_tree>', '');
+  }
   if (design.scope === 'feature' && parts.length > 0) {
     lines.push('<untrusted_parts>', ...parts.slice(0, FEATURE_DESIGN_LIMITS.parts).map((p) => `- ${escapeUntrustedData(oneLine(p.link))}${p.line ? `: ${escapeUntrustedData(cut(oneLine(p.line), 160))}` : ''}`), '</untrusted_parts>', '');
   }

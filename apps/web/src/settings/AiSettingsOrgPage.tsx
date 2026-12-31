@@ -61,6 +61,7 @@ import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
+import { DictationPanel } from './DictationPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
@@ -308,6 +309,8 @@ function AiSettings() {
       </SettingsCard>
 
       <ModelWordsPanel reads={hostedReads + policyReads} />
+
+      <DictationPanel reads={connections.length} />
 
       {controls.editPolicy && <AgentLimitsPanel />}
 

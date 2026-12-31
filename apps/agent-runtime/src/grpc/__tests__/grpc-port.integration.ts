@@ -202,6 +202,26 @@ describe('streams', () => {
     expect(process.memoryUsage().rss - before).toBeLessThan(300 * 1_048_576)
   })
 
+  test('whoever takes nothing more gets nothing more: 150 MB of events do not pile up here', async () => {
+    const large = { type: 'run.started' as const, v: 1 as const, workflow: 'refund', startedBy: { kind: 'person' as const, id: 'person-1' }, input: { text: 'x'.repeat(100_000) } }
+    const run = await recordedRun(works, { isOver: false, events: Array.from({ length: 1_500 }, () => large) })
+    const client = clientOf(ports!.port, { options: { 'grpc.use_local_subchannel_pool': 1 } })
+    Bun.gc(true)
+    const before = process.memoryUsage().rss
+    let grew = 0
+    const { all } = await client.call('Runs.Follow', { area: 'finance', run }, { ms: 50_000, onEach: async () => {
+      for (let look = 0; look < 30; look++) {
+        await Bun.sleep(100)
+        grew = Math.max(grew, process.memoryUsage().rss - before)
+      }
+      return false
+    } })
+    client.close()
+    expect([all.length > 0, all.length < 200]).toEqual([true, true])
+    // with nobody who waits for the reader it was 350 here, and 43 with it
+    expect(Math.round(grew / 1_048_576)).toBeLessThan(150)
+  })
+
   test('when the Runtime stops for an update, each open call hears "come back", and at the other program nothing is missing', async () => {
     const own = await freePorts()
     const program = await t.start({ fetch: undefined, parts: ({ programs }) => [programs] }, t.settings(text(own)))
@@ -209,6 +229,7 @@ describe('streams', () => {
     const run = await start(client, 'asks')
     const heard: number[] = []
     const probe = clientOf(own.health, { isPlain: true })
+    const health = probe.healthFollowed()
     const open = [
       client.call('Runs.Follow', { area: 'finance', run }, { onEach: ({ type, number }) => void (type !== 'alive' && heard.push(number as number)) }),
       client.call('Runs.Wait', { area: 'finance', run }), client.call('Runs.FollowArea', { area: 'finance' }),
@@ -221,6 +242,8 @@ describe('streams', () => {
     await stopped
     expect(performance.now() - began).toBeLessThan(6_000)
     expect(await probe.health()).toBe('UNAVAILABLE')
+    // whoever watches it hears that it takes nothing new, before its port is shut
+    expect((await health).join()).toMatch(/^(1,2|SERVING,NOT_SERVING)$/)
     const { entries } = (await call(works, await lena(), 'GET', '/api/v1/areas/finance/inbox')).body
     await call(works, await lena(), 'POST', `/api/v1/areas/finance/questions/${entries.find((one: Json) => one.run === run).id}/answer`, { answer: { note: 'yes' } })
     const rest = await other.call('Runs.Follow', { area: 'finance', run, after: heard.at(-1) })

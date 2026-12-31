@@ -145,8 +145,11 @@ const HOLDS_NONE: Record<string, string> = {
   'the numbers of the tests with several models, their names, and why one gave no result: no text of a case': `studio_model_tries`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
+    `data_connections data_tables data_questions`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
+  'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
@@ -446,6 +449,7 @@ describe('what the report reads', () => {
     depth_check_requirements: 'page_key anchor text_sha',
     page_take_pages: 'proposal_id document_type state problem stays drawn',
     spec_agent_chat_helpers: 'state reason',
+    several_answers: 'state reason models sources_sha',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
     agent_jobs: 'kind target source status base_versions runner_session_id model model_word answer_model error_code base_commit',
@@ -555,7 +559,7 @@ describe('what the report reads', () => {
     handover_things: 'kind object_id state from_name',
     library_skills: 'state target',
     studio_projects: 'access',
-    studio_chats: '',
+    studio_chats: 'purpose',
     // `reading` holds three numbers: how far an answer is with the documents
     studio_chat_messages: 'role status error_code note model reading',
     studio_drafts: '',
@@ -570,6 +574,9 @@ describe('what the report reads', () => {
     // the title, the owner and the names of the sources are in the content too
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
+    // TOL-3: the id of the call is in what it said before too
+    studio_tool_text_rounds: 'source_kind language work',
+    studio_tool_text_proposals: 'kind entry_id state model',
     studio_store_versions: 'state area digest',
     studio_given_versions: 'state area industry licence digest',
     // the name is made out of the first title, and is that of a folder

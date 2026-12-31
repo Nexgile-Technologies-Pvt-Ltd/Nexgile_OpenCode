@@ -1,6 +1,6 @@
 # Security findings of the code
 
-What is weak in the code of an organisation comes from many places: our own search, the review of a pull request, other scanners. Cowork keeps
+What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, other scanners. Cowork keeps
 one list of it (SCN-1), with one entry for each weakness however often it is found, a state, and the way to its repair.
 
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a

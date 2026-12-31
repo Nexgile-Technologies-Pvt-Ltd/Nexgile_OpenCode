@@ -98,6 +98,7 @@ import type {
   SPECS_RULE_REASONS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_DEPTH_ROUTES,
+  SPECS_SEVERAL_ANSWERS_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
   SPECS_VALUE_CHANGE_ROUTES,
   SPECS_WORD_CHANGE_ROUTES,
@@ -218,6 +219,7 @@ import { pastWorkHandlers } from './past-work/routes.ts'
 import { ruleReasonsHandlers } from './rule-reasons/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
 import { depthCheckHandlers } from './depth/check-routes.ts'
+import { severalAnswersHandlers } from './several-answers/routes.ts'
 import { oldSystemFileHandlers } from './old-system-files/routes.ts'
 import { valueChangesHandlers } from './value-changes/routes.ts'
 import { wordChangesHandlers } from './word-changes/routes.ts'
@@ -344,6 +346,7 @@ export function specsHandlers(
     typeof SPECS_RULE_REASONS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_DEPTH_ROUTES &
+    typeof SPECS_SEVERAL_ANSWERS_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_WORD_CHANGE_ROUTES &
     typeof SPECS_VALUE_CHANGE_ROUTES &
@@ -474,6 +477,7 @@ export function specsHandlers(
     ...ruleReasonsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
     ...depthCheckHandlers(deps),
+    ...severalAnswersHandlers(deps),
     ...wordChangesHandlers(deps),
     ...valueChangesHandlers(deps),
     ...oldSystemFileHandlers(deps),

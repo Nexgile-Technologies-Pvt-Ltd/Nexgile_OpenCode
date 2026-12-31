@@ -1,6 +1,6 @@
 /**
  * 200 entries as agents and programs write them, each with the kind that a person has given it (REM-3, #2167): the nine usual ones, `warranty`, which is a
- * kind of this area alone, and null, where none fits. English, German, French, and Spanish. `scripts/memory-kinds-measure.ts` asks a real model.
+ * kind of this area alone, and null, where none fits. English, German, French, and Spanish. `real-models.ts` asks a real model.
  */
 import type { MemoryRules } from '../index.ts'
 import { NO_KIND_RULE, USUAL_KINDS } from '../owners.ts'

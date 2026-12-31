@@ -36,6 +36,11 @@ const WHY_KEYS: Readonly<Record<string, string>> = {
   newer_commit: 'cloud.review.why.newer',
   closed: 'cloud.review.why.closed',
   draft: 'cloud.review.why.draft',
+  author_left_out: 'cloud.review.why.author',
+  fork_left_out: 'cloud.review.why.fork',
+  pr_cost_limit: 'cloud.review.why.limitPullRequest',
+  repository_day_limit: 'cloud.review.why.limitDay',
+  repository_month_limit: 'cloud.review.why.limitMonth',
 }
 
 /** Where the review stands, as one sentence; null once it is done. */
@@ -46,6 +51,15 @@ export function standKey(review: PullRequestReview | null): string | null {
   if (review.status === 'completed') return null
   return review.reason !== null && Object.hasOwn(WHY_KEYS, review.reason) ? WHY_KEYS[review.reason]! : 'cloud.review.why.other'
 }
+
+/** What the review followed of the team's rules (PRQ-2): the files that were read, and whether one of them could not be. */
+export function rulesOf(review: PullRequestReview | null): { files: string[]; isOneUnread: boolean } {
+  const files = review?.rules?.files ?? []
+  return { files: files.filter((f) => f.state === 'read' || f.state === 'cut').map((f) => f.path), isOneUnread: files.some((f) => f.state !== 'read' && f.state !== 'empty') }
+}
+
+/** The rules that open findings break, the first one found first. */
+export const brokenRules = (findings: readonly ReviewFinding[]): string[] => [...new Set(findings.flatMap((f) => (f.status === 'open' && f.rule ? [f.rule.text] : [])))]
 
 /** How the thread that repairs a finding stands. */
 export function fixKey(fix: ReviewFix): string {

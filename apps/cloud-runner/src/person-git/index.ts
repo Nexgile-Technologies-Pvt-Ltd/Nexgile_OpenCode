@@ -39,6 +39,8 @@ import { branchOf, startGitHubApiSocket, type GitHubApiSocket, type PullToOpen }
 /** What a turn started may still push this long after it. */
 export const GRACE_MS = 2 * 60_000
 export const LOOK_MS = 15_000
+/** Git asks the platform for the branches first: by then a server that took the access back has said so. */
+export const PUSH_LOOK_MS = 3_000
 /** Nobody links an account hours later without writing again, which asks anew. */
 export const LOOK_FOR_MS = 60 * 60_000
 /** The folders that were used longest ago go first; the next turn, shell or button makes them again. */
@@ -74,6 +76,7 @@ export interface PersonGitOptions {
   emit: (events: RunnerEventEntry[]) => void
   now?: () => number
   lookMs?: number
+  pushLookMs?: number
 }
 
 export interface PersonGitSessions extends PersonGitHost {
@@ -130,12 +133,19 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** Whose name a pull request got: by its address, or by who opened it (`openedBy`) while our bot does that itself. */
   const opened = new Map<string, PullRequestName>()
   const openedBy = (id: string, head: string, web: string): string => `${id}\n${head}\n${web}`
+  /** The local stack's GitHub has one port for `gh` and another one for everything else. */
+  const pageOf = (url: string): string => {
+    const at = URL.canParse(url) ? new URL(url) : null
+    return at ? `${at.hostname}${at.pathname.replace(/\/+$/, '')}`.toLowerCase() : url
+  }
   const keepOpened = (key: string, name: PullRequestName): void => {
     opened.delete(key)
     opened.set(key, name)
     if (opened.size > OPENED_KEPT) opened.delete(opened.keys().next().value!)
   }
   let looking: ReturnType<typeof setInterval> | undefined
+  /** Pushes of a session's turn in the person's name: a server that refuses one tells only Git, through the platform. */
+  const pushes = new Map<string, { id: string; who: Who; server: string; timer: ReturnType<typeof setTimeout> }>()
   /** What the organisation chose, as last heard. */
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'> = { identity: 'bot', required: false }
   let servers: readonly RunnerPersonGitServer[] = []
@@ -266,6 +276,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         if (acting.as === 'bot') return refused('Our bot pushes this straight to the Git server now. Push again.')
         try {
           const access = await connection.push(acting.personId, repositoryId)
+          pushBegins(id, worker, nameOf(server))
           return { username: access.username, password: access.token }
         } catch (error) {
           return refused(await wordsOf(id, worker, server, error))
@@ -301,6 +312,36 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       void refresh(id).catch(() => undefined)
     }
     return error.message
+  }
+
+  function pushBegins(id: string, who: Who, server: string): void {
+    if (!turns.has(id)) return
+    const key = `${id}\n${server}`
+    clearTimeout(pushes.get(key)?.timer)
+    const timer = setTimeout(() => void lookAfterPush(key), options.pushLookMs ?? PUSH_LOOK_MS)
+    timer.unref?.()
+    pushes.set(key, { id, who, server, timer })
+  }
+
+  /** Soon after a push began, and when its turn ends: the thread asks for the account that the server refused meanwhile. */
+  async function lookAfterPush(key: string): Promise<void> {
+    const push = pushes.get(key)
+    const personId = push && personIdOf(push.who)
+    if (!personId) return
+    connection.forget(personId)
+    const at = await actingAt(push.who, named(push.server)).catch(() => null)
+    if (at?.acting.as !== 'nobody' || (at.acting.why !== 'ended' && at.acting.why !== 'sso')) return
+    if (pushes.get(key) === push) pushes.delete(key)
+    askFor(push.id, push.who, at.server, at.answer.accountsPage, at.acting.why)
+    await refresh(push.id).catch(() => undefined)
+  }
+
+  function pushesEnd(id: string, look: boolean): void {
+    for (const [key, push] of [...pushes]) {
+      if (push.id !== id) continue
+      clearTimeout(push.timer)
+      void (look ? lookAfterPush(key) : Promise.resolve()).finally(() => pushes.get(key) === push && pushes.delete(key))
+    }
   }
 
   function gitHubApiOf(id: string, folder: string, who: () => Who): GitHubApiSocket {
@@ -342,7 +383,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const { acting, server } = at
     if (acting.as === 'bot') {
       const name = nameOfPull(shown(acting, server) as Extract<ActingAt, { as: 'bot' }>)
-      if (name) keepOpened(openedBy(id, pull.head, webOf(server, host)), name)
+      if (name) keepOpened(openedBy(id, pull.head, pageOf(webOf(server, host))), name)
       return null
     }
     if (acting.as === 'nobody') {
@@ -355,7 +396,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     if (head === null) throw new Error('The branch of the pull request has to be in the repository itself, not in a fork of it.')
     try {
       const done = await connection.pull({ ...pull, userId: acting.personId, repositoryId: repository.id, head })
-      keepOpened(done.url, { as: 'person', name: acting.person.name })
+      keepOpened(pageOf(done.url), { as: 'person', name: acting.person.name })
       logEvent('git.person_pull', { result: 'ok', provider: server.provider, number: done.number })
       return done
     } catch (error) {
@@ -498,12 +539,14 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       const turn = turns.get(sessionId)
       if (!turn) return
       turn.endedAt = now()
+      pushesEnd(sessionId, true)
       if (isActive()) commits.turnEnded(sessionId, turn.place())
     },
     forget(sessionId) {
       turns.delete(sessionId)
       shells.delete(sessionId)
       commits.forget(sessionId)
+      pushesEnd(sessionId, false)
       for (const [key, { ask }] of [...waiting]) if (ask.sessionId === sessionId) waiting.delete(key)
       void drop(sessionId)
       void drop(shellOf(sessionId))
@@ -531,10 +574,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     openedAs(by, { url, head, isBots }) {
       if (!isActive()) return null
-      const known = opened.get(url)
+      const page = pageOf(url)
+      const known = opened.get(page)
       if (known) return known
       const id = 'sessionId' in by ? by.sessionId : handsOf(by.personId)
-      for (const [key, name] of opened) if (key.startsWith(openedBy(id, head, '')) && url.startsWith(`${key.slice(openedBy(id, head, '').length)}/`)) return name
+      for (const [key, name] of opened) if (key.startsWith(openedBy(id, head, '')) && page.startsWith(`${key.slice(openedBy(id, head, '').length)}/`)) return name
       // `gh` opens our bot's at GitHub itself
       const gitHubs = isBots ? turns.get(id)?.at.find((at) => at.provider === 'github') : undefined
       return gitHubs?.as === 'bot' ? nameOfPull(gitHubs) : null
@@ -551,6 +595,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     stop() {
       clearInterval(looking)
+      for (const { timer } of pushes.values()) clearTimeout(timer)
+      pushes.clear()
       commits.stop()
       for (const id of [...places.keys()]) void drop(id)
     },

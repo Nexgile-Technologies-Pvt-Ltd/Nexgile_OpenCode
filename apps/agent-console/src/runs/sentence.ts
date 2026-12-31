@@ -2,14 +2,17 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
+import type { PieceContent } from '@nexgile/agent-runtime/recognition'
 import type { ContentFinding, HarmFinding, Json, JsonObject, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { onWeb, pageOfDocument } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
+import { pieceText } from '../files/piece-text.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
+import { dollarsIn } from '../ui/dollars.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
@@ -204,6 +207,21 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const { page, was, now } = event
       const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
       return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), whichFile(event.file), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
+    }
+    case 'file.page_read': {
+      const { page, model, pieces: count, unsure, why, costUsd } = event
+      const by: Record<string, string | number> = model === null ? { page } : { page, model }
+      const about = [whichFile(event.file), fact('runs.fact.notSure', unsure || null), fact('runs.fact.cost', costUsd === '0' ? null : dollarsIn(words.texts.language, costUsd))]
+      if (why !== null) {
+        const key = keyNamed(`runs.value.pageWhy.${why}`)
+        return say('plain', sentence(model === null ? 'runs.story.pageNotRead' : 'runs.story.pageNotReadBy', { ...by, why: key ? words.t(key) : why }), ...about)
+      }
+      return say('plain', sentence(model === null ? 'runs.story.pageRead' : 'runs.story.pageReadBy', { ...by, count }), ...about)
+    }
+    case 'file.piece_corrected': {
+      const { page, was, now } = event
+      const said = (content: JsonObject | null): string => (content === null ? words.t('runs.value.nothingThere') : pieceText(words.texts, content as unknown as PieceContent) || words.t('runs.value.noWord'))
+      return say('plain', sentence('runs.story.pieceChecked', { who: words.person('id' in actor ? actor.id : ''), page }), whichFile(event.file), fact('runs.fact.wordWas', said(was)), fact('runs.fact.wordNow', said(now)))
     }
     case 'file.shown': {
       const { pages, unread, covered } = event

@@ -144,7 +144,7 @@ export interface FakePlatform {
   /** SAG-03: the list `library-skills` answers now. */
   librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
-  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures'>> | null): void
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
   setRepositories(repositories: Array<string | RunnerRepository>): void
   /** RUN-19: the GitLab and generic connections `git-credentials` answers from now on (the repositories stay as they are). */
@@ -381,7 +381,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
-  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures'>> = {}
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github

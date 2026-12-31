@@ -46,7 +46,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { CheckpointFileEntry, TurnBaseline } from '@nexgile/shared/checkpoints'
 
-import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
+import type { BudgetEndNotice, HookConfirmState, Message, MessageAuthor, SkillProposalCard, SourceSignInCard, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { AutoLabelMatch } from '@nexgile/shared/labels/auto'
@@ -68,6 +68,8 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
+import * as ownSignIns from './session-manager/own-sign-ins'
+import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -76,6 +78,7 @@ import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
+import * as taskLimits from './session-manager/task-limits'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -171,6 +174,8 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  /** AUT-5: what the tasks of each workspace used, by its folder. */
+  taskLimitsOf: Map<string, taskLimits.WorkspaceLimits> = new Map()
   /** Ends following the organization's policy on permission levels (set by `initialize`). */
   stopWatchingPolicy?: () => void
   // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
@@ -284,6 +289,10 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
+  ownSignInsHost: OwnSignInsHost | null = null
+  private stopOwnSignIns: (() => void) | null = null
+  readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
@@ -499,6 +508,28 @@ export class SessionManager implements ISessionManager {
     this.personGitHost = host
     this.stopPersonGit?.()
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
+  setOwnSignInsHost(host: OwnSignInsHost | null): void {
+    this.stopOwnSignIns?.()
+    this.ownSignInsHost = host
+    setOwnSignIns(host)
+    setOwnSignInAsker(host && ((sessionId, rule) => ownSignIns.askInSession.call(this, sessionId, rule)))
+    const stops = host && [
+      host.onThere((wait, how) => ownSignIns.onSignedIn.call(this, wait, how)),
+      host.onChanged(slugs => void ownSignIns.ownSignInsChanged.call(this, slugs)),
+    ]
+    this.stopOwnSignIns = stops && (() => stops.forEach(stop => stop()))
+  }
+
+  /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
+  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+    this.noticeTakers.add(taker)
+    return () => this.noticeTakers.delete(taker)
+  }
+
+  answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {
+    return ownSignIns.answerSourceSignIn.call(this, sessionId, messageId, answer, by)
   }
 
   mayHaveCoworkSpecs(sessionId: string): boolean {
@@ -1590,6 +1621,10 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
   }
 
+  isAboveTaskLimit(sessionId: string, usd: number | null): boolean {
+    return taskLimits.isAboveTaskLimit.call(this, sessionId, usd)
+  }
+
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
@@ -1696,8 +1731,9 @@ export class SessionManager implements ISessionManager {
   runEditorCommand<K extends import('@nexgile/shared/protocol').EditorCommandRequest['kind']>(
     sessionId: string,
     request: Extract<import('@nexgile/shared/protocol').EditorCommandRequest, { kind: K }>,
+    by?: string,
   ): Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]> {
-    return editorCommands.runEditorCommand.call(this, sessionId, request) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
+    return editorCommands.runEditorCommand.call(this, sessionId, request, by) as Promise<import('@nexgile/shared/protocol').EditorCommandResultMap[K]>
   }
 
   /** `/goal` set from outside the chat (a goal thread, or /goal typed in a thread's pane) */
@@ -1792,8 +1828,54 @@ export class SessionManager implements ISessionManager {
   }
 
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
-  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]> {
+  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-5: automations.json changed, or the workspace was opened. */
+  syncTaskLimits(workspace: { id: string; rootPath: string }): Promise<void> {
+    return taskLimits.syncTaskLimits.call(this, workspace)
+  }
+
+  getTaskLimits(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null> {
+    return taskLimits.getTaskLimits.call(this, workspaceId, taskId)
+  }
+
+  setTaskLimits(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.setTaskLimits.call(this, workspaceId, taskId, limits, from)
+  }
+
+  raiseTaskLimits(workspaceId: string, taskId: unknown, raised: unknown, by?: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.raiseTaskLimits.call(this, workspaceId, taskId, raised, by)
+  }
+
+  admitTaskTest(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-ledger').Admission | null> {
+    return taskLimits.admitTaskTest.call(this, workspaceId, taskId)
+  }
+
+  /** AUT-5: for the platform: the tasks that a limit holds back now, what it says of them, and when one of them is due again. */
+  fullTasks(workspaceId: string): import('@nexgile/shared/automations/task-limits').FullTask[] | null {
+    return taskLimits.fullTasks.call(this, workspaceId)
+  }
+
+  heardOfTaskStarts(workspaceId: string, told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number; by?: string | undefined }> }): Promise<void> {
+    return taskLimits.heardOfTaskStarts.call(this, workspaceId, told)
+  }
+
+  heardOfSkips(workspaceId: string, taskId: string, skipped: { total: number; by?: string }): Promise<void> {
+    return taskLimits.heardOfSkips.call(this, workspaceId, taskId, skipped)
+  }
+
+  nextTaskLimitAt(from: number): number | null {
+    return taskLimits.nextTaskLimitAt.call(this, from)
+  }
+
+  threadsOfTasksChanged(workspaceId: string, projectId: string): void {
+    taskLimits.threadsOfTasksChanged.call(this, workspaceId, projectId)
+  }
+
+  broadcastTaskLimitsChanged(workspaceId: string, taskId: string): void {
+    configWatcher.broadcastTaskLimitsChanged.call(this, workspaceId, taskId)
   }
 
   /** AUT-1: the platform asks how the runs of these starts stand; each is told through `taskRunChanged`. */
@@ -1886,6 +1968,10 @@ export class SessionManager implements ISessionManager {
       }
     }
     this.automationSystems.clear()
+
+    // A message to the owner of a task that waits for its minute goes now
+    for (const limits of this.taskLimitsOf.values()) limits.close()
+    this.taskLimitsOf.clear()
 
     // Clear all pending delta flush timers
     for (const [sessionId, timer] of this.deltaFlushTimers) {

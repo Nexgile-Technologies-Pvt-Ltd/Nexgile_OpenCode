@@ -250,6 +250,35 @@ describe('of one meeting: the others come', () => {
       expect(await names()).toEqual(['Weekly bad', 'Weekly good'])
     })
 
+    test(`${kind}: three in a row are no longer about the meetings: the look ends, the page says that the place does not answer, and all of them come later`, async () => {
+      const place = await ready(kind)
+      const all = ['a', 'b', 'c', 'd', 'e'].map((n) => held(place, `Weekly ${n}`))
+      server.fail({ path: new RegExp(all.map((m) => m.stretches[0]!.id).join('|')), times: Infinity }, { kind: 'status', status: 500 })
+      await looks(1)
+      expect(await page()).toMatchObject({ problem: 'unreachable' })
+      expect(await names()).toEqual([])
+      server.clearFaults()
+      await looks(4)
+      expect(await page()).toMatchObject({ problem: null })
+      expect(await names()).toEqual(all.map((_, i) => `Weekly ${'abcde'[i]}`))
+    })
+
+    test(`${kind}: the place gives an error once, when the files are read: that ends no reading, and both come`, async () => {
+      await two(kind)
+      for (let i = 0; i < 3; i++) {
+        w.clock.now += 5 * MINUTE
+        await lookForDue(look)
+        await runDue('looks')
+      }
+      expect((await page()).meetings).toEqual({ 'Weekly bad': 'taken', 'Weekly good': 'taken' })
+      expect(await names()).toEqual([])
+      // the question about one of the two, whichever comes first: what there is to read of a meeting, not its words
+      server.fail({ host: kind === 'google_meet' ? 'meet.googleapis.com' : HOST[kind], times: 1 }, { kind: 'status', status: 500 })
+      await runDue('files')
+      expect(await page()).toMatchObject({ problem: null })
+      expect(await names()).toEqual(['Weekly bad', 'Weekly good'])
+    })
+
     test(`${kind}: nobody said a word in it`, async () => {
       await two(kind, { lines: [] })
       await looks(2)
@@ -266,6 +295,22 @@ describe('of one meeting: the others come', () => {
       expect(await page()).toMatchObject({ meetings: { 'Weekly bad': 'waiting', 'Weekly good': 'taken' } })
       await after(3 * DAY)
       expect((await page()).meetings['Weekly bad']).toBe('none')
+    })
+  }
+
+  // Zoom lists a meeting when its recording is there, and then says that the transcript is still being written
+  for (const kind of ['teams_meetings', 'google_meet'] as const) {
+    test(`${kind}: the place lists it only when its day is almost over: its transcript is waited for all the same`, async () => {
+      const place = await ready(kind)
+      await after(DAY)
+      const late = held(place, 'Weekly late', { endedMinutesAgo: 23 * 60 + 30, lines: null })
+      await looks(1)
+      expect((await page()).meetings['Weekly late']).toBe('waiting')
+      await after(HOUR)
+      expect((await page()).meetings['Weekly late']).toBe('waiting')
+      place.write(late, SAID)
+      await looks(2)
+      expect((await page()).meetings['Weekly late']).toBe('taken')
     })
   }
 

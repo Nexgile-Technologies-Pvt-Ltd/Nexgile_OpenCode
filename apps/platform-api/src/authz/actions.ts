@@ -28,6 +28,9 @@ export const ROLE_ACTION_NAMES = [
   // WIS-3: the wiki of a repository: what is written, how often and for how much (owners and admins), and changing its pages (editors and above).
   'wiki.manage',
   'wiki.edit',
+  // WIS-4: the databases and warehouses that a chat can ask: connecting them (owners and admins), and asking the ones that are open for a person (editors and above).
+  'data.manage',
+  'data.ask',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',

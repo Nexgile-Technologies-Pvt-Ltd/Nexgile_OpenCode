@@ -1392,7 +1392,7 @@ export function agentChatOnePageLines(input: { features: number; drafts: Readonl
  * list what members have, so without this the agent sent a guest to the settings. `guides.test.ts` of the web app holds it to the menu.
  */
 export const AGENT_CHAT_FEWER_PLACES = {
-  part: ['Home', 'Requirements', 'Features', 'Work', 'Tests', 'Knowledge', 'All conversations'],
+  part: ['Home', 'Requirements', 'Features', 'Designs', 'Work', 'Tests', 'Knowledge', 'All conversations'],
   guest: ['Home', 'Requirements', 'Features', 'Product', 'Designs', 'Work', 'Tests', 'Knowledge', 'Open points', 'All conversations'],
 } as const;
 

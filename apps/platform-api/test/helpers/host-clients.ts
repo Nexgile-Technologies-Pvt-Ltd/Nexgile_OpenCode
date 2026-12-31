@@ -42,7 +42,15 @@ export interface HostUnderTest {
   stop(): Promise<void> | void
 }
 
-export async function githubUnderTest(): Promise<HostUnderTest> {
+export interface GitHubUnderTest extends HostUnderTest {
+  apiUrl: string
+  repository: string
+  client: GitHubClient
+  /** An installation token that writes. */
+  token: string
+}
+
+export async function githubUnderTest(): Promise<GitHubUnderTest> {
   const fixtures = testFixtures()
   const fullName = 'octo-org/alpha'
   const fake = await startFakeGitHub({ port: 0, fixtures: { ...fixtures, repositories: fixtures.repositories.filter((r) => r.fullName.startsWith('octo-org/')), installations: fixtures.installations.filter((i) => i.id === 42) } })
@@ -60,6 +68,10 @@ export async function githubUnderTest(): Promise<HostUnderTest> {
     },
     pullRequestUrl: /\/octo-org\/alpha\/pull\/\d+$/,
     stop: () => fake.stop(),
+    apiUrl: fake.apiUrl,
+    repository: fullName,
+    client,
+    token,
   }
 }
 

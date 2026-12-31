@@ -112,6 +112,7 @@ import { addContext } from '../work-items/context.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
 import { answerWrote, askInDocument } from '../depth/check-queue.ts'
 import { moveToDocument } from '../depth/check-store.ts'
+import { endWithAnswer } from '../several-answers/with-answer.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
@@ -462,6 +463,8 @@ export interface SendOptions {
   planOnly?: boolean | undefined
   /** The long tool that the button's request is for (workflow-caps.ts): the turn has a workflow's caps from the start. */
   task?: AgentChatTask | undefined
+  /** NXT-2: who answers in place of the chat's agent (several-answers/start.ts): called in the transaction that stored the question and its answer, which waits for them. No runner is asked for this answer. */
+  answerer?: ((tx: OrgTx, stored: { questionId: string; answerId: string; at: Date }) => Promise<void>) | undefined
 }
 
 /** SGN-10: 409 `agent_not_ready` for a guest whose organisation lets none ask, before anything of how it connects its AI is said. */
@@ -537,6 +540,14 @@ export async function turnRoom(
   }
   if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
   return { caps, fellBack }
+}
+
+/** NXT-2: what a chat checks of an answer that others give: the readiness, the money and the work at once are checked with the agent job that they work in. */
+async function roomForOthers(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, nowMs: number): Promise<void> {
+  await refuseGuestWithoutAgent(tx, userId, nowMs)
+  if (!chatRoomDecision(chat.messageCount)) throw chatFull()
+  await lockOrgAgentJobs(tx)
+  await refuseDailyTurns(env, tx, userId, nowMs)
 }
 
 /** The caps of a turn that starts: with the switch `specs.full_depth`, those of a longer work for a request to write and for every long run that writes. */
@@ -668,6 +679,7 @@ function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnC
 
 type StoredSend =
   | { kind: 'started'; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow; turn: AgentChatTurnStart; caps: TurnCaps; fellBack: boolean }
+  | { kind: 'others'; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow }
   | { kind: 'waiting'; delivery: AgentChatDelivery; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow }
 
 /**
@@ -745,7 +757,9 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         question = fitText(answersText(card, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
-      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
+      const { answerer } = opts
+      if (answerer) await roomForOthers(env, tx, chat, actor.userId, nowMs)
+      const room = answerer ? null : await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -755,7 +769,9 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
                   ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${taskReads(task)}::text::jsonb, ${planOnly}, ${at}, ${at})`
-        await storeAnswer(env, tx, chatId, answerId, caps, nowMs, { planOnly })
+        if (room) await storeAnswer(env, tx, chatId, answerId, room.caps, nowMs, { planOnly })
+        // the money that it may cost is held by the job that answers, and so is the time
+        else await tx.named('specs.agent_chat.insert_others_answer')`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, created_at) values (${answerId}, ${orgId}, ${chatId}, 'agent', '', 'streaming', ${at})`
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
@@ -767,11 +783,13 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       // no finished_at yet and its end can still be unread, whatever the clock), and a question brings an archived
       // chat back to the list
       await touchAsked(tx, chatId, at, title)
+      if (answerer) await answerer(tx, { questionId, answerId, at })
       const q = await readMessage(tx, questionId)
       const a = await readMessage(tx, answerId)
       const updated = await readChat(tx, chatId)
       if (!q || !a || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
-      return { kind: 'started', chat: updated, question: q, answer: a, turn: turnStartOf(orgId, updated, actor.userId, questionId, answerId, caps, nowMs), caps, fellBack }
+      if (!room) return { kind: 'others', chat: updated, question: q, answer: a }
+      return { kind: 'started', chat: updated, question: q, answer: a, turn: turnStartOf(orgId, updated, actor.userId, questionId, answerId, room.caps, nowMs), ...room }
     },
     { userId: actor.userId, name: 'specs.agent_chat.send' },
   )
@@ -780,6 +798,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
     if (stored.delivery === 'steer') return deliverSteer(env, orgId, actor.userId, stored)
     return { chat: stored.chat, question: stored.question, answer: stored.answer, delivered: 'queued' }
   }
+  if (stored.kind === 'others') return { chat: stored.chat, question: stored.question, answer: stored.answer, delivered: 'started' }
   logTurnStarted(env, stored.turn, stored.caps, stored.fellBack)
   if (env.startTurn) {
     env.startTurn(stored.turn)
@@ -1199,6 +1218,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const stepsEnded = await endSteps(tx, message, { state: input.status === 'done' ? 'done' : 'stopped', at, ...(input.commits ? { commits: input.commits } : {}) })
   // LIV-3: and so does a helper
   const helpersEnded = await endHelpers(tx, { id: message.id, seq: message.seq + stepsEnded }, at)
+  // NXT-2: what several models were asked ends with the answer, and their work stops
+  if (message.several) await endWithAnswer(tx, message.id, input.status, at)
   const [finished] = await tx.named('specs.agent_chat.finish')<{ seq: number }>`
     update spec_agent_chat_messages set
       status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + ${stepsEnded + helpersEnded + 1},

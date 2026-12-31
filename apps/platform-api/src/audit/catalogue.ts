@@ -28,6 +28,8 @@ import {
   AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
+  CODE_SEARCH_SCOPES,
+  CODE_SEARCH_TRIGGERS,
   CODE_FINDING_STATES,
   CODE_FINDING_TELL_FROM,
   CodePageSchema,
@@ -37,6 +39,11 @@ import {
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
+  DATA_LIMITS,
+  DATA_QUESTION_STATES,
+  DATA_REASONS,
+  DATA_SYSTEMS,
+  DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
   BUDGET_SCOPES,
@@ -237,6 +244,7 @@ import {
   RELAY_TRACKER_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
+  TASK_LIMITED_BY,
   TRACKER_CONNECTION_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_FIELDS,
@@ -653,6 +661,9 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
 /** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
+/** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
+const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
+const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RoleRights = z.array(z.string().max(100)).max(500)
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
@@ -1735,6 +1746,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ task_id: CoworkTaskId, message_id: Uuid, number: z.int().min(1), again_of: z.int().min(1) }),
     description: 'A person had a scheduled task start again from a message that came before (`again_of`). The run has their rights.',
     sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 42, again_of: 41 },
+  },
+  // AUT-5: the limits of a scheduled task, from runner events (src/cowork/task-starts/limit-notices.ts). `null`: no limit.
+  'workspace.task_limits_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      task_id: CoworkTaskId,
+      change: z.enum(['set', 'raised', 'raise_ended']),
+      run_usd: z.number().min(0).nullable(),
+      runs_per_hour: z.int().min(0).nullable(),
+      runs_per_day: z.int().min(0).nullable(),
+      month_usd: z.number().min(0).nullable(),
+      at_once: z.int().min(0).nullable(),
+      off_after: z.int().min(1).nullable(),
+      when_full: z.enum(['skip', 'wait']),
+    }),
+    description: 'A person changed what a scheduled task may use at most (`set`), raised it until midnight (`raised`) or ended that (`raise_ended`). The limits that hold from then on; empty: no limit.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', task_id: 'k3xw9a', change: 'raised', run_usd: 2, runs_per_hour: 12, runs_per_day: 40, month_usd: 90, at_once: 2, off_after: 100, when_full: 'skip' },
+  },
+  'workspace.task_switched_off': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_event_id: Uuid, runner_instance_id: Uuid, task_id: CoworkTaskId, why: z.enum(['skipped', 'failed']), count: z.int().min(1), limit: z.enum(TASK_LIMITED_BY).optional() }),
+    description: 'A scheduled task switched itself off, because so many starts in a row (`count`) were skipped by its limits or failed.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', task_id: 'k3xw9a', why: 'skipped', count: 100, limit: 'hour' },
   },
   // HND-05: the desktop app opened a cloud workspace through the gateway with an OAuth token (a token connection),
   // written once the gateway accepted the token and reserved the connection. Its close is logged
@@ -4835,6 +4871,39 @@ export const AUDIT_ACTIONS = {
     description: 'An owner or an admin changed who may accept a security finding, or from which severity on owners and admins are told of a new one.',
     sample: { acceptNeedsAdmin: true, tellFrom: 'high', before: { acceptNeedsAdmin: false, tellFrom: 'high' } },
   },
+  // SCN-2: no row holds what was found, or what the team wrote for a search
+  'code_search.started': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code, scope: z.enum(CODE_SEARCH_SCOPES), trigger: z.enum(CODE_SEARCH_TRIGGERS), branch: z.string().max(200), limit_usd: z.number().min(0) }),
+    description: 'A search of a repository was asked for: by a person, or by the settings of the repository (actor system), what of it is read, and the most that it may cost.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', scope: 'all', trigger: 'person', branch: 'main', limit_usd: 20 },
+  },
+  'code_search.stopped': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code }),
+    description: 'Someone stopped a search of a repository. What was read so far stays, and it can go on.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses' },
+  },
+  'code_search.continued': {
+    targetType: 'code_search',
+    details: z.strictObject({ repository_id: Uuid, search: Code, limit_usd: z.number().min(0), before_limit_usd: z.number().min(0) }),
+    description: 'Someone let a search of a repository go on, perhaps with another limit.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', limit_usd: 40, before_limit_usd: 20 },
+  },
+  'code_search.ended': {
+    targetType: 'code_search',
+    details: z.strictObject({
+      repository_id: Uuid, search: Code, scope: z.enum(CODE_SEARCH_SCOPES), status: z.enum(['completed', 'stopped', 'failed']), reason: Code.optional(), holds: Count.optional(), added: Count.optional(), gone: Count.optional(), not_read: Count.optional(), cost_usd: z.number().min(0),
+    }),
+    description: 'The work of a search is over or stands still (actor system): how it ended, how many findings hold, how many of them are new, how many are gone, how many parts nobody read, and what it cost.',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c95', search: 'weaknesses', scope: 'all', status: 'completed', holds: 12, added: 9, gone: 2, not_read: 1, cost_usd: 13.4 },
+  },
+  'code_search.settings_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ search: Code, at_night: z.boolean(), each_month: z.boolean(), before_version: z.boolean(), limit_usd: z.number().min(0), night_limit_usd: z.number().min(0), notes_changed: z.boolean() }),
+    description: 'An owner or an admin changed when a repository is searched by itself, what a search may cost, or what it is told.',
+    sample: { search: 'weaknesses', at_night: true, each_month: true, before_version: false, limit_usd: 20, night_limit_usd: 5, notes_changed: false },
+  },
   'specs.finding.reported': {
     targetType: 'spec_security_finding',
     details: z.strictObject({ projectId: Uuid, findingId: Uuid, outcome: z.enum(['created', 'repeated', 'reopened']) }),
@@ -7257,6 +7326,37 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`).',
     sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
   },
+  // WIS-4: the databases that a chat can ask (docs/cloud/data-connections.md). The name that people gave the connection, ids and numbers; never an address, an account, a statement or a value.
+  'data.connection_created': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), relay: z.boolean() }),
+    description: 'A person connected a [database that a chat can ask](data-connections.md): which kind, how it signs in, and whether a relay calls it. Never its address, its account or its secret.',
+    sample: { connection: 'sales', system: 'snowflake', way: 'key_pair', relay: false },
+  },
+  'data.connection_updated': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length) }),
+    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, or who may ask.',
+    sample: { connection: 'sales', fields: ['hidden', 'people'] },
+  },
+  'data.connection_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS) }),
+    description: 'A person deleted such a connection, with its secret. The record of its questions stays until its days are over.',
+    sample: { connection: 'sales', system: 'snowflake' },
+  },
+  'data.connection_checked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, only_reads: z.boolean(), problem: z.string().max(60).nullable() }),
+    description: 'A check of it found something else than the one before (actor `system`): whether its account can only read, and the code of what is wrong.',
+    sample: { connection: 'sales', only_reads: true, problem: null },
+  },
+  'data.asked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
+    description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
+    sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
+  },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {
     targetType: 'repository',
@@ -7903,6 +8003,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from: z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/), added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
     description: 'A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out.',
     sample: { from: 'from-sql', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
+  // TOL-3: ids and counts, and never a text
+  'studio.tool_texts.started': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, chatId: Uuid, does: z.enum(['propose', 'measure']), calls: Count }),
+    description: 'A person asked a model for better texts for the tools out of a service, or had it measured whether an agent chooses better with them. The answer has a row of its own, with its cost.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', does: 'propose', calls: 19 },
+  },
+  'studio.tool_texts.left': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person left proposed texts, so that they are not taken over with the others.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
+  },
+  'studio.tool_texts.opened': {
+    targetType: 'studio_project',
+    details: z.strictObject({ round: Uuid, calls: Count }),
+    description: 'A person opened proposed texts again that somebody had left.',
+    sample: { round: '01934f5e-7a1b-7c3d-8e9f-000000001101', calls: 1 },
   },
   'studio.map.service_file_read': {
     targetType: 'studio_project',

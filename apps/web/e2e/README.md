@@ -112,6 +112,8 @@ person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMai
 `support/budgets.ts` (CTL-1) has `budgetsOn(org)` and `seedSpend(org, uses)`: what people spent on models, made up through
 `apps/platform-api/scripts/seed-spend.ts`, without a workspace. `seedPeople(org, 1_000)` makes made-up members
 (`seed-people.ts`), for the pages of a large organisation.
+`apps/platform-api/scripts/seed-reviews.ts` (PRQ-2) makes up what the automatic review did: reviews, findings, answers and cost of each
+month, and what a limit left out, or `--repositories 1000` of them, without a model and a runner (`automatic-review.e2e.ts`).
 `support/error-tracker-web.ts` (OPS-07) is `startErrorTrackerWeb()`: a fake error tracker that logs every request,
 and a Vite dev server of the web app on `localhost:<free port>` whose build names it in
 `NEXGILE_WEB_PUBLIC_SENTRY_DSN` (the stack's build has none, so its reporter never loads), with a cache folder of its

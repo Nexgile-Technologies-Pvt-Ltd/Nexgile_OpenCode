@@ -72,7 +72,7 @@ A program that a run needs has the same protection as an action, although it cha
 - **The rules for content** ([content-checks.md](content-checks.md)) look at everything that it prints and writes, as at every text from outside. When a program may reach a site, they also look at its text and its files before it begins, because it could send them out. What a rule hides has a sign in its place. A picture or another file that is no text goes through, and the record says that nobody has looked into it.
 - **The record** has the whole program, the names, sizes and digests of its files, how it ended, and what it printed. Who may not see personal data sees only that it ran and how it ended.
 - **After a stop in the middle** of the Runtime the run goes on: a program whose end is written down does not run again, and one whose answer was lost runs once more in a new box.
-- **When all boxes are at work**, it waits for one, at most for an hour. When the service does not answer, it waits for five minutes. Then it is refused. When its box breaks, it gets another one, three times.
+- **When all boxes are at work**, it waits for one, at most for an hour. When the service does not answer, or goes away while the program runs, it waits for five minutes. Then it is refused. When its box breaks, it gets another one, three times.
 
 ## Install it
 

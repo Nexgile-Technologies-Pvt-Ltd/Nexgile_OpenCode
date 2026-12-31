@@ -97,7 +97,16 @@ export function madeUpS3(now: () => number = Date.now): MadeUpS3 {
       if (request.method === 'PUT') return put(bucket, key, new Uint8Array(await request.arrayBuffer())), xml('')
       if (request.method === 'DELETE') return files.delete(key), new Response(null, { status: 204 })
       const file = files.get(key)
-      return file ? new Response(file as Uint8Array<ArrayBuffer>) : no('NoSuchKey', 404)
+      if (!file) return no('NoSuchKey', 404)
+      // a part of it, as https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html says
+      const etag = `"${Bun.hash(file).toString(16)}"`
+      const same = request.headers.get('if-match')
+      if (same !== null && same !== etag) return no('PreconditionFailed', 412)
+      const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('range') ?? '') ?? []
+      if (from === undefined) return new Response(file as Uint8Array<ArrayBuffer>, { headers: { etag } })
+      if (Number(from) >= file.byteLength) return no('InvalidRange', 416)
+      const part = file.subarray(Number(from), Number(to) + 1) as Uint8Array<ArrayBuffer>
+      return new Response(part, { status: 206, headers: { etag, 'content-range': `bytes ${from}-${Number(from) + part.byteLength - 1}/${file.byteLength}` } })
     },
   })
   return { url: `http://127.0.0.1:${server.port}`, admin, buckets, users, fail, asked, written, stop: () => void server.stop(true) }

@@ -109,8 +109,16 @@ before the agent's first command. While the feature is off, or the organisation 
 - **The terminal** of a session is of the person who opened it, until somebody else types into it. **Create PR** and the Changes panel act for the person
   who pressed the button.
 - **After a turn** its person counts for two minutes more, for what the turn started. A session that rests does nothing in anybody's name.
+- **The choice of the organisation holds in every session at once**, as soon as the runner heard it, which is within 30 seconds. While the platform does not
+  answer, the choice that it said last holds, also after a restart of the runner (`person-git-choice.json` in its config folder, which names nobody). Where the
+  person's name is required, nothing is committed for somebody about whom the platform could not be asked.
 - **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
-  whether the account is there, for an hour, and the chat then goes on by itself.
+  whether the account is there, for an hour, and the chat then goes on by itself. When the Git server itself refuses a push, Git hears it from the platform;
+  the runner looks at the account three seconds after a push began and when its turn ends, so the card is there then as well.
+- **A workspace that was already running when the platform got this feature** has the runner of before, which knows nothing of it. Its commits stay our
+  bot's, also where the person's name is required, until the workspace starts again. So switch the feature on for an organisation once its workspaces
+  have started anew.
+- **When the answer about a new pull request is lost**, nobody knows whether it was opened. The agent hears that, and to look for one of the branch first.
 
 ### A schedule, an event and a service token
 

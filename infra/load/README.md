@@ -74,7 +74,7 @@ What it found is in [large-product.md](../../docs/test-scenarios/depth/walks/lar
 
 ### The Agent Runtime
 
-A1 to A7 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
+A1 to A8 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
 PostgreSQL on this machine, with a signed release, and takes it all away afterwards. An address on another machine is
 refused.
 
@@ -87,7 +87,7 @@ bun run load:run --scenario A1 --env local --scale 1 --duration 10m
 |---|---|
 | `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
 | `AGENTS_LOAD_SECOND_DATABASE_URL` | for A6: a second PostgreSQL on this machine, a smaller one |
-| `AGENTS_LOAD_BOXES`, `AGENTS_LOAD_BOXES_KEY` | for A7: the address of a service of [sealed boxes](../../docs/agents/sealed-box.md#on-a-machine-with-docker) on this machine, with `most: 20`, and its key |
+| `AGENTS_LOAD_BOXES`, `AGENTS_LOAD_BOXES_KEY` | for A7 and A8: the address of a service of [sealed boxes](../../docs/agents/sealed-box.md#on-a-machine-with-docker) on this machine, with `most: 20`, and its key |
 | `AGENTS_LOAD_DATABASE_AWAY_MS` | how many milliseconds later each answer of the database comes, as from a server in another place (0). The result file says what a question really took: `tripToTheDatabaseMs`. Not for A6 |
 | `AGENTS_LOAD_DATABASE_CONNECTIONS` | the setting `database.connections` of each program (10) |
 | `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
@@ -103,6 +103,28 @@ seconds, and somebody sets the clock of the machine an hour ahead, then an hour 
 event may be lost, and no payment may be booked twice. By hand it also takes a minute without the database
 (`AGENTS_LOAD_AWAY_MS=60000`), as much at once as A7 (`AGENTS_LOAD_FULL=1`), and a command that does something to the
 database and undoes it, such as filling its disk (`AGENTS_LOAD_TROUBLE='<command>'`).
+
+**A8 is the Monday of a large company** ([END-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2214)). Every part of the area is on, and Studio is joined.
+At scale 1, 2,000 people have the Console open, 300 of them talk with an agent that looks into a handbook of a million parts,
+50 orders come in a second, 40 files of 50 MB come in at the same moment, 20 programs run in boxes, and judges look at the work.
+Meanwhile 20 things break, one after the other and two at once ([agents/breaks.ts](agents/breaks.ts)): a program, the database, which changes
+over to its standby, the object store, the handbook, the boxes, the model and the line to Studio. After each one a person and a program try
+everything, every half second, until all of it works again. At the end, what was taken is counted beside the finance system, the files and Studio.
+
+It needs Docker on Linux, because its database with a standby, its object store and its handbook are containers of its own, and a service of
+sealed boxes. `AGENTS_LOAD_DATABASE_URL` is not needed.
+
+| Setting | What it says |
+|---|---|
+| `AGENTS_LOAD_BREAKS` | other breaks: `none`, or some of `program`, `stands-still`, `changeover`, `database`, `objects`, `index`, `boxes`, `model`, `model-silent` and `studio`, two at once with a plus sign, as `program,changeover+model` |
+| `AGENTS_LOAD_PARTS` | how many parts the handbook has (a million at scale 1). A million take about 25 minutes to write |
+| `AGENTS_LOAD_KEEP_BASE` | `1`: the container of the handbook stays for the next run. Take it away with `docker rm -f -v agents-handbook-<parts>`. Not for two runs at the same time |
+
+```bash
+AGENTS_LOAD_KEEP_BASE=1 bun run load:run --scenario A8 --env local --scale 0.25 --duration 2h
+```
+
+`agents/monday.integration.ts` is the same small, with each kind of break once.
 
 ### The cases of a package, many at once
 

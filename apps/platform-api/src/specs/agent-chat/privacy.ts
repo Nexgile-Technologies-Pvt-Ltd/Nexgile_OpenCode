@@ -13,7 +13,7 @@
  *   what each was about by its id, or the path of a file of the code) and its helpers with what they told it (LIV-3), and the chats' files themselves under
  *   `agent-chat-files/<chat id>/<file id>-<name>` (with `agent-chat-files.json`, every file's row); the organisation
  *   export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats`, `.spec_agent_chat_messages`,
- *   `.spec_agent_chat_steps`, `.spec_agent_chat_helpers` and `.spec_agent_chat_attachments` (privacy/export-tables.ts).
+ *   `.spec_agent_chat_steps`, `.spec_agent_chat_helpers`, `.several_answers` and `.spec_agent_chat_attachments` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
 import type { AgentChatProposal } from '@nexgile/platform-client'
@@ -241,6 +241,20 @@ interface HelperExportRow {
   ended_at: Date | null
 }
 
+interface SeveralExportRow {
+  id: string
+  org_id: string
+  message_id: string
+  state: string
+  reason: string | null
+  models: unknown
+  cost_usd: string
+  sources: unknown
+  course: unknown
+  created_at: Date
+  ended_at: Date | null
+}
+
 interface AttachmentExportRow {
   id: string
   org_id: string
@@ -258,6 +272,9 @@ interface AttachmentExportRow {
   created_at: Date
   ready_at: Date | null
 }
+
+const severalJson = (s: SeveralExportRow | undefined) =>
+  s ? { id: s.id, orgId: s.org_id, state: s.state, reason: s.reason, models: s.models, costUsd: Number(s.cost_usd), sources: s.sources, course: s.course, createdAt: iso(s.created_at), endedAt: iso(s.ended_at) } : null
 
 /** Where a chat file is in the archive. */
 const exportedFileOf = (a: Pick<AttachmentExportRow, 'id' | 'chat_id' | 'name'>): string => `agent-chat-files/${a.chat_id}/${a.id}-${safeAssetName(a.name)}`
@@ -303,6 +320,11 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where h.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by h.message_id, h.position`
+        const several = await tx.named('specs.agent_chat.export_several')<SeveralExportRow>`
+          select s.id, s.org_id, s.message_id, s.state, s.reason, s.models, s.cost_usd::text as cost_usd, s.sources, s.course, s.created_at, s.ended_at
+          from several_answers s join spec_agent_chat_messages m on m.org_id = s.org_id and m.id = s.message_id
+          join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
+          where s.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null`
         // AGT-4.2: the files of those chats (the text they were converted to is not exported: the file itself is)
         const attachments = await tx.named('specs.agent_chat.export_attachments')<AttachmentExportRow>`
           select a.id, a.org_id, a.chat_id, a.user_id, a.message_id, a.object_id, a.name, a.content_type, a.size_bytes::int as size_bytes, a.sha256,
@@ -310,7 +332,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           from spec_agent_chat_attachments a join spec_agent_chats c on c.org_id = a.org_id and c.id = a.chat_id
           where a.org_id = ${tx.orgId} and a.user_id = ${ctx.userId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by a.created_at, a.id`
-        return { chats, rows, steps, helpers, attachments }
+        return { chats, rows, steps, helpers, several, attachments }
       },
       { name: 'specs.agent_chat.export', userId: ctx.userId },
     )
@@ -319,6 +341,7 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
     for (const m of part.rows) byChat.set(m.chat_id, [...(byChat.get(m.chat_id) ?? []), m])
     const byMessage = Map.groupBy(part.steps, (s) => s.message_id)
     const helpersOf = Map.groupBy(part.helpers, (h) => h.message_id)
+    const severalOf = new Map(part.several.map((s) => [s.message_id, s]))
     for (const c of part.chats) {
       const own = byChat.get(c.id) ?? []
       messages += own.length
@@ -406,6 +429,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
             startedAt: iso(h.started_at),
             endedAt: iso(h.ended_at),
           })),
+          // NXT-2: what each of several models answered, how each judged, and what was left (null: one model answered)
+          severalAnswers: severalJson(severalOf.get(m.id)),
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),

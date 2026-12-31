@@ -450,7 +450,7 @@ test('the keyboard, strange names, and phones of 390 and 320 px: nothing is cut,
 test('100 models and a project with 1,000 tests are on the page within a second', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'A large project', desk(1_000))
-  const models = Array.from({ length: 100 }, (_, at) => ({ role: at === 0 ? 'main' : `role-${at}`, model: `made-up-${at}`, facts: factsOf(String(0.1 + at / 10), String(0.4 + at / 3), { firstWordMs: 300 + at * 20, line: at % 4 }) }))
+  const models = Array.from({ length: 100 }, (_, at) => ({ role: at === 0 ? 'main' : `role-${at}`, model: `made-up-${at}`, facts: factsOf((0.1 + at / 10).toFixed(2), (0.4 + at / 3).toFixed(2), { firstWordMs: 300 + at * 20, line: at % 4 }) }))
   await ModelRuntime.connect(page.request, org, models)
   // Two seconds after a page is there, the other areas of the product are fetched ahead. Here that is a thousand files, and in the product one
   await page.addInitScript(() => Object.assign(window, { requestIdleCallback: undefined }))

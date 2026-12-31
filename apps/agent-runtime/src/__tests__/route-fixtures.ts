@@ -701,6 +701,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
   'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },
   'evidence.files': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/files') },
+  'changes.overview': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/overview?days=30') },
+  'changes.not_done': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/not-done') },
+  'changes.looks': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/looks?days=30') },
+  // there is nothing with this name: changes-overview.integration.ts has those that are there
+  'changes.see': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/seen', body: { id: 'night:person:nobody:1', note: 'It was the update' } }) },
+  'changes.unsee': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/unseen', body: { id: 'night:person:nobody:1' } }) },
+  'changes.seal': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/seal') },
+  'changes.check_seal': { who: ['administrator', 'auditor'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/changes/seal', body: {} }) },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
@@ -1218,6 +1226,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has asked whether these two are the same
   'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
   'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
+  'knowledge_facts.whole': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/whole?open=part&thing=${part}&confirmed=all` } } },
+  'knowledge_facts.whole_things': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/things?place=part&sort=name&limit=5` }) },
+  'knowledge_facts.whole_facts': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/facts?kind=part&from=part&to=unit&since=2020-01-01&limit=5` }) },
+  'knowledge_facts.whole_looks': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/looks` }) },
+  'knowledge_facts.whole_way': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/whole/way?start=${part}&end=${unit}` } } },
+  'knowledge_facts.whole_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/whole/file?format=graphml` }) },
   'knowledge_facts.graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph` }) },
   // nobody answers there: a test says so, and nothing is kept of it (fact-graphs.integration.ts has one that answers)
   'knowledge_facts.test_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/test`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },

@@ -64,6 +64,7 @@ export type {
   HookConfirmState,
   SkillProposalCard,
   GitAccountCard,
+  SourceSignInCard,
   SkillCommandsRan,
   BudgetEndNotice,
   BudgetWait,

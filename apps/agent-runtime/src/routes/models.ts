@@ -4,6 +4,7 @@
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
 import { EMBEDDING_ROLE, END_OF_LIFE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PICTURE_QUALITIES, PICTURE_ROLE, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import { tryPictures } from '@nexgile/agent-runtime/pictures'
 import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
@@ -40,6 +41,14 @@ const Test = z.object({
   lines: z.array(z.object({ question: z.enum(MODEL_QUESTIONS), state: z.enum(['yes', 'no', 'not_tested']), message: z.string().nullable(), ms: z.number().nullable(), at: Time })),
 })
 
+const Source = z.object({ day: z.string(), page: z.string() }).nullable()
+
+/**
+ * Why the rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks. `makers` and `places`: who may not get a text and can
+ * get it there, and where none may go and can go (BLD-1). All empty: a name of it is not allowed.
+ */
+export const NotAllowed = z.object({ labels: z.array(z.string()), makers: z.array(z.enum(MAKERS_OF_RULES)), places: z.array(z.enum(DATA_PLACES)) })
+
 const RoleModel = z.object({
   connection: z.string(),
   /** The name that is sent to the vendor. */
@@ -57,7 +66,11 @@ const RoleModel = z.object({
   /** What the list that comes with the program says, also where the settings have another price. */
   listed: z.object({ input: z.string(), output: z.string() }).nullable(),
   /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
-  limits: z.object({ reads: z.number().nullable(), writes: z.number().nullable(), listed: z.object({ reads: z.number(), writes: z.number() }).nullable() }),
+  limits: z.object({ reads: z.number().nullable(), writes: z.number().nullable(), listed: z.object({ reads: z.number().nullable(), writes: z.number().nullable() }).nullable() }),
+  /** Who says what the list has, and when somebody read it. Null: the list that comes with the program, or it does not have the model. */
+  source: Source,
+  /** Its maker says that it is there for tries, and can go without a word. */
+  onlyTries: z.boolean(),
   /** Whether agents show it pictures. `list`: the list that comes with the program says so. Null: nobody has said it, so they show it none. */
   sees: z.object({ pictures: z.boolean(), from: z.enum(['settings', 'list']) }).nullable(),
   /** The values that this model does not take: the call goes on without them. */
@@ -71,8 +84,8 @@ const RoleModel = z.object({
   stopped: z.object({ by: z.string().nullable(), reason: z.string(), allowsReserve: z.boolean() }).nullable(),
   /** Why it steps in for nobody. Null: nothing speaks against it. Of the first one only `no_price`: then no agent works with it, because each one has a limit for its money. */
   staysOut: z.enum(['not_tested', 'test_failed', 'no_price']).nullable(),
-  /** The rules of the whole organisation keep it from every agent (SAF-1). `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
+  /** The rules of the whole organisation keep it from every agent (SAF-1). */
+  notAllowed: NotAllowed.nullable(),
   /** The active packages that it does not work for. `labels`: its connection lacks some that the agent asks for. `tests`: the release has not passed its tests with it. `tools`: the agent has some, and the model called none in its test. */
   notFor: z.array(z.object({ package: z.string(), /** Null: all agents of the package that have this role. */ agent: z.string().nullable(), why: z.enum(['labels', 'tests', 'tools']), labels: z.array(z.string()) })),
   /** There are more than the list has. */
@@ -90,7 +103,7 @@ const Numbers = z.object({
   ms: z.number().nullable(),
 })
 const Steps = z.object({ easy: z.number(), normal: z.number(), hard: z.number() })
-const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
+const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, source: true, onlyTries: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
   /** Why no request goes to it. Then all of them stay with the model of the role. */
   staysOut: z.enum(['no_price', 'not_allowed']).nullable(),
 })
@@ -255,10 +268,16 @@ const ModelToShow = z.object({
   /** What one picture costs at most in US dollars. Null: it makes none. */
   perPicture: z.string().nullable(),
   listed: z.object({ input: z.string(), output: z.string() }).nullable(),
+  /** Who says what the list has, and when somebody read it. Null: the list that comes with the program, or it does not have the model. */
+  source: Source,
+  /** Its maker says that it is there for tries, and can go without a word. */
+  onlyTries: z.boolean(),
   /** The most tokens that it reads and answers at once. */
   reads: z.number().nullable(),
   answers: z.number().nullable(),
   tools: Known,
+  /** Its maker holds an answer to a JSON Schema, or an answer of the test has fitted one. */
+  shape: Known,
   pictures: Known,
   /** Its answer comes piece by piece. */
   streams: Known,
@@ -269,8 +288,8 @@ const ModelToShow = z.object({
   /** The roles that can reach it now. `next`: it steps in. */
   usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
   before: z.object({ roles: z.array(z.string()), said: z.unknown() }).nullable(),
-  /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
-  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
+  /** The rules of the whole organisation keep it from every agent. */
+  notAllowed: NotAllowed.nullable(),
   /** The labels that the area asks of every model and that the connection does not have. */
   lacks: z.array(z.string()),
   /** What the area has written down about it, for a change with `PUT …/settings/modelFacts.<key>`. */

@@ -1,6 +1,6 @@
 /** DPH-5: the rows of a check of depth (migration `depth_checks`): the check, how far it is with each requirement, and the line that its answer shows. */
 import type { OrgTx } from '@nexgile/db'
-import type { DepthCheck, DepthCheckBegan, DepthCheckReason, DepthCheckState } from '@nexgile/platform-client'
+import type { DepthCheck, DepthCheckBegan, DepthCheckReason, DepthCheckState, ModelWord } from '@nexgile/platform-client'
 import { countsOfCourses, endedEarly, type AskedQuestion, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import type { DepthSourceKind } from '@nexgile/spec-model/depth-shown'
 import type { SourceNote } from '@nexgile/spec-model/depth-sources'
@@ -189,6 +189,12 @@ export async function takeCostOfRun(tx: OrgTx, runId: string): Promise<number> {
     update depth_checks set is_counted = true where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is not null and not is_counted returning cost_usd::float8 as "costUsd"`
   return rows.reduce((n, r) => n + r.costUsd, 0)
 }
+
+/** What the checks of a run that went to their end cost, and how many requirements they looked at, by the word of their models. */
+export const lookedAt = (tx: OrgTx, runId: string): Promise<Array<{ word: ModelWord | null; count: number; costUsd: number }>> =>
+  tx.named('specs.depth_check.looked_at')<{ word: ModelWord | null; count: number; costUsd: number }>`
+    select model ->> 'word' as word, coalesce(sum((counts ->> 'requirements')::int), 0)::int as count, coalesce(sum(cost_usd), 0)::float8 as "costUsd" from depth_checks
+    where org_id = ${tx.orgId} and run_id = ${runId} and state = 'done' group by 1`
 
 // ── what one reading of the sources found ───────────────────────────────────
 

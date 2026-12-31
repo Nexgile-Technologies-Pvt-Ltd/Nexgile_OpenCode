@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
 import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
+import { notAllowedText } from '../not-allowed.ts'
 import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
@@ -138,7 +139,7 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                   {details === key && (
                     <EditModel
                       timeZone={timeZone}
-                      listDay={listDay}
+                      listDay={line.source?.day ?? listDay}
                       draft={draft}
                       at={index}
                       line={line}
@@ -169,9 +170,10 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price, reads }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
+function Name({ line: { one, price, reads, source, onlyTries }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
-  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  const today = dayOf(useNow(), timeZone)
+  const more = [whereOf(texts, connection), price && priceText(texts, price, source?.day ?? listDay, timeZone, today), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), onlyTries && texts.t('models.onlyTries.of'), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">
@@ -214,7 +216,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
         </span>
       </p>
       {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
-      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{known.notAllowed.labels.length === 0 ? t('models.notAllowed') : t('models.notAllowed.labels', { labels: namesIn(texts, known.notAllowed.labels), count: known.notAllowed.labels.length })}</p>}
+      {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{notAllowedText(texts, known.notAllowed, 'role')}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && (
@@ -232,7 +234,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
                 {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
               </li>
             ))}
-            {byTools.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
+            {byTools.length > 0 && <li className="wrap-anywhere">{t(test === null ? 'models.notFor.tools.listed' : 'models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
             {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
           </ul>
         </details>

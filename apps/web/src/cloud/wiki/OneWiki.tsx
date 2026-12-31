@@ -30,7 +30,8 @@ import { WikiSettingsDialog } from './WikiSettingsDialogs'
 import { isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
 import { partId, WikiPart } from './WikiText'
 import { WikiTree } from './WikiTree'
-import { dayBefore, holds, personName, shortName } from './words'
+import { shortName } from '../repositories'
+import { dayBefore, holds, personName } from './words'
 
 const REFRESH_MS = 60_000
 const WRITING_MS = 4_000

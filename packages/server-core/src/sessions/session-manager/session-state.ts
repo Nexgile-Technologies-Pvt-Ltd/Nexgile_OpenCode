@@ -29,6 +29,7 @@ import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
 import { buildServersFromSources, sourcesForSession } from './source-servers'
+import { sourceTurnOf } from './own-sign-ins'
 import { hasConversationStarted, resolveSupportsBranching, type ManagedSession } from './managed-session'
 import { connectionModelWindow, connectionSwitchRefusal } from './connection-switch'
 import { validCostLimit } from './chat-cost-limit'
@@ -324,7 +325,7 @@ export async function setSessionSources(this: SessionManager, sessionId: string,
     const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, sourceSlugs))
     // Pass session path so large API responses can be saved to session folder
     const sessionPath = getSessionStoragePath(workspaceRootPath, sessionId)
-    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback())
+    const { mcpServers, apiServers, errors } = await buildServersFromSources(sources, sessionPath, managed.tokenRefreshManager, managed.agent.getSummarizeCallback(), managed.isProcessing ? sourceTurnOf.call(this, managed) : undefined)
     if (errors.length > 0) {
       sessionLog.warn(`Source build errors:`, errors)
     }
@@ -712,6 +713,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   this.sessions.delete(sessionId)
   forgetTurnPersons(sessionId)
   this.personGitHost?.forget(sessionId)
+  this.ownSignInsHost?.stopWaiting(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)
   const automationSystem = this.automationSystems.get(workspaceRootPath)

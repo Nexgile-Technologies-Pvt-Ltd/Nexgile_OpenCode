@@ -16,10 +16,11 @@ import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { openPage } from '../recognition/kept.ts'
+import { openPieces, textsOfPieces } from '../recognition/pieces/kept.ts'
 import { linesOf } from '../recognition/text.ts'
 import { wordsOf } from '../recognition/words.ts'
 import {
-  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
+  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listPagePiecesOfRun, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
 } from '../store/index.ts'
 
 /** Where it stands. `row`: only there, and in no event of the run. */
@@ -202,6 +203,12 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
       await orSay(seen, about(`the scan ${name}`), () => {
         const page = openPage(areaId, row, caseKey).content!
         add(seen, texts, [...linesOf(page, { saysUnsure: false }), ...wordsOf(page).flatMap(({ corrected }) => corrected?.was ?? [])], { in: 'row', runId, what: 'scan', name })
+      })
+    }
+    for (const row of await store.inArea(areaId, (tx) => listPagePiecesOfRun(tx, runId), 'record.find')) {
+      const name = `${row.fileId}, page ${row.page}`
+      await orSay(seen, about(`the scan ${name}`), () => {
+        add(seen, texts, textsOfPieces(openPieces(caseKey, { areaId, fileId: row.fileId, page: row.page }, row.content!)), { in: 'row', runId, what: 'scan', name })
       })
     }
   }

@@ -136,6 +136,19 @@ export function linkLines(all: readonly string[]): string[] {
   ]
 }
 
+/**
+ * Which features of the list are left, by their numbers, once some are written: an answer that goes on after one that was cut off took the
+ * page it had begun for the whole of its work, and the next one took that word for true.
+ */
+function stillToWrite(features: readonly BranchFeature[]): string[] {
+  const left = features.flatMap((f, i) => (leftLine(f).startsWith('nothing') ? [] : [i + 1]))
+  if (left.length === 0 || left.length === features.length) return []
+  return [
+    `Still to write: ${left.length === 1 ? `number ${left[0]}` : `numbers ${left.slice(0, -1).join(', ')} and ${left.at(-1)}`}. Nobody has written ${left.length === 1 ? 'it' : 'them'} yet, also when an earlier answer of this chat said that nothing is left. This answer is complete only when it has proposed ${left.length === 1 ? 'it' : `all ${left.length}`}.`,
+    '',
+  ]
+}
+
 /** What is said about the features of a branch, in place of the places of an area. */
 export function branchLines(p: BranchPrompt): string[] {
   const features = fitting(p.features.map((f, i) => featureLines(f, i).join('\n')), FEATURES_CHARS)
@@ -147,6 +160,7 @@ export function branchLines(p: BranchPrompt): string[] {
     escapeUntrustedData([...features.kept, ...(features.left > 0 ? [`(${features.left} more: say at the end of your answer that they are not written)`] : [])].join('\n')),
     '</untrusted_features>',
     '',
+    ...stillToWrite(p.features),
     ...(beside.kept.length === 0
       ? []
       : [

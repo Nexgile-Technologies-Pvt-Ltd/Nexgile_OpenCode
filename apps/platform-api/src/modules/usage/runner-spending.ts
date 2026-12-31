@@ -51,6 +51,8 @@ export const SPENDING: SpendingTable = {
     'codeRelease:compare': null,
     'codeHistory:lines': null,
     'codeHistory:merged': null,
+    'security:surveyRepository': null,
+    'security:readCode': null,
   },
   'code-index': {
     'workspaces:get': null,
@@ -84,6 +86,7 @@ export const SPENDING: SpendingTable = {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
     'threads:sendToOutsideThread': 'thread',
+    'threads:readOutsideThread': null,
     'threads:stopThread': null,
     'threads:getProject': null,
   },
@@ -118,8 +121,8 @@ export function workOfCall(service: string, channel: string): SpendWork | null {
   return channels && Object.hasOwn(channels, channel) ? (channels[channel] ?? null) : null
 }
 
-/** Studio's assistant and the automatic review of pull requests use the channels of the agent of Specs. */
-const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : 'specs')
+/** Studio's assistant, the automatic review of pull requests and the searches of repositories use the channels of the agent of Specs. */
+const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : kind === 'search_agent' ? 'scan' : 'specs')
 
 /** `detail` of the refusal. */
 export const BUDGET_ENDED = 'budget_ended'

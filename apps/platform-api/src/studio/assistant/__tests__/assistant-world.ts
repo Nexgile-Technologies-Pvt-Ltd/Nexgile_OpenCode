@@ -64,6 +64,8 @@ export interface Question {
   instructions: string
   text: string
   maxCostUsd: number
+  /** The connection and the model, when it is not the one that the workspace has. */
+  asks?: string
 }
 /** What the model of a test answers to it: JSON, a text, or how the job ends without an answer. */
 export type Reader = (question: Question, number: number) => unknown
@@ -304,10 +306,11 @@ export async function assistantWorld(tag: string, { withoutLimits = false } = {}
   }
   runner.onCall('specs:runAgentJob', (args) => {
     const req = checkSpecAgentJobRequest(args[1])
-    // a question has nothing but its words: no folder, no tool
-    expect(Object.keys(req).sort()).toEqual(['jobId', 'maxCostUsd', 'prompt', 'timeoutMs'])
+    // a question has nothing but its words, and maybe which model is asked: no folder, no tool
+    const { llmConnection, model, ...rest } = req
+    expect(Object.keys(rest).sort()).toEqual(['jobId', 'maxCostUsd', 'prompt', 'timeoutMs'])
     const [instructions, text] = req.prompt.split('\n\n# What you read\n\n') as [string, string]
-    const question: Question = { jobId: req.jobId, instructions, text, maxCostUsd: req.maxCostUsd }
+    const question: Question = { jobId: req.jobId, instructions, text, maxCostUsd: req.maxCostUsd, ...(model !== undefined && { asks: `${llmConnection} ${model}` }) }
     running.add(req.jobId)
     world.questions.push(question)
     const number = world.questions.length

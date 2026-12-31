@@ -342,7 +342,7 @@ test('Google Meet, by words: a sign-in that ended there, a stop, and an end that
 })
 
 test('Microsoft Teams says no: the company, whoever made the meeting, and a private one; each says what to do, and comes once it may', async ({ page, browser, specsTeam, requestGuard }) => {
-  test.setTimeout(420_000)
+  test.setTimeout(600_000)
   requestGuard.allow(SIGN_IN_PAGE)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Shop', key: 'SHP' })

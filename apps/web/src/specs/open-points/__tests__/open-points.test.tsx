@@ -12,7 +12,8 @@ import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
-import { PointFiltersBar, PointsSection, togetherOf, type PointsList } from '../OpenPointsPage'
+import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
+import { togetherOf } from '../walk'
 import { PointsList as PointsBehind } from '../PointsOfDocument'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`

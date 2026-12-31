@@ -26,6 +26,7 @@ export interface Before<Words> {
 /** The parts of an area. */
 export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<PartWords>>> = {
   settings: 1,
+  changes_overview: 1,
   runs: 1,
   usage: 1,
   budgets: 1,

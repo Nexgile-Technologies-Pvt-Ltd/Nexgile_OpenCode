@@ -120,9 +120,13 @@ const CATALOGUE = `${SAID}
       case when s.said like 'NUMBER%' then substring(s.said from ',(\\d+)')::numeric(38, 0) end as "NUMERIC_SCALE", case when a.attidentity <> '' then 'YES' else 'NO' end as "IS_IDENTITY", col_description(c.oid, a.attnum) as "COMMENT"
     from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped cross join lateral (select wh.said_of(c.oid, a.attnum, a.atttypid, a.atttypmod) as said) s
     where c.relkind in ('r', 'v', 'm') and n.nspname like '%.%' and split_part(n.nspname, '.', 1) = current_setting('wh.database') and ${SEES};
+  -- https://docs.snowflake.com/en/sql-reference/info-schema/views
+  create view wh_snowflake."IS_VIEWS" as
+    select split_part(n.nspname, '.', 1) as "TABLE_CATALOG", substr(n.nspname, strpos(n.nspname, '.') + 1) as "TABLE_SCHEMA", c.relname::text as "TABLE_NAME", m.text as "VIEW_DEFINITION", 'NO' as "IS_SECURE", obj_description(c.oid, 'pg_class') as "COMMENT"
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace left join wh.made m on m.rel = c.oid where c.relkind = 'v' and n.nspname like '%.%' and split_part(n.nspname, '.', 1) = current_setting('wh.database') and ${SEES};
   create view wh_snowflake."IS_SCHEMATA" as select split_part(n.nspname, '.', 1) as "CATALOG_NAME", substr(n.nspname, strpos(n.nspname, '.') + 1) as "SCHEMA_NAME" from pg_namespace n where split_part(n.nspname, '.', 1) = current_setting('wh.database') and n.nspname like '%.%';
   grant select on all tables in schema wh_snowflake to public;`
-const VIEWS = new Set(['TABLES', 'COLUMNS', 'SCHEMATA'])
+const VIEWS = new Set(['TABLES', 'COLUMNS', 'VIEWS', 'SCHEMATA'])
 
 /** The rights that a role has by itself, as SHOW GRANTS lists them. */
 const GRANTS = `

@@ -6,9 +6,11 @@
  * so a program that reads while they are written finds the image's as they always were.
  */
 import { closeSync, constants, existsSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
+import { DOCKER_PORTS_SOCKET, SANDBOX_DOCKER_PORTS_ENV } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
 import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-store.ts'
 
@@ -70,6 +72,8 @@ export interface SystemsFolderOptions {
   /** The program that runs the bridge, and bubblewrap itself. */
   runtime: string
   bwrap?: string
+  /** The folder of the open ports of containers (MCH-5, containers/folder.ts). */
+  dockerPorts?: string | undefined
 }
 
 export class SystemsFolder {
@@ -84,6 +88,8 @@ export class SystemsFolder {
   prepare(): void {
     rmSync(this.o.folder, { recursive: true, force: true })
     mkdirSync(this.o.folder, { recursive: true, mode: 0o700 })
+    mkdirSync(this.files.shared, { recursive: true, mode: 0o755 })
+    this.replace(this.files.bridgeScript, BRIDGE_SCRIPT_SOURCE)
     // from the start: a chat keeps the bubblewrap that it found when it began, and a system may be opened later
     this.wrapper()
   }
@@ -102,8 +108,6 @@ export class SystemsFolder {
 
   private shared(list: RunnerSystems): void {
     const image = this.o.image ?? SYSTEMS_OVERLAYS
-    mkdirSync(this.files.shared, { recursive: true, mode: 0o755 })
-    if (!existsSync(this.files.bridgeScript)) this.replace(this.files.bridgeScript, BRIDGE_SCRIPT_SOURCE)
     const extra = this.o.extraCertificates ? readOr(this.o.extraCertificates, '') : ''
     const relays = list.authorities.map((pem) => `${pem.trim()}\n`).join('')
     if (relays !== this.authorities && (relays || this.authorities)) {
@@ -136,16 +140,21 @@ export class SystemsFolder {
   }
 
   /**
-   * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, and our
-   * bridge in front of the CLI's own proxy. Without systems, or for a sandbox that keeps the network, it is bubblewrap and nothing else.
+   * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
+   * in front of the CLI's own proxy, and the open ports of containers (MCH-5). Without systems and without such a port, or for a sandbox that
+   * keeps the network, it is bubblewrap and nothing else.
    */
   private wrapper(): void {
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
+    const ports = this.o.dockerPorts ?? ''
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-[ -f ${q(list)} ] || exec "$real" "$@"
+systems= ports=
+[ -f ${q(list)} ] && systems=1
+[ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
+[ -n "$systems$ports" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -155,8 +164,12 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
 done
 [ -n "$net" ] && [ $# -gt 1 ] || exec "$real" "\${options[@]}" "$@"
 shift
-options+=(--ro-bind ${q(shared)} ${q(shared)} --ro-bind ${q(hosts)} "$(readlink -f ${SYSTEMS_OVERLAYS.hosts})" --setenv NEXGILE_SANDBOX_SYSTEMS_BRIDGE ${q(bridge)})
-[ -f ${q(bundle)} ] && options+=(--ro-bind ${q(bundle)} "$(readlink -f ${SYSTEMS_OVERLAYS.bundle})")
+options+=(--ro-bind ${q(shared)} ${q(shared)})
+if [ -n "$systems" ]; then
+  options+=(--ro-bind ${q(hosts)} "$(readlink -f ${SYSTEMS_OVERLAYS.hosts})" --setenv NEXGILE_SANDBOX_SYSTEMS_BRIDGE ${q(bridge)})
+  [ -f ${q(bundle)} ] && options+=(--ro-bind ${q(bundle)} "$(readlink -f ${SYSTEMS_OVERLAYS.bundle})")
+fi
+[ -n "$ports" ] && options+=(--ro-bind ${q(ports)} ${q(ports)} --setenv ${SANDBOX_DOCKER_PORTS_ENV} ${q(ports)})
 exec "$real" "\${options[@]}" -- ${q(this.o.runtime)} ${q(bridgeScript)} ${CLAUDE_PROXY_PORT} ${FRONT_PORT} "$@"
 `, 0o755)
   }

@@ -198,10 +198,13 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.asana.com/docs/errors
   asana: [{ entry: 'codes.unauthorized', status: 401, body: { errors: [{ message: 'Not Authorized', code: 'unauthorized', help: 'For more information on API status codes and how to handle them, read the docs on errors.' }] }, means: 'sign_in_needed' }],
   // https://developer.atlassian.com/cloud/trello/guides/rest-api/status-codes/ and .../rate-limits/
+  // The last two are in no document of Trello, but in answers that developers show: https://community.developer.atlassian.com/t/75410 and /t/80222
   trello: [
     { entry: 'codes.API_TOKEN_LIMIT_EXCEEDED', status: 429, body: { error: 'API_TOKEN_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'codes.API_KEY_LIMIT_EXCEEDED', status: 429, body: { error: 'API_KEY_LIMIT_EXCEEDED', message: 'Rate limit exceeded' }, means: 'too_many_calls' },
     { entry: 'permission requested', status: 401, body: 'unauthorized card permission requested', means: 'not_allowed' },
+    { entry: 'read-only workspace', status: 401, body: 'Unauthorized for read-only workspace', means: 'not_allowed' },
+    { entry: 'codes.BOARD_TOO_MANY_OPEN_LISTS', status: 401, body: { error: 'BOARD_TOO_MANY_OPEN_LISTS', message: 'Board has too many open lists' }, means: 'server_refused' },
   ],
   // "Token not found": somebody has taken the access back. "Team not authorized": its person has not chosen this workspace. https://developer.clickup.com/docs/common_errors
   clickup: [

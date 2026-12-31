@@ -1,0 +1,23 @@
+/* EAS-3: the steps through a list, in the bar of a page (38 px) or in a line over what is open. */
+.walk {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  font-size: var(--fs-label-sm);
+  white-space: nowrap;
+}
+
+.walk-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.walk-keys { color: var(--text-secondary); }
+
+/* A finger meets 44 pixels each way, to the corners: the bar's own buttons are as high already, and the line around it counts */
+.walk-step {
+  @media (pointer: coarse) { min-width: 2.75rem; &::before { inset-inline: -.0625rem; } }
+}
+
+/* Where the line is narrow the arrows say it alone; their names stay */
+@container (max-width: 44rem) {
+  .walk-words, .walk-keys { display: none; }
+  .walk-step { width: 1.75rem; padding: 0; }
+}

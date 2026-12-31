@@ -1,32 +1,19 @@
 /** The list as a file, and a file of another scanner taken into it (SCN-1). */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CODE_FINDING_LIMITS as L, type Repository, type TakenCodeFindingFile } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, type TakenCodeFindingFile } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveBlobAs } from '../../settings/audit-export'
-import { repositoryChoices } from '../../shell/repository-choices'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { filterOf, type Asked } from './asked'
 import { FIELD, Refused } from './parts'
 import { Labelled } from '../Labelled'
+import { repositoriesOf } from '../repositories'
 import { useStep } from '../use-step'
 import { useAnswer } from '../use-answer'
 import type { SecurityClient } from './use-findings'
-
-const REPOSITORY_PAGES = 20
-export type Choice = Pick<Repository, 'id' | 'defaultBranch'> & { name: string }
-export async function repositoriesOf(client: Pick<SecurityClient, 'call'>, orgId: string, signal: AbortSignal): Promise<Choice[]> {
-  const all: Repository[] = []
-  for (let cursor: string | undefined, page = 0; page < REPOSITORY_PAGES; page++) {
-    const { items, nextCursor } = await client.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(cursor && { cursor }) } }, { signal })
-    all.push(...items)
-    if (!nextCursor || nextCursor === cursor) break
-    cursor = nextCursor
-  }
-  return repositoryChoices(all, new Set())
-}
 
 const fileNameOf = (answer: Response, otherwise: string): string => /filename="([^"]+)"/.exec(answer.headers.get('content-disposition') ?? '')?.[1] ?? otherwise
 

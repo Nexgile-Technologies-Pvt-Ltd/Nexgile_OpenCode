@@ -5,6 +5,7 @@
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { connect } from 'node:http2'
 import { status } from '@grpc/grpc-js'
 import type { Program } from '../../program.ts'
 import { addKey, addPerson, call, type TestCaller } from '../../__tests__/callers.ts'
@@ -258,6 +259,19 @@ describe('what goes wrong', () => {
     const runs = async () => (await client.good('Runs.List', { area: 'finance', limit: 200 })).runs.length as number
     const before = await runs()
     expect(status[(await client.call('Runs.Start', { area: 'finance', workflow: 'returns', input: { order: 'late' } }, { ms: -60_000 })).code]).toBe('DEADLINE_EXCEEDED')
+    // a client that sends such a call all the same, as the one of another language may
+    const line = connect(`https://localhost:${port}`, { ca: c.ca })
+    const request = encode('StartRequest', { area: 'finance', workflow: 'returns', input: { order: 'late' } })
+    const stream = line.request({ ':method': 'POST', ':path': '/nexgile.runtime.v1.Runs/Start', 'content-type': 'application/grpc', te: 'trailers', 'grpc-timeout': '1n', ...shop.headers })
+    const length = Buffer.alloc(5)
+    length.writeUInt32BE(request.length, 1)
+    stream.end(Buffer.concat([length, request]))
+    const said = await new Promise<Record<string, unknown>>((done, failed) => {
+      stream.on('error', failed).on('response', (headers) => 'grpc-status' in headers && done(headers)).on('trailers', done).resume()
+    })
+    line.close()
+    expect(said['grpc-status']).toBe(String(status.DEADLINE_EXCEEDED))
+    await Bun.sleep(300)
     expect(await runs()).toBe(before)
   })
 

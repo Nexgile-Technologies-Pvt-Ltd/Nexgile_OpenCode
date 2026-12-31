@@ -1,0 +1,22 @@
+[
+  {"id": "de-1", "language": "de", "text": "Bitte ändere in total.ts die Rundung und starte danach die Tests noch einmal."},
+  {"id": "de-2", "language": "de", "text": "Der Knopf für die Rechnung ist auf dem Telefon zu klein. Mach ihn größer und zeig mir ein Bild."},
+  {"id": "de-3", "language": "de", "text": "Warum dauert die Suche so lange? Sieh dir orders.sql an und erkläre mir, welche Abfrage langsam ist."},
+  {"id": "de-4", "language": "de", "text": "Wenn ein Kunde zwei Gutscheine hat, soll nur der größere gelten. Schreib dafür einen Test."},
+  {"id": "fr-1", "language": "fr", "text": "Corrige le calcul de la remise dans cart.ts et lance les tests."},
+  {"id": "fr-2", "language": "fr", "text": "Le bouton de paiement ne répond plus sur le téléphone. Trouve la cause et montre-moi une capture."},
+  {"id": "fr-3", "language": "fr", "text": "Ouvre invoice.py et explique-moi pourquoi la date est fausse en été."},
+  {"id": "fr-4", "language": "fr", "text": "Ajoute une page qui montre les commandes de la semaine et un filtre par ville."},
+  {"id": "es-1", "language": "es", "text": "Cambia el color del botón en checkout.tsx y ejecuta las pruebas otra vez."},
+  {"id": "es-2", "language": "es", "text": "La lista de clientes tarda mucho en abrirse. Busca la causa y dime qué se puede hacer."},
+  {"id": "es-3", "language": "es", "text": "Mira el archivo config.json y dime por qué el servidor no arranca."},
+  {"id": "es-4", "language": "es", "text": "Escribe un correo corto para el equipo con los cambios de esta semana."},
+  {"id": "hi-1", "language": "hi", "text": "कृपया total.ts में कुल राशि ठीक करो और फिर से जाँच चलाओ।"},
+  {"id": "hi-2", "language": "hi", "text": "फोन पर बटन बहुत छोटा है। इसे बड़ा करो और मुझे तस्वीर दिखाओ।"},
+  {"id": "hi-3", "language": "hi", "text": "मुझे बताओ कि server.go में गलती कहाँ है।"},
+  {"id": "hi-4", "language": "hi", "text": "यह पेज बहुत धीरे खुलता है। इसका कारण खोजो और मुझे बताओ।"},
+  {"id": "ja-1", "language": "ja", "text": "login.vue の間違いを直して、もう一度テストを実行してください。"},
+  {"id": "ja-2", "language": "ja", "text": "電話の画面でボタンが小さすぎます。もっと大きくして、写真を見せてください。"},
+  {"id": "ja-3", "language": "ja", "text": "package.json を開いて、古いものを新しくしてください。"},
+  {"id": "ja-4", "language": "ja", "text": "お客様の一覧が開くまで時間がかかります。理由を調べてください。"}
+]

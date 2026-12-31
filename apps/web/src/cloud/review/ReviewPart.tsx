@@ -1,20 +1,23 @@
 /**
  * PRQ-1: what the automatic review says of a pull request, under every card in Cowork that shows one: how much is open, and with one press each finding with
- * what a person can do about it. It draws nothing for a pull request that nobody reviews.
+ * what a person can do about it. It draws nothing for a pull request that nobody reviews. PRQ-2: also which rules of the team it followed, and what the reviews
+ * of the pull request cost of what they may.
  */
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, RefreshCw, ScanSearch } from 'lucide-react'
-import { FINDING_SEVERITIES, roleAllows, type OrgRole, type ReviewFinding } from '@nexgile/platform-client'
+import { FINDING_SEVERITIES, roleAllows, type OrgRole, type PullRequestReviewAnswer, type ReviewFinding } from '@nexgile/platform-client'
 import { requestHostName } from '@nexgile/shared/threads/pull-requests'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
 import type { HostPullRequestReviewProps } from '@/host/types'
+import { formatDollars } from '../../format'
+import { apart } from '../../shell/display'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { FindingCard } from './FindingCard'
 import { isReviewing, usePullRequestReview, type ReviewClient, type ReviewState, type ReviewStore } from './review-store'
-import { COUNT_KEYS, pullRequestAt, standKey, type ReviewProblem } from './review-words'
+import { brokenRules, COUNT_KEYS, pullRequestAt, rulesOf, standKey, type ReviewProblem } from './review-words'
 import { Words } from './Words'
 
 const COUNT_COLORS: Readonly<Record<ReviewFinding['severity'], BadgeColor>> = { must: 'destructive', should: 'warning', note: 'default' }
@@ -99,6 +102,7 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
       {review?.status === 'completed' && review.counts && (
         <p className="text-tertiary">{t('cloud.review.read', { count: review.counts.files, read: review.counts.filesRead, commit: review.headSha.slice(0, 7) })}</p>
       )}
+      {review && <Followed answer={answer} />}
       {review?.hostError && <p className="wrap-anywhere text-info">{t(review.hostError === 'access_lost' ? 'cloud.review.refused.access' : 'cloud.review.notShown', { host })}</p>}
       {state.problem && (
         <p role="alert" className="flex min-w-0 flex-wrap items-center gap-2 text-destructive">
@@ -126,5 +130,26 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
         </>
       )}
     </section>
+  )
+}
+
+/** "Follows REVIEW.md", the rule that the change breaks, and "$0.34 of $2.00". */
+function Followed({ answer: { review, findings, spentUsd, limitUsd } }: { answer: PullRequestReviewAnswer }) {
+  const { t } = useTranslation()
+  const { files, isOneUnread } = rulesOf(review)
+  const [rule, ...rules] = brokenRules(findings)
+  // a platform of the release before does not say it
+  const cost = spentUsd !== undefined && limitUsd !== undefined && spentUsd > 0 ? t('cloud.review.cost', { spent: formatDollars(spentUsd), limit: formatDollars(limitUsd) }) : null
+  if (files.length === 0 && !isOneUnread && cost === null) return null
+  const more = [
+    ...(rule === undefined ? [] : [rules.length === 0 ? t('cloud.review.rules.broken', { rule: apart(rule) }) : t('cloud.review.rules.brokenMore', { rule: apart(rule), count: rules.length })]),
+    ...(cost === null ? [] : [cost]),
+  ].join(' · ')
+  return (
+    <div className="flex min-w-0 flex-col text-tertiary" data-review-followed={files.length}>
+      {files.length > 0 && <p className="wrap-anywhere text-secondary" title={files.join('\n')}>{files.length === 1 ? t('cloud.review.rules.follows', { path: apart(files[0]!) }) : t('cloud.review.rules.followsMore', { path: apart(files[0]!), count: files.length - 1 })}</p>}
+      {more !== '' && <p dir="auto" className="wrap-anywhere">{more}</p>}
+      {isOneUnread && <p className="wrap-anywhere text-info">{t('cloud.review.rules.unread')}</p>}
+    </div>
   )
 }

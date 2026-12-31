@@ -19,10 +19,12 @@ export interface Trouble {
 }
 
 const GONE =
-  /model[_ -]?not[_ -]?found|deployment[_ -]?not[_ -]?found|not_found_error|model_decommissioned|model identifier is invalid|end of its life|has been (retired|deprecated|decommissioned|shut ?down)|(model|deployment)\b[^.]{0,200}\b(does not exist|was not found|is not found|not found|no longer (available|supported)|is not available)|(publisher model|resource)[^.]{0,300} (was )?not found/i
-const FILTERED = /content[_ ]?filter|content management policy|ResponsibleAIPolicy|guardrail/i
+  /model[_ -]?not[_ -]?(found|exist|available|supported)|deployment[_ -]?not[_ -]?found|not_found_error|model_decommissioned|model identifier is invalid|invalid[_ ]model\b|not a valid model id|no endpoints found for|function '[^']{1,100}': not found for account|end of its life|has been (retired|deprecated|decommissioned|shut ?down)|(models?|deployment)\b(?:[^.]|\.(?=\S)){0,200}\b(does not exist|was not found|is not found|not found|no longer (available|supported)|is not available)|(publisher model|resource)[^.]{0,300} (was )?not found/i
+const FILTERED = /content[_ ]?filter|content management policy|ResponsibleAIPolicy|guardrail|content exists risk/i
+/** Some say with 403, which is for a key without rights, that they do not like the words. */
+const REFUSED = /content_policy_violation|"error_type":\s*"refusal"|violates usage guidelines|prompt blocked:/i
 const FILTER_STOPS = new Set(['refusal', 'sensitive', 'content_filter', 'guardrail_intervened', 'content_filtered', 'safety', 'recitation', 'blocklist', 'prohibited_content', 'spii', 'image_safety'])
-const NO_ACCESS = /could not load credentials|credentials? (is|are) (expired|invalid|missing)|expired ?token|unrecognizedclient|invalid ?signature/i
+const NO_ACCESS = /could not load credentials|credentials? (is|are) (expired|invalid|missing)|expired ?token|unrecognizedclient|invalid ?signature|incorrect api key|invalid[_ ]api[_ ]key|api[_ ]key[_ ](not valid|invalid)/i
 const NO_NETWORK =
   /ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|Unable to connect|Connection error|socket connection was closed|socket hang up|certificate|CERT_|SELF_SIGNED|UNABLE_TO_|fetch failed|Timeout ?Error|proxy/i
 
@@ -40,21 +42,25 @@ export function failureOf(trouble: Trouble): ModelFailure {
     if (NO_ACCESS.test(said)) return 'not_allowed'
     return NO_NETWORK.test(said) ? 'no_connection' : 'bad_request'
   }
+  if (REFUSED.test(said)) return 'filtered'
   if (status === 401 || status === 403 || status === 407) return 'not_allowed'
   if (status === 429) return 'rate_limited'
   if (status === 408 || status === 409 || status >= 500) return 'server_error'
   if (status === 413) return 'too_long'
   if (status >= 400) {
-    if (getOverflowPatterns().some(pattern => pattern.test(text))) return 'too_long'
+    if (isTooLong(text)) return 'too_long'
     if (FILTERED.test(said)) return 'filtered'
     if (NO_ACCESS.test(said)) return 'not_allowed'
     return GONE.test(said) ? 'model_gone' : 'bad_request'
   }
   // The vendor took the request, and then sent an error in place of an answer
-  if (/overloaded|unavailable|internal ?server|api_error|server_error/i.test(said)) return 'server_error'
+  if (/overloaded|unavailable|internal ?server|server had an error|provider returned (an )?error|api_error|server_error|"error_type":\s*"(server|timeout)"/i.test(said)) return 'server_error'
   if (/rate[_ ]?limit|throttl/i.test(said)) return 'rate_limited'
-  return 'broken_answer'
+  if (isTooLong(text)) return 'too_long'
+  return /"error_type":\s*"(authentication|permission_denied)"/i.test(said) || NO_ACCESS.test(said) ? 'not_allowed' : 'broken_answer'
 }
+
+const isTooLong = (text: string): boolean => getOverflowPatterns().some(pattern => pattern.test(text))
 
 /** What the vendor asks to wait, from `Retry-After` in seconds or as a date, or null. */
 export function retryAfterOf(headers: Headers, now: Date): number | null {
@@ -65,6 +71,12 @@ export function retryAfterOf(headers: Headers, now: Date): number | null {
   if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value) * 1000)
   const time = Date.parse(value)
   return Number.isNaN(time) ? null : Math.max(0, time - now.getTime())
+}
+
+/** Google writes the wait into its answer, and not into a header (https://aistudio.google.com/docs/troubleshooting). */
+export function retryAfterIn(said: string): number | null {
+  const [, seconds] = /"retryDelay":\s*"(\d{1,6}(?:\.\d+)?)s"/.exec(said.replaceAll('\\"', '"')) ?? []
+  return seconds === undefined ? null : Math.ceil(Number(seconds) * 1000)
 }
 
 const inOneLine = (vendor: string): string => vendor.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 500).toWellFormed()

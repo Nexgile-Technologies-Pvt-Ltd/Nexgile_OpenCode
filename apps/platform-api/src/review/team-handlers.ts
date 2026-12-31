@@ -211,6 +211,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
         return deps.db.withOrg(
           params.orgId,
           async (tx) => {
+            if (body.repositoryId && !(await reviewRepository(tx, body.repositoryId))) throw new ApiError('not_found')
             const missed = (await missedOf(tx, body.repositoryId ?? null, deps.now(), MAKE_UP_AT_ONCE)).filter((m) => m.json.mayBegin)
             for (const { row } of missed) {
               await enqueuePullRequestJob(deps, tx.orgId, { repositoryId: row.repositoryId, prNumber: row.prNumber, headSha: null, deliveryId: `make-up:${row.at.getTime()}:${ctx.requestId}`, trigger: 'host', requestedBy: null, makeUp: true }, tx)

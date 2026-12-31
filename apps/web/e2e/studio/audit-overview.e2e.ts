@@ -340,16 +340,17 @@ test('nothing yet, names of any kind, and 1,000 events within a second', async (
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   const times: number[] = []
-  for (let n = 0; n < 20; n++) {
+  // of 21 the 95th percentile is the second slowest, so that one hiccup of the machine says nothing
+  for (let n = 0; n < 21; n++) {
     const began = Date.now()
     await page.goto(auditPage(org, '?days=7'))
     await expect(rows(page).first()).toBeVisible()
     await expect(overview(page)).toHaveAttribute('data-audit-overview', 'ready')
     times.push(Date.now() - began)
   }
-  const p95 = percentile(times, 95)
+  const p95 = percentile(times, 0.95)
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
-  console.log(`[SEE-6] the page with ${await number(page, 'events').textContent()} events, p95 ${p95} ms, the median ${percentile(times, 50)} ms`)
+  console.log(`[SEE-6] the page with ${await number(page, 'events').textContent()} events, p95 ${p95} ms, the median ${percentile(times, 0.5)} ms`)
   // like the other numbers of time: only where nothing else runs beside it
   if (await budgetCounts(page)) expect(p95).toBeLessThan(1000)
 })

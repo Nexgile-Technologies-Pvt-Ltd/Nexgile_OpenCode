@@ -22,17 +22,24 @@ import {
   type LoadedSource,
 } from '@nexgile/shared/sources'
 import { McpClientPool, proxyToolName } from '@nexgile/shared/mcp'
+import { ownSignInRuleOf, ownSignInsFor } from '@nexgile/shared/sources/own-sign-ins'
+import type { PageActionOptions } from '@nexgile/shared/pages'
 import type { Logger } from '@nexgile/server-core/runtime'
 import { buildServersFromSources } from '../sources/build-servers'
-import { assertPageSourceUsable } from './source-gate'
+import { assertPageSourceUsable, pageSignInNeeded, pageTurn } from './source-gate'
 
 /** Cap on tool-result text returned to a page (mirrors the api-kind cap in rpc/pages.ts). */
 export const MCP_ACTION_BODY_MAX_CHARS = 512 * 1024
+
+/** A person's own connections are closed when they pressed nothing for so long. */
+const PERSON_IDLE_MS = 10 * 60_000
 
 export interface PagesMcpExecutorDeps {
   workspaceRootPath: string
   /** Workspace-scoped pool, shared across all pages of the workspace */
   pool: McpClientPool
+  /** Another one, for the sources that one person signs in to themselves (CTL-7): their connections are never anybody else's. */
+  personPool?: () => McpClientPool
   log: Logger
   /** Test seams — default to the real implementations */
   loadSources?: (workspaceRootPath: string) => LoadedSource[]
@@ -51,9 +58,22 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
       log: msg => deps.log.debug(msg),
     })
 
+  const people = new Map<string, { pool: McpClientPool; idle?: ReturnType<typeof setTimeout> }>()
+  function poolOf(person: string): McpClientPool {
+    const theirs = people.get(person) ?? { pool: deps.personPool?.() ?? new McpClientPool({ workspaceRootPath: deps.workspaceRootPath }) }
+    people.set(person, theirs)
+    clearTimeout(theirs.idle)
+    theirs.idle = setTimeout(() => {
+      people.delete(person)
+      void theirs.pool.disconnectAll()
+    }, PERSON_IDLE_MS)
+    theirs.idle.unref?.()
+    return theirs.pool
+  }
+
   return async (
     invocation: { sourceSlug: string; toolName: string; args: Record<string, unknown> },
-    options: { signal: AbortSignal },
+    options: PageActionOptions,
   ): Promise<unknown> => {
     const { sourceSlug, toolName, args } = invocation
 
@@ -67,20 +87,25 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
     // expired OAuth token dead-ends as "not connectable: Token expired"
     // forever. A failed refresh marks the source needs_auth (disk +
     // in-memory), which the gate below turns into the stable auth error.
-    if (isSourceUsable(source) && isRefreshableSource(source)) {
+    const rule = ownSignInRuleOf(source)
+    if (rule?.mode !== 'own' && isSourceUsable(source) && isRefreshableSource(source)) {
       await refreshManager.ensureFreshToken(source)
     }
     assertPageSourceUsable(source)
 
     // Fresh build per call: picks up rotated credentials; ensureConnected
     // below only reconnects when the config actually changed.
-    const built = await buildServers([source], undefined, undefined, undefined, deps.log)
+    const built = await buildServers([source], undefined, undefined, undefined, deps.log, pageTurn(options.by))
     const config = built.mcpServers[sourceSlug]
     if (!config) {
       if (built.apiServers[sourceSlug]) {
         throw new Error(`Source "${sourceSlug}" is an API source — use an api-kind grant instead of mcp`)
       }
       const buildError = built.errors.find(e => e.sourceSlug === sourceSlug)
+      if (rule && buildError) {
+        const state = (await ownSignInsFor([rule], pageTurn(options.by))).get(rule.slug)?.state
+        throw new Error(state === 'needed' || state === 'ended' ? pageSignInNeeded(rule) : buildError.error)
+      }
       if (buildError) {
         // The build may have just marked the source needs_auth (e.g. an
         // expired token with no refresh path) — prefer the stable auth
@@ -93,9 +118,10 @@ export function createPagesMcpExecutor(deps: PagesMcpExecutorDeps) {
       throw new Error(`Source "${sourceSlug}" did not produce an MCP server config`)
     }
 
-    await deps.pool.ensureConnected(sourceSlug, config)
+    const pool = rule ? poolOf(options.by ?? '') : deps.pool
+    await pool.ensureConnected(sourceSlug, config)
 
-    const result = await deps.pool.callTool(proxyToolName(sourceSlug, toolName), args, {
+    const result = await pool.callTool(proxyToolName(sourceSlug, toolName), args, {
       signal: options.signal,
     })
     if (result.isError) {

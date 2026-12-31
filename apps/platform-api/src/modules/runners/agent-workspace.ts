@@ -18,7 +18,7 @@
  * no repository, owned by an owner of the organisation. `createStudioWorkspace` makes it with the first message, and gives
  * it to another owner when the one it had has left.
  *
- * PRQ-1: the automatic review of pull requests has workspaces of its own, made from the parts here (review-workspace.ts).
+ * PRQ-1, SCN-2: the automatic review of pull requests and the searches of repositories have workspaces of their own, made from the parts here (reading-workspace.ts).
  *
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by

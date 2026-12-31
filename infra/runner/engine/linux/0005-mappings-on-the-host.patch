@@ -1,0 +1,619 @@
+The host's mappings follow the small machine's page tables
+
+A process of the small machine runs in a process of the host, whose mappings are to it what a TLB is to a CPU. Three cases
+were missing, and each ended containers or the engine itself:
+
+- With more than one CPU, a page that is taken from a process has to be out of reach at once, not when that process stops
+  the next time: another thread of it can be running. The engine went on with pages that belonged to a container by then
+  ("Attempted to kill init", in 3 of 5 runs of a container that takes all memory; 0 of 20 with this change).
+- A table of pages that takes the place of a cleared one says that what was below it is still mapped. Otherwise an area
+  that was moved over another one with mremap() shows the other one's old pages in its holes (511 of 512 before, 0 after).
+- The host gives a process 65530 mappings (vm.max_map_count), and pages that are not neighbours in the physical memory need
+  one each: a process that filled 400 MB in a random order stood still for ever. Now all mappings go when the limit is
+  reached, and page faults bring back what is needed (2.4 s for 400 MB, filled and read back).
+
+The same is done where it is faster: a fork of a process with 32 MB took 23 ms, since every page was mapped again for the
+parent and for a child that calls exec at once. Now it takes 4 ms.
+
+A process that the host ends no longer leaves the lock of its memory behind, on which its other threads waited for ever.
+
+--- a/arch/um/include/asm/mmu.h
++++ b/arch/um/include/asm/mmu.h
+@@ -21,6 +21,17 @@
+ 	spinlock_t sync_tlb_lock;
+ 	unsigned long sync_tlb_range_from;
+ 	unsigned long sync_tlb_range_to;
++
++	/*
++	 * Odd while a process of this mm runs on the host. It becomes odd
++	 * under sync_tlb_lock, when nothing is left to sync.
++	 */
++	unsigned long user_run;
++	/* The task that has it run, which holds the turnstile */
++	struct task_struct *user_task;
++
++	/* Entries of its page tables have _PAGE_DROPPED */
++	bool dropped;
+ } mm_context_t;
+ 
+ #define INIT_MM_CONTEXT(mm)						\
+--- a/arch/um/include/asm/pgalloc.h
++++ b/arch/um/include/asm/pgalloc.h
+@@ -15,10 +15,27 @@
+ #define pmd_populate_kernel(mm, pmd, pte) \
+ 	set_pmd(pmd, __pmd(_PAGE_TABLE + (unsigned long) __pa(pte)))
+ 
+-#define pmd_populate(mm, pmd, pte) 				\
+-	set_pmd(pmd, __pmd(_PAGE_TABLE +			\
+-		((unsigned long long)page_to_pfn(pte) <<	\
+-			(unsigned long long) PAGE_SHIFT)))
++/*
++ * What was mapped below an entry that was cleared is still mapped on the host
++ * until the next sync, and only the entry says so: a new table takes that over.
++ */
++static inline void um_table_needsync(void *table)
++{
++	unsigned long *entry = table;
++	unsigned int i;
++
++	for (i = 0; i < PAGE_SIZE / sizeof(*entry); i++)
++		entry[i] |= _PAGE_NEEDSYNC;
++}
++
++static inline void pmd_populate(struct mm_struct *mm, pmd_t *pmd, pgtable_t pte)
++{
++	if (pmd_needsync(*pmd))
++		um_table_needsync(page_address(pte));
++	set_pmd(pmd, __pmd(_PAGE_TABLE +
++		((unsigned long long)page_to_pfn(pte) <<
++			(unsigned long long) PAGE_SHIFT)));
++}
+ 
+ /*
+  * Allocate and free page tables.
+--- a/arch/um/include/asm/pgtable-4level.h
++++ b/arch/um/include/asm/pgtable-4level.h
+@@ -58,16 +58,22 @@
+ #define pud_none(x)	(!(pud_val(x) & ~_PAGE_NEEDSYNC))
+ #define	pud_bad(x)	((pud_val(x) & (~PAGE_MASK & ~_PAGE_USER)) != _KERNPG_TABLE)
+ #define pud_present(x)	(pud_val(x) & _PAGE_PRESENT)
+-#define pud_populate(mm, pud, pmd) \
+-	set_pud(pud, __pud(_PAGE_TABLE + __pa(pmd)))
++#define pud_populate(mm, pud, pmd) do {				\
++	if (pud_needsync(*(pud)))				\
++		um_table_needsync(pmd);				\
++	set_pud(pud, __pud(_PAGE_TABLE + __pa(pmd)));		\
++} while (0)
+ 
+ #define set_pud(pudptr, pudval) (*(pudptr) = (pudval))
+ 
+ #define p4d_none(x)	(!(p4d_val(x) & ~_PAGE_NEEDSYNC))
+ #define	p4d_bad(x)	((p4d_val(x) & (~PAGE_MASK & ~_PAGE_USER)) != _KERNPG_TABLE)
+ #define p4d_present(x)	(p4d_val(x) & _PAGE_PRESENT)
+-#define p4d_populate(mm, p4d, pud) \
+-	set_p4d(p4d, __p4d(_PAGE_TABLE + __pa(pud)))
++#define p4d_populate(mm, p4d, pud) do {				\
++	if (p4d_needsync(*(p4d)))				\
++		um_table_needsync(pud);				\
++	set_p4d(p4d, __p4d(_PAGE_TABLE + __pa(pud)));		\
++} while (0)
+ 
+ #define set_p4d(p4dptr, p4dval) (*(p4dptr) = (p4dval))
+ 
+--- a/arch/um/include/asm/pgtable.h
++++ b/arch/um/include/asm/pgtable.h
+@@ -24,6 +24,12 @@
+ /* We borrow bit 10 to store the exclusive marker in swap PTEs. */
+ #define _PAGE_SWP_EXCLUSIVE	0x400
+ 
++/*
++ * Only in entries that are present: up to date, but the host has not mapped
++ * the page. See um_tlb_drop().
++ */
++#define _PAGE_DROPPED	0x800
++
+ #if CONFIG_PGTABLE_LEVELS == 4
+ #include <asm/pgtable-4level.h>
+ #elif CONFIG_PGTABLE_LEVELS == 2
+@@ -141,6 +147,11 @@
+ 	return pte_get_bits(pte, _PAGE_NEEDSYNC);
+ }
+ 
++static inline int pte_dropped(pte_t pte)
++{
++	return pte_present(pte) && pte_get_bits(pte, _PAGE_DROPPED);
++}
++
+ /*
+  * =================================
+  * Flags setting section.
+@@ -195,6 +206,14 @@
+ 	return pte;
+ }
+ 
++static inline pte_t pte_set_dropped(pte_t pte, bool dropped)
++{
++	pte_clear_bits(pte, _PAGE_DROPPED);
++	if (dropped)
++		pte_set_bits(pte, _PAGE_DROPPED);
++	return pte;
++}
++
+ static inline pte_t pte_mkneedsync(pte_t pte)
+ {
+ 	pte_set_bits(pte, _PAGE_NEEDSYNC);
+@@ -248,10 +267,18 @@
+ 	um_tlb_mark_sync(mm, addr, addr + length);
+ }
+ 
++/* The entry allows more than before: no other thread has to stop for that */
++#define flush_tlb_fix_spurious_fault(vma, address, ptep) \
++	um_tlb_mark_sync((vma)->vm_mm, address, (address) + PAGE_SIZE)
++
+ #define __HAVE_ARCH_PTE_SAME
+ static inline int pte_same(pte_t pte_a, pte_t pte_b)
+ {
+-	return !((pte_val(pte_a) ^ pte_val(pte_b)) & ~_PAGE_NEEDSYNC);
++	unsigned long ours = _PAGE_NEEDSYNC;
++
++	if (pte_present(pte_a))
++		ours |= _PAGE_DROPPED;
++	return !((pte_val(pte_a) ^ pte_val(pte_b)) & ~ours);
+ }
+ 
+ #define __virt_to_page(virt) phys_to_page(__pa(virt))
+--- a/arch/um/include/asm/tlbflush.h
++++ b/arch/um/include/asm/tlbflush.h
+@@ -32,6 +32,21 @@
+ 
+ extern int um_tlb_sync(struct mm_struct *mm);
+ 
++/*
++ * A sync happens before a process runs again. With more than one CPU, the mm
++ * can also have a thread that runs right now, on the mappings from before: it
++ * has to stop, or it goes on with pages that belong to somebody else soon.
++ */
++#ifdef CONFIG_SMP
++extern void um_tlb_stop_user(struct mm_struct *mm);
++#else
++static inline void um_tlb_stop_user(struct mm_struct *mm)
++{
++}
++#endif
++
++extern void um_tlb_fault(struct vm_area_struct *vma, unsigned long address);
++
+ extern void flush_tlb_all(void);
+ extern void flush_tlb_mm(struct mm_struct *mm);
+ 
+@@ -39,12 +54,14 @@
+ 				  unsigned long address)
+ {
+ 	um_tlb_mark_sync(vma->vm_mm, address, address + PAGE_SIZE);
++	um_tlb_stop_user(vma->vm_mm);
+ }
+ 
+ static inline void flush_tlb_range(struct vm_area_struct *vma,
+ 				   unsigned long start, unsigned long end)
+ {
+ 	um_tlb_mark_sync(vma->vm_mm, start, end);
++	um_tlb_stop_user(vma->vm_mm);
+ }
+ 
+ static inline void flush_tlb_kernel_range(unsigned long start,
+--- a/arch/um/include/shared/os.h
++++ b/arch/um/include/shared/os.h
+@@ -199,6 +199,7 @@
+ /* process.c */
+ pid_t os_reap_child(void);
+ extern void os_alarm_process(int pid);
++extern void os_yield(void);
+ extern void os_kill_process(int pid, int reap_child);
+ extern void os_kill_ptraced_process(int pid, int reap_child);
+ 
+--- a/arch/um/include/shared/skas/mm_id.h
++++ b/arch/um/include/shared/skas/mm_id.h
+@@ -14,6 +14,10 @@
+ 	int pid;
+ 	unsigned long stack;
+ 	int syscall_data_len;
++	/* How often syscall_data was full since the sync began */
++	int syscall_batches;
++	/* How often the host refused a mapping since the process ran */
++	int failed;
+ 
+ 	/* Only used with SECCOMP mode */
+ 	int sock;
+--- a/arch/um/include/shared/skas/skas.h
++++ b/arch/um/include/shared/skas/skas.h
+@@ -15,6 +15,8 @@
+ extern unsigned long current_stub_stack(void);
+ extern struct mm_id *current_mm_id(void);
+ extern void current_mm_sync(void);
++extern void current_mm_left(void);
++extern void current_mm_gone(void);
+ void initial_jmpbuf_lock(void);
+ void initial_jmpbuf_unlock(void);
+ 
+--- a/arch/um/kernel/skas/mmu.c
++++ b/arch/um/kernel/skas/mmu.c
+@@ -48,6 +48,10 @@
+ 
+ 	mutex_init(&mm->context.turnstile);
+ 	spin_lock_init(&mm->context.sync_tlb_lock);
++	mm->context.user_run = 0;
++	mm->context.user_task = NULL;
++	mm->context.dropped = false;
++	new_id->failed = 0;
+ 
+ 	stack = __get_free_pages(GFP_KERNEL | __GFP_ZERO, ilog2(STUB_DATA_PAGES));
+ 	if (stack == 0)
+--- a/arch/um/kernel/skas/process.c
++++ b/arch/um/kernel/skas/process.c
+@@ -60,10 +60,47 @@
+ 
+ void current_mm_sync(void)
+ {
++	struct mm_context *ctx;
++
++	if (current->mm == NULL)
++		return;
++
++	ctx = &current->mm->context;
++	for (;;) {
++		um_tlb_sync(current->mm);
++
++		/* Nothing may be marked between the sync and the start */
++		scoped_guard(spinlock_irqsave, &ctx->sync_tlb_lock) {
++			if (ctx->sync_tlb_range_to == 0) {
++				ctx->user_task = current;
++				ctx->user_run++;
++				return;
++			}
++		}
++	}
++}
++
++/* The process of the current mm has stopped (see um_tlb_stop_user) */
++void current_mm_left(void)
++{
++	struct mm_context *ctx;
++
+ 	if (current->mm == NULL)
+ 		return;
+ 
+-	um_tlb_sync(current->mm);
++	ctx = &current->mm->context;
++	ctx->user_task = NULL;
++	smp_store_release(&ctx->user_run, ctx->user_run + 1);
++}
++
++/* The current task ends in the middle: nobody may wait for it */
++void current_mm_gone(void)
++{
++	if (current->mm == NULL || current->mm->context.user_task != current)
++		return;
++
++	current_mm_left();
++	exit_turnstile(&current->mm->context.id);
+ }
+ 
+ static DEFINE_SPINLOCK(initial_jmpbuf_spinlock);
+--- a/arch/um/kernel/tlb.c
++++ b/arch/um/kernel/tlb.c
+@@ -80,6 +80,7 @@
+ 
+ 			ret = ops->mmap(ops->mm_idp, addr, PAGE_SIZE,
+ 					prot, fd, offset);
++			*pte = pte_set_dropped(*pte, false);
+ 		} else
+ 			ret = ops->unmap(ops->mm_idp, addr, PAGE_SIZE);
+ 
+@@ -157,6 +158,69 @@
+ 	return ret;
+ }
+ 
++/* System calls for one sync: more than these take longer than page faults */
++#define SYNC_BATCHES 4
++
++static int user_map(struct mm_id *mm_idp,
++		    unsigned long virt, unsigned long len, int prot,
++		    int phys_fd, unsigned long long offset)
++{
++	if (mm_idp->syscall_batches >= SYNC_BATCHES)
++		return -E2BIG;
++	return map(mm_idp, virt, len, prot, phys_fd, offset);
++}
++
++/*
++ * The host forgets all mappings of a process, as a TLB does when it is full,
++ * and page faults bring back what is needed:
++ *
++ *  - after a fork, which changes every page of the parent and gives all of
++ *    them to a child that uses few or none before it calls exec;
++ *  - when the host takes no more. It gives a process a limited number of
++ *    mappings (vm.max_map_count), and pages that are neighbours here but not
++ *    in the physical memory need one each: 256 MB can be too much.
++ */
++static void um_tlb_drop(struct mm_struct *mm)
++{
++	struct mm_id *mm_idp = &mm->context.id;
++	unsigned long addr = 0;
++	unsigned int i;
++	pgd_t *pgd;
++	p4d_t *p4d;
++	pud_t *pud;
++	pmd_t *pmd;
++	pte_t *pte;
++
++	while (addr < TASK_SIZE) {
++		pgd = pgd_offset(mm, addr);
++		p4d = p4d_offset(pgd, addr);
++		if (!pgd_present(*pgd) || !p4d_present(*p4d)) {
++			addr = pgd_addr_end(addr, TASK_SIZE);
++			continue;
++		}
++		pud = pud_offset(p4d, addr);
++		if (!pud_present(*pud)) {
++			addr = pud_addr_end(addr, TASK_SIZE);
++			continue;
++		}
++		pmd = pmd_offset(pud, addr);
++		if (pmd_present(*pmd)) {
++			pte = pte_offset_kernel(pmd, addr);
++			for (i = 0; i < PTRS_PER_PTE; i++, pte++) {
++				if (!pte_present(*pte))
++					continue;
++				*pte = pte_set_dropped(pte_mkuptodate(*pte), true);
++			}
++		}
++		addr = pmd_addr_end(addr, TASK_SIZE);
++	}
++
++	WRITE_ONCE(mm->context.dropped, true);
++	mm_idp->syscall_data_len = 0;
++	mm_idp->syscall_fd_num = 0;
++	unmap(mm_idp, 0, STUB_START);
++}
++
+ int um_tlb_sync(struct mm_struct *mm)
+ {
+ 	pgd_t *pgd;
+@@ -167,16 +231,22 @@
+ 	guard(spinlock_irqsave)(&mm->page_table_lock);
+ 	guard(spinlock_irqsave)(&mm->context.sync_tlb_lock);
+ 
++	ops.mm_idp = &mm->context.id;
++	if (mm != &init_mm && ops.mm_idp->syscall_data_len == -ENOMEM) {
++		um_tlb_drop(mm);
++		goto done;
++	}
++
+ 	if (mm->context.sync_tlb_range_to == 0)
+ 		return 0;
+ 
+-	ops.mm_idp = &mm->context.id;
+ 	if (mm == &init_mm) {
+ 		ops.mmap = kern_map;
+ 		ops.unmap = kern_unmap;
+ 	} else {
+-		ops.mmap = map;
++		ops.mmap = user_map;
+ 		ops.unmap = unmap;
++		ops.mm_idp->syscall_batches = 0;
+ 	}
+ 
+ 	addr = mm->context.sync_tlb_range_from;
+@@ -194,15 +264,72 @@
+ 	} while (pgd++, addr = next,
+ 		 ((addr < mm->context.sync_tlb_range_to) && !ret));
+ 
++	if (mm != &init_mm &&
++	    (ret == -E2BIG || ops.mm_idp->syscall_data_len == -ENOMEM)) {
++		um_tlb_drop(mm);
++		ret = 0;
++	}
++
+ 	if (ret == -ENOMEM)
+ 		report_enomem();
+ 
++done:
+ 	mm->context.sync_tlb_range_from = 0;
+ 	mm->context.sync_tlb_range_to = 0;
+ 
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_SMP
++void um_tlb_stop_user(struct mm_struct *mm)
++{
++	unsigned long run;
++
++	scoped_guard(spinlock_irqsave, &mm->context.sync_tlb_lock)
++		run = mm->context.user_run;
++
++	/* Whoever starts after this has synced what was marked before it */
++	if (!(run & 1) || mm->context.user_task == current)
++		return;
++
++	/* A signal that comes too early waits for the process */
++	os_alarm_process(mm->context.id.pid);
++	while (smp_load_acquire(&mm->context.user_run) == run)
++		os_yield();
++}
++#endif
++
++/* Pages that come back with the one that is needed */
++#define DROPPED_AROUND (16 * PAGE_SIZE)
++
++/* A page fault can mean a page that is there, but not on the host any more. */
++void um_tlb_fault(struct vm_area_struct *vma, unsigned long address)
++{
++	struct mm_struct *mm = vma->vm_mm;
++	unsigned long from, to, addr;
++	pmd_t *pmd;
++	pte_t *pte;
++
++	if (!READ_ONCE(mm->context.dropped))
++		return;
++
++	from = round_down(address, DROPPED_AROUND);
++	to = min(from + DROPPED_AROUND, vma->vm_end);
++	from = max(from, vma->vm_start);
++
++	scoped_guard(spinlock_irqsave, &mm->page_table_lock) {
++		pmd = pmd_off(mm, address);
++		if (!pmd_present(*pmd))
++			return;
++		pte = pte_offset_kernel(pmd, from);
++		for (addr = from; addr < to; addr += PAGE_SIZE, pte++) {
++			if (pte_dropped(*pte))
++				*pte = pte_mkneedsync(*pte);
++		}
++	}
++	um_tlb_mark_sync(mm, from, to);
++}
++
+ void flush_tlb_all(void)
+ {
+ 	/*
+@@ -222,4 +349,5 @@
+ 
+ 	for_each_vma(vmi, vma)
+ 		um_tlb_mark_sync(mm, vma->vm_start, vma->vm_end);
++	um_tlb_stop_user(mm);
+ }
+--- a/arch/um/kernel/trap.c
++++ b/arch/um/kernel/trap.c
+@@ -207,6 +207,7 @@
+ 		pte = pte_offset_kernel(pmd, address);
+ 	} while (!pte_present(*pte));
+ 	err = 0;
++	um_tlb_fault(vma, address);
+ 	/*
+ 	 * The below warning was added in place of
+ 	 *	pte_mkyoung(); if (is_write) pte_mkdirty();
+@@ -265,6 +266,7 @@
+ 
+ void fatal_sigsegv(void)
+ {
++	current_mm_gone();
+ 	force_fatal_sig(SIGSEGV);
+ 	do_signal(&current->thread.regs);
+ 	/*
+--- a/arch/um/os-Linux/process.c
++++ b/arch/um/os-Linux/process.c
+@@ -30,6 +30,11 @@
+ 	kill(pid, SIGALRM);
+ }
+ 
++void os_yield(void)
++{
++	syscall(__NR_sched_yield);
++}
++
+ void os_kill_process(int pid, int reap_child)
+ {
+ 	if (pid <= 0)
+--- a/arch/um/os-Linux/skas/mem.c
++++ b/arch/um/os-Linux/skas/mem.c
+@@ -90,6 +90,8 @@
+ 	int n, i;
+ 	int err, pid = mm_idp->pid;
+ 
++	mm_idp->syscall_batches++;
++
+ 	/* Inform process how much we have filled in. */
+ 	proc_data->syscall_data_len = mm_idp->syscall_data_len;
+ 
+@@ -120,7 +122,9 @@
+ 	 * otherwise it will be zero (but we do not need to rely on that).
+ 	 */
+ 	if (proc_data->err < 0) {
+-		syscall_stub_dump_error(mm_idp);
++		/* userspace() takes care of these two */
++		if (proc_data->err != -ENOMEM && proc_data->err != -ESRCH)
++			syscall_stub_dump_error(mm_idp);
+ 
+ 		/* Store error code in case someone tries to add more syscalls */
+ 		mm_idp->syscall_data_len = proc_data->err;
+--- a/arch/um/os-Linux/skas/process.c
++++ b/arch/um/os-Linux/skas/process.c
+@@ -307,8 +307,11 @@
+ out_kill:
+ 	printk(UM_KERN_ERR "%s : failed to wait for stub, pid = %d, errno = %d\n",
+ 	       __func__, mm_idp->pid, errno);
++	/* System calls are run with locks held: userspace() ends the task */
++	if (wait_sigsys)
++		data->err = -ESRCH;
+ 	/* This is not true inside start_userspace */
+-	if (current_mm_id() == mm_idp)
++	else if (current_mm_id() == mm_idp)
+ 		fatal_sigsegv();
+ }
+ 
+@@ -657,6 +660,14 @@
+ 
+ 		current_mm_sync();
+ 
++		err = mm_id->syscall_data_len;
++		if (err < 0 || mm_id->failed > 2) {
++			printk(UM_KERN_ERR "%s - failed to sync, errno = %d\n",
++			       __func__, -err);
++			mm_id->syscall_data_len = 0;
++			fatal_sigsegv();
++		}
++
+ 		if (using_seccomp) {
+ 			struct stub_data *proc_data = (void *) mm_id->stack;
+ 
+@@ -674,11 +685,21 @@
+ 			/* Mark pending syscalls for flushing */
+ 			proc_data->syscall_data_len = mm_id->syscall_data_len;
+ 
++			proc_data->err = 0;
+ 			wait_stub_done_seccomp(mm_id, 0, 0);
+ 
+ 			sig = proc_data->signal;
+ 
+-			if (sig == SIGTRAP && proc_data->err != 0) {
++			/* It did not run: once more, from an empty sheet */
++			if (proc_data->err == -ENOMEM) {
++				mm_id->syscall_data_len = -ENOMEM;
++				mm_id->failed++;
++				current_mm_left();
++				exit_turnstile(mm_id);
++				continue;
++			}
++
++			if (proc_data->err != 0) {
+ 				printk(UM_KERN_ERR "%s - Error flushing stub syscalls",
+ 				       __func__);
+ 				syscall_stub_dump_error(mm_id);
+@@ -716,10 +737,14 @@
+ 
+ 			/* Flush out any pending syscalls */
+ 			err = syscall_stub_flush(mm_id);
++			if (err == -ENOMEM) {
++				mm_id->syscall_data_len = -ENOMEM;
++				mm_id->failed++;
++				current_mm_left();
++				exit_turnstile(mm_id);
++				continue;
++			}
+ 			if (err) {
+-				if (err == -ENOMEM)
+-					report_enomem();
+-
+ 				printk(UM_KERN_ERR "%s - Error flushing stub syscalls: %d",
+ 					__func__, -err);
+ 				fatal_sigsegv();
+@@ -808,6 +833,8 @@
+ 			}
+ 		}
+ 
++		mm_id->failed = 0;
++		current_mm_left();
+ 		exit_turnstile(mm_id);
+ 
+ 		UPT_SYSCALL_NR(regs) = -1; /* Assume: It's not a syscall */

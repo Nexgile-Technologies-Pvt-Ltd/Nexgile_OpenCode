@@ -58,7 +58,8 @@ import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
 import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
-import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
@@ -355,6 +356,10 @@ interface ThreadSession {
   folder?: string
   /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. */
   budgetStop?: boolean
+  /** It reached its budget with the request of the step that it is in (its id, or true): it stops when the calls of that step have ended. */
+  lastStep?: string | true
+  /** The calls of its chat that work now, by their ids. */
+  openCalls?: Set<string>
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -512,7 +517,7 @@ function requeueUnstarted(thread: ThreadRecord): void {
  * looks. Only a later turn of a thread that already reported Finished (it answered the person's
  * question in its pane, say) keeps Finished, with its last message, as before.
  */
-export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText'>, stoppedByPerson: boolean): ThreadReport {
+export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick<ThreadRecord, 'lastReport'>>, evt: Pick<SessionCompletionEvent, 'reason' | 'finalText' | 'refused' | 'errorText' | 'waitsFor'>, stoppedByPerson: boolean): ThreadReport {
   const text = evt.finalText?.trim() ?? ''
   const base = { asked: cutText(thread.task, 300), assumed: [], couldNotReach: [], doneWhen: [] }
   // stopped by the app at the time limit of one turn: that is no person's Stop
@@ -527,6 +532,8 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
       : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
     return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
+  // It said why it stopped, and goes on by itself
+  if (evt.waitsFor) return { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : evt.waitsFor, did: '', waitsOn: evt.waitsFor }
   if (thread.lastReport?.report.outcome === 'finished') {
     return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
   }
@@ -1415,7 +1422,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor' | 'hidden'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -1641,13 +1648,14 @@ export class ThreadRunner {
   /**
    * The person's **Approve** or **Deny** for a thread at its budget. Approve lets it spend as much
    * again as it was given and it goes on (with what was written to it meanwhile); Deny stops it
-   * (Stopped at its budget).
+   * (Stopped at its budget). AUT-5: more for a run of a task is above the task's limit, which only an owner raises.
    */
-  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<ThreadRecord> {
+  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean, by?: { mayRaiseTaskLimits: boolean }): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
     const thread = this.threadOf(project, threadId)
     if (!thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
+    if (approve && thread.scheduled && by?.mayRaiseTaskLimits === false) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
     const before = thread.budget
     if (!approve) {
       this.patch(project, threadId, th => {
@@ -3638,7 +3646,7 @@ export class ThreadRunner {
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
    * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor'>): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor' | 'hidden'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')
@@ -3704,6 +3712,13 @@ export class ThreadRunner {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
     }
+    // What the request cost is counted while this event is handled, right after its announcement
+    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.toolUseId && !event.parentToolUseId) {
+      const open = (live.openCalls ??= new Set())
+      if (event.type === 'tool_start') open.add(event.toolUseId)
+      else if (event.type === 'tool_result' && open.delete(event.toolUseId) && open.size === 0 && live.lastStep) this.stopAtBudget(sessionId)
+    }
     if (live.activityCheck) return
     live.activityCheck = setTimeout(() => {
       live.activityCheck = undefined
@@ -3752,6 +3767,46 @@ export class ThreadRunner {
     })
   }
 
+  /**
+   * THR-10: at its budget a thread's turn stops; its end asks the person. Notes what it spent; true: it was stopped.
+   *
+   * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
+   * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   */
+  private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+    } catch {
+      return false
+    }
+    const { workspaceRootPath: root, config } = project
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
+    if (!thread?.budget || !thread.running || live.budgetStop || live.stopping) return false
+    const budget = this.noteSpend(project, thread).budget
+    if (budget && budgetReached(budget)) {
+      const goesOn = counted
+        ? !counted.parentToolUseId && (live.lastStep === undefined || (counted.requestId !== undefined && counted.requestId === live.lastStep))
+        : live.lastStep !== undefined && !!live.openCalls?.size && !live.subtaskChecks
+      if (goesOn) {
+        live.lastStep ??= counted?.requestId ?? true
+        return false
+      }
+      live.budgetStop = true
+      void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
+      return true
+    }
+    live.lastStep = undefined
+    const spent = budget?.spentUsd ?? 0
+    if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!budget?.withoutPrice !== !!thread.budget.withoutPrice) {
+      live.spendSaid = spent
+      this.host.changed(live.workspaceId, config.id)
+    }
+    return false
+  }
+
   private checkWaiting(sessionId: string): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
@@ -3763,22 +3818,8 @@ export class ThreadRunner {
       return
     }
     const { workspaceRootPath: root, config } = project
-    let thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
-    // THR-10: at its budget its turn stops; its end asks the person.
-    if (thread?.budget && thread.running && !live.budgetStop && !live.stopping) {
-      const wasUnknown = !!thread.budget.withoutPrice
-      thread = this.noteSpend(project, thread)
-      if (thread.budget && budgetReached(thread.budget)) {
-        live.budgetStop = true
-        void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
-        return
-      }
-      const spent = thread.budget?.spentUsd ?? 0
-      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!thread.budget?.withoutPrice !== wasUnknown) {
-        live.spendSaid = spent
-        this.host.changed(live.workspaceId, config.id)
-      }
-    }
+    if (this.stopAtBudget(sessionId)) return
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
     if (!thread || !thread.running) return
     // THR-22: what it asks, so its row and pane can answer it. **Allow for this thread** answers
     // each new ask it covers at once.
@@ -4124,7 +4165,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd' | 'waitsFor'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -4155,6 +4196,8 @@ export class ThreadRunner {
     const spent = this.noteSpend(project, thread)
     const budgetStop = !!live.budgetStop
     live.budgetStop = undefined
+    live.lastStep = undefined
+    live.openCalls = undefined
     if (spent.budget && !live.stopping && !live.report && (budgetStop || (evt.reason === 'complete' && budgetReached(spent.budget)))) {
       this.askBudget(live.workspaceId, project, thread.id)
       void this.schedule(live.workspaceId, project.config.id)
@@ -4195,7 +4238,7 @@ export class ThreadRunner {
     const budgetSpent = !!spent.budget && budgetReached(spent.budget)
     const wasAsked = live.askedToGoOn
     live.askedToGoOn = undefined
-    if (evt.reason === 'complete' && !evt.finalText?.trim() && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
+    if (evt.reason === 'complete' && !evt.finalText?.trim() && !evt.waitsFor && !live.report && !stoppedByPerson && !wasAsked && !budgetSpent && !thread.resolvedAt && !this.isPaused(project)) {
       live.askedToGoOn = true
       this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} ended its turn without a word, and is asked to go on`)
       void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, GO_ON_MESSAGE, FROM_THE_APP).catch((error: unknown) => {

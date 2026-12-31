@@ -57,6 +57,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   deliverables: 'shared',
   designArtifact: 'shared',
   dialog: 'shared',
+  // The microphone and the bar with the words, in the chat and in every long field.
+  dictation: 'shared',
   diff: 'shared',
   editPopover: 'shared',
   editor: 'shared',
@@ -142,6 +144,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   slash: 'shared',
   sourceControl: 'shared',
   sourceInfo: 'shared',
+  sourceSignInCard: 'shared',
   sourcesList: 'shared',
   // Second-level groups are owned per group: see SPECS_GROUPS.
   specs: 'shared',
@@ -350,6 +353,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
+  // NXT-2: several models answer a question and judge each other.
+  severalAnswers: 'specs',
   security: 'specs',
   urgentFixes: 'specs',
   overlaps: 'specs',
@@ -496,6 +501,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
+  // EAS-3: the steps through a list, one thing after the other.
+  walk: 'specs',
 }
 
 /**
@@ -645,6 +652,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
   // Why an automation of a Specs project paused itself.
   'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskFull.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskOff.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
@@ -742,7 +751,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.marks.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.marks.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.memory.*': 'apps/web/src/studio/content-rules/words.ts',
-  'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Others.tsx',
+  'studio.contentRules.models.*': 'apps/web/src/studio/content-rules/Models.tsx',
+  'studio.contentRules.where.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.notHeld.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.outside.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.reach.*': 'apps/web/src/studio/content-rules/words.ts',

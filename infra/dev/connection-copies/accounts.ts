@@ -75,7 +75,7 @@ async function officeFinds(apps: Apps): Promise<Record<string, string>> {
 const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
 
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
-  asana: { secret: asanaToken('eddie'), fields: { workspace: DEV_ASANA.workspace } },
+  asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
@@ -167,5 +167,5 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   stripe: { secret: stripeKey('adam'), fields: { account: DEV_STRIPE.account }, person: (apps, does) => apps.do('stripe', 'pay', { customer: 'kim', coins: 1200, ...(does.words.en.includes('transfer') ? { about: `${markOf(does)}, transfer`, by: 'customer_balance' } : { about: markOf(does) }) }) },
   todoist: { secret: DEV_TODOIST.personalToken('mia') },
   zendesk: { secret: deskToken('zendesk', 'adam'), fields: { site: 'acme' } },
-  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key } },
+  trello: { secret: trelloToken('eddie'), fields: { api_key: DEV_TRELLO.key }, given: { colleague: '@miamember' } },
 }

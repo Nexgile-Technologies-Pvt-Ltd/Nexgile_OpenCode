@@ -4,7 +4,8 @@
  * looks at the page afterwards (DPH-5) reads the text, not the word of the one that wrote it.
  *
  * A criterion counts only when it is there, and the usual way always applies. How something is written is no reason to refuse a page: what cannot be
- * read counts as not said.
+ * read counts as not said. Reasons are told apart from answers: whoever may give a reason gives one for half of the cases (measured), so
+ * `page-depth.ts` asks for a second look where there are many.
  */
 import type { CasedRequirement } from '@nexgile/spec-model/cased-requirements'
 import { sameTitle } from '@nexgile/spec-model/written-pieces'
@@ -40,20 +41,35 @@ function numbersIn(words: string): number[] {
   return out
 }
 
-function isSaid(value: unknown, asked: AskedCase, criteria: number): boolean {
+/** A case that another requirement or rule holds: `not here: REQ-MAT-009 holds the amounts`. */
+const HELD_ELSEWHERE = /\p{Lu}{2,4}-(?:[\p{Lu}\p{N}]{1,20}-)?\d/u
+
+type Said = 'answered' | 'excused' | 'nothing'
+
+function saidOf(value: unknown, asked: AskedCase, criteria: number): Said {
   const words = wordsOf(value)
-  if (words === '') return false
-  if (/^(?:\?|(?:an? )?(?:open )?question\b)/i.test(words)) return true
+  if (words === '') return 'nothing'
+  if (/^(?:\?|(?:an? )?(?:open )?question\b)/i.test(words)) return 'answered'
   const numbers = numbersIn(words)
-  if (numbers.length > 0) return numbers.every((n) => n >= 1 && n <= criteria)
-  return asked.id !== USUAL_WAY && words.replace(/^[^\p{L}\p{N}]+/u, '').length >= REASON_CHARS
+  if (numbers.length > 0) return numbers.every((n) => n >= 1 && n <= criteria) ? 'answered' : 'nothing'
+  if (asked.id === USUAL_WAY || words.replace(/^[^\p{L}\p{N}]+/u, '').length < REASON_CHARS) return 'nothing'
+  return HELD_ELSEWHERE.test(words.slice(0, 500)) ? 'answered' : 'excused'
 }
 
-/** The names of the cases of `requirement` that nothing is said of; null when the agent said nothing of this requirement at all. */
-export function unsaidCases(requirement: Pick<CasedRequirement, 'anchor' | 'title' | 'criteria'>, said: SaidCases | undefined, cases: readonly AskedCase[]): string[] | null {
+export interface UnansweredCases {
+  /** Cases that nothing is said of, by name. */
+  unsaid: string[]
+  /** Cases that the agent left out with a reason, by name. */
+  excused: string[]
+}
+
+/** The cases of `requirement` that no criterion and no question answers; null when the agent said nothing of this requirement at all. */
+export function unansweredCases(requirement: Pick<CasedRequirement, 'anchor' | 'title' | 'criteria'>, said: SaidCases | undefined, cases: readonly AskedCase[]): UnansweredCases | null {
   const isIt = (name: string) => key(name) === key(requirement.anchor) || sameTitle(name, requirement.title)
   const own = Object.entries(said ?? {}).find(([name, value]) => isIt(name) && isRecord(value))?.[1]
   if (!isRecord(own)) return null
   const about = new Map(Object.entries(own).map(([name, value]) => [key(name), value]))
-  return cases.filter((c) => !isSaid(about.get(key(c.id)) ?? about.get(key(c.name)), c, requirement.criteria.length)).map((c) => c.name)
+  const found = cases.map((c) => ({ name: c.name, is: saidOf(about.get(key(c.id)) ?? about.get(key(c.name)), c, requirement.criteria.length) }))
+  const names = (is: Said) => found.filter((f) => f.is === is).map((f) => f.name)
+  return { unsaid: names('nothing'), excused: names('excused') }
 }

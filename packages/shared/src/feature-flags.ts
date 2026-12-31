@@ -48,6 +48,15 @@ export function isCraftAgentsCliEnabled(): boolean {
   return false;
 }
 
+/**
+ * Dictation in the person's language, everywhere one writes, in the desktop app (EVR-3). The web app asks `cloud.dictation_languages` instead.
+ *
+ * Defaults to disabled. Override with NEXGILE_FEATURE_DICTATION_LANGUAGES=1|0.
+ */
+export function isDictationLanguagesEnabled(): boolean {
+  return parseBooleanEnv(getEnv('NEXGILE_FEATURE_DICTATION_LANGUAGES')) ?? false;
+}
+
 export const FEATURE_FLAGS = {
   /** Enable Opus 4.7 fast mode (speed:"fast" + beta header). 6x pricing. */
   fastMode: false,

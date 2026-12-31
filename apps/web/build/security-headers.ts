@@ -68,6 +68,20 @@ export const FEEDBACK_BUTTON_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': ASSET_CACHE_CONTROL,
 }
 
+/**
+ * EVR-3: the empty page inside the app whose worker runs the speech model (src/dictation/engine.ts), and the scripts of that worker. The policy isolates them
+ * from other sites, for which Chrome and Edge let them share memory between processors; other browsers ignore it. The page holds no data.
+ */
+export const DICTATION_ENGINE_PAGE = '/dictation-engine.html'
+const ISOLATED = { 'Document-Isolation-Policy': 'isolate-and-require-corp' }
+export const DICTATION_ENGINE_HEADERS: Readonly<Record<string, string>> = {
+  ...ISOLATED,
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'X-Frame-Options': 'SAMEORIGIN',
+}
+/** The worker's own script, and the one that ONNX Runtime starts for each further processor. */
+export const DICTATION_ENGINE_SCRIPTS = ['/assets/speech-model.worker-*', '/assets/ort-wasm-simd-threaded.asyncify-*'] as const
+
 /** `sha256-…` → `'sha256-…'`; a value already quoted stays as it is. Anything else is refused. */
 function hashSource(hash: string): string {
   const bare = hash.replace(/^'|'$/g, '')
@@ -120,7 +134,8 @@ export function webContentSecurityPolicy(o: WebSecurityOptions): string {
     // redirect to a signed URL there, as images do
     `media-src 'self' data: blob:${objects ? ` ${objects}` : ''}`,
     "worker-src 'self' blob:",
-    `frame-src ${frames}`,
+    // 'self': the page of the speech model (DICTATION_ENGINE_PAGE), the only one of ours that lets itself be framed
+    `frame-src ${frames} 'self'`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -164,7 +179,15 @@ export function webHeadersTable(o: WebSecurityOptions): HeadersTable {
     '/assets/*': { 'Cache-Control': ASSET_CACHE_CONTROL },
     // an exact path or one `*` at the end: the CDNs of Azure and Google Cloud match nothing else (infra/tofu/modules/cdn-static-site)
     [`${FEEDBACK_BUTTON_PATH}*`]: FEEDBACK_BUTTON_HEADERS,
+    [DICTATION_ENGINE_PAGE]: DICTATION_ENGINE_HEADERS,
+    ...Object.fromEntries(DICTATION_ENGINE_SCRIPTS.map(pattern => [pattern, ISOLATED])),
   }
+}
+
+/** What the Vite dev server adds to a path's headers: there, scripts have the names of their files. */
+export function devHeadersForPath(pathname: string): Record<string, string> {
+  if (pathname === DICTATION_ENGINE_PAGE) return { ...DICTATION_ENGINE_HEADERS }
+  return /speech-model\.worker|ort-wasm-simd-threaded/.test(pathname) ? { ...ISOLATED } : {}
 }
 
 /**

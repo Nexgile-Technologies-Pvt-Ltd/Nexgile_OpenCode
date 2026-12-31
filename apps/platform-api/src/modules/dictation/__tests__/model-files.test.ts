@@ -3,11 +3,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DICTATION_MODEL_FILES, dictationModelFiles, type DictationModelFile } from '@nexgile/shared/dictation'
+import { DICTATION_MODEL_FILES, dictationModelAddress, dictationModelFiles, type DictationModelFile } from '@nexgile/shared/dictation'
 import { DICTATION_MODEL_PART_BYTES } from '@nexgile/platform-client'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { createMemoryStore } from '../../storage/local-stores.ts'
-import { ModelFiles, publishedAt } from '../model-files.ts'
+import { ModelFiles } from '../model-files.ts'
 
 const FILES = dictationModelFiles('small', 'cpu')
 const kept = FILES.map((file) => ({ ...file }))
@@ -46,7 +46,7 @@ describe('the files of a model', () => {
     expect(await models.state('small', 'cpu')).toMatchObject({ state: 'copying' })
     const total = FILES.reduce((sum, file) => sum + file.bytes, 0)
     expect(await settled(models)).toEqual({ state: 'ready', copiedBytes: total, totalBytes: total })
-    expect([...asked].sort()).toEqual(FILES.map((file) => publishedAt('small', file)).sort())
+    expect([...asked].sort()).toEqual(FILES.map((file) => dictationModelAddress('small', file)).sort())
     expect(asked[0]).toContain(`/resolve/${DICTATION_MODEL_FILES.small.revision}/`)
     // Another instance finds them there
     expect((await make().state('small', 'cpu')).state).toBe('ready')

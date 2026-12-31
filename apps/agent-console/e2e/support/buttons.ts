@@ -102,6 +102,9 @@ const isGone = (button: () => Locator) => async () => {
   await expect(button()).toHaveCount(0)
 }
 const unique = (start: string): string => `${start}-${crypto.randomUUID().slice(0, 8)}`
+const THINGS = 'lamps chairs kettles tables shelves cups plates bottles carpets curtains mirrors candles clocks baskets blankets pillows drawers benches buckets ladders'.split(' ')
+/** Everyday words: the name of a set goes to Studio, and letters that are no word, or a run of digits, can be the name or the number of a person. */
+const uniqueQuestions = (): string => `Questions about ${[...crypto.getRandomValues(new Uint8Array(4))].map((n) => THINGS[n % THINGS.length]).join(', ')}`
 const euro = (value: string) => ({ value, currency: 'EUR' })
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 const AREA = 'echo'
@@ -979,6 +982,28 @@ async function settings(bench: Bench, context: BrowserContext, changes: readonly
   return { ...opened, now, count, before: await count(), row: main(opened.page).getByRole('region', { name: 'Settings of this area' }).getByRole('listitem', { name: DAYS }), all: main(opened.page).getByRole('region', { name: 'All changes' }) }
 }
 
+/** A new line under "Worth a look" on the page "Changes": somebody has given a role. `seen`: whoever opens the page has seen it already, with a note. */
+async function lookWithNote(bench: Bench, context: BrowserContext, { seen }: { seen?: string } = {}) {
+  const area = 'watchtower'
+  const [name, { id: by }] = [unique('Omar'), await bench.tell('person', { name: unique('Ada'), roles: { [area]: ['administrator'] } })]
+  const { id: person } = await bench.tell('person', { name, roles: { [area]: ['operator'] } })
+  await bench.tell('areaEvents', { area, events: [{ type: 'role.given', by, details: { person, role: 'approver', source: 'hand', reason: 'Stands in' } }] })
+  const { page, get } = await at(bench, context, area, 'changes', ['auditor'], {
+    first: async (send, of) => {
+      if (seen === undefined) return
+      const { looks } = await of('changes/looks?days=30')
+      await send('POST', 'changes/looks/seen', { id: looks.find((one: any) => one.to?.id === person).id, note: seen })
+    },
+  })
+  const count = async (): Promise<number> => ((await get('changes/looks?days=30')).looks.find((one: any) => one.to?.id === person).seen === null ? 0 : 1)
+  const all = main(page).getByRole('region', { name: 'Worth a look' })
+  const row = all.getByRole('row').filter({ hasText: name })
+  const more = all.getByRole('button', { name: /^Show all/ })
+  await expect(row.or(more).first()).toBeVisible()
+  if (!(await row.isVisible())) await more.click()
+  return { page, row, count }
+}
+
 /** The models of the role `judge`, a new one each time, open on the page. */
 async function judgeOf(bench: Bench, context: BrowserContext, area: string, role: string) {
   const { id } = await bench.tell('person', { name: 'Walter', roles: { [area]: ['administrator'] } })
@@ -1241,9 +1266,9 @@ async function roundOfJudging(bench: Bench, context: BrowserContext, { waits = f
 
 /** Tests out of three runs (EVA-6) on the page of their set, each of them looked at. `mine`: this person has asked for the second look, and `theirs`: somebody else has. */
 async function setOfTests(bench: Bench, context: BrowserContext, is: 'draft' | 'mine' | 'theirs' = 'draft', path = '') {
-  const [area, name, id] = ['arietta', unique('desk'), crypto.randomUUID()]
-  await bench.tell('service', { area, name, agents: { [name]: name } })
-  const { runs } = await bench.tell('judged', { area, runs: ['lamp', 'chair', 'kettle'].map((thing) => ({ agent: name, number: unique('ticket'), question: `Where is my ${thing}? I live in room 214.` })) })
+  const [area, agent, name, id] = ['arietta', unique('desk'), uniqueQuestions(), crypto.randomUUID()]
+  await bench.tell('service', { area, name: agent, agents: { [agent]: agent } })
+  const { runs } = await bench.tell('judged', { area, runs: ['lamp', 'chair', 'kettle'].map((thing) => ({ agent, number: unique('ticket'), question: `Where is my ${thing}? I live in room 214.` })) })
   const made = async (send: Send, get: Get): Promise<void> => {
     await send('POST', 'case-sets', { id, name, runs })
     await expect.poll(async () => (await get(`case-sets/${id}`)).set.state, { timeout: 30_000 }).toBe('draft')
@@ -1447,7 +1472,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'case_sets.make',
     hears: /^A program makes the tests now\./,
     async open(bench, context) {
-      const [area, name, words] = ['arietta', unique('desk'), unique('Set')]
+      const [area, name, words] = ['arietta', unique('desk'), uniqueQuestions()]
       await bench.tell('service', { area, name, agents: { [name]: name } })
       const { runs } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
       const { page, get } = await at(bench, context, area, `quality/make-tests?runs=${runs[0]}`, ['operator'])
@@ -1535,13 +1560,34 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'an agent whose work is judged': {
     route: 'settings.set',
-    hears: /^It is on\. Its runs of yesterday are judged now/,
+    hears: /^It is on\. (?:Its runs of yesterday are|What it did yesterday is) judged now/,
     async open(bench, context) {
       const { page, name, saved, entry } = await judgedAgent(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Judge an agent' }), 'Reason, for the record', 'Turn it on')
       await dialog(page).getByLabel('Which agent').selectOption({ label: `${name} (Customer service)` })
       await dialog(page).getByRole('checkbox', { name: 'Speaks with respect' }).check()
       return { page, ...form, shows: () => expect(entry).toContainText('Speaks with respect'), count: async () => ((await saved()) ? 1 : 0) }
+    },
+  },
+  'a note that somebody has seen what is worth a look': {
+    route: 'changes.see',
+    hears: /^Saved\. Everybody who opens the page sees your note\./,
+    async open(bench, context) {
+      const { page, row, count } = await lookWithNote(bench, context)
+      const form = await inDialog(page, row.getByRole('button', { name: /^Seen …/ }), 'What did you find out?', 'Save')
+      return {
+        page, ...form,
+        // the dialog lies in the row too
+        shows: () => expect(row).toContainText(/seen by Pia-\S+: For a good reason\./), count,
+      }
+    },
+  },
+  'a note under what is worth a look that is taken back': {
+    route: 'changes.unsee',
+    hears: /^Taken back\. The line waits for somebody again\./,
+    async open(bench, context) {
+      const { page, row, count } = await lookWithNote(bench, context, { seen: 'Planned.' })
+      return { page, button: () => row.getByRole('button', { name: /^Take back/ }), shows: () => expect(row.getByRole('button', { name: /^Seen …/ })).toBeVisible(), count: async () => 1 - (await count()) }
     },
   },
   'how the work of an agent is judged': {
@@ -1551,7 +1597,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, saved, entry } = await judgedAgent(bench, context, { isJudged: true })
       const form = await inDialog(page, entry.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
       await dialog(page).getByLabel('At most, a day').fill('30')
-      return { page, ...form, shows: () => expect(entry).toContainText('at most 30'), count: async () => ((await saved()).setting.atMost === 30 ? 1 : 0) }
+      return { page, ...form, shows: () => expect(entry).toContainText(/at most:? ?30/i), count: async () => ((await saved()).setting.atMost === 30 ? 1 : 0) }
     },
   },
   'an agent whose work is judged no longer': {

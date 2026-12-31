@@ -23,6 +23,7 @@ export const FLAG_KEYS = [
   'cloud.workspace.create',
   'cloud.cowork.direct',
   'cloud.findings',
+  'cloud.weakness_search',
   'cloud.environments',
   'cloud.runner.wake',
   'cloud.tasks.start',
@@ -55,6 +56,8 @@ export const FLAG_KEYS = [
   'cloud.private_network',
   // WIS-3: a wiki for each repository that keeps itself up to date
   'cloud.repository_wiki',
+  // WIS-4: databases and warehouses that a chat can ask
+  'cloud.data_agent',
   'cloud.thread_machines',
   'specs.enabled',
   'specs.coediting',
@@ -254,6 +257,8 @@ export const FLAG_KEYS = [
   'specs.word_changes',
   // #2219: the plan "Specs in full depth"
   'specs.full_depth',
+  // NXT-2: several models answer one hard question and judge each other
+  'specs.several_answers',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

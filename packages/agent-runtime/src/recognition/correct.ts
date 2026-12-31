@@ -7,9 +7,11 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import { type RuntimeKeys, readCaseKey, type StoredRunRecord } from '../record/index.ts'
-import { correctPage, getReadPage, getRelease, getRun, type Store } from '../store/index.ts'
+import { correctPage, getPagePieces, getReadPage, getRelease, getRun, type Store } from '../store/index.ts'
 import { openPage, sealPage } from './kept.ts'
-import type { OwnerOfFile } from './read-pages.ts'
+import type { OwnerOfFile } from './owner.ts'
+import { countAgain } from './pieces/correct-piece.ts'
+import { withPieces } from './pieces/page-pieces.ts'
 import type { PageOfFile } from './text.ts'
 import { certaintyOf, countOf, withWord, wordsOf } from './words.ts'
 
@@ -57,17 +59,20 @@ export class WordCorrections {
         const read = row && row.runId === runId ? openPage(areaId, row, key) : null
         const there = read?.content && wordsOf(read.content)[word - 1]
         if (!row || !read || !release || !key || !there) return { kind: 'unknown' }
+        // with everything else that stands on the page, as everybody gets it
+        const whole = async (first: PageOfFile): Promise<PageOfFile> => withPieces(first, { areaId, fileId, key, row: await getPagePieces(tx, fileId, page), plan: null, now: clock.now() })
         const isAsSeen = there.text === was && (there.corrected?.at ?? null) === since
         // they have said it already, or somebody else says the same
-        if (!isAsSeen && there.corrected && there.text === now) return { kind: 'done', page: read }
-        if (!isAsSeen) return { kind: 'changed', page: read, is: there.text, by: there.corrected?.by ?? null }
+        if (!isAsSeen && there.corrected && there.text === now) return { kind: 'done', page: await whole(read) }
+        if (!isAsSeen) return { kind: 'changed', page: await whole(read), is: there.text, by: there.corrected?.by ?? null }
         const at = clock.now()
         const content = withWord(read.content!, word, { text: now, by, at: at.toISOString() })
         const counts = { ...countOf(content), certainty: certaintyOf(content) }
         // the run before the page, as everybody who deletes the values of a run holds them
         await record.appendIn(tx, { scope: { areaId, runId, caseId, releaseDigest: release.digest }, eventKey: `file.corrected:${fileId}:${page}:${row.version}`, actor: { kind: 'person', id: by }, event: { type: 'file.corrected', v: 1, file: fileId, page, word, was, now } })
         if (!(await correctPage(tx, row, { ...counts, content: sealPage(key, { areaId, fileId, page }, content) }))) throw meanwhile
-        return { kind: 'done', page: { ...read, ...counts, content } }
+        if (!(await countAgain(tx, key, { areaId, fileId, page }, content))) throw meanwhile
+        return { kind: 'done', page: await whole({ ...read, ...counts, content }) }
       }, 'pages.correct')
     } catch (error) {
       if (error === meanwhile) return null

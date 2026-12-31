@@ -2431,6 +2431,10 @@ describe('LNG-3: the language of the documents', () => {
     expect(paired(2)).toContain('Every other feature of the project is built or approved.');
     expect(paired(41)).toContain('"Old 40" (spec old-40), and 1 more.');
     expect(paired(1, pages(1))).toContain('straight into the page as a suggestion (suggest_spec_change with its id): "Page 1" (id-1).');
+    // the two sentences that every screen and guide has, and what follows from them
+    expect(lines(1, [])).toContain('The page of a feature (a `feature` document) says what it does. A change (a spec) says what will be different.');
+    expect(lines(1, [])).toContain('Propose no spec for a feature of which nothing is built');
+    expect(lines(1, [])).toContain('never the title of the feature');
     // it is a section of its own, and goes before a skill
     expect(lines(1, []).startsWith('## One page for each feature\n\n')).toBe(true);
     expect(lines(1, [])).toContain('This goes before what a skill says about where to write.');

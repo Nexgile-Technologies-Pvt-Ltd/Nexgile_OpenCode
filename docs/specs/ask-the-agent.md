@@ -341,6 +341,41 @@ the question box's **Model**, beside **Ask**:
   switches](../runbooks/kill-switches.md#specsagent_chat_models)): **Model** goes, and every answer is made with the
   default (without the line); the chats keep their choice for when it is back on.
 
+## Ask several
+
+For a question whose answer is dear to change, such as where data is kept or which system leads, one answer from one model is little. **Ask several**,
+beside the button that sends, has two to four models answer it. It is switched on for your organisation with `specs.several_answers`, and is off until then.
+
+1. **Choose the models.** Three are ticked: strong ones, of different makers where your organisation has them. Beside each stands about what it costs,
+   and below what all of it costs, how many times one answer that is, and at which amount it stops. "Nobody can say what it costs" means that nobody
+   entered a price for one of the models; the stop holds all the same.
+2. **They answer, each alone.** All of them get the same question and the same pages: the one that is open, what you pointed at, the files of the
+   chat, and what a search with the words of your question finds in the documents, in Knowledge and in the code, about 35,000 tokens at most. They
+   have no tools and change nothing. None of them sees another answer.
+3. **They judge.** Each one puts all answers in an order and says what is wrong in them. The answers have numbers, not names, and stand in another order
+   for each judge. Its own answer is among them, unmarked; what it says about that one is shown and not counted.
+4. **One answer is left.** The strongest model writes it from all of this: what holds, what all agree on, where they do not agree and why, what none
+   of them could say, and what can go wrong. It stands in the chat like any other answer, with links to its sources.
+
+In the chat you see how many have answered and judged. **See the answers** opens the page of the question: the answers beside each other, the one that is
+left, and who gave which place. **Read it** shows one answer whole, with what the others say is wrong in it. The names of the models and what each of them
+cost stand under **Details**, so that you read the answers first and the names after.
+
+- It takes one to four minutes. **Stop** ends all of them at once; what was answered until then stays, and you pay only for that. Meanwhile you can
+  ask on: your next question waits until they are done.
+- **When a model does not answer** in two minutes, or its answer cannot be used, the others go on, and the page says which one is missing and why. Is
+  only one left, its answer is a normal answer that nobody judged, and it says so.
+- **Keep the answer in the design** asks the agent in the same chat to suggest it for the page that it belongs to. Nothing is written before you
+  accept the suggestion. A Viewer does not see the button.
+- **Ask again** asks the same models the same question with what stands in the project then. The old answers stay in the chat.
+- **Your next question** in the chat knows what the models said, also where they did not agree.
+- **Skills**, **Plan first** and requests to write a page do not go with it.
+- **Only you see the page.** It belongs to your chat, is in your personal export, and goes when the chat goes.
+- A file that its label keeps from one of the models is given to none of them. Your own drafts and private notes go to the models only when your
+  question points at them.
+- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests ask as usual.
+- One such question counts as one answer of your day, and what it costs counts toward the agent cost of the organisation.
+
 ## What the agent can see
 
 - The agent reads with **your** rights and nothing more: the project's specs, documents and work items you may read,
@@ -1154,6 +1189,7 @@ The rules:
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Steps of an answer (LIV-1) | 400 kept, every one counted; a to-do list of 30 lines of 300 characters |
 | Helpers (LIV-3) | up to 4 at the same time (what the organisation set; 3 in a new one), 8 for one answer; 5 minutes each; 2,000 words told to the agent |
+| [Ask several](#ask-several) (NXT-2) | 2 to 4 models; 2 minutes for an answer, a minute for a judgement and for what is left; it stops at 2.5 times the named cost, at least 0.25 USD and at most the limit of an agent job |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.

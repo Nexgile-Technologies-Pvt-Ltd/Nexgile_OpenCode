@@ -119,6 +119,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_chat_messages (id, org_id, chat_id, role) select gen_random_uuid(), ${org}, id, 'person' ${chat} where i <= ${n('studio_chat_messages')}`
   await s`insert into studio_chat_readings (org_id, chat_id, question) select ${org}, id, ${`sha256:${sum}`} ${chat} where i <= ${n('studio_chat_readings')}`
   await s`insert into studio_drafts (org_id, chat_id, base_version, revision, files) select ${org}, id, 1, 1, '[]' ${chat} where i <= ${n('studio_drafts')}`
+  await s`insert into studio_tool_text_rounds (org_id, id, project_id, source_kind, source_ref, language, work, chat_id)
+    select ${org}, gen_random_uuid(), ${id}, 'service', 'service ' || i, 'en', 'propose', id ${chat} where i <= ${n('studio_tool_text_rounds')}`
+  await s`insert into studio_tool_text_proposals (org_id, round_id, kind, entry_id, before)
+    select ${org}, id, 'read', 'read-' || i, '{}' from studio_tool_text_rounds, generate_series(1, 5) i where project_id = ${id} limit ${n('studio_tool_text_proposals')}`
   await s`insert into studio_chat_documents (id, org_id, project_id, user_id, chat_id, message_id, name, content, chars)
     select gen_random_uuid(), ${org}, ${id}, ${owner}, m.chat_id, m.id, 'letter.txt', 'x', 1 from studio_chats c join studio_chat_messages m on m.chat_id = c.id where c.project_id = ${id} limit ${n('studio_chat_documents')}`
 
@@ -190,6 +194,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
   const by: Record<string, unknown> = {
     studio_chat_messages: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_chat_readings: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
+    studio_tool_text_proposals: sql()`round_id in (select id from studio_tool_text_rounds where project_id = ${id})`,
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,

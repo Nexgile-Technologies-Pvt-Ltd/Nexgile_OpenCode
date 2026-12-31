@@ -937,6 +937,16 @@ export const RPC_CHANNELS = {
     JOBS: 'codeGraph:jobs',
   },
   /**
+   * SCN-2: what a repository holds before an agent searches it for weaknesses (@nexgile/shared/security-scan/survey), answered only by a cloud runner and
+   * called only by platform-api's specs-agent service.
+   */
+  security: {
+    // (workspaceId, SurveyRequest) → SurveyAnswer
+    SURVEY_REPOSITORY: 'security:surveyRepository',
+    // (workspaceId, ReadCodeRequest) → ReadCodeAnswer
+    READ_CODE: 'security:readCode',
+  },
+  /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
    * runner and called only by platform-api's specs-agent service.
    */
@@ -1143,6 +1153,15 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'screen:state-changed',
     FRAME: 'screen:frame',
   },
+  /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
+  containers: {
+    STATE: 'containers:state',
+    SET_ON: 'containers:set-on',
+    RESET: 'containers:reset',
+    ADD_PACKAGES: 'containers:add-packages',
+    REMOVE_PACKAGES: 'containers:remove-packages',
+    STATE_CHANGED: 'containers:state-changed',
+  },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
     LIST_SOURCES: 'browser-cookies:list-sources',
@@ -1272,6 +1291,14 @@ export const RPC_CHANNELS = {
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
     CHANGED: 'automations:changed',
+    /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
+    GET_LIMITS: 'automations:getLimits',
+    /** AUT-5: (workspaceId, taskId, TaskLimits, the ones the person saw) → TaskLimitsView */
+    SET_LIMITS: 'automations:setLimits',
+    /** AUT-5: "Raise for today" (workspaceId, taskId, RaisedLimits | null) → TaskLimitsView; null ends it */
+    RAISE_LIMITS: 'automations:raiseLimits',
+    /** AUT-5: what a task used, or whether it is full, changed (workspaceId, taskId) */
+    LIMITS_CHANGED: 'automations:limitsChanged',
   },
   hooks: {
     LIST: 'hooks:list',
@@ -1451,6 +1478,8 @@ export const RPC_CHANNELS = {
     /** DOR-1: a thread that somebody starts from outside the app, and a later message for it (platform-api's cowork-doors service). */
     START_OUTSIDE_THREAD: 'threads:startOutsideThread',
     SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
+    /** DOR-2: its chat in pages, or the files that it changed. */
+    READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
   },
   pages: {
     GET: 'pages:get',

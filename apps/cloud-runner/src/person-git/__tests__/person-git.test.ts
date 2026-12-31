@@ -17,7 +17,7 @@ import type { GitHubTokenBroker } from '../../github/token-broker.ts'
 import { setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
 import { COMMITS_FILE, WAITS_MS } from '../commits.ts'
-import { createPersonGitConnection } from '../connection.ts'
+import { CHOICE_FILE, createPersonGitConnection } from '../connection.ts'
 import { createPersonGit, GRACE_MS, type PersonGitSessions } from '../index.ts'
 
 const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
@@ -45,6 +45,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
 
   let clock: number
   let isOn: boolean
+  let pushLookMs: number | undefined
   let away: boolean
   let choice: Pick<RunnerPersonGit, 'identity' | 'required'>
   /** What the platform knows of each person at github.com. */
@@ -87,7 +88,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
 
   const start = () => {
     git = createPersonGit({
-      connection: createPersonGitConnection({ api: platform, pullApi: platform, token: () => 'nrs_x', now: () => clock }),
+      connection: createPersonGitConnection({ api: platform, pullApi: platform, token: () => 'nrs_x', now: () => clock, configDir: join(dir, 'config') }),
       isOn: () => isOn,
       onFirst: async () => { firsts++ },
       root: join(dir, 'git'),
@@ -102,9 +103,19 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       emit: (events) => { told.push(...events) },
       now: () => clock,
       lookMs: 20,
+      pushLookMs,
     })
     asks = []
     git.onAsk((ask, state) => asks.push([state, ask]))
+  }
+
+  const restart = async (meanwhile = (): void => undefined) => {
+    git.stop()
+    // the one before lets go of its folders
+    for (let i = 0; readdirSync(join(dir, 'git')).length > 0 && i < 100; i++) await Bun.sleep(10)
+    meanwhile()
+    start()
+    await git.follow()
   }
 
   /** What a command of the session finds. */
@@ -160,6 +171,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     restoreLog = setLogWriters({ info: add, warn: add, error: add })
     clock = Date.now()
     isOn = true
+    pushLookMs = undefined
     away = false
     choice = { identity: 'person', required: true }
     accounts = new Map([[OLIVIA, LINKED]])
@@ -170,7 +182,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     firsts = 0
     told = []
     places = {}
-    rmSync(join(dir, 'config', COMMITS_FILE), { force: true })
+    for (const file of [COMMITS_FILE, CHOICE_FILE]) rmSync(join(dir, 'config', file), { force: true })
     start()
   })
   afterEach(() => {
@@ -286,6 +298,35 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'not_linked']])
   })
 
+  test('the Git server refuses a push that the platform had let go: the thread asks while its turn still runs, or when it ends', async () => {
+    const until = async (count: number) => { for (let i = 0; asks.length < count && i < 100; i++) await Bun.sleep(10) }
+    pushLookMs = 20
+    await restart()
+    await session('s1', person(OLIVIA))
+    expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBeDefined()
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    await Bun.sleep(60)
+    expect(asks).toEqual([])
+    // Git heard it from the platform, and nobody told the runner
+    accounts.set(OLIVIA, { ...LINKED, needs: 'sso' })
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    await until(1)
+    expect(asks.map(([state, ask]) => [state, ask.sessionId, ask.needs])).toEqual([['needed', 's1', 'sso']])
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).err).toContain('sign in through its own provider')
+    accounts.set(OLIVIA, LINKED)
+    await until(2)
+    expect(asks.map(([state]) => state)).toEqual(['needed', 'there'])
+
+    pushLookMs = undefined
+    await restart()
+    await session('s1', person(OLIVIA))
+    expect((await credential('s1', `${PUSH_BASE}/${SHOP}.git`)).password).toBe(PUSH_TOKEN)
+    accounts.set(OLIVIA, { ...LINKED, needs: 'ended' })
+    git.turnEnded('s1')
+    await until(1)
+    expect(asks.map(([state, ask]) => [state, ask.needs])).toEqual([['needed', 'ended']])
+  })
+
   test('where it is not required, somebody without an account has the bot, as before', async () => {
     choice = { identity: 'person', required: false }
     expect(await session('s1', person(EDDIE))).toEqual([{ as: 'bot', why: 'not_linked', provider: 'github', host: 'github.com' }])
@@ -312,6 +353,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     await session('s1', person(OLIVIA))
     await git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', pull)
     expect(git.openedAs({ sessionId: 's1' }, { url: URL_7, head: 'fix/total' })).toEqual({ as: 'person', name: 'Olivia Müller' })
+    expect(git.openedAs({ sessionId: 's1' }, { url: 'http://github.com:4112/acme/shop/pull/7/', head: 'fix/total' })).toEqual({ as: 'person', name: 'Olivia Müller' })
     // one that somebody opened at GitHub, or that a bot did while Olivia worked: nothing is made up
     expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total' })).toBeNull()
     expect(git.openedAs({ sessionId: 's1' }, { url: 'https://github.com/acme/shop/pull/8', head: 'fix/total', isBots: true })).toBeNull()
@@ -420,6 +462,44 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(err).toContain('Try again in a minute')
     // the bot does not step in
     expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+    // the answer may have been lost after the pull request was there
+    await expect(git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', { head: 'fix', base: 'main', title: 'T', body: 'B', draft: false })).rejects.toThrow('may be open already')
+  })
+
+  test('the platform says nothing yet about somebody, or nothing since a restart: nobody\'s where the name is required, never the bot\'s', async () => {
+    accounts.set(EDDIE, { person: { login: 'eddie-dev', name: 'Eddie Editor', email: 'editor@acme.test' }, needs: null })
+    await session('s1', person(OLIVIA))
+    away = true
+    expect(await session('s2', person(EDDIE))).toMatchObject([{ as: 'nobody', why: 'away' }])
+    expect((await commit('s2', checkout())).commit).toBeNull()
+    await restart()
+    expect(await session('s1', person(OLIVIA))).toMatchObject([{ as: 'nobody', why: 'away' }])
+    expect((await commit('s1', checkout())).commit).toBeNull()
+    // what is kept over the restart names nobody
+    const kept = await Bun.file(join(dir, 'config', CHOICE_FILE)).text()
+    expect(JSON.parse(kept)).toMatchObject({ identity: 'person', required: true })
+    expect(kept).not.toMatch(/olivia|eddie|acme\.test/i)
+    // it is back, and is asked again after a moment
+    away = false
+    clock += 11_000
+    expect(await session('s1', person(OLIVIA))).toMatchObject([{ as: 'person', login: 'olivia-dev' }])
+    expect((await commit('s1', checkout())).commit).toStartWith('Olivia Müller <')
+  })
+
+  test('what is chosen in the first moments of a workspace holds in the first turn', async () => {
+    choice = { identity: 'bot', required: false }
+    await git.follow()
+    choice = { identity: 'person', required: true }
+    accounts.clear()
+    clock += 5_000
+    expect(await session('s1', person(OLIVIA))).toMatchObject([{ as: 'nobody', why: 'not_linked' }])
+    expect((await commit('s1', checkout())).commit).toBeNull()
+    // and the other way: what is not required any more holds for everybody with the first answer that says so
+    choice = { identity: 'person', required: false }
+    clock += 5_000
+    accounts.set(EDDIE, { person: null, needs: 'not_linked' })
+    expect(await session('s2', person(EDDIE))).toMatchObject([{ as: 'bot', why: 'not_linked' }])
+    expect(await session('s1', person(OLIVIA))).toMatchObject([{ as: 'bot', why: 'not_linked' }])
   })
 
   test('the organisation goes back to our bot: a session that has a folder is as before, too', async () => {
@@ -513,14 +593,6 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     const untilKept = async (isIt: (now: Awaited<ReturnType<typeof kept>>) => boolean) => {
       for (let i = 0; !isIt(await kept()) && i < 200; i++) await Bun.sleep(20)
       expect(isIt(await kept())).toBe(true)
-    }
-    const restart = async (meanwhile = (): void => undefined) => {
-      git.stop()
-      // the one before lets go of its folders
-      for (let i = 0; readdirSync(join(dir, 'git')).length > 0 && i < 100; i++) await Bun.sleep(10)
-      meanwhile()
-      start()
-      await git.follow()
     }
     const shas = (event: RunnerEventEntry | undefined) => (event?.data as { commits: { sha: string }[] }).commits.map((one) => one.sha)
     const checked = (event: RunnerEventEntry | undefined) => {

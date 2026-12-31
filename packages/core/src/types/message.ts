@@ -317,6 +317,26 @@ export interface GitAccountCard {
 }
 
 /**
+ * People sign in to a source with their own account (CTL-7), and the person whom the work is for has not, or has to again: an `info` message with
+ * `sourceSignIn`, shown as a card. The chat goes on by itself once they did, or when they say that it goes on without.
+ */
+export interface SourceSignInCard {
+  source: { id: string; slug: string; name: string };
+  /** They signed in once, and the source does not take it any more. */
+  isAgain: boolean;
+  /** They type a key; else a page of the source opens. */
+  isKey: boolean;
+  /** Who has to; the name is empty when nobody said it. */
+  person: MessageAuthor;
+  /** Where they do, too. */
+  url: string;
+  /** Work that nobody waited for asked for it: a schedule, a run in the cloud. */
+  isUnattended?: boolean;
+  /** `over`: nobody signs in to this source themselves any more. */
+  status: 'waiting' | 'signed_in' | 'without' | 'over';
+}
+
+/**
  * A skill suggested from the session's work (SKL-08): after a task, a new skill or a
  * change to one the task loaded, as a draft SKILL.md. Shown as a card (an `info`
  * message with `skillProposal`); nothing is written before the person's Save.
@@ -549,6 +569,7 @@ export interface Message {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -697,6 +718,7 @@ export interface StoredMessage {
   skillProposal?: SkillProposalCard;
   /** An account at a Git server that something waits for (role 'info'; PRQ-6). */
   gitAccount?: GitAccountCard;
+  sourceSignIn?: SourceSignInCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
   /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
@@ -953,6 +975,11 @@ export interface AgentEventUsage {
    * custom prices (PRV-04) are applied to. `inputTokens` above is the last request's context.
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  /**
+   * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
+   * turn. The next totals correct it.
+   */
+  isEstimate?: boolean;
 }
 
 /**
@@ -1013,8 +1040,11 @@ export type AgentEvent =
   | { type: 'workflow_agent_completed'; workflowId: string; agentId: string; turnId?: string }
   | { type: 'shell_killed'; shellId: string; turnId?: string }
   | { type: 'source_activated'; sourceSlug: string; originalMessage: string }
-  /** `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). */
-  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage }
+  /**
+   * `turn`: what the turn's requests that ended used so far, for a turn that is ended before it can say so (`complete`). `requestId`: the
+   * request that it was counted for, where one is told more than once; `parentToolUseId`: it was a sub-agent's.
+   */
+  | { type: 'usage_update'; usage: Pick<AgentEventUsage, 'inputTokens' | 'contextWindow'>; turn?: AgentEventUsage; requestId?: string; parentToolUseId?: string }
   | { type: 'context_usage'; contextUsage: ContextUsageSnapshot }
   | { type: 'compaction_failed' }
   | { type: 'steer_undelivered'; message: string; messageId?: string }

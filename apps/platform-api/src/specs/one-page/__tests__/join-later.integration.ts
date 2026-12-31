@@ -214,18 +214,31 @@ describe('later', () => {
     expect((await o.listOf(projectId)).joined).toEqual([])
   })
 
-  test('joined again: the requirements have the numbers that they had', async () => {
+  /** The numbers of the requirements and criteria that the page has now, each with its words. */
+  const numbersOf = async (projectId: string, feature: string) => {
+    await o.listOf(projectId)
+    const rows = (await o.w.t.admin`select ref, text from feature_rules where document_id = ${feature} and gone_at is null and ref is not null order by ref`) as Array<{ ref: string; text: string }>
+    return rows.map((r) => [r.ref, r.text] as const)
+  }
+  test.each([
+    ['numbers that the platform gave', {}, ['AC-CHK-001.1', 'AC-CHK-001.2', 'AC-CHK-002.1', 'REQ-CHK-001', 'REQ-CHK-002']],
+    // the first requirement stands on both pages, and the spec has one criterion more; the second one brings a number of its own
+    [
+      'one that both pages have, and a number that the spec gave',
+      { page: pageOf('Checkout', 'CHK', [{ ...PAY, criteria: [PAY.criteria[0]!] }]), requirements: requirementsOf('Checkout', [PAY, SHIP]).replace('Requirement 2:', 'REQ-CHK-007:') },
+      ['AC-CHK-001.1', 'AC-CHK-001.2', 'AC-CHK-007.1', 'REQ-CHK-001', 'REQ-CHK-007'],
+    ],
+  ])('joined again: the requirements have the numbers that they had (%s)', async (_, texts, refs) => {
     const projectId = await o.project()
-    const { feature, spec } = await o.pair(projectId, 'Checkout')
-    const numbers = async () => [...new Set((await o.markdownOf(feature)).match(/REQ-[A-Z]+-\d{3}/g))]
+    const { feature, spec } = await o.pair(projectId, 'Checkout', texts)
     const first = good(await o.join(projectId, feature, spec.id)).body
-    const had = await numbers()
-    expect(had.length).toBe(2)
+    const had = await numbersOf(projectId, feature)
+    expect(had.map(([ref]) => ref)).toEqual(refs)
     good(await o.takeBack(projectId, first.joinId))
     const second = good(await o.join(projectId, feature, spec.id)).body
     expect(second).toMatchObject({ isNew: true })
     expect(second.joinId).not.toBe(first.joinId)
-    expect(await numbers()).toEqual(had)
+    expect(await numbersOf(projectId, feature)).toEqual(had)
   })
 
   test('it says why it cannot be taken back: the page is approved, a newer spec has the address, 30 days are over', async () => {

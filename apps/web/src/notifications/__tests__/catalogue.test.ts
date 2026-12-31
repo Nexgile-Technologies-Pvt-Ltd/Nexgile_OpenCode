@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -551,4 +551,25 @@ test('who asks for what, or what became of a file, is said where the title and t
   expect(said('specs.knowledge_source.asked')).toBe('Ada asks for documents in POL')
   expect(said('specs.test_run.assigned')).toBe('Ada gave you tests to run in POL')
   expect(said('specs.parity.asked', { actorName: null })).toBe('Somebody asks you to agree to a drop in POL')
+})
+
+describe('the limits of a task (AUT-5)', () => {
+  const said = (type: string, payload: unknown) => {
+    const detail = detailOf({ type: `workspace.${type}`, payload }, { somebody: 'somebody', locale: 'en' })
+    return detail && [1, 2].map(count => (en[`${detail.key}_${count === 1 ? 'one' : 'other'}`] ?? 'NO TEXT').replace(/\{\{(\w+)\}\}/g, (_, name: string) => String({ ...detail.values, count }[name])))
+  }
+
+  test('which limit, how many starts, and when it goes on', () => {
+    for (const by of TASK_FULL_BY) for (const until of ['2026-12-31T11:00:00Z', null]) {
+      const [one, many] = said('task_full', { by, count: 47, until })!
+      expect(one).toMatch(/ 1 start was skipped/)
+      expect(many).toMatch(/ 2 starts were skipped/)
+      expect(/It goes on at .*2026/.test(many!)).toBe(until !== null && ['hour', 'day', 'month'].includes(by))
+    }
+    for (const why of ['skipped', 'failed']) expect(said('task_off', { why, count: 20 })![1]).toMatch(/^2 .* in a row .*Switch it on again/)
+  })
+
+  test('a newer server, or a payload without what it needs, shows only the title', () => {
+    for (const [type, payload] of [['task_full', { by: 'week', count: 3 }], ['task_full', { by: 'constructor', count: 3 }], ['task_full', { by: 'hour' }], ['task_off', { why: 'tired', count: 3 }], ['task_off', { why: 'failed', count: '3' }]] as const) expect(said(type, payload)).toBeNull()
+  })
 })

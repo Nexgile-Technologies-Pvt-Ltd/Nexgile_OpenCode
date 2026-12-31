@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type PageDepth, type ProjectDepth } from '@nexgile/platform-client'
 import { addDepths, depthOf, depthState, treeDepths, type CaseCounts } from '@nexgile/spec-model/page-depth'
 import { allFindings, openFindingCounts } from '../comment-kinds.ts'
+import { withHashJoins } from '../hash-joins.ts'
 import { changesOfFeatures, featuresWithCode, workOf } from '../one-page/work.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { ownerOf } from '../source-changes/rows.ts'
@@ -37,18 +38,18 @@ const liveFeature = (tx: OrgTx, projectId: string) =>
 
 /** The code that is named for each feature: at its rules (a place that turned out wrong, or is gone, is none) and as links in its text. */
 async function codeOf(tx: OrgTx, projectId: string): Promise<Map<string, CodeRow>> {
-  const rows = await tx.named('specs.depth.code')<CodeRow>`
+  const rows = await withHashJoins(tx, () => tx.named('specs.depth.code')<CodeRow>`
     with features as materialized (select d.id from spec_documents d where ${liveFeature(tx, projectId)}),
     named as (
       select s.document_id, x.path from requirement_sources s
-      join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state not in ('wrong', 'gone')
+      join requirement_source_code x on x.org_id = s.org_id and x.project_id = ${projectId} and x.source_id = s.id and x.state not in ('wrong', 'gone')
       where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = any(array(select id from features)) and s.kind = 'code' and s.removed_at is null
         and s.activated_at is not null and s.anchor_gone_at is null
       union
       select l.document_id, l.target_path from spec_document_links l
       where l.org_id = ${tx.orgId} and l.document_id = any(array(select id from features)) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
     )
-    select document_id as "documentId", count(*)::int as count, (array_agg(path order by path))[1:${FEATURE_NUMBERS_LIMITS.paths}] as paths from named group by document_id`
+    select document_id as "documentId", count(*)::int as count, (array_agg(path order by path))[1:${FEATURE_NUMBERS_LIMITS.paths}] as paths from named group by document_id`)
   return new Map(rows.map((r) => [r.documentId, r]))
 }
 

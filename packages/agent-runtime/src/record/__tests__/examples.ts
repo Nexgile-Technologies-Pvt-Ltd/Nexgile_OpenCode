@@ -28,6 +28,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },
   { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
   { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 17, was: 'Exarnple', now: 'Example' },
+  { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'main', model: 'eu-model example-vision-2', pieces: 7, unsure: 1, why: null, costUsd: '0.003' },
+  { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: 'handwriting', was: { kind: 'handwriting', text: '2 pieces nissing' }, now: { kind: 'handwriting', text: '2 pieces missing' } },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },

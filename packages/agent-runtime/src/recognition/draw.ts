@@ -1,6 +1,7 @@
 /** A page as a picture: one of a PDF is drawn at 300 dots an inch, and a photo is its own only page. This runs only in the processes of `child.ts` and `show-child.ts`. */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
-import { type Grey, greyOf, pagesOfPicture, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
+import { dotsOfPicture, type Grey, greyOf, pagesOfPicture, showDots, type Shown, type ShowOptions, showPicture } from '@nexgile/text-recognition'
+import { type Colours, coloursOf } from '@nexgile/text-recognition/pieces/dots'
 
 /** Of what a page can come. */
 export type PageForm = 'pdf' | 'picture'
@@ -26,6 +27,12 @@ export async function pagesOf(form: PageForm, bytes: Uint8Array): Promise<number
 export async function showPage(form: PageForm, bytes: Uint8Array, page: number, options: ShowOptions): Promise<Shown> {
   if (form === 'picture') return showPicture(bytes, page, options)
   return showDots({ ...(await drawn(bytes, page, 'RGBA', (_, longer) => options.mostSide / longer)), channels: 4 }, options)
+}
+
+/** Its dots in their colours, for a program that looks for everything on it. The longer side has at most so many. */
+export async function dotsOfPage(form: PageForm, bytes: Uint8Array, page: number, mostSide: number): Promise<Colours> {
+  if (form === 'picture') return coloursOf(await dotsOfPicture(bytes, page, mostSide))
+  return coloursOf({ ...(await drawn(bytes, page, 'RGBA', (_, longer) => Math.min(DOTS_AN_INCH, mostSide / longer))), channels: 4 })
 }
 
 /** `dotsOf`: how many dots an inch has, by the square inches of the page and its longer side. */

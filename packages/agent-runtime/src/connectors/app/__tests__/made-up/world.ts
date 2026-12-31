@@ -102,6 +102,29 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
       const again = async () => (await connector.findWrite!(wants))!
       return { found: await again(), again }
     },
+    /** As a run does it: after an end that nobody knows, it looks, and sends again only when it was not done. */
+    async untilDone(wants: ReturnType<typeof call>, step = 20_000): Promise<{ outcome: any; sent: number; looks: string[] }> {
+      const looks: string[] = []
+      for (let sent = 1; sent < 30; sent++) {
+        const outcome: any = await connector.write(wants)
+        if (outcome.kind === 'done') return { outcome, sent, looks }
+        if (outcome.kind !== 'not_known') throw new Error(JSON.stringify(outcome))
+        for (;;) {
+          const found: any = await connector.findWrite!(wants).catch((error: Error) => ({ kind: error.constructor.name }))
+          looks.push(found.kind)
+          if (found.kind === 'found' || found.kind === 'done') return { outcome: { ...found, kind: 'done' }, sent, looks }
+          if (found.kind === 'not_found' || looks.length > 60) break
+          time = new Date(time.getTime() + step)
+        }
+      }
+      throw new Error('It never ended')
+    },
+    /** What the person sees who has to say yes. */
+    async shown(action: string, input: JsonObject): Promise<any> {
+      const outcome: any = await connector.shows!(call(action, input))
+      if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
+      return outcome.output
+    },
     /** What the start gives for the last minutes. */
     async entries(start: string, chosen: JsonObject = {}, minutes = 10): Promise<any[]> {
       const outcome = await happened(start, chosen, minutes)

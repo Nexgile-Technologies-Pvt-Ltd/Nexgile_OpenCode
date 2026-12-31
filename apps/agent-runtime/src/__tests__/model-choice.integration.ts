@@ -10,6 +10,7 @@ import { createInstallation, type TestInstallation, withFeatures } from './test-
 import { until } from './test-runs.ts'
 
 const MODELS = `models:
+  exchangeRates: { EUR: "1.10" }
   connections:
     claude: { kind: anthropic, address: 'https://secret-host.example.com', key: { env: MODEL_KEY }, labels: [eu, no-training] }
     house: { kind: openai-compatible, address: 'http://10.9.8.7:8000/v1', key: none }

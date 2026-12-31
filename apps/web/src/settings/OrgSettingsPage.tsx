@@ -82,14 +82,16 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
   const groupsOn = useGroupsOn(org.orgId)
   const isSetOn = useSetFlags(org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || isSetOn(page.flag))), [org, usesAi, hasStudio, groupsOn, isSetOn])
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || isSetOn(page.flag))), [org, usesAi, hasStudio, groupsOn, isSetOn])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
+  /** The page that the navigation marks: this one, or the one that it is opened from. */
+  const navId = def?.under ?? pageId
   const activeLink = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     activeLink.current?.scrollIntoView({ block: 'nearest' })
-  }, [pageId, pages])
+  }, [navId, pages])
   // WEB-12: the page's name in the tab's title (a page the role may not see is named too; an unknown one is the
   // not-found page, which sets its own)
   useShellTitle(def ? 'web.titles.settings' : null, def ? { page: t(def.titleKey) } : undefined)
@@ -150,16 +152,16 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
                 {group.pages.map(page => (
                   <li key={page.id}>
                     <a
-                      ref={page.id === pageId ? activeLink : undefined}
+                      ref={page.id === navId ? activeLink : undefined}
                       href={settingsPath(org.slug, page.id)}
-                      aria-current={page.id === pageId ? 'page' : undefined}
+                      aria-current={page.id === pageId ? 'page' : page.id === navId ? 'true' : undefined}
                       data-settings-nav={page.id}
                       onClick={(event) => {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
                         event.preventDefault()
                         go(page.id)
                       }}
-                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === pageId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
+                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === navId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
                     >
                       <PageIcon id={page.id} />
                       {t(page.titleKey)}
@@ -176,11 +178,11 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
         <label htmlFor="settings-page-picker" className="text-label-sm font-medium">{t('web.settings.pickerLabel')}</label>
         <select
           id="settings-page-picker"
-          value={pages.some(page => page.id === pageId) ? pageId : ''}
+          value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
           className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
         >
-          {!pages.some(page => page.id === pageId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
+          {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (
             <optgroup key={group.id} label={t(group.titleKey)}>
               {group.pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}

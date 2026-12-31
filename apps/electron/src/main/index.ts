@@ -163,7 +163,7 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug, mirrorDebugTo } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
-import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, updateBadgeCount } from './notifications'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
@@ -786,6 +786,14 @@ app.whenReady().then(async () => {
                 showProjectNotification(notification.title, notification.body, notification.workspaceId, notification.projectSlug)
               } catch (err) {
                 mainLog.warn('[notifications] Could not show a project notification:', err instanceof Error ? err.message : err)
+              }
+            },
+            // AUT-5: a task that a limit holds back, or that switched itself off
+            taskLimitReached: (notice) => {
+              try {
+                showTaskNotification(notice)
+              } catch (err) {
+                mainLog.warn('[notifications] Could not show the notification of a task:', err instanceof Error ? err.message : err)
               }
             },
             threadsFocus: () => {

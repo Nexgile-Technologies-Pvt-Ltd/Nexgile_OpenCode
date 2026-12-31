@@ -91,6 +91,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/answers/<id>'                 a question that several models answered, and how they judged each other (NXT-2)
  *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
  *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
@@ -294,6 +295,8 @@ export type SpecsRoute =
   | { page: 'ruleReasons'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  /** NXT-2: a question that several models answered, by its id (a UUID). */
+  | { page: 'severalAnswers'; key: string; severalId: string }
   | { page: 'differences'; key: string }
   | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
@@ -570,6 +573,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'answers') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'severalAnswers', key, severalId: third.toLowerCase() } : NOT_FOUND
   if (second === 'differences') {
     if (third === undefined) return { page: 'differences', key }
     return fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
@@ -1221,6 +1225,11 @@ export function expertInterviewPath(orgSlug: string, key: string, interviewId: s
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
 }
 
+/** NXT-2: a question that several models answered. */
+export function severalAnswersPath(orgSlug: string, key: string, severalId: string): string {
+  return `${projectPath(orgSlug, key)}/answers/${enc(severalId)}`
+}
+
 /** All differences between code and documents (DFT-6); `search` as `listSearchOf` writes it. */
 export function differencesPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/differences${search}`
@@ -1232,8 +1241,9 @@ export function differencePath(orgSlug: string, key: string, number: number): st
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */
-export function openPointPath(orgSlug: string, key: string, number: number): string {
-  return `${openPointsPath(orgSlug, key)}/OP-${number}`
+/** `search`: the list that it is gone through in (EAS-3, `open-points/walk.ts`). */
+export function openPointPath(orgSlug: string, key: string, number: number, search = ''): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}${search}`
 }
 
 /** The project's sources to check (TRC-2), or those of one document. */
@@ -1702,9 +1712,9 @@ export function feedbackPath(orgSlug: string, key: string, search = ''): string 
   return `${projectPath(orgSlug, key)}/feedback${search}`
 }
 
-/** A feedback item (`FB-12`). */
-export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
-  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+/** A feedback item (`FB-12`); `search` says which list it is gone through in (EAS-3, `feedback/walk.tsx`), without it all that are new. */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string, search = ''): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}${search}`
 }
 
 /** Connect (BTN-3): where feedback comes from; `search` says which sender is shown and what is open (`feedback/connect/model.ts`). */

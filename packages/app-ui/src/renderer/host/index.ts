@@ -13,11 +13,12 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
+import type { HostDictation } from '../dictation/source'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -172,6 +173,16 @@ export function useTaskStarts(): HostTaskStarts | null {
   return useOn() && starts ? starts : null
 }
 
+/**
+ * Dictation in the person's language (EVR-3); null while it is switched off. `given` is of a page that has no host of the app, such as the quick chat. Who
+ * gives one always gives one.
+ */
+export function useDictationHost(given?: HostDictation): HostDictation | null {
+  const dictation = given ?? peekAppHost()?.dictation
+  const useOn = dictation?.useOn ?? useOff
+  return useOn() && dictation ? dictation : null
+}
+
 /** MCH-1: what draws the machine of a thread; undefined where threads have none. The host is set once, before the app mounts. */
 export function threadMachinesOfHost(): HostThreadMachines | undefined {
   return peekAppHost()?.threadMachines
@@ -186,6 +197,11 @@ const neverOffered = () => false
 export function usePreviewsOffered(): boolean {
   const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+/** CTL-7: what draws a person's own sign-in at a source; undefined on desktop. The host is set once, before the app mounts. */
+export function sourceSignInsOfHost(): HostSourceSignIns | undefined {
+  return peekAppHost()?.sourceSignIns
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

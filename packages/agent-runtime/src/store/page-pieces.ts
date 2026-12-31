@@ -1,0 +1,176 @@
+/** Everything that was found on pages that are pictures, one row for each page (BLD-4). `../recognition/pieces` writes and opens the pieces; here they are bytes. */
+import type { Decimal } from '../contracts/index.ts'
+import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+
+/** `waiting`: who reads it was away, and it is asked again at `dueAt`. */
+export type PiecesState = 'reading' | 'waiting' | 'read' | 'failed'
+/** `no_money`: the limit of the day or of the file is reached. `too_many`: one file has more such pages than the area reads. */
+export type WhyNoPieces = 'too_much' | 'broken' | 'not_allowed' | 'no_money' | 'too_many' | 'away'
+
+export interface PagePiecesRow {
+  fileId: string
+  page: number
+  /** Null: of a file of a knowledge base. */
+  runId: string | null
+  state: PiecesState
+  busyUntil: Date | null
+  dueAt: Date | null
+  tries: number
+  why: WhyNoPieces | null
+  /** `here`, or the role of the model in the settings of the area. */
+  reader: string
+  model: string | null
+  pieces: number
+  unsurePieces: number
+  /** Of the pieces and of the words of the first reading together, as an agent gets them. */
+  words: number
+  unsure: number
+  certainty: number
+  /** Of all its readings together. */
+  costUsd: Decimal
+  /** While the page is read again, those of before. */
+  content: Uint8Array | null
+  version: number
+  readAt: Date | null
+}
+/** What there is of a page, in numbers. */
+export type PiecesCounted = Pick<PagePiecesRow, 'pieces' | 'unsurePieces' | 'words' | 'unsure' | 'certainty'>
+
+const numbersOf = (tx: AreaTx) => partOf(tx)`
+  file_id as "fileId", page, run_id as "runId", state, busy_until as "busyUntil", due_at as "dueAt", tries, why, reader, model, pieces, unsure_pieces as "unsurePieces", words, unsure, certainty::float8 as certainty, trim_scale(cost_usd)::text as "costUsd", version, read_at as "readAt"`
+const columnsOf = (tx: AreaTx) => partOf(tx)`${numbersOf(tx)}, content`
+const fromRow = (row: PagePiecesRow): PagePiecesRow => ({ ...row, content: row.content && new Uint8Array(row.content) })
+
+/** In the order of the pages. */
+export async function listPagePieces(tx: AreaTx, fileId: string): Promise<PagePiecesRow[]> {
+  return all(await sqlOf(tx)<PagePiecesRow>`select ${columnsOf(tx)} from page_pieces where area_id = ${tx.area} and file_id = ${fileId} order by page`).map(fromRow)
+}
+
+/** Of every file that belongs to this run. */
+export async function listPagePiecesOfRun(tx: AreaTx, runId: string): Promise<PagePiecesRow[]> {
+  return all(await sqlOf(tx)<PagePiecesRow>`select ${columnsOf(tx)} from page_pieces where area_id = ${tx.area} and run_id = ${runId} and content is not null order by file_id, page`).map(fromRow)
+}
+
+/** Without what stands there: how much was found in each of these files. `hasContent`: something was. */
+export async function countPagePieces(tx: AreaTx, fileIds: readonly string[]): Promise<Map<string, Array<Omit<PagePiecesRow, 'content'> & { hasContent: boolean }>>> {
+  if (fileIds.length === 0) return new Map()
+  const rows = await sqlOf(tx)<Omit<PagePiecesRow, 'content'> & { hasContent: boolean }>`
+    select ${numbersOf(tx)}, content is not null as "hasContent" from page_pieces where area_id = ${tx.area} and file_id in (select jsonb_array_elements_text(${JSON.stringify(fileIds)}::text::jsonb)) order by file_id, page`
+  return Map.groupBy(rows, ({ fileId }) => fileId)
+}
+
+export async function getPagePieces(tx: AreaTx, fileId: string, page: number): Promise<PagePiecesRow | null> {
+  const row = one(await sqlOf(tx)<PagePiecesRow>`select ${columnsOf(tx)} from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and page = ${page}`)
+  return row && fromRow(row)
+}
+
+/**
+ * Takes the reading of a page until `busyUntil`. How often somebody has begun with it now, or null: somebody else reads it, it is read, or its time has
+ * not come. `again`: a person wants it once more, so also one that is read, or that nobody could read. What was set aside for a reading of which nobody
+ * has heard the end counts as spent.
+ */
+export async function takePieces(
+  tx: AreaTx, { fileId, page, runId, reader, model, now, busyUntil, again = false }: { fileId: string; page: number; runId: string | null; reader: string; model: string | null; now: Date; busyUntil: Date; again?: boolean },
+): Promise<number | null> {
+  const row = one(await sqlOf(tx)<{ tries: number }>`
+    insert into page_pieces (area_id, file_id, page, run_id, state, busy_until, reader, model) values (${tx.area}, ${fileId}, ${page}, ${runId}, 'reading', ${busyUntil}, ${reader}, ${model})
+    on conflict (area_id, file_id, page) do update set
+      state = 'reading', busy_until = excluded.busy_until, due_at = null, why = null, reader = excluded.reader, model = excluded.model,
+      cost_usd = page_pieces.cost_usd + page_pieces.held_usd, held_usd = 0, tries = case when ${again} then 1 else page_pieces.tries + 1 end
+    where (page_pieces.state = 'reading' and page_pieces.busy_until <= ${now}) or (page_pieces.state = 'waiting' and page_pieces.due_at <= ${now}) or (${again} and page_pieces.state in ('read', 'failed', 'waiting'))
+    returning tries`)
+  return row?.tries ?? null
+}
+
+/** How many pages of a file are read so, or were tried. Those that are over the limit of the area are not among them. */
+export async function countPiecesOfFile(tx: AreaTx, fileId: string): Promise<number> {
+  return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and why is distinct from 'too_many'`)!.count
+}
+
+/** `was`: the end of the time that we have now. False: the reading is not ours any more. */
+export async function keepPieces(tx: AreaTx, { fileId, page, was, busyUntil }: { fileId: string; page: number; was: Date; busyUntil: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`update page_pieces set busy_until = ${busyUntil} where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was} returning page`).length > 0
+}
+
+/**
+ * The reading was ended before anybody has answered, because its run or the program ends. What was set aside counts as spent, for the page may have been
+ * sent. `isWanted`: a person has asked for it, so it is read as soon as somebody can (`listDuePieces`). Otherwise whoever needs the file next does it.
+ */
+export async function letGoOfPieces(tx: AreaTx, { fileId, page, was, at, isWanted }: { fileId: string; page: number; was: Date; at: Date; isWanted: boolean }): Promise<void> {
+  const sql = sqlOf(tx)
+  if (!isWanted) await sql`delete from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was} and content is null and tries = 1 and cost_usd = 0 and held_usd = 0`
+  await sql`
+    update page_pieces set state = 'waiting', busy_until = null, due_at = ${at}, why = ${isWanted ? 'away' : null}, cost_usd = cost_usd + held_usd, held_usd = 0, tries = greatest(1, tries - 1)
+    where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was}`
+}
+
+/** `counts`: false when the page was not even asked for, such as when the money of the day is spent. */
+export type PiecesFound = { costUsd: Decimal } & (
+  | ({ state: 'read'; at: Date; content: Uint8Array } & PiecesCounted)
+  | { state: 'waiting'; dueAt: Date; why: WhyNoPieces; counts: boolean }
+  | { state: 'failed'; why: WhyNoPieces }
+)
+
+/**
+ * The end of a reading. False: another program has taken it over meanwhile, and this one says nothing any more: what was set aside for it counts as spent
+ * already. The pieces of before stay where the page could not be read again.
+ */
+export async function putPieces(tx: AreaTx, { fileId, page, was }: { fileId: string; page: number; was: Date }, found: PiecesFound): Promise<boolean> {
+  const read = found.state === 'read' ? found : null
+  const uncounted = found.state === 'waiting' && !found.counts ? 1 : 0
+  return (await sqlOf(tx)`
+    update page_pieces set
+      state = ${found.state}, busy_until = null, due_at = ${found.state === 'waiting' ? found.dueAt : null}, why = ${found.state === 'read' ? null : found.why}, cost_usd = cost_usd + ${found.costUsd}::numeric, held_usd = 0,
+      tries = greatest(1, tries - ${uncounted}::int), pieces = coalesce(${read?.pieces ?? null}::int, pieces), unsure_pieces = coalesce(${read?.unsurePieces ?? null}::int, unsure_pieces),
+      words = coalesce(${read?.words ?? null}::int, words), unsure = coalesce(${read?.unsure ?? null}::int, unsure), certainty = coalesce(${read?.certainty ?? null}::numeric, certainty),
+      content = coalesce(${read?.content ?? null}, content), read_at = coalesce(${read?.at ?? null}, read_at), version = version + ${read ? 1 : 0}::int
+    where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was} returning page`).length > 0
+}
+
+/** The same page with a piece that a person has put right. False: something about it has changed meanwhile. */
+export async function correctPieces(tx: AreaTx, { fileId, page, version }: { fileId: string; page: number; version: number }, { pieces, unsurePieces, words, unsure, certainty, content }: PiecesCounted & { content: Uint8Array }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    update page_pieces set pieces = ${pieces}, unsure_pieces = ${unsurePieces}, words = ${words}, unsure = ${unsure}, certainty = ${certainty}, content = ${content}, version = version + 1
+    where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and content is not null and version = ${version} returning page`).length > 0
+}
+
+/** Pages whose time has come: who reads them was away, the money of the day was spent, or the program that read them ended. The oldest first. */
+export async function listDuePieces(tx: AreaTx, now: Date, most: number): Promise<Array<Pick<PagePiecesRow, 'fileId' | 'page' | 'runId'>>> {
+  return all(await sqlOf(tx)<Pick<PagePiecesRow, 'fileId' | 'page' | 'runId'>>`
+    select file_id as "fileId", page, run_id as "runId" from page_pieces where area_id = ${tx.area} and ((state = 'waiting' and due_at <= ${now} and why is not null) or (state = 'reading' and busy_until <= ${now})) order by coalesce(due_at, busy_until), file_id, page limit ${most}`)
+}
+
+/** Everything that was found on the files of these runs. */
+export async function forgetPagePieces(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  await sqlOf(tx)`delete from page_pieces where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+}
+/** Of these files, whoever they belong to. */
+export async function forgetPiecesOfFiles(tx: AreaTx, fileIds: readonly string[]): Promise<void> {
+  await sqlOf(tx)`delete from page_pieces where area_id = ${tx.area} and file_id in (select jsonb_array_elements_text(${JSON.stringify(fileIds)}::text::jsonb))`
+}
+
+// --- Money ------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Sets aside what a page can cost at the most, before it is sent. `day`: in the time zone of the area. `usd`: the day would cost more with it than it may,
+ * or the file would. Then nothing is set aside. Pages of one area wait here for each other, so that two of them never take the same last cent.
+ */
+export async function holdPageMoney(tx: AreaTx, { fileId, page, was, day, usd, mostADay, mostAFile }: { fileId: string; page: number; was: Date; day: string; usd: Decimal; mostADay: Decimal; mostAFile: Decimal }): Promise<'held' | 'day' | 'file' | 'gone'> {
+  const sql = sqlOf(tx)
+  await sql`insert into page_reading_costs (area_id, day) values (${tx.area}, ${day}::text::date) on conflict do nothing`
+  const today = one(await sql<{ hasRoom: boolean }>`select usd + ${usd}::numeric <= ${mostADay}::numeric as "hasRoom" from page_reading_costs where area_id = ${tx.area} and day = ${day}::text::date for update`)!
+  const file = one(await sql<{ hasRoom: boolean }>`select coalesce(sum(cost_usd + held_usd), 0) + ${usd}::numeric <= ${mostAFile}::numeric as "hasRoom" from page_pieces where area_id = ${tx.area} and file_id = ${fileId}`)!
+  if (!file.hasRoom) return 'file'
+  if (!today.hasRoom) return 'day'
+  const isOurs = (await sql`update page_pieces set held_usd = ${usd}::numeric where area_id = ${tx.area} and file_id = ${fileId} and page = ${page} and state = 'reading' and busy_until = ${was} returning page`).length > 0
+  if (!isOurs) return 'gone'
+  await sql`update page_reading_costs set usd = usd + ${usd}::numeric, pages = pages + 1 where area_id = ${tx.area} and day = ${day}::text::date`
+  return 'held'
+}
+/** What it did cost takes the place of what was set aside. */
+export async function settlePageMoney(tx: AreaTx, day: string, held: Decimal, spent: Decimal): Promise<void> {
+  await sqlOf(tx)`update page_reading_costs set usd = greatest(0, usd - ${held}::numeric + ${spent}::numeric) where area_id = ${tx.area} and day = ${day}::text::date`
+}
+export async function pageMoneyOf(tx: AreaTx, day: string): Promise<{ usd: Decimal; pages: number }> {
+  return one(await sqlOf(tx)<{ usd: Decimal; pages: number }>`select trim_scale(usd)::text as usd, pages from page_reading_costs where area_id = ${tx.area} and day = ${day}::text::date`) ?? { usd: '0', pages: 0 }
+}

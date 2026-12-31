@@ -16,11 +16,13 @@ export interface FactReader {
   reader: readonly string[] | null
   /** Documents of which nobody can say now who may read them. */
   closed?: readonly string[]
+  /** No document at all that comes from one of these systems, such as `sharepoint`. */
+  without?: readonly string[]
 }
 /** `d`: the document of the fact `f`. */
-const readable = (tx: AreaTx, { edition, reader, closed = [] }: Omit<FactReader, 'base'>) => partOf(tx)`
+const readable = (tx: AreaTx, { edition, reader, closed = [], without = [] }: Omit<FactReader, 'base'>) => partOf(tx)`
   d.area_id = f.area_id and d.id = f.document_id and d.editions @> ${edition}::int and (${reader === null} or d.readers is null or d.readers && ${words(tx, reader ?? [])})
-  and (${closed.length === 0} or d.name <> all(${words(tx, closed)}))`
+  and (${closed.length === 0} or d.name <> all(${words(tx, closed)})) and (${without.length === 0} or split_part(d.name, ':', 1) <> all(${words(tx, without)}))`
 /** The numbers of things or facts as an array. PostgreSQL sees how many there are, and makes another plan for ten than for ten thousand. */
 export const numbers = (tx: AreaTx, list: readonly string[]) => {
   if (list.some((id) => !/^\d{1,19}$/.test(id))) throw new TypeError('This is no number of a thing or a fact.')
@@ -139,15 +141,17 @@ export interface NewFact {
   words: string
   part: number
   place: string
+  /** In percent, as the model has said that has read it. */
+  sure?: number | null
 }
 
 /** What one text says. What it has said before stays as it is, with what a person has said about it. How many are new. */
 export async function addFacts(tx: AreaTx, base: string, document: string, facts: readonly NewFact[], { reading, rule }: { reading: number | null; /** The person whose rule approves them. Null: they wait for somebody. */ rule: string | null }, at: Date): Promise<number> {
   if (facts.length === 0) return 0
   return (await sqlOf(tx)`
-    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, made_at)
+    insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, by_rule, decided_by, decided_at, reading, sure, made_at)
     select ${tx.area}, ${base}, ${document}::uuid, (v.value->>'from')::bigint, v.value->>'link', (v.value->>'to')::bigint, v.value->>'words', (v.value->>'part')::int, v.value->>'place',
-      ${rule === null ? 'draft' : 'approved'}, ${rule !== null}, ${rule}, ${rule === null ? null : at}::timestamptz, ${reading}, ${at}
+      ${rule === null ? 'draft' : 'approved'}, ${rule !== null}, ${rule}, ${rule === null ? null : at}::timestamptz, ${reading}, (v.value->>'sure')::smallint, ${at}
     from jsonb_array_elements(${saveableJson(facts)}::text::jsonb) with ordinality v order by v.ordinality
     on conflict (area_id, document_id, from_id, link, to_id) do nothing returning id`).length
 }
@@ -165,6 +169,9 @@ export interface FactRow {
   byRule: boolean
   decidedBy: string | null
   decidedAt: Date | null
+  /** In percent, how sure the model was that has read it. Null: nobody has said it. */
+  sure: number | null
+  foundAt: Date
   document: { name: string; title: string; about: AboutBaseDocument; version: number }
 }
 export interface ThingOfFact {
@@ -184,7 +191,7 @@ const toFact = ({ fromId, fromKind, fromName, fromMain, toId, toKind, toName, to
   }
 }
 const factColumns = (tx: AreaTx) => partOf(tx)`
-  f.id::text as id, f.link, f.words, f.part, f.place, f.state, f.by_rule as "byRule", f.decided_by as "decidedBy", f.decided_at as "decidedAt",
+  f.id::text as id, f.link, f.words, f.part, f.place, f.state, f.by_rule as "byRule", f.decided_by as "decidedBy", f.decided_at as "decidedAt", f.sure::int as sure, f.made_at as "foundAt",
   a.root_id::text as "fromId", a.kind as "fromKind", a.name as "fromName", ar.name as "fromMain", b.root_id::text as "toId", b.kind as "toKind", b.name as "toName", br.name as "toMain",
   d.name as "docName", d.title as "docTitle", d.about::text as "docAbout"`
 /**

@@ -8,7 +8,8 @@ import { I18nextProvider } from 'react-i18next'
 import { PROBLEM_KEYS, wikiRefusal } from '../problems'
 import { WikiSide } from '../WikiSide'
 import { WikiPart } from '../WikiText'
-import { amount, dayBefore, holds, WIKI_LANGUAGES } from '../words'
+import { amount } from '../../amount'
+import { dayBefore, holds, WIKI_LANGUAGES } from '../words'
 
 setupI18n()
 const ID = '01890000-0000-7000-8000-000000000001'

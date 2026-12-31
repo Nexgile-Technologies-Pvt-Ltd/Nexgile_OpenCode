@@ -75,7 +75,7 @@ export const recoveryRoutes = [
         otherRuns,
         waiting: { notThere: waiting.not_there, unclear: waiting.unclear },
         actions: (seesAllRuns(caller, area) ? actions : []).map(({ questionId, runId, action, saw, askedAt }) => ({ questionId, runId, action, saw, askedAt: askedAt.toISOString() })),
-        since: last && !isLook && seesAllRuns(caller, area) ? await doneSince(area).then((since) => since && { count: since.count, actions: [...since.actions] }) : null,
+        since: last && !isLook && seesAllRuns(caller, area) ? await doneSince(area, last).then((since) => since && { count: since.count, actions: [...since.actions] }) : null,
         isLook,
       }
     },

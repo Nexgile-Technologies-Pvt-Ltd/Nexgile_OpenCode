@@ -85,6 +85,33 @@ export async function canceled(asking: Asking, id: string): Promise<Task> {
 const sameOpen = (one: Open | null, other: Open | null): boolean => one?.id === other?.id
 
 /**
+ * The words of an answer while the agent writes them (TLK-3), as its person reads them in the Console: pieces of the artifact "answer". One with
+ * `append: false` is the whole text so far, because what stood there was written anew. What counts is the artifact at the end, whose last chunk it is.
+ */
+async function piecesOf({ runtime, offer: { area }, asker }: Asking, { conversationId, turnId }: AskedTaskRow, say: (piece: { text: string; isMore: boolean }) => void): Promise<{ close(): void }> {
+  const nothing = { close() {} }
+  if (conversationId === null || !asker.person || !hasFeature(runtime.settings, area, 'programs')) return nothing
+  let whole = ''
+  const line = await runtime.live.follow({ areaId: area, personId: asker.person.id, conversation: conversationId }, {
+    send(frames) {
+      const before = whole
+      let from = whole.length
+      for (const frame of frames) {
+        if (frame.type !== 'text' || frame.turn !== Number(turnId)) continue
+        from = Math.min(from, frame.from)
+        whole = whole.slice(0, frame.from) + frame.text
+      }
+      if (whole === before) return
+      const isMore = from === before.length && before !== ''
+      say({ text: isMore ? whole.slice(from) : whole, isMore })
+    },
+    // the task itself says how it ends
+    end() {},
+  })
+  return line ?? nothing
+}
+
+/**
  * An open line: first the task, then each change, and at its end what it brought out. `isAnswer`: for whoever has just sent a message, it also ends
  * when the task asks something; whoever only follows hears of the answer too.
  */
@@ -106,10 +133,15 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
     }
     const end = (): void => out.end()
     closing.addEventListener('abort', end)
+    let isSaid = false
+    const pieces = await piecesOf(asking, row, ({ text, isMore }) => {
+      if (!isSaid) say([{ artifactUpdate: { taskId, contextId, artifact: { artifactId: 'answer', name: 'Answer', parts: [{ text }] }, append: isMore, lastChunk: false } }])
+    })
     const line = following(asking, row.runId, async () => {
       const seen = await seenTask(asking, await taskRow(asking, row.runId))
       if (changed(last.task, seen.task)) {
         // the end is the last that is said
+        isSaid ||= isOver(seen.state)
         say([...(isOver(seen.state) ? (seen.task.artifacts ?? []).map((artifact) => ({ artifactUpdate: { taskId, contextId, artifact, append: false, lastChunk: true } })) : []), { statusUpdate: { taskId, contextId, status: seen.task.status } }])
       }
       last = seen
@@ -123,6 +155,7 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
     return {
       close() {
         closing.removeEventListener('abort', end)
+        pieces.close()
         line.close()
       },
     }

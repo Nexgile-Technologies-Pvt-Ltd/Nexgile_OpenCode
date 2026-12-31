@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Clock, Hourglass, MessageSquareText, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useWorkspaceAccessOrOwner } from '@/host'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadWaitLine, usd } from '@nexgile/shared/threads/waits'
 
@@ -39,6 +40,8 @@ export function ThreadWaitsLine({ thread, threads, ways }: { thread: ThreadRecor
 export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  // AUT-5: a run of a task has the limit of the task, which only an owner raises
+  const isForOwners = useWorkspaceAccessOrOwner() !== 'owner' && thread.scheduled !== undefined
   const budget = thread.budget
   if (!budget) return null
   const answer = async (approve: boolean) => {
@@ -61,7 +64,11 @@ export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread:
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-budget-ask">
           <Clock className="size-3.5 shrink-0 text-info" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t('threads.budget.ask', { more: usd(budget.base), budget: usd(budget.usd) })}</span>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer(true)} data-testid="thread-budget-approve">{t('threads.budget.approve')}</Button>
+          {isForOwners ? (
+            <span className="text-secondary" data-testid="thread-budget-owners">{t('threads.budget.ownersOnly')}</span>
+          ) : (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer(true)} data-testid="thread-budget-approve">{t('threads.budget.approve')}</Button>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(false)} data-testid="thread-budget-deny">{t('threads.budget.deny')}</Button>
         </div>
       )}

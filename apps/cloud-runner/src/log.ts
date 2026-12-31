@@ -50,6 +50,9 @@ export type RunnerLogEvent =
   // MCH-12: the systems of the company's network
   | 'systems.list'
   | 'systems.connection'
+  | 'person_sources.rules'
+  | 'person_sources.for_all'
+  | 'person_sources.file'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'
@@ -81,6 +84,7 @@ export type RunnerLogEvent =
   | 'git.api_request'
   | 'git.commits'
   | 'git.person_account'
+  | 'git.person_choice'
   | 'git.person_folder'
   | 'git.person_pull'
   | 'gitlab.request'
@@ -170,6 +174,15 @@ export type RunnerLogEvent =
   | 'screen.picture'
   | 'screen.takeover'
   | 'screen.film'
+  // Docker in the workspace (containers/, MCH-5): its start with the time it took and its limits, its end and why, a host
+  // that the gateway refused; never an image's name, a container's name or a command
+  | 'containers.started'
+  | 'containers.ended'
+  | 'containers.reset'
+  | 'containers.socket'
+  | 'containers.certificates'
+  | 'containers.offer'
+  | 'containers.host_refused'
   // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
   // file name or a page
   | 'browser.recording'
