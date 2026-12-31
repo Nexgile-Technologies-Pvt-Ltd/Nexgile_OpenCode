@@ -214,9 +214,9 @@ it costs. Names of models are seen only under **Details**, of the picker and of 
 - **The word is stored, never the name.** An admin who puts another model behind Strong changes the next answer of every chat that says Strong.
   The answer says it under its Details: which model wrote it, which one it was before, and which one it stood in for.
 - **What it costs** comes from the connection: the price that somebody entered for a model of
-  [a server of your own](#the-models-of-a-server-of-your-own), or the one that its provider publishes. Once three answers of the same kind were
-  written with a model, the middle of what they did cost is said instead. Without a price it says "no price known", never $0. Guests see no
-  prices.
+  [a server of your own](#the-models-of-a-server-of-your-own), or the one that its provider publishes. Once three chats began with an answer of
+  the same kind by the same model, the middle of what those did cost is said instead. A further answer in a chat costs less when it comes soon after:
+  the model still knows what it read. Without a price it says "no price known", never $0. Guests see no prices.
 - **A chat with a named model keeps it**, and one can still be named, under Details. When that model is no longer allowed, Recommended answers.
 - **One model only**: there is no picker, and all three words mean that model.
 

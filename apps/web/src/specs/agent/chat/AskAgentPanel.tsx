@@ -1053,7 +1053,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {props.progress && <AnswerCost message={message} locale={props.locale} />}
-      {!streaming && props.withText && <ModelDetails of={message.id} model={message.model ?? null} by={message.answerModel} isFallback={message.modelFallback === true} />}
+      {!streaming && props.withText && <ModelDetails of={message.id} model={message.model ?? null} by={message.answerModel} isFallback={message.modelFallback === true} hadHelpers={(message.helpers?.length ?? 0) > 0} />}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
