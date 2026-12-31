@@ -1,1 +1,0 @@
-{"extends": "./tsconfig.json", "include": ["src/specs/feature-rules", "e2e/specs/specs-take-over.e2e.ts", "src/**/*.d.ts", "e2e/**/*.d.ts"]}
