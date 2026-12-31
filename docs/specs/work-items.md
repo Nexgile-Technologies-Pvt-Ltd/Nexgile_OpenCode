@@ -459,7 +459,7 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   and commit right on the branch, with the first lines of what a merge brought and the names of the files that changed, but no line of code. The Git host is asked
   for the titles of the merged pull requests. Finished tickets of the connected tracker come from the copy that Nexgile has. A first day can be given;
   nothing from before it is read then.
-- **What becomes one item.** What has the same ticket, also in several repositories; parts of a series ("part 2 of 3"); the same title again within
+- **What becomes one item.** What has the same ticket, also in several repositories, until nothing was done for it for three months; parts of a series ("part 2 of 3"); the same title again within
   a month; and a "fix" or "wip" with what was done to the same files next to it.
 - **What is not told.** New versions of libraries, formatting, typing errors, upkeep of the build, merges that only join branches, work that was taken back,
   and messages that say nothing. Each is counted, and `specs.pastWork.leftOut` lists it with the reason. So each
@@ -469,6 +469,7 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   it gives names to at most ten phases, about five for 45 items and eight for 100. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
   The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
+- **Before the first time** the answer names the repositories that would be read, each `waiting`: with none of them there is nothing to start, and the page asks to connect one.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.
 - **Again.** The second time only what is new is read. Phases and items that are there stay as they are, also those that somebody corrected or took out. Fewer than five new items go on with the last

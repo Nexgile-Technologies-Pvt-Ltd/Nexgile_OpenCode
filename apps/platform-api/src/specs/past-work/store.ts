@@ -186,12 +186,22 @@ export async function readRepository(tx: OrgTx, id: string): Promise<RepositoryR
   return row ?? null
 }
 
-/** Adds the project's connections with a history that are not among them yet: an imported database or uploaded code has none. */
+/** The project's connections with a history: an imported database or uploaded code has none. */
+const WITH_HISTORY = (tx: OrgTx, projectId: string) => tx.fragment`
+  from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
+  where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and g.provider <> 'import' and g.removed_at is null`
+
+/** What a first reading would read. */
+export async function repositoriesToRead(tx: OrgTx, projectId: string): Promise<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>[]> {
+  return tx.named('specs.past_work.repositories_to_read')<Pick<RepositoryRow, 'repositoryId' | 'gitRepositoryId' | 'fullName'>>`
+    select x.* from (select c.id as "repositoryId", c.git_repository_id as "gitRepositoryId", g.full_name as "fullName" ${WITH_HISTORY(tx, projectId)} order by c.created_at, c.id limit 200) x order by lower(x."fullName"), x."repositoryId"`
+}
+
+/** Adds those that are not among them yet. */
 export async function addRepositories(tx: OrgTx, p: Pick<PastWorkRow, 'id' | 'projectId'>, at: Date): Promise<void> {
   await tx.named('specs.past_work.repositories_add')`
     insert into past_work_repositories (id, org_id, project_id, past_work_id, repository_id, created_at)
-    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${p.projectId} and g.provider <> 'import' and g.removed_at is null
+    select gen_random_uuid(), c.org_id, c.project_id, ${p.id}, c.id, ${at} ${WITH_HISTORY(tx, p.projectId)}
     order by c.created_at, c.id limit 200 on conflict (org_id, repository_id) do nothing`
 }
 

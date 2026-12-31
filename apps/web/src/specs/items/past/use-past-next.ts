@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { PastWork } from '@nexgile/platform-client'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
-import { isAtWork, toTakeOver } from './model'
+import { isAtWork, mayStartFirst, toTakeOver } from './model'
 
 /**
  * `offer`: nobody had the history read yet. `reading`: it is being read, or goes on by itself. `paused`: it goes on when a person says so. `items`: so many
@@ -12,7 +12,7 @@ export type PastNext = { is: 'offer' | 'reading' | 'paused' | 'read' } | { is: '
 
 export function nextOfPast(past: PastWork): PastNext {
   const { reading, allowed } = past
-  if (reading === null) return allowed.includes('start') ? { is: 'offer' } : null
+  if (reading === null) return mayStartFirst(past) ? { is: 'offer' } : null
   if (isAtWork(reading) || reading.pause === 'daily_limit') return { is: 'reading' }
   if (reading.state === 'paused') return { is: 'paused' }
   return allowed.includes('takeOver') ? { is: 'items', count: toTakeOver(past) } : { is: 'read' }

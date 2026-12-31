@@ -444,7 +444,8 @@ describe('three kinds of history', () => {
     })
     host = () => ({ requests: [requestOf(12, 'A basket that adds up', { url: 'https://github.test/octo-org/shop/pull/12' }), requestOf(15, 'A mail after each order')], next: null })
     const s = await scene(SHOP)
-    expect(await get(s)).toMatchObject({ reading: null, repositories: [], phases: [], works: { all: 0 }, enabled: true, allowed: [] })
+    // what a first reading would read is named before it, or the page would ask to connect code that is connected
+    expect(await get(s)).toMatchObject({ reading: null, repositories: [{ id: s.repositories[SHOP], fullName: SHOP, state: 'waiting', works: 0 }], hiddenRepositories: 0, phases: [], works: { all: 0 }, enabled: true, allowed: [] })
     expect((await get(s, P.editor)).allowed).toEqual(['start'])
     const from = requests.length
     const now = await whole(s)
@@ -1182,7 +1183,9 @@ describe('who may', () => {
     expect(((await w.t.admin`select count(*)::int as n from past_work_sources where project_id = ${s.projectId}`) as [{ n: number }])[0].n).toBe(0)
     expect(now.items.all).toBeGreaterThan(0)
     expect(await changes(s)).toEqual(['started', 'done', 'deleted'])
-    expect(answered(await start(await scene()))).toEqual([409, 'conflict', 'no_repository'])
+    const none = await scene()
+    expect(await get(none)).toMatchObject({ reading: null, repositories: [], hiddenRepositories: 0 })
+    expect(answered(await start(none))).toEqual([409, 'conflict', 'no_repository'])
   })
 
   test('two people who start at the same moment: one reading', async () => {
@@ -1224,11 +1227,13 @@ describe('who may', () => {
     })
     const s = await scene(SHOP, API)
     await whole(s)
+    const unread = await scene(SHOP, API)
     clearPersonAccessCache()
     await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now())
       on conflict (org_id) do update set agent_reads_person_access = true`
     try {
       expect(await get(s)).toMatchObject({ hiddenRepositories: 2, repositories: [], works: { all: 0 }, items: { all: 0 }, phases: [], leftOut: [] })
+      expect(await get(unread)).toMatchObject({ reading: null, hiddenRepositories: 2, repositories: [] })
       expect(await items(s)).toEqual([])
       expect(await leftOut(s)).toEqual([])
       // started by one who may not open them, nothing is read
@@ -1242,6 +1247,21 @@ describe('who may', () => {
       clearPersonAccessCache()
     }
     expect((await get(s)).items.all).toBe(2)
+  })
+
+  test('the items stand in the order of the day that their rows show: when they were done, not when they were begun', async () => {
+    built(SHOP, (repo) => {
+      repo.commit('Basket (SHP-1)', { 'basket/a.ts': '1' })
+      later(repo, 2)
+      repo.commit('Search by colour', { 'search/a.ts': '1' })
+      later(repo, 2)
+      repo.commit('The basket keeps its sum (SHP-1)', { 'basket/a.ts': '2' })
+    })
+    const s = await scene(SHOP)
+    await whole(s)
+    const found = await items(s)
+    expect(found.map((i) => i.sourcesTotal)).toEqual([1, 2])
+    expect(found[1]!.from < found[0]!.from).toBe(true)
   })
 
   test('nobody makes the agent job by hand', async () => {

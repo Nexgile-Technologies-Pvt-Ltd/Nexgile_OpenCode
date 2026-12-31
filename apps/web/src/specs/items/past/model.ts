@@ -22,6 +22,9 @@ export const AT_WORK_MS = 4_000
 const AT_WORK: ReadonlySet<PastWorkState> = new Set(['collecting', 'reading', 'phases'])
 export const isAtWork = (reading: Pick<Reading, 'state'> | null): boolean => reading !== null && AT_WORK.has(reading.state)
 
+/** Nothing was read yet, there is a history to read, and this person may have it read. */
+export const mayStartFirst = (past: Pick<PastWork, 'reading' | 'repositories' | 'allowed'>): boolean => past.reading === null && past.repositories.length > 0 && past.allowed.includes('start')
+
 /** Items that are not work items yet: "Take over 96 items". */
 export const toTakeOver = ({ items }: Pick<PastWork, 'items'>): number => items.all - items.takenOver
 
