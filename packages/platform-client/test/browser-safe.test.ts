@@ -1167,6 +1167,10 @@
  * 2026-12-31, 08:00: the schemas of today's tasks (the samples of rules in EAS-6, the opening of a project, the starts from
  * tickets in DOR-7, the places of threads in MCH-2) brought main to 1,920,138 and 468,694: 7,306 past the 1,868 KB that MCH-5 had set and
  * 1,750 past 456 KB. The plans #2112, #2219 and #2293 go on, so the budget is now 1,932 KB minified and 472 KB gzip.
+ *
+ * DOR-4 (2026-12-31): chat programs (fourteen routes: the programs, their channels, the people and the link of an account) add 6,102 bytes
+ * minified and 1,219 gzip to main's 1,974,764 and 482,467, which had left 3,604 and 861. The plans #2112, #2219 and #2293 go on, so the
+ * budget is now 1,980 KB minified and 484 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1182,7 +1186,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1932 * 1024, gzipBytes: 472 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1980 * 1024, gzipBytes: 484 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
