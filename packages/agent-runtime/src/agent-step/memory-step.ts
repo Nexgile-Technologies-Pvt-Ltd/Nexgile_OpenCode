@@ -24,7 +24,8 @@ export interface StepMemory {
 const MOST_WORDS = 300
 const MOST_TEXT = 2_000
 
-export const memoryTools = ({ about, what }: StepMemory): Record<'recall' | 'remember', { description: string; input: JsonObject }> => ({
+/** `kinds`: what an entry of this agent can be, in an area that sorts its entries. */
+export const memoryTools = ({ about, what }: StepMemory, kinds: readonly string[] | null = null): Record<'recall' | 'remember', { description: string; input: JsonObject }> => ({
   recall: {
     description: `Gives what you have remembered in earlier cases ${whose(about)}, each entry with its number and its day. It changes nothing.`,
     input: {
@@ -40,6 +41,7 @@ export const memoryTools = ({ about, what }: StepMemory): Record<'recall' | 'rem
       properties: {
         text: { type: 'string', minLength: 1, maxLength: MOST_TEXT, pattern: '\\S', description: 'One thing, as a sentence that is clear without this case.' },
         replaces: { type: 'string', pattern: '^[1-9][0-9]{0,8}\\.[1-9][0-9]{0,8}$', description: 'The number of the entry that is no longer right, as "recall" gave it, such as "3.1". Leave it out for something new.' },
+        ...(kinds !== null && kinds.length > 0 && { kind: { type: 'string', enum: [...kinds], description: 'What it is. Leave it out when none of them fits.' } }),
       },
       required: ['text'],
       additionalProperties: false,
@@ -104,10 +106,11 @@ export async function remember(call: MemoryCall): Promise<ToolOutcome> {
     call.key,
     async (): Promise<Json> => {
       const started = performance.now()
-      const { text, replaces } = call.input as { text: string; replaces?: string }
+      const { text, replaces, kind } = call.input as { text: string; replaces?: string; kind?: string }
       const [number, version] = replaces === undefined ? [] : replaces.split('.').map(Number)
       const done = await call.memory.remember(placeOf(call), {
         text: text.trim() === '' ? text : text.trim(),
+        kind: kind ?? null,
         replaces: replaces === undefined ? null : { number: number!, version: version! },
         keepMs: call.of.keepMs, requestKey: call.key, observationIds: call.observationIds, personalReads: call.of.personalReads,
       })

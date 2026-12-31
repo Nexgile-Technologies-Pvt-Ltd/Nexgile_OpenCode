@@ -10,7 +10,7 @@ import { addAccessKey, addTryCase, deleteOldMemory, endLegalHold, forgetCase, ge
 import { addTestRun } from '../../store/testing/index.ts'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import {
-  deleteOnward, type EntryOwner, type MemoryGrant, MemoryDesk, type MemoryPlace, type MemoryRules, MemorySearch, MOST_ENTRIES, OwnMemory, type OwnPerson, type ProgramEntry, ProgramMemories, ProposalDesk, type Sent, StoredAgentMemory, USUAL_OWNERS,
+  deleteOnward, type EntryOwner, type MemoryGrant, MemoryDesk, type MemoryPlace, type MemoryRules, MemorySearch, MOST_ENTRIES, OwnMemory, type OwnPerson, type ProgramEntry, ProgramMemories, ProposalDesk, type Sent, StoredAgentMemory, USUAL_KINDS, USUAL_OWNERS,
 } from '../index.ts'
 
 const DAY_MS = 86_400_000
@@ -19,7 +19,7 @@ const OLGA = { kind: 'person', id: 'olga' } as const
 const CRM = { kind: 'access_key', id: 'key-crm' } as const
 const ALL = { read: ['customer', 'person', 'case', 'area', 'staff', 'supplier'], write: ['customer', 'person', 'case', 'area', 'staff', 'supplier'] } satisfies MemoryGrant
 const RULES: MemoryRules = {
-  owners: { ...USUAL_OWNERS, supplier: ['supplier_id'] }, people: { employee_email: ['email'], staff: [{ group: 'staff-*' }] }, kinds: ['Wishes'], programs: { ask: false, longestMs: 365 * DAY_MS },
+  owners: { ...USUAL_OWNERS, supplier: ['supplier_id'] }, people: { employee_email: ['email'], staff: [{ group: 'staff-*' }] }, ...USUAL_KINDS, kinds: ['Wishes'], programs: { ask: false, longestMs: 365 * DAY_MS },
 }
 let w: RecordWorld
 let count = 0

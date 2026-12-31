@@ -1271,7 +1271,7 @@ class AgentStep {
     const { key: step, scope, packageName, agent } = this.request
     const use = does === 'recall' ? recall : remember
     return {
-      ref: null, name, ...memoryTools(of)[does], remembers: does,
+      ref: null, name, ...memoryTools(of, memory.kindsFor({ scope, package: packageName, agent: agent.id }))[does], remembers: does,
       call: (key, input, observationIds) => this.told(key, { kind: 'memory', id: does }, name, () => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds })),
     }
   }

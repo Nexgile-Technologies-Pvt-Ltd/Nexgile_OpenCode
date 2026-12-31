@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { aboutOf, assertHere, CHANGERS, FEATURE, FromProgram, HELD, Memory, OWN, ownPerson, READERS, zoneOf } from './memory-shared.ts'
+import { aboutOf, assertHere, CHANGERS, FEATURE, FromProgram, HELD, Memory, OWN, ownPerson, READERS, viewerOf, zoneOf } from './memory-shared.ts'
 import { namesIn, personOf } from './people.ts'
 
 const LIMIT = 50
@@ -21,6 +21,8 @@ export const Proposal = z.object({
   case: z.string().nullable(),
   /** What the package says is worth keeping. */
   kind: z.string(),
+  /** What the entry will be, one of the kinds of the area, such as preference. Null: nobody has said one. */
+  entryKind: z.string().nullable(),
   text: z.string(),
   /** The sentence of the case that says it. A value that the area hides is a sign in it. Null: a program has sent it. */
   sentence: z.string().nullable(),
@@ -37,8 +39,8 @@ export const Proposal = z.object({
   expiresAt: Time,
 })
 
-export const proposalOf = ({ id, memory, runId, caseKey, kind, text, sentence, place, program, overAt, against, at, expiresAt }: ShownProposal): z.input<typeof Proposal> => ({
-  id, memory: memory.id, package: memory.package, agent: memory.agent, about: aboutOf(memory.about), run: runId, case: caseKey, kind, text, sentence, place, program: program && { name: program.name, source: program.source, at: program.saidAt }, overAt, against: against && { number: against.number, now: against.now }, at, expiresAt,
+export const proposalOf = ({ id, memory, runId, caseKey, kind, entryKind, text, sentence, place, program, overAt, against, at, expiresAt }: ShownProposal): z.input<typeof Proposal> => ({
+  id, memory: memory.id, package: memory.package, agent: memory.agent, about: aboutOf(memory.about), run: runId, case: caseKey, kind, entryKind, text, sentence, place, program: program && { name: program.name, source: program.source, at: program.saidAt }, overAt, against: against && { number: against.number, now: against.now }, at, expiresAt,
 })
 
 const params = z.object({ area: z.string(), proposal: Id })
@@ -79,8 +81,8 @@ export const memoryProposalRoutes = [
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
-    async handle({ runtime, area, query: { package: name, agent, after } }) {
-      const { proposals, count, agents } = await runtime.memoryProposals.list(area, { package: name ?? null, agent: agent ?? null, memories: null }, { after: after ?? null, limit: LIMIT })
+    async handle({ runtime, area, caller, query: { package: name, agent, after } }) {
+      const { proposals, count, agents } = await runtime.memoryProposals.list(area, { package: name ?? null, agent: agent ?? null, memories: null }, { after: after ?? null, limit: LIMIT }, viewerOf(caller, area))
       const page = proposals.slice(0, LIMIT)
       const last = page.at(-1)
       return { proposals: page.map(proposalOf), count, next: last && proposals.length > LIMIT ? cursorOf(last.at, last.id) : null, agents, timeZone: zoneOf(runtime, area) }
@@ -103,7 +105,7 @@ export const memoryProposalRoutes = [
     answer: z.object({ /** The entry that it became. Null: it is not kept. */ entry: z.object({ memory: z.string(), number: z.number(), version: z.number() }).nullable() }),
     async handle({ runtime, area, caller, params: { proposal }, body }) {
       const actor = personOf(caller)
-      const deed = await assertAnswered(await runtime.memoryProposals.answer(area, proposal, body satisfies ProposalAnswer, actor), async (id) => (await namesIn(runtime, area, [id])).get(id) ?? null)
+      const deed = await assertAnswered(await runtime.memoryProposals.answer(area, proposal, body satisfies ProposalAnswer, actor, { viewer: viewerOf(caller, area) }), async (id) => (await namesIn(runtime, area, [id])).get(id) ?? null)
       runtime.log.info('memory_proposal_answered', { area, proposal, answer: body.does, by: actor.id })
       return { entry: deed.is === 'kept' ? { memory: deed.memory, number: deed.number, version: deed.version } : null }
     },

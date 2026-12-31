@@ -1,11 +1,12 @@
 /** What an area says about the memory of its agents (docs/agents/memory.md): which field of an input names a person who signs in here. */
+import { NO_KIND_RULE, USUAL_KINDS } from '@nexgile/agent-runtime/agent-memory'
 import { expect, test } from 'bun:test'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 const YEAR_MS = 365 * 86_400_000
 const CUSTOMER = ['customer', 'customerId', 'customer_id', 'customerNumber', 'customer_number']
-const USUAL = { people: {}, owners: { customer: CUSTOMER }, kinds: [], programs: { ask: false, longestMs: YEAR_MS }, services: null, waitSeconds: 2 }
+const USUAL = { people: {}, owners: { customer: CUSTOMER }, ...USUAL_KINDS, programs: { ask: false, longestMs: YEAR_MS }, services: null, waitSeconds: 2 }
 const read = (memory: string, features = '[memory]') => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1features: ${features}\n$1memory: ${memory}\n$1timeZone: `), { folder: '/tmp', env: ENV }).areas.map((area) => area.memory)
 function problemOf(memory: string, features?: string): string {
   try {
@@ -88,11 +89,46 @@ test('each mistake about programs is named where it stands, also that the part i
     [`{ owners: { ${Array.from({ length: 21 }, (_, at) => `kind_${at}: field`).join(', ')} } }`, 'owners names more than 20 kinds'],
     ['{ kinds: [agreement] }', 'kinds.0 is a kind that each area has already'],
     ['{ kinds: ["<b>"] }', `kinds.0 ${KIND}`],
-    [`{ kinds: [${Array.from({ length: 21 }, (_, at) => `k${at}`).join(', ')}] }`, 'kinds has more than 20 entries'],
+    [`{ kinds: [${Array.from({ length: 21 }, (_, at) => `k${at}`).join(', ')}] }`, 'kinds names more than 20 kinds of its own'],
     ['{ programs: { days: 0 } }', 'programs.days has to be 1 or more'],
     ['{ programs: { days: 3651 } }', 'programs.days has to be 3650 or less'],
   ] as const) expect([memory, problemOf(memory)]).toEqual([memory, `memory.${says}`])
   for (const [memory, name] of [['{ owners: { vendor: vendor } }', 'owners'], ['{ kinds: [risk] }', 'kinds'], ['{ programs: { ask: true } }', 'programs']] as const) {
+    expect(problemOf(memory, '[]')).toBe(`memory.${name} is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.finance" to switch it on`)
+  }
+})
+
+test('what an area says about a kind, which of the usual ones it has, and how entries fade', () => {
+  expect(read('{ kinds: { warranty: { words: [warranty, guarantee, warranty], importance: high, agents: [service, offers/writer], programs: [crm], roles: [operator] }, date: { fades: month }, risk: null, agreement: {} }, weight: { fades: year, readingKeeps: true } }')[0]).toEqual({
+    ...USUAL, kinds: ['warranty', 'risk'], weight: { importance: 'usual', fades: 'year', readingKeeps: true },
+    ofKind: { warranty: { words: ['warranty', 'guarantee'], importance: 'high', fades: null, agents: ['service', 'offers/writer'], programs: ['crm'], roles: ['operator'] }, date: { ...NO_KIND_RULE, fades: 'month' } },
+  })
+  // of the usual ones some, in the order of the page, or none beside its own ones
+  expect(read('{ usualKinds: [date, person] }')[0]).toEqual({ ...USUAL, usualKinds: ['person', 'date'] })
+  expect(read('{ usualKinds: [], kinds: [risk] }')[0]).toEqual({ ...USUAL, usualKinds: [], kinds: ['risk'] })
+  expect(read('{ kinds: {}, usualKinds: null, weight: {} }')[0]).toEqual(USUAL)
+})
+
+test('each mistake about kinds and weight is named where it stands, also that the part is off', () => {
+  const NOBODY = (what: string): string => `names nobody, so nobody would have such an entry. Leave "${what}" out when everybody may`
+  for (const [memory, says] of [
+    ['{ kinds: warranty }', 'kinds needs a list of kinds, or each kind with what holds for it'],
+    ['{ kinds: { "7up": {} } }', 'kinds.7up needs letters, numbers, spaces, "_" and "-", at most 40, and begins with a letter'],
+    ['{ kinds: { risk: { importance: huge } } }', 'kinds.risk.importance is none of low, usual, high'],
+    ['{ kinds: { risk: { fades: week } } }', 'kinds.risk.fades is none of never, year, quarter, month'],
+    ['{ kinds: { risk: { words: ["!!"] } } }', 'kinds.risk.words.0 has no letter and no number'],
+    ['{ kinds: { risk: { agents: [] } } }', `kinds.risk.agents ${NOBODY('agents')}`],
+    ['{ kinds: { risk: { agents: [Offers] } } }', 'kinds.risk.agents.0 is not a package, such as offers, or an agent of one, such as offers/writer'],
+    ['{ kinds: { risk: { programs: [] } } }', `kinds.risk.programs ${NOBODY('programs')}`],
+    ['{ kinds: { risk: { roles: [builder] } } }', 'kinds.risk.roles.0 is not one of the roles that see the memory: operator, auditor'],
+    [`{ kinds: { ${Array.from({ length: 21 }, (_, at) => `k${at}: {}`).join(', ')} } }`, 'kinds names more than 20 kinds of its own'],
+    ['{ usualKinds: [warranty] }', 'usualKinds.0 is none of the usual kinds: person, preference, decision, date, product, process, agreement, contact, problem'],
+    ['{ usualKinds: [] }', 'usualKinds leaves no kind at all. Name one, or a kind of your own under "kinds"'],
+    ['{ usualKinds: [person], kinds: { date: { fades: month } } }', 'kinds.date is not among the "usualKinds" of this area'],
+    ['{ weight: { fades: week } }', 'weight.fades is none of never, year, quarter, month'],
+  ] as const) expect([memory, problemOf(memory)]).toEqual([memory, `memory.${says}`])
+  expect(problemOf('{ kinds: { risk: { colour: red } } }')).toContain('colour')
+  for (const [memory, name] of [['{ usualKinds: [date] }', 'usualKinds'], ['{ kinds: { date: { fades: month } } }', 'kinds'], ['{ weight: { fades: year } }', 'weight']] as const) {
     expect(problemOf(memory, '[]')).toBe(`memory.${name} is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.finance" to switch it on`)
   }
 })

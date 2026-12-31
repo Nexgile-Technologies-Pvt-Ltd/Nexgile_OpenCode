@@ -126305,6 +126305,129 @@
                               "null"
                             ]
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "program": {
                             "anyOf": [
                               {
@@ -126355,6 +126478,8 @@
                           "case",
                           "by",
                           "kind",
+                          "kindBy",
+                          "weight",
                           "program",
                           "isHeld"
                         ],
@@ -126409,6 +126534,203 @@
                     "kinds",
                     "agents",
                     "timeZone"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "memory"
+      }
+    },
+    "/api/v1/areas/{area}/memory-kinds": {
+      "get": {
+        "operationId": "memory.kinds",
+        "summary": "How many entries of each kind there are, of all agents and programs, or of those that are asked for. Without the kinds that the roles of whoever asks do not see.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "programs",
+                "agents"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "package",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "all": {
+                      "type": "number"
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "entries": {
+                            "type": "number"
+                          },
+                          "isOwn": {
+                            "type": "boolean"
+                          },
+                          "isGone": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "entries",
+                          "isOwn",
+                          "isGone"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "none": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "all",
+                    "kinds",
+                    "none"
                   ],
                   "additionalProperties": false
                 }
@@ -126701,6 +127023,129 @@
                               "null"
                             ]
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "program": {
                             "anyOf": [
                               {
@@ -126765,6 +127210,8 @@
                           "case",
                           "by",
                           "kind",
+                          "kindBy",
+                          "weight",
                           "program",
                           "isHeld",
                           "found",
@@ -127224,6 +127671,129 @@
                               "additionalProperties": false
                             }
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "isHeld": {
                             "type": "boolean"
                           }
@@ -127231,9 +127801,20 @@
                         "required": [
                           "number",
                           "versions",
+                          "kindBy",
+                          "weight",
                           "isHeld"
                         ],
                         "additionalProperties": false
+                      }
+                    },
+                    "without": {
+                      "type": "number"
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
                       }
                     },
                     "hold": {
@@ -127318,6 +127899,8 @@
                     "agent",
                     "about",
                     "entries",
+                    "without",
+                    "kinds",
                     "hold",
                     "others",
                     "timeZone"
@@ -127584,6 +128167,266 @@
         "x-roles": [
           "operator"
         ]
+      }
+    },
+    "/api/v1/areas/{area}/memory/{memory}/entries/{number}/kind": {
+      "put": {
+        "operationId": "memory.set_entry",
+        "summary": "Says what an entry is, how important it is, and how fast it fades. What is left out stays, and null means: as the settings of the area say. Its text stays as it is. Refused (`conflict`): `changed`, when the entry is another one by now, or somebody has said something else than what stands in `seen`.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memory",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9]\\d{0,8}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000
+                  },
+                  "seen": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "importance": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "low",
+                              "usual",
+                              "high"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fades": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "never",
+                              "year",
+                              "quarter",
+                              "month"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "importance",
+                      "fades"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "importance": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "low",
+                          "usual",
+                          "high"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fades": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "never",
+                          "year",
+                          "quarter",
+                          "month"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "seen"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "memory"
       }
     },
     "/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete": {
@@ -128726,6 +129569,129 @@
                               "null"
                             ]
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "program": {
                             "anyOf": [
                               {
@@ -128793,6 +129759,8 @@
                           "case",
                           "by",
                           "kind",
+                          "kindBy",
+                          "weight",
                           "program",
                           "isHeld",
                           "usedAt",
@@ -129377,6 +130345,129 @@
                               "null"
                             ]
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "program": {
                             "anyOf": [
                               {
@@ -129519,6 +130610,8 @@
                           "case",
                           "by",
                           "kind",
+                          "kindBy",
+                          "weight",
                           "program",
                           "isHeld",
                           "older"
@@ -129592,6 +130685,12 @@
                           },
                           "kind": {
                             "type": "string"
+                          },
+                          "entryKind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "text": {
                             "type": "string"
@@ -129712,6 +130811,7 @@
                           "run",
                           "case",
                           "kind",
+                          "entryKind",
                           "text",
                           "sentence",
                           "place",
@@ -130018,6 +131118,129 @@
                               "null"
                             ]
                           },
+                          "kindBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "writer",
+                                  "rule",
+                                  "model",
+                                  "person"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "weight": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "today": {
+                                    "type": "number"
+                                  },
+                                  "worth": {
+                                    "type": "number"
+                                  },
+                                  "age": {
+                                    "type": "number"
+                                  },
+                                  "importance": {
+                                    "type": "string",
+                                    "enum": [
+                                      "low",
+                                      "usual",
+                                      "high"
+                                    ]
+                                  },
+                                  "fades": {
+                                    "type": "string",
+                                    "enum": [
+                                      "never",
+                                      "year",
+                                      "quarter",
+                                      "month"
+                                    ]
+                                  },
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "kind",
+                                      "area"
+                                    ]
+                                  },
+                                  "since": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "isRead": {
+                                    "type": "boolean"
+                                  },
+                                  "set": {
+                                    "type": "object",
+                                    "properties": {
+                                      "importance": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "low",
+                                              "usual",
+                                              "high"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fades": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "never",
+                                              "year",
+                                              "quarter",
+                                              "month"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "importance",
+                                      "fades"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "today",
+                                  "worth",
+                                  "age",
+                                  "importance",
+                                  "fades",
+                                  "by",
+                                  "since",
+                                  "isRead",
+                                  "set"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "program": {
                             "anyOf": [
                               {
@@ -130160,6 +131383,8 @@
                           "case",
                           "by",
                           "kind",
+                          "kindBy",
+                          "weight",
                           "program",
                           "isHeld",
                           "older"
@@ -130233,6 +131458,12 @@
                           },
                           "kind": {
                             "type": "string"
+                          },
+                          "entryKind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "text": {
                             "type": "string"
@@ -130353,6 +131584,7 @@
                           "run",
                           "case",
                           "kind",
+                          "entryKind",
                           "text",
                           "sentence",
                           "place",
@@ -132853,6 +134085,12 @@
                           "kind": {
                             "type": "string"
                           },
+                          "entryKind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "text": {
                             "type": "string"
                           },
@@ -132972,6 +134210,7 @@
                           "run",
                           "case",
                           "kind",
+                          "entryKind",
                           "text",
                           "sentence",
                           "place",
