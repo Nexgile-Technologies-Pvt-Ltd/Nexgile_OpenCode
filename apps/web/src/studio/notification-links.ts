@@ -1,5 +1,5 @@
 /**
- * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
+ * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the branch that somebody brings into another one (BLD-9); the agents for which nobody
  * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
  * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the new parts of the organisation (RDY-1); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the mistake that an agent makes again and again, or the list of all of them (EVA-8); the entry of the business map whose answer was not right (DAT-6); and what the
  * organisation gives to others (LIB-4). Imported by
@@ -8,7 +8,8 @@
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { settingsPath } from '../settings/registry'
-import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { isId, matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingPath, studioFindingsPath, studioGivingPath, studioHostedMovePath, studioHostedPath, studioHostedStatePath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { bringPath } from './promotions/words'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -16,6 +17,14 @@ export function studioReleaseLink(item: Pick<InboxItem, 'payload'>, org: { slug:
   const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/releases`)
   if (route.page !== 'project') return studioPath(org.slug)
   return studioProjectPath(org.slug, route.projectId, route.view, queryOf(placeOf(new URLSearchParams({ release: payloadString(item, 'releaseId') ?? '' }).toString())))
+}
+
+/** One that is brought from a branch into another one, on the page of the project's branches. An id that is none leads to that page alone. */
+export function studioPromotionLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/git`)
+  if (route.page !== 'project') return studioPath(org.slug)
+  const id = payloadString(item, 'promotionId') ?? ''
+  return bringPath(org.slug, route.projectId, isId(id) ? { bring: id } : {})
 }
 
 /** The people of a project, and what is locked in it. */
@@ -63,6 +72,7 @@ export function studioProjectLink(item: Pick<InboxItem, 'payload'>, org: { slug:
 }
 
 registerNotificationLink('studio.release.', studioReleaseLink)
+registerNotificationLink('studio.promotion.', studioPromotionLink)
 registerNotificationLink('studio.agents.nobody', (_, org) => studioAgentsPath(org.slug, { owner: 'nobody' }))
 registerNotificationLink('studio.rules.', (_, org) => studioContentRulesPath(org.slug))
 registerNotificationLink('studio.access.', studioAccessLink)

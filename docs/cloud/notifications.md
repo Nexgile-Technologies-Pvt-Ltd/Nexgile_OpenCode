@@ -301,7 +301,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
-`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.promotion.decided`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, each with its link, then "and N more", and a link

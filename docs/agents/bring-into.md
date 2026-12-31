@@ -5,7 +5,20 @@ files, what the tests of it said, and who has to say yes. A place that both bran
 
 Switch: `studio.gaps.lib` ([kill switches](../runbooks/kill-switches.md)), as for the branches. While it is off, nobody brings a branch into another one, and what waits stays as it is.
 
-The code is in `apps/platform-api/src/studio/promotions`, the schemas are in `packages/platform-client/src/schemas/studio-promotions.ts`.
+The code is in `apps/platform-api/src/studio/promotions`, the schemas are in `packages/platform-client/src/schemas/studio-promotions.ts`, the page in `apps/web/src/studio/promotions`.
+
+## The page
+
+**Project → Git** has it beside the list of branches. *Bring into…* at a branch, or in the head of the page, begins it with this branch.
+
+1. **Choose the other branch.** Studio proposes the main one, or the branch that is next in the [way of the organisation](ways.md).
+2. **See what comes.** How many versions and files, the first changes in words, what the other branch has more, the tests of this version, and what is still missing before it can come in. *Look at it in words*, *Look at the picture* and *Look at the files* show the
+   rest, as between two versions.
+3. **Go through what both changed.** One place after the other, each with what stood there before and what each branch says now: a row of a table as this row with its columns, a step as this step on the picture, a text as its sentences. The person takes
+   the one or the other. A decision can be changed until it is brought in, and nothing is chosen beforehand.
+4. **Bring it**, directly or as a pull request, with a few words about it.
+
+What waits has a page of its own: who can say yes, what was decided and by whom, the pull request with its checks, reviewers and conversations, and what changed since. Below stands the history. The address holds which one is open, so it can be sent to somebody.
 
 ## What comes over
 
@@ -35,6 +48,16 @@ the people who can say yes. They say yes or no with a few words, and see the sam
 
 Between the same two branches one thing waits at a time. Whoever may change the project takes it back, or renews it with the newest version of the branch.
 
+## The way of the organisation
+
+When an organisation has said [which steps its work goes through](ways.md), bringing a branch keeps to it. The page shows the two steps, and beside each condition whether it holds.
+
+- From an earlier step to a later one nothing is left out: `skips_step` names the step that lies between.
+- Tests or judges that a step asks for have to be there before anybody asks or says yes. Until then the answer is `step_not_ready`, and no yes helps.
+- A second person or a named one is a yes that somebody has to give. The page names those who can.
+- A [value of the step](ways.md#values-of-a-step) stays as it is in the branch into which something goes. The look lists such values as kept, not as changes or questions.
+- The branch of a later step is protected, whatever its own rules say.
+
 ## As a pull request
 
 Studio puts what the other branch would be into a branch of its own in the repository, `nexgile/studio/<branch>-into-<other branch>-…`, and opens a pull request from there. Its text says which version of which project it is,
@@ -53,6 +76,18 @@ When something keeps it from going on, the pull request says what: the other bra
 words. What passes by itself is tried again.
 
 It works with GitHub, GitLab, Azure DevOps, Bitbucket Cloud and Bitbucket Data Center. A plain Git server has no pull requests.
+
+## Who is told
+
+| What happens | Who hears of it | Notice |
+| --- | --- | --- |
+| Something waits for a yes | everybody whose yes it needs: the same people whom the page names, and never whoever asked. The email goes out at once | `studio.promotion.waits` |
+| Somebody renews it | the same people once more, because what they said before does not hold any more. The unread notice from before is archived | `studio.promotion.waits` |
+| A yes is not all that it needs | those who can say the rest, and have not been told | `studio.promotion.waits` |
+| A yes or a no | whoever asked. When the yes brings it in at once, that is one notice | `studio.promotion.decided` |
+| It came in, ended without that, was withdrawn, or was brought back | whoever asked, and whoever had said yes | `studio.promotion.decided`. The email waits ten minutes, so that a yes and the merge are often one |
+
+Nobody hears of what they did themselves, or of a project that is shut to them. A notice has the project, the two branches and who did it. What people wrote and what changes is on the page only ([notifications](../cloud/notifications.md)).
 
 ## Bring it back
 
@@ -89,8 +124,11 @@ All routes are below `…/studio/projects/:projectId/promotions`. `:projectId` i
 
 A decision names a place by `file`, `path`, `what` and `nth`, and has `seen`, which the look gives: it changes with the words. `take` is `theirs` for the branch into which it goes, and `mine` for the one that comes.
 
+The look takes `waiting`, the id of one that waits between the two: what was decided for it counts too, and `chosen` has the first 20 decided places with both sides, so that whoever has to say yes sees them. `needs.step` has the step of the way with each condition, and `kept`
+the values that stay.
+
 What is refused has a `details.reason` of `STUDIO_PROMOTION_CONFLICTS`: `both_changed` with the places, `newer_version` with the branch that has one, `nothing_new`, `waits_already`, `ended`, `is_undone`, `later_first` with those that go
-first, `not_yours`, `no_repository`, `changed_there`, `needs_yes`, `head_moved`, `not_open`, `account` with the account that is missing, and `host` with the words of the Git server.
+first, `skips_step` with the step that lies between, `step_not_ready` with what is `missing`, `not_yours`, `no_repository`, `changed_there`, `needs_yes`, `head_moved`, `not_open`, `account` with the account that is missing, and `host` with the words of the Git server.
 
 [Limits](../cloud/limits.md): the message and a note have 500 characters each, and one thing that is brought can hold 5,000 decisions.
 

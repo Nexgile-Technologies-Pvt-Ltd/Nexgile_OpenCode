@@ -246,6 +246,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'skills.version.waits': { skillId: '0195d8a4-6c1e-7a00-8000-0000000000f9', name: 'release-notes', version: 3, actorName: 'Eddie Editor' },
   'skills.version.decided': { skillId: '0195d8a4-6c1e-7a00-8000-0000000000f9', name: 'release-notes', version: 3, actorName: 'Ada Admin', decision: 'approved' },
   'studio.release.waits': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Eddie Editor' },
+  'studio.promotion.waits': { projectId: TEST_CASE.projectId, promotionId: '0195d8a4-6c1e-7a00-8000-0000000000f7', name: 'Refunds', from: 'new-form', into: 'main', actorName: 'Eddie Editor' },
+  'studio.promotion.decided': { projectId: TEST_CASE.projectId, promotionId: '0195d8a4-6c1e-7a00-8000-0000000000f7', name: 'Refunds', from: 'new-form', into: 'main', actorName: 'Ada Admin', what: 'came_in' },
   'studio.release.decided': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Ada Admin', what: 'approved' },
   'studio.rules.waits': { number: 9, actorName: 'Ada Admin' },
   'studio.rules.decided': { number: 9, actorName: 'Olivia Owner', what: 'signed' },

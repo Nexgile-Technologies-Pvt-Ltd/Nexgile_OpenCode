@@ -218,6 +218,7 @@ describe('what a step asks for', () => {
     const { main, test } = await s.project(three({}, { people: [ada.userId], title: 'Head of finance' }))
     await s.p.save(test, [doc('one')], adam)
     const promotion = await s.p.bring(test, main, adam)
+    expect(await told(promotion.id)).toEqual([ada.userId])
     const { needs } = await s.p.get(test, promotion.id, olivia)
     expect(needs).toEqual({ yes: { because: ['people'], title: 'Head of finance', who: [expect.objectContaining({ id: ada.userId })], more: 0 }, step: expect.objectContaining({ people: { ok: false, title: 'Head of finance' } }) })
     expect(refused(await s.p.step(test, promotion.id, 'answer', olivia, { said: 'yes', note: '', target: 1 }), 409, 'conflict')).toMatchObject({ reason: 'not_yours' })
@@ -227,6 +228,25 @@ describe('what a step asks for', () => {
     await s.p.save(test, [doc('two')], ada)
     // without a second person, one of them brings it alone
     expect((await s.p.bring(test, main, ada)).state).toBe('done')
+  })
+
+  /** Who hears that it waits for them, since the last look (BLD-9). */
+  const told = async (promotionId: string): Promise<string[]> => {
+    const rows = (await s.r.m.w.t.admin`delete from notifications where type = 'studio.promotion.waits' and payload->>'promotionId' = ${promotionId} returning user_id as id`) as Array<{ id: string }>
+    return rows.map(({ id }) => id).sort()
+  }
+  test('a yes that is not all: whoever can say the rest hears of it then', async () => {
+    const { main, test } = await s.project(three({}, { second: true, people: [adam.userId], title: null }))
+    await s.p.save(test, [doc('one')], adam)
+    await s.p.save(test, [doc('two')], olivia)
+    // the named one wrote a part of it, so their yes is not the one of a second person
+    const promotion = await s.p.bring(test, main, olivia)
+    expect(await s.p.get(test, promotion.id, ada)).toMatchObject({ needs: { yes: { because: ['second', 'people'] } } })
+    expect(await told(promotion.id)).toEqual([adam.userId])
+    expect(await s.good(s.p.step(test, promotion.id, 'answer', adam, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'asked' })
+    expect(await told(promotion.id)).toEqual([ada.userId])
+    expect(await s.good(s.p.step(test, promotion.id, 'answer', ada, { said: 'yes', note: '', target: 1 }))).toMatchObject({ state: 'done' })
+    expect(await told(promotion.id)).toEqual([])
   })
 
   test('a second person and a named one: each yes counts for what it can', async () => {

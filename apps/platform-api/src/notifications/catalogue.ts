@@ -262,6 +262,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** BLD-9 (#2208): a branch that somebody brings into another one, by the project's title and the names of both. Never what changes, or what somebody wrote. */
+const StudioPromotionPayload = z.strictObject({ projectId: Id, promotionId: Id, name: Display, from: Display, into: Display, actorName: Display.nullable() })
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
@@ -1985,6 +1987,25 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'STU-8',
     payload: StudioReleasePayload.extend({ what: z.enum(['approved', 'refused', 'signed', 'taken_back']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): somebody brings a branch of a project into another one, and it waits for a yes: to everybody whose yes it needs.
+  'studio.promotion.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload,
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): what became of it: to whoever asked for it, and to whoever said yes when it ended or somebody brought it back. No name: it happened
+  // at the host. Batched: the yes and the merge often come within a minute.
+  'studio.promotion.decided': {
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload.extend({ what: z.enum(['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone']) }),
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,

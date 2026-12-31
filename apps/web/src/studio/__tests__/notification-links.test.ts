@@ -58,6 +58,15 @@ test('projects for other organisations (LIB-4): what the own one gives, what the
   for (const none of ['../../settings', '', 5, null]) expect(to('studio.given.ended', { projectId: none })).toBe('/o/acme-dev/studio')
 })
 
+test('a branch that somebody brings into another one (BLD-9): that one, on the page of the branches', () => {
+  const to = (payload: unknown) => ['studio.promotion.waits', 'studio.promotion.decided'].map((type) => linkFor({ type, payload } as unknown as InboxItem, ORG))
+  expect(to({ projectId: PROJECT, promotionId: RELEASE })).toEqual(Array(2).fill(`/o/acme-dev/studio/projects/${PROJECT}/git?bring=${RELEASE}`))
+  for (const none of ['../../settings', '', 5, null]) {
+    expect(to({ projectId: PROJECT, promotionId: none })).toEqual(Array(2).fill(`/o/acme-dev/studio/projects/${PROJECT}/git`))
+    expect(to({ projectId: none, promotionId: RELEASE })).toEqual(Array(2).fill('/o/acme-dev/studio'))
+  }
+})
+
 describe('a release', () => {
   test('its own page, for both kinds of notices', () => {
     for (const type of ['studio.release.waits', 'studio.release.decided']) {

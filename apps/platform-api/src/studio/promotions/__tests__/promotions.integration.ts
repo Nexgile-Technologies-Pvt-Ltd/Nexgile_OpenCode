@@ -367,6 +367,42 @@ describe('what went where', () => {
     expect([(await p.list(main, '?state=undone')).total, (await p.list(main, '?state=done')).total, (await p.list(main, '?state=waits')).total]).toEqual([1, 4, 0])
   })
 
+  test('1,000 of them: a page, the last page and a search in less than a second, and what changes for 200 files in less than two', async () => {
+    const letters = (words: string) => Array.from({ length: 200 }, (_, at) => doc(`letter-${at}`, `${words} ${at}. `.repeat(40)))
+    const { main, form } = await start('Years', [FILE, ...letters('Before')])
+    for (let n = 1; n <= 4; n++) {
+      await p.save(form, [doc(`note-${n}`, `Note ${n}`)])
+      await p.bring(form, main, eddie, { message: `Number ${n}` })
+      s.w.clock.now += 1_000
+    }
+    // each of the four once more for every month and day of years
+    await s.w.t.admin`
+      insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, changed_count, asked_by, asked_at, ended_by, ended_at)
+      select r.org_id, gen_random_uuid(), r.project_id, r.source_id, r.source_name, r.source_version, r.target_id, r.target_name, r.target_before, r.target_version, r.way, r.state, r.message || ' of ' || n, r.changed_count,
+        r.asked_by, r.asked_at + n * interval '1 millisecond', r.ended_by, r.ended_at + n * interval '1 millisecond'
+      from studio_promotions r cross join generate_series(1, 249) n where r.project_id = ${main}`
+    await p.save(form, letters('After'))
+    const [pages, looks]: [number[], number[]] = [[], []]
+    const timed = async <T>(into: number[], work: () => Promise<T>): Promise<T> => {
+      const from = performance.now()
+      const value = await work()
+      into.push(performance.now() - from)
+      return value
+    }
+    let before = ''
+    for (let nr = 0; nr < 20; nr++) {
+      const page = await timed(pages, () => p.list(main, `?limit=50${before}`, victor))
+      expect([page.total, page.promotions.length]).toEqual([1_000, 50])
+      before = `&before=${encodeURIComponent(page.next ?? '')}`
+    }
+    for (const search of ['of 249', 'Number 3', 'nobody wrote this']) await timed(pages, () => p.list(main, `?search=${encodeURIComponent(search)}`, victor))
+    for (let nr = 0; nr < 5; nr++) expect((await timed(looks, () => p.look(form, main))).files.total).toBe(200)
+    const [p95, look] = [pages.toSorted((a, b) => a - b)[Math.ceil(pages.length * 0.95) - 1]!, Math.max(...looks)]
+    console.log(`1,000 entries: p95 of a page ${Math.round(p95)} ms. 200 files: ${looks.map(Math.round).join(', ')} ms`)
+    expect(p95).toBeLessThan(1_000)
+    expect(look).toBeLessThan(2_000)
+  })
+
   test('the branch that came is deleted: the list still names it, and what it brought is there', async () => {
     const { main, form } = await start('Gone')
     await p.save(form, [AGENT({ title: 'X', model: 'main' })])

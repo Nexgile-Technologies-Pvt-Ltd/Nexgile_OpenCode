@@ -15,6 +15,9 @@ head of the project a button says on which branch you are, and changes to anothe
 
 A project with one branch looks as it always did. Its only branch is called `main`, or as its branch in Git.
 
+*Bring into…* at a branch brings what it has [into another one](bring-into.md), directly or as a pull request. When the organisation has said through which steps its work goes, the list says which step each branch is, and above it stands how far the work is on
+[its way from development to live](ways.md).
+
 ## Make a branch
 
 **+ Branch** asks for a name and for the branch it begins from. It begins with the files of the newest version of that one, or of an older version that you choose.
@@ -75,12 +78,14 @@ GitHub tells of each push. For the other servers, and once a day for GitHub too,
 
 Whoever [manages the project](project-members.md#the-four-rights) says for each branch:
 
-- **Protected.** Only those who may release the project change this branch. That holds for the canvas, the code view, the API, the assistant, tests, the map, another name and deleting it. Everybody else reads it, tries it and
+- **Protected.** Only those who may release the project change this branch. That holds for the canvas, the code view, the API, the assistant, tests, the map, another name, deleting it and [what is brought into it](bring-into.md). Everybody else reads it, tries it and
   makes a branch from it. A [note](notes.md) on the picture can still be written, because it is in no release. A commit from [Git](git.md#when-both-changed) waits until somebody who may release the project decides about it.
 - **May be released.** Only from such a branch does a release for the real work come. At first that is the main one alone. A release [for tests](studio-releases.md) can be made from every branch.
 
 A [release](studio-releases.md) says from which branch it comes, and the list of releases shows those of all branches, because they share their numbers. A branch is no way around the second person: whoever wrote something
 that nobody else has released yet does not approve it on another branch either.
+
+From the second branch of a project on, the branches of the later steps of its [way](ways.md) are protected too, whatever is said here.
 
 ## Compare
 
@@ -107,9 +112,9 @@ the project is deleted, all of its branches go with it, and they come back with 
 | `POST …/git/repository` | the same | makes a repository and connects the project: `connectionId`, `owner`, `name`, `private`, `folder`, and if wanted `mode` and `history` |
 
 A branch has a number of its own, and every other route of a project takes it as `:projectId`. `GET …/projects/:projectId` says as `branch` which one it is, and lists of projects show only main ones. `GET …/projects/:projectId/compare?of=<branch>&from=3&to=5`
-compares version 3 of that branch with version 5 of this one.
+compares version 3 of that branch with version 5 of this one. The list says as `next` into which branch the one of the address goes next, and at each branch its `step`.
 
-What is refused has a `details.reason`: `name_taken` and `name_meets` with the other branch, `changed_meanwhile`, `is_main`, `newer_version`, `is_there` with the branch that it is here, and `protected` with the name of the branch. When no
+What is refused has a `details.reason`: `name_taken` and `name_meets` with the other branch, `changed_meanwhile`, `is_main`, `newer_version`, `is_there` with the branch that it is here, and `protected` with the name of the branch, `step_name` when a branch would get the name of a later [step](ways.md) from somebody who may not release the project, and `step` when a rule is changed that the way of the organisation sets. When no
 repository was made, the reason is one of `STUDIO_GIT_NOT_MADE`, with the `right` that it needs and, as `said`, what the Git server wrote.
 
 Limits: 200 branches in a project, 200 letters and 244 bytes for a name ([limits](../cloud/limits.md)). A branch does not count as a project.
