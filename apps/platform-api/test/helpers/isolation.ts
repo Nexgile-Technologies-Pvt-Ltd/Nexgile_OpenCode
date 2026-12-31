@@ -515,6 +515,8 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
+    // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
+    await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {
