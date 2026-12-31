@@ -63,6 +63,10 @@ export interface SessionRuntimeHooks {
   taskRunChanged?: (change: import('../../threads/task-run-events').TaskRunChanged) => void
   /** AUT-1: tells `taskRunChanged` how a thread's run stands, also when nothing changed since it was told last */
   tellThreadRun?: (input: { workspaceId: string; projectId: string; threadId: string; taskId: string; startId: string }) => void
+  /** DOR-1: a thread that somebody started from outside the app changed (`threads/outside-events.ts`). Only the cloud runner sets it. */
+  outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
+  /** DOR-1: whether the platform switched work from outside the app off. */
+  outsideThreadsOff?: () => boolean
   /**
    * Spec task runs (the Specs panel's Run all Tasks), for `spec_checkpoint`: whether a spec's tasks
    * are running, and starting a run (resolves with what started, throws why it did not).

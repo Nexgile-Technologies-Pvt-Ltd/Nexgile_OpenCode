@@ -30,7 +30,7 @@ import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
 import { noteSteerAuthor } from './turn-authors'
-import { isInQueuedContinuation, canSteerTextPayload } from './turn-helpers'
+import { isInQueuedContinuation, canSteerTextPayload, outsideNoteOf, steerMetadata } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -185,6 +185,8 @@ export async function markQueuedContinuation(this: SessionManager, managed: Mana
     const previous = index > 0 ? managed.messageQueue[index - 1] : undefined
     if (!previous || !canSteerTextPayload(previous.attachments, previous.storedAttachments, previous.options)) return
     if (!canSteerTextPayload(payload.attachments, payload.storedAttachments, payload.options)) return
+    // DOR-1: a turn is told once where its words came from, so words from outside go only with others from the same place
+    if (outsideNoteOf(previous.options) !== outsideNoteOf(payload.options)) return
     const same = await isContinuation(previous.message, payload.message, { sessionId: managed.id, log: (line) => sessionLog.info(line) })
     // Both must still be waiting, in the same order, when the answer arrives.
     const now = managed.messageQueue.indexOf(payload)
@@ -229,7 +231,7 @@ export async function steerQueuedIfDecided(
     if (index === -1 || this.sessions.get(managed.id) !== managed || !managed.isProcessing
       || managed.processingGeneration !== generation || !agent?.canSteerNow?.()) return
     managed.messageQueue.splice(index, 1)
-    if (!agent.redirect(payload.message, { messageId: payload.messageId, ...(payload.options?.sender ? { sender: payload.options.sender } : {}) })) {
+    if (!agent.redirect(payload.message, steerMetadata(payload.messageId, payload.options))) {
       managed.messageQueue.splice(index, 0, payload)  // canSteerNow promised otherwise; keep it queued
       return
     }

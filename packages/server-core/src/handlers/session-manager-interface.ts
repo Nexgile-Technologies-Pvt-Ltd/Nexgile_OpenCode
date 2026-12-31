@@ -169,7 +169,7 @@ export interface ISessionManager {
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean; worksFor?: string },
+    internal?: { emitCreatedEvent?: boolean; worksFor?: string; permissionModeAtMost?: PermissionMode },
   ): Promise<Session>
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */

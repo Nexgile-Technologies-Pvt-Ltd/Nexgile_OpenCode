@@ -255,6 +255,11 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get taskRunChanged() {
       return sessionRuntimeHooks.taskRunChanged
     },
+    // DOR-1: the changes of a thread from outside the app, for the platform, and whether such work is switched off there
+    get outsideChanged() {
+      return sessionRuntimeHooks.outsideThreadChanged
+    },
+    outsideOff: () => sessionRuntimeHooks.outsideThreadsOff?.() ?? false,
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.

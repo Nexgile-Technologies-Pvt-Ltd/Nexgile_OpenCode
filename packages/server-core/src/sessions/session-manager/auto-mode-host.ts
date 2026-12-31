@@ -4,7 +4,7 @@
  * `core/guarded-mode.ts` with `core/auto-mode-review.ts`.
  *
  * - The reviewer is shown the person's own words (a message the app or another agent wrote on their
- *   behalf is marked as such), the names and inputs of the newest earlier tool calls, the call
+ *   behalf, or that came from outside the app, is marked as such: it says what to do and allows nothing), the names and inputs of the newest earlier tool calls, the call
  *   itself, and facts the person controls (OS and shell, the repository's git remotes when the chat's
  *   first review ran, the trusted-infrastructure notes). Never a tool's result, the agent's own text,
  *   AGENTS.md or memory: that is where an injection arrives.
@@ -62,7 +62,7 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
   }
 }
 
-type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'toolName' | 'toolInput' | 'toolStatus'>
+type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'outside' | 'toolName' | 'toolInput' | 'toolStatus'>
 
 /**
  * The chat as the reviewer is shown it. A thread's brief is sent hidden, so a thread's request
@@ -74,7 +74,7 @@ type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden'
 export function autoModeHistory(messages: readonly HistoryMessage[], thread: ThreadReviewRequest | undefined): ReturnType<AutoModeHost['history']> {
   const visible = messages
     .filter(m => m.role === 'user' && !m.hidden && typeof m.content === 'string' && m.content.trim())
-    .map(m => ({ text: m.content, from: m.sender ? 'agent_instruction' as const : 'user' as const }))
+    .map(m => ({ text: m.content, from: m.sender || m.outside ? 'agent_instruction' as const : 'user' as const }))
   const shown = new Set(visible.filter(t => t.from === 'user').map(t => t.text.trim()))
   const userTurns = thread
     ? [

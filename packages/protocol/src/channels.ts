@@ -1425,6 +1425,9 @@ export const RPC_CHANNELS = {
     /** EVR-1: what a thread waits for now, and one of the answers it suggests (from a message on a phone, by platform-api's push service). */
     GET_WAIT: 'threads:getWait',
     ANSWER_WAIT: 'threads:answerWait',
+    /** DOR-1: a thread that somebody starts from outside the app, and a later message for it (platform-api's cowork-doors service). */
+    START_OUTSIDE_THREAD: 'threads:startOutsideThread',
+    SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
   },
   pages: {
     GET: 'pages:get',

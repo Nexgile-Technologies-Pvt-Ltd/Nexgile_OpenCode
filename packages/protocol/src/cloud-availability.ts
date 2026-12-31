@@ -1167,6 +1167,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:startWorkItemThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'HND-02: a work item\'s thread (Run in cloud), from platform-api\'s handoff service acting for the person who asked. Its folder only inside the checkouts folder (runner override).' },
   'threads:getWait': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'EVR-1: what a thread waits for (the question and the answers it suggests), for the message on a person\'s phone; the platform keeps none of it.' },
   'threads:answerWait': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'EVR-1: one of the answers that the question suggests, which a person pressed in the message on their phone; nothing when the thread waits for something else by then.' },
+  'threads:startOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a thread that a person starts from outside the app (API, chat program, comment, terminal), from platform-api\'s cowork-doors service acting for them. Its folder only inside the checkouts folder (runner override).' },
+  'threads:sendToOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a later message from outside the app for such a thread, from the same service.' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

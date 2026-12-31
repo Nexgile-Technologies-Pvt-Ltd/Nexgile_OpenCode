@@ -141,6 +141,9 @@ import { modelsHere, parseRunModels, type RunModels } from '@nexgile/shared/thre
 import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
+import { OutsideThreads, type StartRefusal } from './outside'
+import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
+import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
 import type { Message, MessageAuthor } from '@nexgile/core'
 import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
@@ -253,6 +256,10 @@ export interface ThreadsServiceHost {
   workItemStepsChanged?: (steps: WorkItemThreadStepsChanged) => void
   /** CWK-4: how a cloud run's change was tried out in the running application, once for each time: `work_item_thread.tried`. */
   workItemTried?: (tried: WorkItemThreadTried) => void
+  /** DOR-1: a thread that somebody started from outside the app changed. The cloud runner sends it as `outside_thread.changed`. */
+  outsideChanged?: (changed: OutsideThreadChanged) => void
+  /** DOR-1: work from outside the app is switched off here (absent: it is not). */
+  outsideOff?: () => boolean
   /** HND-02: the 2 s spacing's clock and timers (tests). */
   workItemEventTimers?: WorkItemEventTimers
   log?: { info(message: string): void; warn(message: string): void }
@@ -333,6 +340,8 @@ export class ThreadsService {
   private statusBoardInstance: StatusBoardKeeper | null = null
   private workItemEventsInstance: WorkItemThreadEvents | null = null
   private taskRunEventsInstance: TaskRunEvents | null = null
+  private outsideInstance: OutsideThreads | null = null
+  private outsideEventsInstance: OutsideThreadEvents | null = null
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
   private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
@@ -1746,14 +1755,6 @@ export class ThreadsService {
     if (request.change) return refuse('thread_gone', 'The thread of this run is no longer in the workspace.')
 
     // The project: by id, else the one whose folder is the checkout, else a new one for it
-    const realFolder = (raw: string): string => {
-      const abs = resolvePath(expandPath(raw))
-      try {
-        return realpathSync(abs)
-      } catch {
-        return abs
-      }
-    }
     let project: LoadedProject | undefined
     if (request.projectId) {
       project = loadProjectById(root, request.projectId) ?? loadProject(root, request.projectId) ?? undefined
@@ -1761,32 +1762,13 @@ export class ThreadsService {
     } else {
       const folder = text(request.folder)
       if (!folder) return refuse('invalid_input', 'A work item thread needs the project or the checkout\'s folder.')
-      if (!existsSync(expandPath(folder))) return refuse('folder_missing', `The folder ${folder} does not exist.`)
-      const wanted = realFolder(folder)
-      project = loadWorkspaceProjects(root).find(p => !p.config.archivedAt && p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
-        ?? loadWorkspaceProjects(root).find(p => p.config.workingDirectory?.trim() && realFolder(p.config.workingDirectory) === wanted)
-      if (!project) {
-        if (!isFolderTrusted(wanted)) return refuse('folder_not_trusted', `The folder ${folder} is not trusted.`)
-        const config = createProjectWithContext(root, {
-          name: repositoryName.slice(0, 100),
-          workingDirectory: wanted,
-          threadsOpenPullRequests: request.openPullRequest ?? true,
-        })
-        this.host.log?.info(`[threads] made the project ${config.slug} for the work item threads of ${wanted}`)
-        this.host.onProjectChanged?.(workspaceId)
-        project = this.project(workspaceId, config.id)
-      }
+      const found = this.projectOfCheckout(workspaceId, root, folder, repositoryName, request.openPullRequest ?? true)
+      if ('code' in found) return refuse(found.code, found.message)
+      project = found
     }
     const { config } = project
-    const folder = config.workingDirectory?.trim()
-    if (!folder || !existsSync(expandPath(folder))) return refuse('folder_missing', `The project "${config.name}" has no folder on this computer.`)
-    if (!isFolderTrusted(expandPath(folder))) return refuse('folder_not_trusted', `The folder of "${config.name}" is not trusted.`)
-    if (config.archivedAt) return refuse('paused', `"${config.name}" is archived.`)
-    if (readThreadsIndex(root, config.slug).paused) return refuse('paused', `"${config.name}" is paused.`)
-    const capRefusal = this.dailyCapRefusal()
-    if (capRefusal) return refuse('daily_cap', capRefusal)
-    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
-    if (usage?.reached) return refuse('cost_limit', `"${config.name}" has reached its cost limit.`)
+    const refusal = await this.startRefusal(workspaceId, project)
+    if (refusal) return refuse(refusal.code, refusal.message)
 
     let started: { threadId: string }
     try {
@@ -1839,6 +1821,74 @@ export class ThreadsService {
     clearTimeout(timer)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === started.threadId)
     return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch && now.mode !== 'chat' ? { branch: now.branch } : {}), ...(now?.runSteps ? { round: now.runSteps.round } : {}) }
+  }
+
+  /** The project whose folder is the checkout, an open one first; a new one named after the repository when there is none. */
+  private projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string, opensPullRequests: boolean): LoadedProject | StartRefusal {
+    if (!existsSync(expandPath(folder))) return { code: 'folder_missing', message: `The folder ${folder} does not exist.` }
+    const found = projectOfFolder(root, folder)
+    if (found) return found
+    const wanted = realFolder(folder)
+    if (!isFolderTrusted(wanted)) return { code: 'folder_not_trusted', message: `The folder ${folder} is not trusted.` }
+    const config = createProjectWithContext(root, { name: repository.slice(0, 100), workingDirectory: wanted, threadsOpenPullRequests: opensPullRequests })
+    this.host.log?.info(`[threads] made the project ${config.slug} for the threads that the platform starts in ${wanted}`)
+    this.host.onProjectChanged?.(workspaceId)
+    return this.project(workspaceId, config.id)
+  }
+
+  /** Why the platform starts no thread in the project now, or null. */
+  private async startRefusal(workspaceId: string, { config, workspaceRootPath: root }: LoadedProject): Promise<StartRefusal | null> {
+    const folder = config.workingDirectory?.trim()
+    if (!folder || !existsSync(expandPath(folder))) return { code: 'folder_missing', message: `The project "${config.name}" has no folder on this computer.` }
+    if (!isFolderTrusted(expandPath(folder))) return { code: 'folder_not_trusted', message: `The folder of "${config.name}" is not trusted.` }
+    if (config.archivedAt) return { code: 'paused', message: `"${config.name}" is archived.` }
+    if (readThreadsIndex(root, config.slug).paused) return { code: 'paused', message: `"${config.name}" is paused.` }
+    const capRefusal = this.dailyCapRefusal()
+    if (capRefusal) return { code: 'daily_cap', message: capRefusal }
+    const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
+    return usage?.reached ? { code: 'cost_limit', message: `"${config.name}" has reached its cost limit.` } : null
+  }
+
+  /** DOR-1: the threads that somebody starts from outside the app (`threads:startOutsideThread`, `threads:sendToOutsideThread`). */
+  get outside(): OutsideThreads {
+    this.outsideInstance ??= new OutsideThreads({
+      root: (workspaceId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
+        return root
+      },
+      threadsOn: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled,
+      switchedOff: () => this.host.outsideOff?.() ?? false,
+      projectOfCheckout: (workspaceId, root, folder, repository) => this.projectOfCheckout(workspaceId, root, folder, repository, true),
+      startRefusal: (workspaceId, project) => this.startRefusal(workspaceId, project),
+      dailyCapRefusal: () => this.dailyCapRefusal(),
+      coordinator: () => this.coordinator,
+      runner: () => this.runner,
+      ...(this.host.log ? { log: this.host.log } : {}),
+    })
+    return this.outsideInstance
+  }
+
+  /** What threads from outside tell the platform; null where no one takes it. */
+  private get outsideEvents(): OutsideThreadEvents | null {
+    if (!this.host.outsideChanged) return null
+    this.outsideEventsInstance ??= new OutsideThreadEvents({
+      project: (workspaceId, projectId) => {
+        const root = this.host.resolveWorkspaceRoot(workspaceId)
+        const project = root ? loadProjectById(root, projectId) : null
+        return root && project ? { root, slug: project.config.slug } : null
+      },
+      // Read at each change: the cloud runner may install it after the service was made
+      emit: changed => this.host.outsideChanged?.(changed),
+      ...(this.host.log ? { log: this.host.log } : {}),
+      ...(this.host.workItemEventTimers ? { timers: this.host.workItemEventTimers } : {}),
+    })
+    return this.outsideEventsInstance
+  }
+
+  /** Has every thread from outside in the project say how it stands, unless it did since the start. */
+  tellOutsideThreads(workspaceId: string, projectId: string): void {
+    this.outsideEvents?.changed(workspaceId, projectId)
   }
 
   /**
@@ -2224,6 +2274,7 @@ export class ThreadsService {
     this.statusBoards?.changed(workspaceId, projectId)
     this.workItemEvents?.changed(workspaceId, projectId)
     this.taskRunEvents?.changed(workspaceId, projectId)
+    this.outsideEvents?.changed(workspaceId, projectId)
   }
 
   /** AUT-1: what the runs of starts from outside tell the platform; null where no one takes it. */

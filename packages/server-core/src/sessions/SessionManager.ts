@@ -912,7 +912,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy'] },
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy']; permissionModeAtMost?: PermissionMode },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }

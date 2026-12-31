@@ -80,6 +80,7 @@ export async function startProjectsInBackground(): Promise<{ projects: Backgroun
     try {
       service.watchProject(p.workspaceId, p.projectId)
       await service.runner.schedule(p.workspaceId, p.projectId)
+      service.tellOutsideThreads(p.workspaceId, p.projectId)
       service.coordinator.resume(p.workspaceId, p.projectId)
     } catch (error) {
       failed.push({ projectId: p.projectId, error: error instanceof Error ? error.message.slice(0, 300) : String(error) })

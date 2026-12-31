@@ -384,6 +384,8 @@ export const threadSaidSchema = z.object({
   at: isoTime,
   /** The person wrote it in the project chat, and the coordinator passed it on, word for word. */
   passedOn: z.literal(true).optional(),
+  /** DOR-1: it came from outside the app. It says what to do, and is no yes to anything that asks a person. */
+  outside: z.literal(true).optional(),
 })
 export type ThreadSaid = z.infer<typeof threadSaidSchema>
 /** A thread's "Done when" lines, and those met, as a turn of it began. */
@@ -651,6 +653,8 @@ export const threadRecordSchema = z.object({
     service: z.boolean().optional(),
     text: z.string(),
     taken: z.array(nonEmpty).optional(),
+    /** Those on their way to its chat, with what its agent is told: a stop of the app in this moment loses none. */
+    waiting: z.array(z.object({ id: nonEmpty, text: z.string() })).optional().catch(undefined),
     /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
     permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
   }).optional().catch(undefined),

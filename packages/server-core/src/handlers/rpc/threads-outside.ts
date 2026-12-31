@@ -1,0 +1,32 @@
+/**
+ * DOR-1 (#2306): `threads:startOutsideThread` (workspaceId, StartOutsideThreadRequest) → StartOutsideThreadResult and
+ * `threads:sendToOutsideThread` (workspaceId, SendToOutsideThreadRequest) → SendToOutsideThreadResult.
+ *
+ * Only platform-api's `cowork-doors` service calls them (the cloud table marks them `callers: 'platform'`), acting for the person who wrote
+ * outside the app. Refusals come back as `{ ok: false, code, message }`; the same thread or message again gets the answer of the first.
+ * Logs carry ids, doors and codes, never what somebody wrote.
+ */
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import type { SendToOutsideThreadResult, StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import type { HandlerDeps } from '../handler-deps'
+import { getThreadsService } from '../../threads/service'
+
+export const HANDLED_CHANNELS = [
+  RPC_CHANNELS.threads.START_OUTSIDE_THREAD,
+  RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
+] as const
+
+function workspaceOf(nameOrId: string): string {
+  const workspace = getWorkspaceByNameOrId(nameOrId)
+  if (!workspace) throw new Error(`Workspace not found: ${nameOrId}`)
+  return workspace.id
+}
+
+export function registerThreadsOutsideHandlers(server: RpcServer, _deps: HandlerDeps): void {
+  server.handle(RPC_CHANNELS.threads.START_OUTSIDE_THREAD, async (_ctx, workspaceId: string, request: unknown): Promise<StartOutsideThreadResult> =>
+    getThreadsService().outside.start(workspaceOf(workspaceId), request))
+  server.handle(RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD, async (_ctx, workspaceId: string, request: unknown): Promise<SendToOutsideThreadResult> =>
+    getThreadsService().outside.send(workspaceOf(workspaceId), request))
+}

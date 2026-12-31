@@ -794,6 +794,11 @@ export interface SendMessageOptions {
    */
   author?: import('@nexgile/core').MessageAuthor
   /**
+   * The message came from outside the app (DOR-1): stored as `Message.outside`, and the model is told so with it. Only the
+   * platform's own calls set it; one that a client sends is dropped.
+   */
+  outside?: import('@nexgile/core').MessageOutside
+  /**
    * For whom a message without an `author` is sent (user ids): another session's agent writes it, or the app does. What
    * the turn reads in somebody's name is read in theirs (server-core `turn-persons.ts`). One that a client sends is dropped.
    */

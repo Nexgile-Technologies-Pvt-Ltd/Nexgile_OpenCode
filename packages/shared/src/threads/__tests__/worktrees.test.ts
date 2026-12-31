@@ -33,6 +33,10 @@ describe('where a thread works', () => {
     expect(wantsWorktree({ isolation: 'worktree' })).toBe(true)
     expect(wantsWorktree({ isolation: 'worktree', mode: 'chat' })).toBe(false)
     expect(wantsWorktree({ isolation: 'folder' })).toBe(false)
+    // DOR-1: one from outside that only reads, reads its base branch as the remote has it, not a person's unfinished edits
+    const outside = { id: 'o1', door: 'api', person: { id: 'eddie', name: 'Eddie Editor' }, text: 'Which test fails?' }
+    expect(wantsWorktree({ isolation: 'worktree', mode: 'chat', outside })).toBe(true)
+    expect(wantsWorktree({ isolation: 'folder', mode: 'chat', outside })).toBe(false)
   })
 })
 

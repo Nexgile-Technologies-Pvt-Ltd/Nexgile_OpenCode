@@ -457,6 +457,8 @@ export interface Message {
   replyTo?: MessageReplyRef;
   /** A user message in a workspace that several people share: who wrote it (absent on the desktop). */
   author?: MessageAuthor;
+  /** It came from outside the app. */
+  outside?: MessageOutside;
   /**
    * Smart intent detection: set on a user message the app read as a question, which was then
    * answered without changes (any change in that turn asked first). Unset for everything else.
@@ -530,6 +532,20 @@ export interface MessageAuthor {
 }
 
 /**
+ * DOR-1: a message of a person that did not come from the app: through which door (`api`, `slack`, `comment`, …) and from
+ * where there (the token, the channel). The words say what to do. They are no approval: where the app looks for a person's
+ * own yes, such a message is not one.
+ */
+export interface MessageOutside {
+  door: string;
+  from?: string;
+  /** The message's id at the platform; the brief of a thread has none. */
+  id?: string;
+  /** An integration sent it for the person, with a token of the organisation. */
+  service?: true;
+}
+
+/**
  * The earlier message a user message replies to: a snapshot of the quoted words, kept with the
  * reply so it still reads the same if that message is edited or deleted (shared
  * `sessions/reply-to.ts` builds, checks and words it for the model).
@@ -593,6 +609,8 @@ export interface StoredMessage {
   replyTo?: MessageReplyRef;
   /** Persisted copy of `Message.author` */
   author?: MessageAuthor;
+  /** Persisted copy of `Message.outside` */
+  outside?: MessageOutside;
   // Turn grouping - critical for TurnCard rendering after reload
   isIntermediate?: boolean;
   turnId?: string;

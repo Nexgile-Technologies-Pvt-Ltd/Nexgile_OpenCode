@@ -42,6 +42,8 @@ import {
   resolveMidStreamDeliveryOutcome,
   shouldAttemptMidStreamSteer,
   canSteerTextPayload,
+  outsideNoteOf,
+  steerMetadata,
   type AdmissionSlot,
 } from './turn-helpers'
 import { applyTurnIntent, detectTurnIntent } from './turn-intent'
@@ -373,6 +375,7 @@ export async function sendAdmittedMessage(
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
+      ...(options?.outside ? { outside: options.outside } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -386,7 +389,7 @@ export async function sendAdmittedMessage(
     const compactionInFlight = agent?.isCompactionInFlight?.() === true
     const attemptedSteer = !behindQueuedMessages && shouldAttemptMidStreamSteer(behavior, textOnly, agent)
     const steered = attemptedSteer && agent
-      ? agent.redirect(message, { messageId: userMessage.id, ...(options?.sender ? { sender: options.sender } : {}) })
+      ? agent.redirect(message, steerMetadata(userMessage.id, options))
       : false
     const payload: ManagedSession['messageQueue'][number] = { message, attachments, storedAttachments, options, messageId: userMessage.id, optimisticMessageId: options?.optimisticMessageId }
     if (steered && agent?.takePendingSteers) {
@@ -468,6 +471,7 @@ export async function sendAdmittedMessage(
       ...(options?.hidden && options.shownAs ? { shownAs: options.shownAs } : {}),
       ...replyToOf(managed, options),
       ...(options?.author ? { author: options.author } : {}),
+      ...(options?.outside ? { outside: options.outside } : {}),
     }
     managed.messages.push(userMessage)
     noteMessagePersons(managed, userMessage, options)
@@ -909,6 +913,8 @@ export async function sendAdmittedMessage(
     if (intentReminder) turnContext.push(intentReminder)
     const turnNote = isCompactCommand ? '' : options?.turnNote?.trim()
     if (turnNote) turnContext.push(turnNote)
+    const outsideNote = outsideNoteOf(options)
+    if (outsideNote) turnContext.push(`<system-reminder>${outsideNote}</system-reminder>`)
     // The person's emoji reactions since their previous message: feedback for the agent
     const reactionsNote = isCompactCommand ? null : personReactionsTurnNote(managed, userMessage)
     if (reactionsNote) turnContext.push(reactionsNote)

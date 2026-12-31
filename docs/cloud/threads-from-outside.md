@@ -89,6 +89,22 @@ const off = onThreadChange('slack', async (tx, { before, after }) => {
 What can come with a task or a message: at most 5 files, 5 MB each and 10 MB together: pictures (PNG, JPEG, GIF, WebP), PDF and text.
 They are kept only until the thread has them.
 
+## On the runner
+
+The code is `packages/server-core/src/threads/outside.ts` (start and message) and `outside-events.ts` (what the platform is told). The
+words that the agent reads are built in `packages/shared/src/threads/outside.ts`.
+
+- `threads:startOutsideThread` makes an ordinary thread. Its record holds where it came from (`outside`), so that the same id again, also
+  after a restart, answers the thread that is there. The answer does not wait for the branch.
+- `threads:sendToOutsideThread` writes a message on the thread's record in the same step that accepts it, and takes it off when the chat has
+  it. A stop of the runner in between loses no message and gives none twice.
+- In the chat such a message is the person's, marked with its door (`Message.outside`). The model is told beside the words where they came
+  from. They run no command, load no skill, answer no approval, and do not count as the owner's own words for settings that only the
+  owner changes. The reviewer of auto mode reads them as an instruction, not as a permission.
+- The runner tells at most one change of a thread every 2 seconds, and what it spent every 15 seconds. After a restart each thread says once
+  how it stands; one that the restart cut off goes on by itself, and is said to have stopped only when that did not happen in a minute.
+- Files that came along are in the folder `threads/pasted/` of the workstream, and the task names their paths.
+
 ## What is kept, and for how long
 
 `cowork_threads` keeps the title, the states, the last question and report, the pull request and the cost. The task, the messages and
