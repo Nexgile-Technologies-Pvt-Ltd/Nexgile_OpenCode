@@ -6246,6 +6246,7 @@
   "connect.git.hide": "Never in a push",
   "connect.git.hide.more": "When one of these stands in a new line, nothing goes out, whatever the rules of the area say. A repository keeps for good what was once in it.",
   "connect.git.second": "Agents could change more than before, so another administrator has to agree first.",
+  "connect.git.tried": "This was tried with made-up servers that keep to the documents of the makers, and not yet with a real account.",
   "connect.giveBack": "Give it back",
   "connect.giveBack.more": "From then on what the settings file says of it holds again, and the secret that was given here is deleted.",
   "connect.giveBack.now": "Give it back now",

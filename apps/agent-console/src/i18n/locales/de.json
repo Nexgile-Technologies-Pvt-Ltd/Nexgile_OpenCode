@@ -6246,6 +6246,7 @@
   "connect.git.hide": "Nie in einem Push",
   "connect.git.hide.more": "Steht eines davon in einer neuen Zeile, geht nichts hinaus, was auch immer die Regeln des Bereichs sagen. Ein Repository behält für immer, was einmal darin war.",
   "connect.git.second": "Agenten könnten mehr ändern als vorher, deshalb muss zuerst eine andere Person aus der Administration zustimmen.",
+  "connect.git.tried": "Das wurde mit nachgebauten Servern erprobt, die sich an die Dokumente der Hersteller halten, und noch nicht mit einem echten Konto.",
   "connect.giveBack": "Zurückgeben",
   "connect.giveBack.more": "Von da an gilt wieder, was die Einstellungsdatei dazu sagt, und das hier gegebene Geheimnis wird gelöscht.",
   "connect.giveBack.now": "Jetzt zurückgeben",
