@@ -7,6 +7,8 @@
  */
 
 import type {
+  BudgetEndNotice,
+  BudgetWait,
   Message,
   TypedError,
   ContentBadge,
@@ -98,6 +100,8 @@ export interface Session {
   supervised?: boolean
   /** What this chat may cost, in US dollars: the agent stops there. Absent, or null after it was taken away = no limit of its own. */
   costLimitUsd?: number | null
+  /** It waits because a budget in money is used up (CTL-1). Absent, or null after the wait = it does not. */
+  budgetWait?: BudgetWait | null
   /** Sub-agent: reads the parent's memory, read-only */
   memoryReadOnly?: boolean
   /** Agent the session runs as (agents/builtin.ts: 'spec' = Spec agent). Undefined = default. */
@@ -642,7 +646,7 @@ export type SessionEvent =
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
-  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean }
+  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice }
   | { type: 'title_generated'; sessionId: string; title: string }
   /** A guess at the person's next message, shown grey in the empty message box while `messageId` (the reply it follows) is still the chat's last reply */
   | { type: 'prompt_suggestion'; sessionId: string; suggestion: string; messageId: string }
@@ -694,7 +698,7 @@ export type SessionEvent =
   /** Its effort changed (the app's model choice, picked in any chip) */
   | { type: 'session_thinking_level_changed'; sessionId: string; thinkingLevel: ThinkingLevel }
   | { type: 'session_status_changed'; sessionId: string; sessionStatus: SessionStatus }
-  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'additionalDirectories' | 'modeLocked'>> }
+  | { type: 'session_metadata_changed'; sessionId: string; changes: Partial<Pick<Session, 'taskNodeCount' | 'kanbanColumn' | 'taskDraft' | 'taskSlug' | 'projectId' | 'memoryEnabled' | 'supervised' | 'costLimitUsd' | 'budgetWait' | 'additionalDirectories' | 'modeLocked'>> }
   | { type: 'session_deleted'; sessionId: string }
   | { type: 'session_created'; sessionId: string }
   | { type: 'session_shared'; sessionId: string; sharedUrl: string }
@@ -843,6 +847,11 @@ export type SessionCommand =
   | { type: 'setSupervised'; enabled: boolean }
   /** What the chat may cost, in US dollars; null takes the limit away. */
   | { type: 'setCostLimit'; usd: number | null }
+  /**
+   * A chat that waits because a budget in money is used up (CTL-1). `now`: it goes on now if it can, with this model of this connection when one is given
+   * (one that costs nothing); answers `{ state }` of `WentOn`. `never`: it does not go on by itself.
+   */
+  | { type: 'goOnAfterBudget'; when: 'now' | 'never'; connection?: string; model?: string }
   /** Answer an Agent Stop hook's confirm card (E7-5): the chosen option's value, or null to skip. */
   | { type: 'respondHookConfirm'; messageId: string; value: string | null }
   /** A skill suggestion's buttons (SKL-08): Review returns the draft; Save writes it (scope: where); Dismiss; Don't suggest skills. */

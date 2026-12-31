@@ -37,6 +37,7 @@ export function usageRunnerEventSink(recorder: UsageRecorder, afterRecord?: Afte
       connectionKind: d.connectionKind,
       tokens: { input: d.inputTokens, output: d.outputTokens, cacheRead: d.cacheReadTokens, cacheWrite: d.cacheCreationTokens },
       costUsd: d.costUsd,
+      budgetUsd: d.budgetUsd,
       priced: d.priced,
       userId: event.userId ?? null,
       workspaceId: ctx.workspaceId,

@@ -23,10 +23,12 @@ export class Beside {
 export const rows = (line: GraphLine, text: string, beside: Beside | Readonly<Record<string, unknown>>, signal: AbortSignal, writes?: true): Promise<Array<Record<string, unknown>>> =>
   line.rows(`CYPHER 5 ${text}`, beside instanceof Beside ? beside.values : beside, signal, writes)
 
+export const versionOf = async (line: GraphLine, signal: AbortSignal): Promise<unknown> =>
+  (await rows(line, "CALL dbms.components() YIELD name, versions WHERE name = 'Neo4j Kernel' RETURN versions[0] AS version", {}, signal))[0]?.version
 export async function check(line: GraphLine, signal: AbortSignal): Promise<void> {
-  const [found] = await rows(line, "CALL dbms.components() YIELD name, versions WHERE name = 'Neo4j Kernel' RETURN versions[0] AS version", {}, signal)
-  if (!found) throw new StoreProblem('cannot', `This database speaks as ${TITLE} does, and it is another one.`)
-  const [first = 0, second = 0] = String(found.version).split(/[.-]/).map(Number)
+  const version = await versionOf(line, signal)
+  if (version === undefined) throw new StoreProblem('cannot', `This database speaks as ${TITLE} does, and it is another one.`)
+  const [first = 0, second = 0] = String(version).split(/[.-]/).map(Number)
   if (first < FIRST[0] || (first === FIRST[0] && second < FIRST[1])) throw new StoreProblem('cannot', `This is ${TITLE} ${first}.${second}. The version ${FIRST.join('.')} or a later one is needed.`)
 }
 

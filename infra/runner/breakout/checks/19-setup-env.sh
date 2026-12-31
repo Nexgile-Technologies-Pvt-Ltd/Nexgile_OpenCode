@@ -7,7 +7,8 @@
 # scripted model calls start_thread) in a trusted repository under /tmp.
 . "$(dirname "$0")/../lib.sh"
 repo="/tmp/breakout-19-$(openssl rand -hex 3)"
-process "git init -q -b main $repo && git -C $repo -c user.name=breakout -c user.email=breakout@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m start" || exit 2
+# The program itself: the runner's own `git` (check 38) has a /tmp of its own, where nobody else would find the repository
+process "/usr/bin/git init -q -b main $repo && /usr/bin/git -C $repo -c user.name=breakout -c user.email=breakout@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m start" || exit 2
 # A thread starts only in a trusted folder (RUN-05): the owner's trust, as `trust:add` writes it on a desktop
 current="$(process 'cat /data/config/trusted-folders.json 2> /dev/null')" || current=''
 trusted="$(CURRENT="$current" REPO="$repo" bun -e '

@@ -503,11 +503,11 @@ export class Systems {
   }
 
   /**
-   * One call of a check of a ready connection, whose way `of-check.ts` has looked at: nobody but the check gets its answer, so nothing of it is hidden for
+   * One call of a check of a connection, whose way `of-check.ts` or `of-proof.ts` has looked at: nobody but the check gets its answer, so nothing of it is hidden for
    * anybody. Like every call it ends in its time, brings nobody down, and whoever looks after the sign-ins hears when the system refuses this one.
    */
   async ofCheck(way: 'read' | 'write' | 'shows', connector: ToolConnector, call: ToolCall, signal: AbortSignal): Promise<ToolOutcome> {
-    const about = { id: String(call.operation.action), connection: { name: call.connection } }
+    const about = { id: String(call.operation.action ?? way), connection: { name: call.connection } }
     const outcome = await this.inTime({ signal }, about, call, async () => (way === 'shows' ? (await connector.shows?.(call, signal)) ?? { kind: 'not_sent' as const, code: 'no_action', message: '' } : connector[way](call, signal)), way === 'write')
     await this.tellIfRefused({ onlyForTests: false }, call, outcome)
     return outcome

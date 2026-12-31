@@ -312,7 +312,7 @@ export const connectionRoutes = [
           test: z.boolean().optional(),
           /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
-          /** When a check tried everything with the account of a ready connection, as the connection is now (`connections.check.look`). Null: none has. */
+          /** When a check tried everything with the account of a ready connection, or with a database or an index, as the connection is now (`connections.check.look`, `proofs.look`). Null: none has. */
           checkedAt: Time.nullable().optional(),
           /** The titles of the packages that new runs take and that work with it, and of the knowledge bases that read something with it. Of an index of the company and of a Neo4j with facts, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
@@ -331,9 +331,11 @@ export const connectionRoutes = [
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, indexes, packages, identities, bases, checked] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), basesOfConnections(runtime, area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>(), runtime.readyConnections.checked(area)])
-        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>(), new Map<string, Date>()]
+      const [standing, states, indexes, packages, identities, bases, checked, proofs] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), basesOfConnections(runtime, area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>(), runtime.readyConnections.checked(area), runtime.connectionProofs.all(area)])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>(), new Map<string, Date>(), []]
+      // a database and an index are checked in their own way, each with the name of its connection
+      const proved = new Map(proofs.flatMap(({ kind, name, checkedAt }) => (kind === 'database' || kind === 'index' ? [[name, checkedAt] as const] : [])))
       const [users, all] = [usersOfConnections(packages, identities), await runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -347,7 +349,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(ready.has(one.name) && { checkedAt: checked.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests, studio: runtime.settings.studio?.address ?? null }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...((ready.has(one.name) || proved.has(one.name)) && { checkedAt: checked.get(one.name) ?? proved.get(one.name) ?? null }), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area), isForTests, studio: runtime.settings.studio?.address ?? null }
     },
   }),
   route({

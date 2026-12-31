@@ -38,6 +38,7 @@ import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
+import { installPaperStyles } from './paper-styles'
 import { serverNow } from './server-clock'
 import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
@@ -84,6 +85,7 @@ const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
+const cleanupPaperStyles = installPaperStyles()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
@@ -100,6 +102,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPaperStyles)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))

@@ -303,6 +303,38 @@ describe('what counts, and for whom', () => {
     expect(await one({ workspaceId: await workspace({ owner, kind: 'review_agent' }) })).toEqual([null, 'review'])
   })
 
+  test('a cloud run counts for whoever asked for it, in its own workspace only', async () => {
+    const { owner, admin, editor } = ctx.members.A
+    const [ws, other] = [await workspace({ owner: editor }), await workspace({ owner: editor })]
+    const project = await specProject()
+    const [item, repository, run] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const [account] = await w.t.admin<{ id: string }[]>`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection) values (${Bun.randomUUIDv7()}, ${A()}, 'github', '4711', 'acme', 'organization', 'all') returning id`
+    await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${A()}, ${account!.id}, 'github', '9001', 'acme/shop', 'main', true, 'https://github.com/acme/shop', 'https://github.com/acme/shop.git', now())`
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, created_by) values (${item}, ${A()}, ${project}, 901, 'Count me', 'in_progress', ${owner.userId})`
+    await w.t.admin`insert into work_item_runs (id, org_id, project_id, work_item_id, requested_by, source, workspace_id, repository_id, status, budget_usd, created_at)
+      values (${run}, ${A()}, ${project}, ${item}, ${admin.userId}, 'person', ${ws}, ${repository}, 'running', 5, now())`
+    const payerOf = async (workspaceId: string, payer: string) => {
+      await w.t.admin`delete from spend_entries`
+      await use({ workspaceId, userId: null, payer, work: 'cloud_run' })
+      return (await w.t.admin<{ user_id: string | null; work: string }[]>`select user_id, work from spend_entries where org_id = ${A()}`).map((r) => [r.user_id, r.work])[0]
+    }
+    expect(await payerOf(ws, `run:${run}`)).toEqual([admin.userId, 'cloud_run'])
+    // The number of somebody else's run is no way to make them pay
+    expect(await payerOf(other, `run:${run}`)).toEqual([editor.userId, 'cloud_run'])
+    expect(await payerOf(ws, `run:${crypto.randomUUID()}`)).toEqual([editor.userId, 'cloud_run'])
+  })
+
+  test('a dictation is told in money and without tokens; one that nobody knows the price of is named', async () => {
+    const { editor } = ctx.members.A
+    const speech = { tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, work: 'transcription' as const, workspaceId: await workspace({ owner: editor }) }
+    await use({ ...speech, model: 'gpt-transcribe', usd: 0.0045, priced: true })
+    await use({ ...speech, model: 'whisper-1', usd: 0, priced: false })
+    const seen = await list()
+    expect([seen.withoutPrice, seen.month.byWork]).toEqual([['whisper-1'], [{ work: 'transcription', usedUsd: 0.0045 }]])
+  })
+
   test('somebody who left costs the organisation, and nobody else; an exception for them is not in the list any more', async () => {
     const { owner, editor } = ctx.members.A
     const leaver = await w.signIn(`leaver-${crypto.randomUUID().slice(0, 8)}@acme.test`)
@@ -605,6 +637,25 @@ describe('the purses of runners', () => {
     w.clock.now += LAST_REPORTS_MS
     expect(await services().budgets.settle()).toEqual({ settled: 1, gaps: 0 })
     expect((await list()).unreportedUsd).toBe(0)
+  })
+
+  test('a workspace that sleeps because a budget ended is woken by a change of one, and no other', async () => {
+    const { editor } = ctx.members.A
+    const budget = await add({ scope: 'each_person', period: 'day', amountUsd: 1 })
+    const [waits, sleeps, stopped] = [await workspace(), await workspace(), await workspace()]
+    for (const id of [waits, sleeps]) await askOne(id, asked())
+    await use({ usd: 2 })
+    expect((await askOne(waits, asked({ payer: editor.userId }))).state).toBe('ended')
+    expect((await askOne(stopped, asked({ payer: editor.userId }))).state).toBe('ended')
+    const later = new Date(Date.now() + 8 * 3_600_000)
+    await w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped', next_wake_at = ${later} where id in (${waits}, ${sleeps})`
+    // Nobody waits in this one: it has no time to wake
+    await w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped', next_wake_at = null where id = ${stopped}`
+    expect((await app.call(ctx.members.A.admin, 'PATCH', path(`/${budget.id}`), { expectedVersion: 1, amountUsd: 10 })).status).toBe(200)
+    const rows = await w.t.admin<{ id: string; at: Date | null }[]>`select id::text as id, next_wake_at as at from workspaces where id in (${waits}, ${sleeps}, ${stopped})`
+    const wakeOf = (id: string) => rows.find((r) => r.id === id)!.at
+    expect(wakeOf(waits)!.getTime()).toBeLessThan(later.getTime() - 3_600_000)
+    expect([wakeOf(sleeps)!.getTime(), wakeOf(stopped)]).toEqual([later.getTime(), null])
   })
 
   test('the heartbeat says whether there is a budget, and its number goes up with each change', async () => {

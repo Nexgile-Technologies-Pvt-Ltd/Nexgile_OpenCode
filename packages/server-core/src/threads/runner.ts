@@ -42,6 +42,9 @@
  * (**Move to a thread**) is taken up as a thread here; **Move back to my folder** lets one go.
  */
 
+import type { BudgetEndNotice } from '@nexgile/core/types'
+import { budgetEndText } from '../sessions/session-manager/budget-end'
+import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -89,7 +92,7 @@ import {
   type ThreadDeliveredCopy,
   type ThreadStopReason,
 } from '@nexgile/shared/threads'
-import { takesPlace, threadState } from '@nexgile/shared/threads/state'
+import { takesPlace, threadState, waitsForBudget } from '@nexgile/shared/threads/state'
 import { setupBlocksStart, threadTrailer, wantsWorktree } from '@nexgile/shared/threads/worktrees'
 import {
   doneWhenOverLimit,
@@ -173,6 +176,7 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import type { SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
@@ -199,7 +203,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -446,6 +450,16 @@ export function outsideWordsUnread(thread: Pick<ThreadRecord, 'outside'>, messag
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
 
+/** What a session's event says of its model: it answers, or takes a step. */
+const HEARD_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result'])
+
+/** What kind of work a thread is where money is counted (CTL-1), and what asked for it. */
+export function threadWork(thread: Pick<ThreadRecord, 'workItem' | 'cloudTask' | 'scheduled' | 'outside'>): SessionWork {
+  const runId = thread.workItem?.runId ?? thread.cloudTask?.runId
+  if (runId) return { kind: 'cloud_run', askedBy: `run:${runId}`, goesOnBy: 'thread' }
+  return { kind: thread.scheduled ? 'automation' : 'thread', goesOnBy: 'thread', ...(thread.outside ? { askedBy: thread.outside.person.id } : {}) }
+}
+
 /**
  * The mode a thread runs in: its own when it is one of the app's modes a person can pick, else
  * Code. Never a hidden mode (Coordinator, the Explore helper, Greenfield): those are started by
@@ -623,6 +637,8 @@ export class ThreadRunner {
   private readonly linkedPrs = new Set<string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
+  private readonly budgetWaits = new BudgetTimers<{ workspaceId: string; projectId: string; threadId: string; sessionId: string }>((_key, wait) => void this.schedule(wait.workspaceId, wait.projectId))
   /** THR-24: the sessions whose failed request was sent again and has no answer yet. */
   private readonly sentAgain = new Set<string>()
   /** THR-24: projects whose chat already says the cost limit holds new threads back. */
@@ -2046,6 +2062,7 @@ export class ThreadRunner {
 
     // THR-24: a paused project starts nothing; THR-23: nor does an archived one.
     if (this.isPaused(project)) return
+    await this.goOnAfterBudget(workspaceId, project)
     // THR-24: Cost limit: no new thread starts while the project's spend is at its limit. The
     // project chat says so once (again after the limit was raised and reached again).
     const queued = readThreadsIndex(root, config.slug).threads.some(th => threadState(th) === 'queued')
@@ -2087,6 +2104,13 @@ export class ThreadRunner {
     const stale = readThreadsIndex(root, config.slug).threads.filter(th => th.running && (!th.sessionId || !this.bySession.has(th.sessionId)))
     for (const th of stale) {
       if (await this.cutOffAtStart(project, th)) continue
+      // One that waits for money still does (its workspace slept meanwhile)
+      if (waitsForBudget(th) && th.sessionId && !this.isPaused(project)) {
+        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.budgetWaits.set(`${config.id}/${th.id}`, { workspaceId, projectId: config.id, threadId: th.id, sessionId: th.sessionId }, th.retry!.until, false)
+        this.setAwake(th.sessionId, false)
+        continue
+      }
       this.finish(workspaceId, project, th.id, {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
@@ -2124,6 +2148,67 @@ export class ThreadRunner {
       })
     }
     return false
+  }
+
+  /** CTL-1: the threads whose wait for money is over, before anything new starts: each takes a place again, and goes on where it stopped. */
+  private async goOnAfterBudget(workspaceId: string, project: LoadedProject): Promise<void> {
+    const { workspaceRootPath: root, config } = project
+    const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+    for (const [key, wait] of this.budgetWaits.dueNow()) {
+      if (wait.workspaceId !== workspaceId || wait.projectId !== config.id) continue
+      const threads = readThreadsIndex(root, config.slug).threads
+      const thread = threads.find(th => th.id === wait.threadId)
+      if (!thread || !waitsForBudget(thread) || thread.sessionId !== wait.sessionId || !this.bySession.has(wait.sessionId)) {
+        this.budgetWaits.clear(key)
+        continue
+      }
+      if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
+      const went = await this.host.sessions.goOnWith?.(wait.sessionId) ?? { state: 'nothing' as const }
+      if (went.state === 'ended') {
+        this.waitForBudget(workspaceId, project, thread, wait.sessionId, went.end)
+        continue
+      }
+      this.budgetWaits.clear(key)
+      this.setAwake(wait.sessionId, projectThreadSettings(config).keepAwake)
+      this.patch(project, thread.id, th => {
+        th.retry = undefined
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} goes on, there is money again`)
+      this.host.changed(workspaceId, config.id)
+      if (went.state === 'started') continue
+      void this.sendToThread(root, config.slug, thread.id, wait.sessionId, retryMessage({ kind: 'budget', attempt: 1 }), { hidden: true, ...FROM_THE_APP }).catch((error: unknown) => {
+        if (!this.bySession.has(wait.sessionId)) return
+        this.ended({ sessionId: wait.sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
+      })
+    }
+  }
+
+  /** A budget was changed: the threads that wait for money look now. */
+  budgetsChanged(): void {
+    this.budgetWaits.lookNow()
+  }
+
+  /**
+   * CTL-1: a budget in money is used up. The thread stays Working and waits for the next day, week or month, or until somebody raises the budget. It takes
+   * no place meanwhile, and its workspace may sleep.
+   */
+  private waitForBudget(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string, end: BudgetEndNotice): void {
+    const { config } = project
+    const isAgain = thread.retry?.kind === 'budget'
+    this.clearRetry(config.id, thread.id)
+    const isSame = isAgain && thread.retry?.until === end.resetsAt
+    if (!isSame) {
+      this.patch(project, thread.id, th => {
+        th.retry = { kind: 'budget', attempt: 1, since: isAgain ? thread.retry!.since : new Date().toISOString(), until: end.resetsAt, detail: budgetEndText(end), budgetEnd: endOfBudget(end) }
+        th.running = true
+        th.lastActivityAt = new Date().toISOString()
+      })
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} waits for money until ${end.resetsAt}`)
+      this.host.changed(workspaceId, config.id)
+    }
+    this.budgetWaits.set(`${config.id}/${thread.id}`, { workspaceId, projectId: config.id, threadId: thread.id, sessionId }, end.resetsAt, true)
+    this.setAwake(sessionId, false)
   }
 
   /** Where a thread works: the project's trusted folder; 'none' only for a Chat thread of a project with none. Null: it cannot start. */
@@ -2356,11 +2441,12 @@ export class ThreadRunner {
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
         // HND-02: an automation's cloud task uses only the sources its restrictions allow
         ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
-      }, person || thread.outside ? {
+      }, {
         ...(person ? { worksFor: person } : {}),
         // DOR-1: what a door asked for only narrows how the workstream's threads work
         ...(thread.outside ? { permissionModeAtMost: thread.outside.permissionMode === 'ask' ? 'ask' as const : 'guarded' as const } : {}),
-      } : undefined)
+        work: threadWork(thread),
+      })
       sessionId = session.id
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -3355,6 +3441,8 @@ export class ThreadRunner {
   private activity(sessionId: string, event?: SessionActivityEvent): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
+    // CTL-1: somebody had it go on in its own chat, with a model that costs nothing
+    if (event && HEARD_EVENTS.has(event.type) && this.budgetWaits.clear(`${live.projectId}/${live.threadId}`)) this.requestAnswered(live)
     if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
     if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
       live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
@@ -3787,7 +3875,7 @@ export class ThreadRunner {
     return readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread
   }
 
-  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode'>): void {
+  private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused' | 'errorText' | 'errorCode' | 'budgetEnd'>): void {
     const live = this.bySession.get(evt.sessionId)
     if (!live || this.compacting.has(evt.sessionId)) return
     if (live.subtaskChecks) {
@@ -3830,8 +3918,15 @@ export class ThreadRunner {
       void this.schedule(live.workspaceId, project.config.id)
       return
     }
-    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.errorText)
+    const stoppedByPerson = !!live.stopping || (evt.reason === 'interrupted' && !budgetStop && !evt.budgetEnd && !evt.errorText)
     const stopReason: ThreadStopReason = live.stopping === 'paused' || live.stopping === 'archived' || live.stopping === 'coordinator' ? live.stopping : 'person'
+    // CTL-1: a budget in money is used up: it waits, and goes on by itself. A scheduled run that did not begin is left out, as one over the Daily cap is.
+    const isLeftOut = evt.refused && thread.scheduled && !this.host.sessions.getSessionSnapshot?.(evt.sessionId)?.tokenUsage?.outputTokens
+    if (evt.budgetEnd && !stoppedByPerson && !live.report && !thread.resolvedAt && !isLeftOut) {
+      this.waitForBudget(live.workspaceId, project, thread, evt.sessionId, evt.budgetEnd)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     // CWK-7: its model did not answer, and its run names another one: that goes on, once
     const nextModel = evt.reason === 'error' && !evt.refused && !stoppedByPerson && !live.report && !thread.resolvedAt && this.host.sessions.updateSessionModel && isModelFailure({ code: evt.errorCode, text: evt.errorText || evt.finalText })
       ? nextRunModel(thread.runModels?.builder)
@@ -4218,6 +4313,7 @@ export class ThreadRunner {
   /** Ends a thread's wait to try again; true when it was waiting. */
   private clearRetry(projectId: string, threadId: string): boolean {
     const key = `${projectId}/${threadId}`
+    if (this.budgetWaits.clear(key)) return true
     const timer = this.retryTimers.get(key)
     if (!timer) return false
     clearTimeout(timer)

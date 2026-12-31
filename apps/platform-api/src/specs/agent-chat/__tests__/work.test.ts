@@ -122,7 +122,7 @@ describe('what follows a part', () => {
 
   test('what no other part can mend ends the work', () => {
     const why = (errorCode: NonNullable<PartEnd['errorCode']>) => next({}, { status: 'failed', errorCode }, { titlesLeft: 5 })
-    expect([why('limit_reached'), why('plan_limit'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
+    expect([why('limit_reached'), why('plan_limit'), why('budget_ended'), why('runner_time_limit'), why('feature_disabled'), why('code_unavailable')]).toEqual([{ ends: 'day' }, { ends: 'plan' }, { ends: 'budget' }, { ends: 'plan' }, { ends: 'stopped' }, { ends: 'failed' }])
     expect(next({}, { status: 'canceled' }, { titlesLeft: 5 })).toEqual({ ends: 'stopped' })
   })
 })

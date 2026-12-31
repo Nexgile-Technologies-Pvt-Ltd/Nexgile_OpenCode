@@ -221,11 +221,14 @@ describe('WHL-7: a product that nobody built yet', () => {
     return p
   }
   const invoices = (...rules: string[]) => page(...rules).replaceAll('REQ-REF', 'REQ-INV')
-  /** One area of a run over a product without code. */
+  /** The branch of a run over a product without code that writes the feature Invoices. */
   async function inNewProduct(p: Awaited<ReturnType<SourcesWorld['project']>>, script: Script) {
-    s.script = async (t) => (t.place ? script(t) : undefined)
+    s.script = async (t) => (t.req.prompt.includes('writes one branch of the tree of a new product') ? script(t) : undefined)
     const ids = await s.started(p, [REFUNDS])
-    await s.w.t.admin`update recovery_runs set is_new = true where id = ${ids.runId}`
+    const featureId = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into recovery_features (id, org_id, project_id, run_id, position, code, name, sentence, approved_at) values (${featureId}, ${s.orgId}, ${p.projectId}, ${ids.runId}, 1, 'INV', 'Invoices', 'A clerk enters invoices.', now())`
+    await s.w.t.admin`update recovery_runs set is_new = true, way = 'tree', tree_version = 1, read_at = now() where id = ${ids.runId}`
+    await s.w.t.admin`update recovery_areas set name = 'Invoices', repository_id = null, repository_name = '', paths = '[]'::jsonb, files = 0, branch = ${{ features: [featureId], neighbours: [], others: [] }}::jsonb where run_id = ${ids.runId}`
     await s.work(ids)
     expect(s.problems).toEqual([])
     return ids

@@ -61,7 +61,7 @@ export const TASK_RUN_STATES = ['queued', 'working', 'needs_you', 'finished', 'b
 export const TASK_MESSAGE_STATES = ['waiting', ...TASK_RUN_STATES, 'skipped', 'refused', 'expired'] as const
 export type TaskMessageState = (typeof TASK_MESSAGE_STATES)[number]
 /** Why a message is `refused`, `skipped` or `expired`. `not_readable` and `other`: `detail` says it in words. */
-export const TASK_MESSAGE_REASONS = ['signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'other'] as const
+export const TASK_MESSAGE_REASONS = ['signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'rights', 'other'] as const
 export type TaskMessageReason = (typeof TASK_MESSAGE_REASONS)[number]
 /**
  * Why the messages of a workspace wait: it wakes up (`waking`), all workspaces of the plan are busy (`line`), its minutes are used up

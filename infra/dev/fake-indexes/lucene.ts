@@ -163,6 +163,7 @@ export function startLucene(name: Name, { port, authorization }: { port?: number
     return problem
   }
   const answer = (asked: Asked): Reply => {
+    if (asked.steps.length === 1 && asked.steps[0] === '' && asked.method === 'GET') return { status: 200, body: { cluster_name: 'made-up', version: { number: '9.2.0' } } }
     const { method, steps, body, lines, query } = asked
     const [at = '', what = ''] = steps
     const found = indexes.get(at)

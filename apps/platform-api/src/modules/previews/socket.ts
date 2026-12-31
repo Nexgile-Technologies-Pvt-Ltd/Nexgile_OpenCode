@@ -72,10 +72,10 @@ class Link {
       if (this.earlyBytes > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'Too much at once')
       return
     }
-    // 0: it was not taken, so what follows would miss it
     const sent = ws.send(message)
     this.count(message, 'down')
-    if (sent === 0 || ws.getBufferedAmount() > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'The visitor does not read')
+    // 0: it was not taken, so what follows would miss it. An empty message answers 0 as well, and that one is well
+    if ((sent === 0 && message.length > 0) || ws.getBufferedAmount() > MOST_WAITING_BYTES) this.stop(CLOSE.tooMuch, 'The visitor does not read')
   }
 
   private count(message: string | Buffer, direction: 'up' | 'down'): void {

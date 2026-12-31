@@ -20,7 +20,7 @@ function normal(line: string): string {
   return line.trim().replace(/\s+/g, ' ');
 }
 
-function withoutFrontMatter(markdown: string): string {
+export function withoutFrontMatter(markdown: string): string {
   const text = markdown.replace(/^\uFEFF/, '');
   if (!/^---\r?\n/.test(text)) return text;
   const end = text.slice(4).search(/\r?\n---\s*(\r?\n|$)/);

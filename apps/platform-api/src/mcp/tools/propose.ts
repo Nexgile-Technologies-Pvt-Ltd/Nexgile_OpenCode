@@ -100,6 +100,7 @@ import {
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
+import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { changedRuleId } from '@nexgile/spec-model/feature-rule-ids'
 import { fitToFeatureTemplate, fittedNote } from '@nexgile/spec-model/feature-template'
 import { isSpecFlow } from '@nexgile/spec-model/flows'
@@ -165,7 +166,7 @@ import { checkParent } from '../../specs/work-items/service.ts'
 import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
 import { findPages, settledPage } from '../../specs/recovery/branch-pages.ts'
 import { withPageLinks } from '../../specs/recovery/page-links.ts'
-import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
+import { claimDocument, proposedAgain, type RecoveryDocumentKind } from '../../specs/recovery/work-store.ts'
 import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
@@ -357,6 +358,8 @@ async function askedDocument(
   ctx: McpToolContext,
   place: TurnPlace,
   given: ProposeDocumentInput,
+  /** WHL-7: the feature comes after the first release. */
+  isLater = false,
 ): Promise<{ check: (tx: OrgTx) => Promise<CheckedDocument>; said: () => string; written: () => WrittenSoFar }> {
   /** The call as it is checked: with the page's text so far. */
   let input = given
@@ -395,7 +398,9 @@ async function askedDocument(
       if (made.change) return made
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type] ?? writingOf(deps, ctx, tx.orgId, input.type))
       const fullDepth = made.documentType === 'feature' && fullDepthOn(deps.app.flags, tx.orgId, ctx.principal.userId)
-      if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
+      if (isLater) refuseRequirements(input.markdown)
+      // (the other sections of the template would only say that they are empty)
+      else if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > mostChars()) throw new McpToolFailure('invalid_input', `markdown: is longer than ${mostChars()} characters once its rules have ids of their own. Shorten it.`)
@@ -701,6 +706,12 @@ async function askedDocument(
   }
 }
 
+/** WHL-7: a feature for later says what it is for and asks for nothing yet, so that nobody builds it by mistake. */
+function refuseRequirements(markdown: string): void {
+  if (casedRequirementsOf(markdown, 'feature').length === 0) return
+  throw new McpToolFailure('invalid_input', 'markdown: this feature comes after the first release, so its page has no requirement, no criterion and no rule. Nothing was proposed. Say in plain sentences what it is for, who asks for it with their words, and what is known already.')
+}
+
 /** What is wrong with the code links of a proposed design (outside a transaction: it may ask the Git hosts); null for any other document. */
 async function linksOfDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, input: ProposeDocumentInput, page: PageWork | null = null) {
   const name = input.name ?? docNameOf(input.title)
@@ -768,12 +779,14 @@ async function flagsOfDesign(deps: McpToolDeps, ctx: McpToolContext, orgId: stri
 }
 
 /** RPO-7.2: the refusal of a name or a title in use, for an area of a long recovery run: it can neither read nor change the document it means. */
-export function takenInRun(kind: 'feature' | 'system_design', name: string, whose: string): string {
-  const what = kind === 'feature' ? 'feature' : 'design'
+export function takenInRun(kind: RecoveryDocumentKind, name: string, whose: string): string {
+  const what = { feature: 'feature', system_design: 'design', product: 'page' }[kind]
   const instead =
     kind === 'feature'
       ? `If you mean the same feature, do not propose it: propose what this area adds to it as a feature of its own, with a title that says what it is and \`parent\`: "${name}". If it is another feature, give it a name and a title that say how they differ.`
-      : 'Give the design the name and the title of its own feature.'
+      : kind === 'product'
+        ? 'Write the other pages that your instructions name.'
+        : 'Give the design the name and the title of its own feature.'
   return `name: ${whose} the ${what} \`${name}\` already, with this name or this title. Nothing was proposed. ${instead}`
 }
 
@@ -790,8 +803,9 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
     }
     return
   }
-  if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
-  const kind = made.documentType
+  const isOfProduct = made.kind === 'document' && made.documentType === 'product' && area?.branch?.product !== undefined
+  if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design' && !isOfProduct) || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
+  const kind = made.documentType as RecoveryDocumentKind
   const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))
   // (the title of a branch's page is settled: `asBranchPage` looked at what the project has)
   if (kind === 'feature' && !featureId) {
@@ -810,20 +824,21 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
 
 /**
  * WHL-3: a page of a branch as it is settled before anybody writes: its name, its title and the page that it goes under are those of the tree,
- * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is.
+ * whatever the call says, and `[[Title]]` is a link to that page. Any other call stays as it is. WHL-7: so is a page of the product itself.
  */
-async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string }> {
+async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, given: ProposeDocumentInput): Promise<{ input: ProposeDocumentInput; featureId?: string; isLater?: boolean }> {
   const { turn, org, projectId } = place
   const branch = turn.recovery?.area
   const kind = given.type
-  if (!turn.recovery || !branch?.branch || given.change || (kind !== 'feature' && kind !== 'system_design')) return { input: given }
-  const run = { id: turn.recovery.runId, projectId }
+  const isPage = kind === 'feature' || kind === 'system_design'
+  if (!turn.recovery || !branch?.branch || given.change || (!isPage && !branch.branch.product)) return { input: given }
+  const run = { id: turn.recovery.runId, projectId, isNew: turn.recovery.isNew }
   return inOrg(deps, ctx, org, 'propose_document', async (tx) => {
-    const page = await settledPage(tx, run, branch, { kind, title: given.title, name: given.name, messageId: turn.messageId })
+    const page = await settledPage(tx, run, branch, { kind: isPage || kind === 'product' ? kind : 'feature', title: given.title, name: given.name, messageId: turn.messageId })
     if ('refused' in page) throw new McpToolFailure('invalid_input', page.refused)
     const { parent: _, ...input } = given
     const markdown = withPageLinks(given.markdown, await findPages(tx, run, issuerOf(deps.app.config.publicUrl)))
-    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, featureId: page.featureId }
+    return { input: { ...input, name: page.name, title: page.title, markdown, ...(page.parent === null ? {} : { parent: page.parent }) }, ...(page.featureId === null ? {} : { featureId: page.featureId }), isLater: page.isLater }
   })
 }
 
@@ -846,9 +861,9 @@ export const proposeDocumentTool = defineSpecsTool(
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
     // DGN-2: the page of the system's design that this answer writes
     const page = pageWorkOf(place.turn)
-    const { input, featureId } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined } : await asBranchPage(deps, ctx, place, { ...given, markdown })
+    const { input, featureId, isLater } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined, isLater: false } : await asBranchPage(deps, ctx, place, { ...given, markdown })
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
-    const asked = await askedDocument(deps, ctx, place, input)
+    const asked = await askedDocument(deps, ctx, place, input, isLater)
     let pageSaid = ''
     const check = async (tx: OrgTx) => {
       if (page) await refuseWhenThere(tx, page)

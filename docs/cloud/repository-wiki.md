@@ -9,6 +9,10 @@ The wiki belongs to the repository, not to a project of Specs. The documents of 
 
 The switch is `cloud.repository_wiki`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudrepository_wiki)).
 
+It is read under **Cowork**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
+own that can be sent: `…/wiki/<number>/<page>#<heading>`, and the sign beside a heading is the link to it. **Search the wiki** finds words in all
+pages of the repository. On the list of all wikis, **Find a repository** finds one by its name.
+
 ## The pages
 
 | Page | What stands there |
@@ -60,9 +64,10 @@ are not in the repository are refused. A picture is a block of `A -> B: what hap
 - The part below a heading that a person changed is theirs: it shows their name, and no run writes over it. The other parts of the page stay with the
   agent.
 - A part that somebody took away stays away.
-- When the code beside such a part changes, the page says so, with what the agent would write in its place. **It is still right** keeps the words and
+- When the code beside such a part changes, the page says so, with what the agent would write in its place: **Look at both** shows the two texts beside each other. **It is still right** keeps the words and
   takes the lines of now. **Take the other text** gives the part back to the agent.
-- Two people change the same page: the second one is told, and their text stays in the field.
+- Two people change the same page: the second one is told, and their text stays in the field. A text that was not saved is there again when the page is
+  opened again in the same tab.
 - What looks like a password, a key or a token is refused.
 
 ## Who reads it, who changes it

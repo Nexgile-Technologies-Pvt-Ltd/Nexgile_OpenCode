@@ -1,0 +1,37 @@
+id: one-of-each
+title: A question, praise and a complaint get an answer each
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - read: mentions
+    gave:
+      - { post: "101", text: "@acme-lamps do you have spare switches for the old reading lamp?", link: "https://x.test/somebody/status/101" }
+  - { read: our-answers-on-x, gave: [] }
+  - read: comments-under-videos
+    gave:
+      - { comment: "c-1", text: "Best video about bulbs that I have seen. Thank you!", isOurs: false, link: "https://youtube.test/watch?v=v1&lc=c-1" }
+  - read: comments-under-pictures
+    gave:
+      - { comment: "i-1", text: "My lamp came with a broken shade. Very sad.", isOurs: false, isHidden: false, link: "https://instagram.test/p/a1/" }
+  - read: messages-that-wait
+    gave:
+      - { talk: "t-1", answerUntil: "2030-04-04T17:40:00+02:00" }
+      - { talk: "t-2", answerUntil: "2030-04-04T21:05:00+02:00" }
+  - read: campaigns
+    gave:
+      - { name: "Spring offers for lamps", sent: 1200, answered: 34 }
+      - { name: "Lamps for halls", sent: 310, answered: 5 }
+  - { action: answer-on-x, with: { answerTo: "101" }, gave: { post: "901", link: "https://x.test/acme-lamps/status/901" } }
+  - { read: our-answers-on-x, gave: [{ post: "901", answerTo: "101", link: "https://x.test/acme-lamps/status/901" }] }
+  - { action: answer-on-youtube, with: { comment: "c-1" }, gave: { comment: "c-1.901", link: "https://youtube.test/watch?v=v1&lc=c-1.901" } }
+  - { read: answers-under-videos, gave: [{ comment: "c-1.901", isOurs: true, answerTo: "c-1", link: "https://youtube.test/watch?v=v1&lc=c-1.901" }] }
+  - { action: answer-on-instagram, with: { comment: "i-1" }, gave: { comment: "i-901", link: "https://instagram.test/p/a1/i-901" } }
+  - { read: answers-under-pictures, gave: [{ comment: "i-901", isOurs: true, answerTo: "i-1", link: "https://instagram.test/p/a1/i-901" }] }
+answers:
+  - { step: x-answer, by: role:service-team, answer: yes }
+  - { step: youtube-answer, by: role:service-team, answer: yes }
+  - { step: instagram-answer, by: role:service-team, answer: yes }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 1 }, { action: answer-on-youtube, times: 1 }, { action: answer-on-instagram, times: 1 }]

@@ -27,6 +27,7 @@ import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
 import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
+import { waitsForBudget } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { expandPath } from '@nexgile/shared/utils'
 import { getThreadsService, githubTriggerTasks, threadsServiceStarted } from '../../threads/service'
@@ -109,14 +110,22 @@ function threadsIndexOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>
   return index
 }
 
-/** Threads whose turn runs (their record says `running`) and coordinator turns that run, in every project. */
+/** CTL-1: a budget was changed: the threads and coordinators that wait for money look now. */
+export function budgetsChanged(): void {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  service.runner.budgetsChanged()
+  service.coordinatorIfStarted?.budgetsChanged()
+}
+
+/** Threads whose turn runs (their record says `running`, and they do not wait for money) and coordinator turns that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
   let threadsWorking = 0
   for (const p of projects) {
     try {
       const index = threadsIndexOf(p)
       if (index.paused) continue
-      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt).length
+      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt && !waitsForBudget(t)).length
     } catch {
       // A project whose threads cannot be read counts nothing
     }
@@ -156,17 +165,21 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
   const githubTriggers = new Map<string, { repo: string; event: string }>()
   let nextRetryAt: number | null = null
   for (const p of projects) {
-    let threads: ThreadRecord[] = []
+    let index: ThreadsIndex | null = null
     try {
-      threads = threadsIndexOf(p).threads
+      index = threadsIndexOf(p)
     } catch {
-      threads = []
+      index = null
     }
-    for (const thread of threads) {
+    const triesAt = (at: string | undefined) => {
+      const until = at ? Date.parse(at) : NaN
+      if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
+    }
+    triesAt(index?.coordinatorWaitsUntil)
+    for (const thread of index?.threads ?? []) {
       if (thread.resolvedAt) continue
       for (const target of watchedPrTargets(thread)) pullRequests.set(`${target.pr.repo}#${target.pr.number}`, { repo: target.pr.repo, number: target.pr.number })
-      const until = thread.retry ? Date.parse(thread.retry.until) : NaN
-      if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
+      triesAt(thread.retry?.until)
     }
     const repo = githubRepoOfFolder(p.folder)
     if (!repo) continue

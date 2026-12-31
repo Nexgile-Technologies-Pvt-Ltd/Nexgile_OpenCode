@@ -12,7 +12,9 @@
 import type { PermissionMode } from '../agent/mode-manager.ts';
 import type { ThinkingLevel } from '../agent/thinking-levels.ts';
 import type { BoundPr, PrMonitorState } from '@nexgile/protocol/pr-watch';
-import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot } from '@nexgile/core/types';
+import type { StoredAttachment, MessageRole, ToolStatus, AuthRequestType, AuthStatus, CredentialInputMode, StoredMessage, ContextUsageSnapshot, BudgetWait } from '@nexgile/core/types';
+
+export type { BudgetWait };
 
 /**
  * Session fields that persist to disk.
@@ -79,6 +81,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'turnInFlight',
   // The agent was told the first page of its repository's wiki, and its memory still has it (stored only then)
   'isWikiTold',
+  // It waits for money: a budget was used up (session-manager/budget-end.ts)
+  'budgetWait',
   // Sharing
   'sharedUrl', 'sharedId',
   // Plan execution
@@ -239,6 +243,8 @@ export interface SessionConfig {
   turnInFlight?: { startedAt: number; pid: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -422,6 +428,8 @@ export interface SessionHeader {
   turnInFlight?: { startedAt: number; pid: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -578,6 +586,8 @@ export interface SessionMetadata {
   turnInFlight?: { startedAt: number; pid: number };
   /** The agent was told the first page of its repository's wiki (WIS-3), and nothing dropped it since. */
   isWikiTold?: boolean;
+  /** A budget in money was used up: the chat waits for money (CTL-1). */
+  budgetWait?: BudgetWait;
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

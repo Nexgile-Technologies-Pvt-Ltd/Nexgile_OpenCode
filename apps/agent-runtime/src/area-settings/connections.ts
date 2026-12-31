@@ -20,7 +20,7 @@ import type { Mirror } from '@nexgile/agent-runtime/connectors/web'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
 import { isPlaceOfPage, nameIn, SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
+import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, isConnectionCheckAtWork, isConnectionProofAtWork, lockReleases, type PersonInArea, putConnection } from '@nexgile/agent-runtime/store'
 import { mirrorSecret } from '@nexgile/agent-connectors/secrets'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -230,7 +230,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
           hold: lockReleases,
           async problems(tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }) {
             // what the check has made over there would stay, and nobody would know where
-            if (!after && (await isConnectionCheckAtWork(tx, name, clock.now()))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
+            if (!after && ((await isConnectionCheckAtWork(tx, name, clock.now())) || (await isConnectionProofAtWork(tx, name, clock.now())))) return [{ path: [], message: `The connection "${name}" is being checked at the moment. Stop the check on its page first: then it takes away what it has made.` }]
             // what a release needs stays as it is, whatever else of the connection changes
             if (after && before?.kind === after.kind) return []
             const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)

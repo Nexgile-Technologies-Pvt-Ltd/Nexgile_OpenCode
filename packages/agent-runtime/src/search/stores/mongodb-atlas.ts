@@ -22,9 +22,9 @@ function placeOf(index: string): { database: string; collection: string } {
 }
 
 const pipe = async (line: CommandLine, { database, collection }: { database?: string; collection: string }, pipeline: Document[], signal: AbortSignal, more: { takes?: readonly number[]; writes?: true } = {}): Promise<Document[]> => {
-  const answer = await line.run({ aggregate: collection, pipeline, cursor: { batchSize: 1_000 } }, signal, { ...(database !== undefined && { database }), ...more })
-  return listOf(loose(answer.cursor).firstBatch).map(loose)
+  return rowsOf(await line.run({ aggregate: collection, pipeline, cursor: { batchSize: 1_000 } }, signal, { ...(database !== undefined && { database }), ...more }))
 }
+const rowsOf = (answer: Document): Document[] => listOf(loose(answer.cursor).firstBatch).map(loose)
 
 /** Its own kinds of value as the ones that a text file can hold. */
 function plain(value: unknown): Json {
@@ -79,9 +79,20 @@ const back = (place: IndexPlace, score: 'vectorSearchScore' | 'searchScore' | nu
   return [{ $project: { values, ...(score && { score: { $meta: score } }) } }]
 }
 
-/** A question to a search index that is not there finds nothing, and that is no answer. `isMade`: it can be one that is still being made, and whoever asks waits for it. */
-async function answered(line: CommandLine, at: { database?: string; collection: string }, name: string, rows: Document[], signal: AbortSignal, isMade = false): Promise<Document[]> {
-  if (rows.length === 0 && !(await pipe(line, at, [{ $listSearchIndexes: { name } }], signal)).some(({ queryable }) => queryable === true || isMade)) throw new StoreProblem('no_index', `${TITLE} has no search index "${name}" over "${at.collection}" that answers, or this account may not see it.`)
+/**
+ * A question to a search index that is not there finds nothing, and that is no answer. One that is still being made refuses it with a number that says nothing.
+ * `isMade`: it can be one of our own that is still being made, and whoever asks waits for it.
+ */
+async function searched(line: CommandLine, at: { database?: string; collection: string }, name: string, pipeline: Document[], signal: AbortSignal, isMade = false): Promise<Document[]> {
+  const ask = (takes: readonly number[]) => line.run({ aggregate: at.collection, pipeline, cursor: { batchSize: 1_000 } }, signal, { ...(at.database !== undefined && { database: at.database }), takes })
+  const answer = await ask([UNKNOWN])
+  const isRefused = numberOf(answer.code) === UNKNOWN
+  const rows = isRefused ? [] : rowsOf(answer)
+  if (rows.length > 0) return rows
+  const indexes = await pipe(line, at, [{ $listSearchIndexes: { name } }], signal)
+  // it answers by now, or something else is wrong with the question
+  if (isRefused && indexes.some(({ queryable }) => queryable === true)) return rowsOf(await ask([]))
+  if (!indexes.some(({ queryable }) => queryable === true || isMade)) throw new StoreProblem('no_index', `${TITLE} has no search index "${name}" over "${at.collection}" that answers, or this account may not see it.`)
   return rows
 }
 
@@ -89,11 +100,14 @@ const vectorField = ({ look, fields }: Pick<IndexPlace, 'look' | 'fields'>): Ind
 const wordsIn = ({ look, fields }: Pick<IndexPlace, 'look' | 'fields'>): string | null => look.fields.find(({ name, words }) => name === fields.text && words)?.by ?? null
 
 const IS_THERE = 48
+/** What it says when an index is still being made, and for much else. */
+const UNKNOWN = 8
 const NOT_THERE = 26
 
 export const mongodbAtlas: IndexStore<CommandLine> = {
   title: TITLE,
   can: (place) => ({ words: wordsIn(place) === null ? null : 'ranked', meaning: vectorField(place) !== null, write: true }),
+  version: async (line, signal) => (await line.run({ buildInfo: 1 }, signal)).version,
   async look(line, index, signal) {
     const at = placeOf(index)
     const [indexes, counted, some] = await Promise.all([
@@ -129,13 +143,13 @@ export const mongodbAtlas: IndexStore<CommandLine> = {
     const only = matching(filter)
     const name = wordsIn(place)!
     const pipeline = [{ $search: { index: name, text: { query: [...words], path: place.fields.text } } }, ...(only ? [{ $match: only }] : []), { $limit: most }, ...back(place, 'searchScore')]
-    return hits(await answered(line, placeOf(place.index), name, await pipe(line, placeOf(place.index), pipeline, signal), signal), NONE)
+    return hits(await searched(line, placeOf(place.index), name, pipeline, signal), NONE)
   },
   async byMeaning(line, place, { vector, most, filter, signal }) {
     const field = vectorField(place)!
     const only = matching(filter)
     const search = { index: field.by, path: field.name, queryVector: numbers(vector), numCandidates: Math.min(10_000, Math.max(100, most * 10)), limit: most, ...(only && { filter: only }) }
-    return hits(await answered(line, placeOf(place.index), field.by!, await pipe(line, placeOf(place.index), [{ $vectorSearch: search }, ...back(place, 'vectorSearchScore')], signal), signal), likenessOf(field.measure))
+    return hits(await searched(line, placeOf(place.index), field.by!, [{ $vectorSearch: search }, ...back(place, 'vectorSearchScore')], signal), likenessOf(field.measure))
   },
   async one(line, place, id, signal) {
     // most collections have ids that are no text, and only look like one
@@ -174,7 +188,7 @@ export const mongodbAtlas: IndexStore<CommandLine> = {
       const reader = mayRead(readers)
       const filter = { $and: [{ since: { $lte: version } }, { until: { $gt: version } }, ...(reader ? [{ readers: { $in: reader } }] : []), ...(documents ? [{ document: { $in: [...documents] } }] : [])] }
       const pipeline = [{ $vectorSearch: { index: 'near', path: 'vector', queryVector: numbers(vector), numCandidates: Math.min(10_000, Math.max(100, most * 10)), limit: most, filter } }, { $project: { document: 1, number: 1, score: { $meta: 'vectorSearchScore' } } }]
-      return (await answered(line, { collection: index }, 'near', await pipe(line, { collection: index }, pipeline, signal), signal, true)).map(({ document, number, score }) => ({ document: String(document), number: Number(plain(number)), likeness: likenessOf('cosine')(score) ?? 0 }))
+      return (await searched(line, { collection: index }, 'near', pipeline, signal, true)).map(({ document, number, score }) => ({ document: String(document), number: Number(plain(number)), likeness: likenessOf('cosine')(score) ?? 0 }))
     },
   },
 }

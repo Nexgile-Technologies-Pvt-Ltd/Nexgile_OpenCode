@@ -64,7 +64,7 @@ import { makePages } from './page-rows.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
-import { branchesNow, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
+import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
@@ -73,7 +73,7 @@ import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { isAwayForGood, MODEL_AWAY, modelSaid, modelsOfRun, withAway, withEnded, withStarted } from './step-models.ts'
 import { readArea, readAreas, readRun, readRunMap, writeArea, writeRun, writeRunMap, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
-import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
+import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, isForLater, type JobRow } from './work-store.ts'
 import { budgetEnded } from '../../modules/usage/budget-gate.ts'
 
 export interface RecoveryWorkEnv extends BranchEnv {
@@ -238,7 +238,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   const all = await readAreas(tx, run.id)
   // its repository was disconnected: there is nothing to read any more
-  for (const area of all.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
+  if (!run.isNew) for (const area of all.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
     Object.assign(area, { state: 'failed', lastError: 'repository_removed', finishedAt: at } satisfies Partial<AreaRow>)
     await writeArea(tx, area, at)
   }
@@ -285,7 +285,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   const choose = await modelsOfRun(tx, run, { switchOn: env.flagEnabled, hosted: agent.hostedModel, at })
   const jobs = await readJobs(tx, run.id)
   const without = withoutMachine(jobs)
-  if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => j.error !== NO_MACHINE), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
+  if (without && at.getTime() < without.finishedAt!.getTime() + Math.min(jobs.length - 1 - jobs.findLastIndex((j) => !isForLater(j.error)), NO_MACHINE_WAITS) * FAILED_WAIT_MS) return plan
   const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
   if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
   // one at a time asks whether a machine is free by now
@@ -293,7 +293,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   let reserved = checks.reservedUsd + running.reduce((n, j) => n + j.maxCostUsd, 0)
   const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
   const mapAtWork = running.some((j) => j.kind === 'map')
-  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? waiting : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  const next: Array<AreaRow | keyof typeof OF_THE_RUN> = map ? (mapAtWork ? [] : ['map']) : last ? [last] : (waiting.length > 0 ? mayBegin(waiting, areas) : nextPages).toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
   const page = pageUsd(jobs.filter((j) => !pages.some((p) => p.id === j.areaId)), written)
   for (const [i, work] of next.entries()) {
     const area = typeof work === 'string' ? null : work
@@ -447,7 +447,7 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     const changed: AreaRow = { ...area, suggested: area.suggested + suggested, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
     // neither says anything about the area
-    else if (error === NO_MACHINE || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
+    else if (isForLater(error) || error === MODEL_AWAY) Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
     else if (!error) {
       Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
       next.failures = 0
@@ -478,15 +478,16 @@ async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, co
   return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
 }
 
-/** An answer that failed, and not only because there was no machine or no model for it. */
-const isTry = (job: JobRow): boolean => job.state === 'failed' && job.error !== NO_MACHINE && job.error !== MODEL_AWAY
+/** An answer that failed, and not only because there was no machine, no model or no money for it. */
+const isTry = (job: JobRow): boolean => job.state === 'failed' && !isForLater(job.error) && job.error !== MODEL_AWAY
 
 /**
  * SOU-1: texts are left that no answer laid beside the pages of the run (compare.ts), or, before the first of these answers, something that no
  * area read, or a promise that an area found in no code of its own.
  */
 async function wantsSources(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<boolean> {
-  if (!run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
+  // WHL-7: a product without code was read whole for its tree, and there is no code that a text could be laid beside
+  if (run.isNew || !run.withSources || !fullDepthOf(tx.orgId) || !run.startedBy || run.spentUsd >= run.budgetUsd!) return false
   if (run.treeVersion > 0 && budgetLeft({ budgetUsd: run.budgetUsd!, spentUsd: run.spentUsd, reservedUsd: 0 }) < leastOf(null, Infinity)) return false
   const jobs = await readJobs(tx, run.id, { kind: 'sources' })
   const done = jobs.filter((j) => j.state === 'done').length
@@ -509,6 +510,8 @@ const OF_THE_RUN = {
  */
 async function mapStep(env: Pick<RecoveryWorkEnv, 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<'ask' | 'draw' | null> {
   const { mapState } = run
+  // WHL-7: nothing of a new product runs yet
+  if (run.isNew) return null
   if ((mapState !== 'found' && mapState !== 'answered') || !env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, ...(run.startedBy ? { userId: run.startedBy } : {}) })) return null
   if (mapState === 'answered') return 'draw'
   const failed = (await readJobs(tx, run.id, { kind: 'map' })).filter(isTry)

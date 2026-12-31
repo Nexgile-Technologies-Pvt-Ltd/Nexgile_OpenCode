@@ -8,7 +8,7 @@ import { isIPv6 } from 'node:net'
 import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { type AggregateOptions, BSON, type Document, type FindOptions, Int32, MongoClient, type MongoClientOptions, MongoError, MongoServerError } from 'mongodb'
 import { networkFailure } from '../../failure.ts'
-import { type AccountReport, type Around, type Column, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
+import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, MAX_READ_MS, type Question, type RawAnswer, type ReadRequest, type Session } from '../driver.ts'
 import { noQueries, ownCertificateFailure, SqlFailure } from '../failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from '../guard.ts'
 import type { DatabaseSecret } from '../secret.ts'
@@ -251,6 +251,17 @@ class MongoSession implements Session {
       }
       await this.command({ drop: table }, within)
       return true
+    })
+  }
+
+  /** A command of MongoDB as Extended JSON. `$db`: for another database than the one of the settings. */
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, MAX_CHANGE_MS, async (within) => {
+      const { $db, ...command } = BSON.EJSON.parse(statement, { relaxed: false }) as Record<string, unknown>
+      await this.command(command, within, $db as string | undefined).catch((error: unknown) => {
+        // one that is not there is gone, also for a server before 7
+        if (!('drop' in command) || (error as { code?: unknown }).code !== NOT_THERE) throw error
+      })
     })
   }
 
@@ -525,6 +536,8 @@ const LOOKS: ReadonlySet<string> = new Set([
   'find', 'listCollections', 'listIndexes', 'listDatabases', 'listSearchIndexes', 'collStats', 'dbStats', 'dbHash', 'changeStream', 'killCursors', 'planCacheRead', 'useUUID', 'viewRole', 'viewUser', 'indexStats', 'performRawDataOperations',
   'serverStatus', 'top', 'hostInfo', 'getLog', 'getParameter', 'getCmdLineOpts', 'connPoolStats', 'inprog', 'netstat', 'replSetGetStatus', 'replSetGetConfig', 'getShardMap', 'shardingState', 'getClusterParameter', 'getDefaultRWConcern', 'listSessions', 'listShards', 'checkFreeMonitoringStatus', 'queryStatsRead', 'queryStatsReadTransformed',
 ])
+/** NamespaceNotFound: https://www.mongodb.com/docs/manual/reference/error-codes/ */
+const NOT_THERE = 26
 const CHANGES = /^(insert|update|remove|create|drop|rename|convert|collMod|compact|reIndex|bypass|enable|set|unlock|grant|revoke|change(?!Stream)|any|internal|apply|add|move|split|merge|refine|reshard|unshard|shard(?!ingState)|abort|commit|kill(?!Cursors)|shutdown|fsync|flush|evict|rotate|invalidate|cleanup|validate|touch|impersonate|forceUUID|planCacheWrite|planCacheIndexFilter|replSet(?!Get)|resync|restore|storageDetails|authSchemaUpgrade|configure|analyze|import|export|fle2|oidReset|issueDirect|bypassWrite|useTenant|rotateCertificates|logRotate|cpuProfiler|connPoolSync|closeAllDatabases|dropConnections|transition|trafficRecord|autoCompact|queryAnalyz|streams?|process|start|stop|modify|sample|write)/i
 
 /** What the rights of an account come to, for a connection that only reads. */
@@ -593,7 +606,7 @@ function failureOf(error: unknown): Error {
     if (NO_RIGHT.has(code)) return refused('no_access', 'The account of the connection may not read this collection.')
     if (code === 18 || code === 391) return refused('no_login', 'The database did not accept the account of the connection.')
     if (TOO_SLOW.has(code)) return tooSlow()
-    if (code === 26) return refused('no_table', 'The database has no such collection.')
+    if (code === NOT_THERE) return refused('no_table', 'The database has no such collection.')
     if (NO_INDEX.has(code)) return refused('needs_index', 'The database cannot sort so many documents without an index. Let an administrator make one with the fields of "order", or ask for fewer documents.')
     if (PASSES.has(code)) return new SqlFailure('not_known', 'conflict', 'The database ended the read because of something else that it does.', true)
     // its words can hold a value

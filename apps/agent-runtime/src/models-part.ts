@@ -131,15 +131,22 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 /** The models that make pictures for agents: only where the area works with files, because a picture is one. */
 export const createPictures = (base: ModelsBase): PictureModels => createPictureModels({ ...ofEveryCall(base), states: statesOf(base), isOn: (area) => hasFeature(base.settings, area, 'files') })
 
+type OfOneModel = Omit<ModelsBase, 'releases' | 'rules'>
+/** Asks one model of an area alone, for a test of it. `line`: another way there, on which a check sees what comes back (RDY-4). */
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock }: OfOneModel) => ({ fetch = network.fetch, hears }: { fetch?: Network['fetch']; hears?: ModelClientParts['hears'] } = {}): ReturnType<typeof askOne> =>
+  askOne({
+    connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), secrets, network: { ...network, fetch }, azure, stops, whyNot, tell: tellOperators({ store, clock }), clock: machineClock,
+    hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
+  })
+
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
-export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {
-  const { settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock } = base
-  const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
+export function createModelTests(base: OfOneModel): ModelTests {
+  const { areaSettings, store, machineClock } = base
   return new ModelTests({
     store,
     clock: machineClock,
     states: statesOf(base),
-    ask: askOne({ connectionsOf, secrets, network, azure, stops, whyNot, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings) }),
-    settingsOf: (area) => ({ connections: connectionsOf(area), roles: areaSettings.of(area, 'models') }),
+    ask: asksOneModel(base)(),
+    settingsOf: (area) => ({ connections: areaSettings.of(area, 'modelConnections'), roles: areaSettings.of(area, 'models') }),
   })
 }

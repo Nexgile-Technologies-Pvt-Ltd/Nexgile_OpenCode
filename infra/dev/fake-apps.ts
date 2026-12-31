@@ -642,6 +642,18 @@ const WORLD_COMMANDS = {
   'DELETE /_dev/worlds/<id>': 'takes one away',
 }
 
+/** What people have done at a service before a test begins, as its commands say it: `{ "did": [{ "command": "mail", "to": "mia", … }] }`. For the services that hold no records of their own form. */
+function hasDone({ name, commands }: AppService, start: unknown): void {
+  const all = isRecord(start) && Object.keys(start).every(key => key === 'did') && Array.isArray(start.did) ? start.did : null
+  if (!all?.every(one => isRecord(one) && typeof one.command === 'string')) throw new BadCommand(`${name} begins with { "did": [{ "command": "<one of its commands>", … }] }`)
+  for (const { command, ...input } of all as Array<{ command: string } & Record<string, unknown>>) {
+    const found = Object.hasOwn(commands, command) ? commands[command]! : null
+    if (!found) throw new BadCommand(`${name} has no command ${JSON.stringify(command.slice(0, 40))}: it has ${Object.keys(commands).join(', ')}`)
+    // a world is there at once, and nobody waits for it
+    if (found.run(input) instanceof Promise) throw new BadCommand(`${name} needs time for ${command}, so it cannot stand at the beginning`)
+  }
+}
+
 export async function startFakeApps(options: FakeAppsOptions = {}): Promise<FakeApps> {
   let origin = ''
   const main = createSet(options, () => origin, WORLD_COMMANDS)
@@ -654,8 +666,9 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
     const set = createSet(options, () => url)
     for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
       const service = set.services.get(name as ServiceName)
-      if (!service?.begin) throw new BadCommand(`nobody can say with what ${JSON.stringify(name.slice(0, 40))} begins: that is possible for ${[...set.services.values()].filter(one => one.begin).map(one => one.name).join(', ')}`)
-      service.begin(value)
+      if (!service) throw new BadCommand(`there is no service ${JSON.stringify(name.slice(0, 40))}: there are ${[...set.services.keys()].join(', ')}`)
+      if (service.begin) service.begin(value)
+      else hasDone(service, value)
     }
     const world: World = {
       ...set.apps,

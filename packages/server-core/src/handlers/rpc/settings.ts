@@ -582,22 +582,25 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     return speechless ??= new SpeechlessAddresses()
   }
 
-  server.handle(RPC_CHANNELS.input.GET_VOICE_ENGINES, async () => {
+  server.handle(RPC_CHANNELS.input.GET_VOICE_ENGINES, async (ctx) => {
     const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
-    const { listVoiceEngines } = await import('@nexgile/server-core/services')
-    return listVoiceEngines(getLlmConnections(), getDefaultLlmConnection(), await speechlessAddresses())
+    const { listVoiceEngines, voiceMeter, withBudgetEnds } = await import('@nexgile/server-core/services')
+    const connections = getLlmConnections()
+    return withBudgetEnds(listVoiceEngines(connections, getDefaultLlmConnection(), await speechlessAddresses()), connections, authorOf(ctx.principal)?.id ?? null, voiceMeter())
   })
 
   // Voice input: one recording to text, through the chosen connection's speech-to-text endpoint
-  server.handle(RPC_CHANNELS.input.TRANSCRIBE_VOICE, async (_ctx, request: import('@nexgile/server-core/services').VoiceTranscriptionRequest) => {
+  server.handle(RPC_CHANNELS.input.TRANSCRIBE_VOICE, async (ctx, request: import('@nexgile/server-core/services').VoiceTranscriptionRequest) => {
     const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
-    const { transcribeVoice } = await import('@nexgile/server-core/services')
+    const { transcribeVoice, voiceMeter } = await import('@nexgile/server-core/services')
     const result = await transcribeVoice(request ?? { audioBase64: '', mimeType: '' }, {
       connections: getLlmConnections(),
       defaultSlug: getDefaultLlmConnection(),
       getApiKey: slug => getCredentialManager().getLlmApiKey(slug),
       speechless: await speechlessAddresses(),
+      person: authorOf(ctx.principal)?.id ?? null,
+      meter: voiceMeter(),
     })
     if (!result.ok) deps.platform.logger.warn(`[voice] transcription failed (${result.code}): ${result.message}`)
     return result

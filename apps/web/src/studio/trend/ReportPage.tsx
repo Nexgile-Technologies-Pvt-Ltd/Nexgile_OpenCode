@@ -15,6 +15,7 @@ import type { StudioClient } from '../home-store'
 import { Card } from '../judges/parts'
 import { Report } from '../release/Report'
 import { SUMMARY } from '../tests/parts'
+import type { TestsPlace } from '../tests/place'
 import { useKept } from '../tests/use-kept'
 import { keyOfJudge } from './values'
 import { costWords, judgeWords, nameWords, rightWords, timeOf } from './words'
@@ -22,6 +23,7 @@ import { costWords, judgeWords, nameWords, rightWords, timeOf } from './words'
 interface ReportPageProps {
   client: StudioClient
   params: { orgId: string; projectId: string }
+  hrefOf(place: Partial<TestsPlace>): string
   /** Null: the address names none. */
   id: string | null
   /** What the person asked for is on the page, with its heading. */
@@ -32,7 +34,7 @@ interface ReportPageProps {
 /** So many names stand open at first. */
 const OPEN = 20
 
-export function ReportPage({ client, params, id, onShown, heading }: ReportPageProps) {
+export function ReportPage({ client, params, hrefOf, id, onShown, heading }: ReportPageProps) {
   const { t } = useTranslation()
   const ask = useCallback((signal: AbortSignal) => client.call('studio.testReports.get', { params: { ...params, reportId: id! } }, { signal }), [client, params, id])
   const { value, error, again } = useKept(id === null ? null : ask)
@@ -46,12 +48,12 @@ export function ReportPage({ client, params, id, onShown, heading }: ReportPageP
     <>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.trend.report.reading')} />}
-      {value && <OneReport orgId={params.orgId} one={value} heading={heading} />}
+      {value && <OneReport orgId={params.orgId} hrefOf={hrefOf} one={value} heading={heading} />}
     </>
   )
 }
 
-function OneReport({ orgId, one, heading }: { orgId: string; one: StudioTrendDetails; heading: RefObject<HTMLHeadingElement> }) {
+function OneReport({ orgId, hrefOf, one, heading }: Pick<ReportPageProps, 'hrefOf'> & { orgId: string; one: StudioTrendDetails; heading: RefObject<HTMLHeadingElement> }) {
   const { t } = useTranslation()
   const { version, read, release, report, tests, wrong, counts, addedAt } = one
   const changes = read?.changes

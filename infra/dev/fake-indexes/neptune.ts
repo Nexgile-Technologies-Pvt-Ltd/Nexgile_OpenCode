@@ -244,6 +244,7 @@ export function startNeptune(name: Name, { port }: { port?: number } = {}) {
     }
     const signed = /^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/[a-z0-9-]+\/([a-z-]+)\/aws4_request, ?SignedHeaders=[^,]+, ?Signature=[0-9a-f]{64}$/.exec(headers.authorization ?? '')
     if (!signed || headers['x-amz-date'] === undefined) return { status: 403, body: { message: 'Missing Authentication Token', code: 'AccessDeniedException' } }
+    if (steps[0] === 'status' && name === 'neptune' && method === 'GET') return { status: 200, body: { status: 'healthy', role: 'writer', dbEngineVersion: '1.4.6.0' } }
     if (signed[1] !== service) return { status: 403, body: { message: `Credential should be scoped to correct service: '${service}'.`, code: 'AccessDeniedException' } }
     const way = name === 'neptune' ? 'opencypher' : 'queries'
     if (method !== 'POST' || steps.join('/') !== way) return { status: 404, body: { code: 'ResourceNotFoundException', message: 'not found' } }

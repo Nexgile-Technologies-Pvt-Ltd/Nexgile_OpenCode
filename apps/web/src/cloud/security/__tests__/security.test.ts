@@ -6,6 +6,7 @@ import { WEAKNESS_KINDS } from '@nexgile/shared/security-scan/weakness-kinds'
 import { askedOf, filterOf, isFiltered, isId, NOTHING_ASKED, securityPath } from '../asked'
 import { chosenAfter, nextRow } from '../FindingList'
 import { securityProblem } from '../problems'
+import { repairsOf } from '../RepairDialog'
 import { dayOf } from '../SayDialogs'
 import { freshened, type FindingList } from '../use-findings'
 import { areaWord, cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, severityWord, stateWord, stateWords, untilRepairedWords, weekWords } from '../words'
@@ -16,7 +17,7 @@ const id = (n: number) => `01890000-0000-7000-8000-${String(n).padStart(12, '0')
 const SONAR: CodeFindingFoundBy = { kind: 'scanner', name: 'SonarQube', ref: null }
 const row = (n: number, over: Partial<CodeFindingRow> = {}): CodeFindingRow => ({
   id: id(n), repository: { id: id(900), fullName: 'shop/web' }, area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', confidence: 'sure', title: 'SQL', path: 'src/a.ts', startLine: 4, dependency: null,
-  state: 'new', acceptedUntil: null, assignee: null, foundBy: [SONAR], openedAt: '2026-12-01T10:00:00.000Z', lastSeenAt: '2026-12-02T10:00:00.000Z', version: 1, ...over,
+  state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [SONAR], openedAt: '2026-12-01T10:00:00.000Z', lastSeenAt: '2026-12-02T10:00:00.000Z', version: 1, ...over,
 })
 /** No key and no empty place shows. */
 const isSentence = (words: string) => words !== '' && !words.includes('web.security') && !words.includes('{{') && !/ {2}| \.$/.test(words)
@@ -90,7 +91,7 @@ describe('the words', () => {
     expect(said({ what: 'assignee' })).toBe('Nobody looks after it any more.')
     expect(said({ what: 'state', to: 'not_a_problem', by: olivia })).toBe('Olivia Owner said: Not a problem.')
     expect(said({ what: 'state', to: 'accepted', by: olivia, until: '2027-03-01' })).toMatch(/^Olivia Owner said: Accepted until .*2027\.$/)
-    for (const because of ['seen', 'not_seen', 'merged', 'branch', 'accepted_over', 'repair_ended'] as const) {
+    for (const because of ['seen', 'not_seen', 'merged', 'branch', 'accepted_over', 'repair_ended', 'repair_goes_on'] as const) {
       for (const to of CODE_FINDING_SAID_STATES) expect(isSentence(said({ what: 'state', to, because, branch: 'main' })), `${because} ${to}`).toBe(true)
     }
     expect(isSentence(said({ what: 'repair' })) && isSentence(said({ what: 'state', to: 'new' }))).toBe(true)
@@ -100,14 +101,30 @@ describe('the words', () => {
 describe('what was refused', () => {
   const refused = (code: string, status: number, details?: object) => Object.assign(new Error(code), { name: 'PlatformApiError', code, status, details })
   test('is said in words, and what is old is read again', () => {
-    for (const [reason, code, status] of [['changed', 'conflict', 409], ['in_repair', 'conflict', 409], ['accept_needs_admin', 'forbidden', 403]] as const) {
+    for (const [reason, code, status] of [['changed', 'conflict', 409], ['in_repair', 'conflict', 409], ['not_open', 'conflict', 409], ['accept_needs_admin', 'forbidden', 403]] as const) {
       const { key, isOld } = securityProblem(refused(code, status, { reason }))
       expect([i18n.exists(key), isOld], reason).toEqual([true, true])
     }
     expect(securityProblem(refused('feature_disabled', 403)).isOff).toBe(true)
+    expect(securityProblem(refused('feature_disabled', 403, { flag: 'cloud.findings' })).isOff).toBe(true)
+    // the switch of the threads does not close the page
+    expect(securityProblem(refused('feature_disabled', 403, { flag: 'cloud.start_outside' }))).toEqual({ key: 'web.security.problem.noThreads', isOld: true })
+    expect(i18n.exists(securityProblem(refused('conflict', 409, { reason: 'different_branches' })).key)).toBe(true)
+    // the limits of the threads and of the workspaces have their words already
+    expect(securityProblem(refused('quota_exceeded', 402, { limitKey: 'workspaces.max', limit: 3, used: 3 }))).toEqual({ key: 'cloud.agents.quota.workspaces', values: { limit: 3, used: 3, limitKey: 'workspaces.max' } })
     expect(t(securityProblem(refused('limit_reached', 422, { max: 5000 })).key, { max: 5000 })).toContain('5,000')
     expect(securityProblem(refused('something_new', 500)).key).toStartWith('web.common.unexpected')
     expect(securityProblem(new Error('x')).silent).toBeUndefined()
+  })
+})
+
+describe('the repair of many', () => {
+  test('is one thread for each repository, of at most twenty findings, without those that cannot be repaired', () => {
+    const other = { id: id(901), fullName: 'shop/api' }
+    const rows = [row(1), row(2, { state: 'confirmed', repository: other }), row(3, { state: 'in_repair' }), row(4, { state: 'accepted' }), row(5), row(6, { state: 'repaired' }), row(7, { state: 'not_a_problem' })]
+    expect(repairsOf(rows).map((of) => of.map((one) => one.id))).toEqual([[id(1), id(5)], [id(2)]])
+    expect(repairsOf(rows.slice(2, 4))).toEqual([])
+    expect(repairsOf(Array.from({ length: 45 }, (_, n) => row(n))).map((of) => of.length)).toEqual([20, 20, 5])
   })
 })
 

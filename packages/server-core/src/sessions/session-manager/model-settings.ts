@@ -19,7 +19,8 @@ import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
-import type { ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
+import { modelPricesOf, type ProfileModelPrices, type ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
+import { sessionModelNow } from './mini-completion'
 import { sessionLog } from './runtime'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
@@ -31,10 +32,15 @@ export function mistakeLimitMessage(limit: number): string {
 }
 
 /** The model settings of the profile the session runs on (its own, else the default it resolves to). */
-export function sessionModelSettings(managed: ManagedSession): ProfileModelSettings | undefined {
+export const sessionModelSettings = (managed: ManagedSession): ProfileModelSettings | undefined => connectionOf(managed)?.modelSettings
+
+function connectionOf(managed: ManagedSession) {
   const workspaceDefault = loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection
-  return resolveSessionConnection(managed.llmConnection, workspaceDefault)?.modelSettings
+  return resolveSessionConnection(managed.llmConnection, workspaceDefault)
 }
+
+/** The prices that replace what the engine says the session's turns cost: the profile's, or those of the organisation's contract. */
+export const sessionModelPrices = (managed: ManagedSession): ProfileModelPrices | undefined => modelPricesOf(connectionOf(managed), sessionModelNow(managed))
 
 /** The error limit of the profile the session runs on, or 0 for none. */
 export function sessionMistakeLimit(managed: ManagedSession): number {

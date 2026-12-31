@@ -137,7 +137,7 @@ export function withEnded<R extends ModelsOfRun>(run: R, model: Pick<WorkModel, 
 const silence = ({ connection, model, kind, since }: Pick<AwayModel, 'connection' | 'model' | 'kind' | 'since'>, tries: number, until: Date): AwayModel => ({ connection, model, kind, why: 'no_answer', since, tries, until: until.toISOString() })
 
 /** Ends of a piece of work that say nothing about its model. */
-const SAYS_NOTHING: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'runner_unavailable', 'lost', 'canceled', 'feature_disabled', 'no_ai_connection', 'turn_failed', 'code_unavailable', 'target_gone'])
+const SAYS_NOTHING: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended', 'runner_unavailable', 'lost', 'canceled', 'feature_disabled', 'no_ai_connection', 'turn_failed', 'code_unavailable', 'target_gone'])
 /** The end of an answer, and the detail of an agent job's end: the provider did not answer. */
 export const MODEL_AWAY = SPEC_AGENT_MODEL_AWAY
 /** The detail of an agent job's end: its model was not offered any more when it began. Nothing was asked. */

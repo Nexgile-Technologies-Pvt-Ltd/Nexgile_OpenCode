@@ -20,21 +20,31 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { GIT_LINK_ATTEMPT_MINUTES, type CommitIdentity, type GitLinkError, type PullRequestHost, type PersonGitState } from '@nexgile/platform-client'
+import { GIT_LINK_ATTEMPT_MINUTES, type CommitIdentity, type GitLinkError, type GitSignInProvider, type PullRequestHost, type PersonGitState } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../../audit/catalogue.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import type { FlagService } from '../../../flags/flags.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../../notifications/email-data.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import type { Logger } from '../../../observability/logger.ts'
+import { isTurnedOff, rulesOf, type GitTokenDeps } from '../connections.ts'
 import type { GitServices } from '../index.ts'
+import { azurePeople } from './azure-devops.ts'
+import { bitbucketPeople } from './bitbucket.ts'
 import { gitHubPeople, noReplyAddress } from './github.ts'
-import { commitName, HostAway, HostSaidNo, type HostAccess, type HostPerson, type PersonHost } from './hosts.ts'
+import { gitLabPeople } from './gitlab.ts'
+import { commitName, HostAway, HostSaidNo, serverName, type HostAccess, type HostPerson, type PersonHost, type RegisteredHost } from './hosts.ts'
+import type { PersonApp, SignInParts } from './oauth.ts'
+import { serversOf } from './places.ts'
 
 export const PERSON_COMMITS_FLAG = 'cloud.person_commits' as const
 /** The label of `person_git_accounts.tokens_encrypted`, whose id is the row's. */
 export const PERSON_GIT_LABEL = 'person-git-account'
 const VERIFIER_LABEL = 'person-git-sign-in'
+/** The label of `git_person_apps.client_secret_encrypted`, whose id is the row's. */
+export const PERSON_APP_LABEL = 'git-person-app'
+/** Where a server that is not GitHub sends people back to. */
+export const PEOPLE_CALLBACK_PATH = '/api/v1/git/people/callback'
 
 /** An access that ends this soon is renewed before it is used: a large push takes a while to begin. */
 const MARGIN_MS = 5 * 60_000
@@ -47,6 +57,10 @@ export const RENEW_AHEAD_MS = 14 * 86_400_000
 export interface PersonGitDeps {
   db: Db
   git: GitServices
+  /** How the other Git servers are reached, and which are switched off. */
+  tokens: GitTokenDeps
+  /** The address that people have us at. */
+  publicUrl: string
   auditSink: AuditSink
   flags: Pick<FlagService, 'isEnabled'>
   encryptForOrg: EncryptForOrg
@@ -69,6 +83,19 @@ export interface Meta {
   userAgent: string | null
 }
 
+const REGISTERED: Record<GitSignInProvider, (parts: SignInParts) => RegisteredHost> = { gitlab: gitLabPeople, azure_devops: azurePeople, bitbucket: bitbucketPeople }
+
+/** What is kept of an application, without its secret in the open. */
+export interface AppRow {
+  id: string
+  provider: GitSignInProvider
+  baseUrl: string
+  tenant: string | null
+  clientId: string
+  sealed: Uint8Array
+  updatedAt: Date
+}
+
 type GoneReason = AuditDetailsOf<'user.git_account_unlinked'>['reason']
 type AuditActor = { type: 'user' | 'system' | 'api_token'; id: string | null }
 
@@ -76,6 +103,12 @@ export interface CommitChoice {
   identity: CommitIdentity
   /** No pull request in another name than the person's; only with `person`. */
   required: boolean
+}
+
+/** What is deleted here and is still to be given back at its server (`giveAllBack`). */
+export interface Taken {
+  host: PersonHost
+  access: HostAccess
 }
 
 export interface PersonAccount extends HostPerson {
@@ -140,10 +173,46 @@ export class PersonGit {
     return this.deps.git.github.webUrl.replace(/\/+$/, '')
   }
 
-  /** How people sign in at the server; null: this organisation has no way for that yet. */
-  async hostOf(_tx: OrgTx, baseUrl: string): Promise<PersonHost | null> {
+  callbackUrl(): string {
+    return `${this.deps.publicUrl.replace(/\/+$/, '')}${PEOPLE_CALLBACK_PATH}`
+  }
+
+  /** A server with the application that is registered there. */
+  registered(provider: GitSignInProvider, baseUrl: string, app: PersonApp): RegisteredHost {
+    return REGISTERED[provider]({ baseUrl, app, rules: rulesOf(this.deps.tokens), callback: this.callbackUrl(), now: this.deps.now })
+  }
+
+  /** The application of a server that is not GitHub; `locked`: it stays the same until the transaction ends. */
+  async appAt(tx: OrgTx, baseUrl: string, locked: 'share' | 'update' | null = null): Promise<AppRow | null> {
+    const [row] = await tx.named('git.person.app')<AppRow>`
+      select id, provider, base_url as "baseUrl", tenant, client_id as "clientId", client_secret_encrypted as sealed, updated_at as "updatedAt"
+      from git_person_apps where org_id = ${tx.orgId} and base_url = ${baseUrl} ${locked === null ? tx.fragment`` : locked === 'share' ? tx.fragment`for share` : tx.fragment`for update`}`
+    return row ? { ...row, updatedAt: new Date(row.updatedAt) } : null
+  }
+
+  async secretOf(tx: OrgTx, { id, sealed }: Pick<AppRow, 'id' | 'sealed'>): Promise<string> {
+    return new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: PERSON_APP_LABEL, id }, unpackEncrypted(new Uint8Array(sealed))))
+  }
+
+  isSwitchedOff(orgId: string, provider: PullRequestHost): boolean {
+    return provider !== 'github' && isTurnedOff(this.deps.tokens, orgId, provider)
+  }
+
+  /**
+   * How people sign in at the server; null: this organisation has no way for that yet, or the server's kind is switched off.
+   * `evenOff`: to give back what is there, that does not count.
+   */
+  async hostOf(tx: OrgTx, baseUrl: string, { locked = false, evenOff = false }: { locked?: boolean; evenOff?: boolean } = {}): Promise<PersonHost | null> {
     if (baseUrl === this.gitHubUrl()) return this.deps.git.app ? gitHubPeople(this.deps.git) : null
-    return null
+    const app = await this.appAt(tx, baseUrl, locked ? 'share' : null)
+    if (!app || (!evenOff && this.isSwitchedOff(tx.orgId, app.provider))) return null
+    return this.registered(app.provider, app.baseUrl, { clientId: app.clientId, tenant: app.tenant, secret: await this.secretOf(tx, app) })
+  }
+
+  /** The servers where people can sign in now. */
+  async signInsOf(tx: OrgTx): Promise<ReadonlySet<string>> {
+    const rows = await tx.named('git.person.apps')<{ provider: GitSignInProvider; baseUrl: string }>`select provider, base_url as "baseUrl" from git_person_apps where org_id = ${tx.orgId}`
+    return new Set([...(this.deps.git.app ? [this.gitHubUrl()] : []), ...rows.filter((r) => !this.isSwitchedOff(tx.orgId, r.provider)).map((r) => r.baseUrl)])
   }
 
   // ── linking ────────────────────────────────────────────────────────────────
@@ -155,7 +224,8 @@ export class PersonGit {
       who.orgId,
       async (tx) => {
         if ((await this.choiceOf(tx, who.userId)).identity === 'bot') return null
-        const host = await this.hostOf(tx, baseUrl)
+        // a server that only a relay reaches since its application was entered is none where a person's access would be used
+        const host = (await serversOf(tx, this.gitHubUrl())).some((server) => server.baseUrl === baseUrl) ? await this.hostOf(tx, baseUrl) : null
         if (!host) return null
         const state = `${who.orgId}.${randomBytes(32).toString('base64url')}`
         const verifier = randomBytes(48).toString('base64url')
@@ -193,7 +263,7 @@ export class PersonGit {
       access = await host.access(query.code, begun.verifier)
       person = await host.person(access.token)
     } catch (err) {
-      if (err instanceof HostSaidNo) return err.reason === 'code' ? { error: 'state_invalid', reason: 'code_refused' } : { error: 'host_unavailable', reason: err.reason }
+      if (err instanceof HostSaidNo) return err.reason === 'code' ? { error: 'state_invalid', reason: 'code_refused' } : { error: err.reason === 'stranger' ? 'no_access' : 'host_unavailable', reason: err.reason }
       if (err instanceof HostAway) return { error: 'host_unavailable', reason: 'no_answer' }
       throw err
     }
@@ -230,7 +300,8 @@ export class PersonGit {
         // the choice is locked, so that a change of it either sees this account and empties it, or is seen here
         await tx.named('git.person.choice_lock')`select 1 from org_git_settings where org_id = ${tx.orgId} for share`
         const { identity } = await this.choiceOf(tx, who.userId)
-        if (identity === 'bot') return 'nothing'
+        // an access is of use only with the application that asked for it
+        if (identity === 'bot' || (await this.hostOf(tx, host.baseUrl, { locked: true }))?.clientId !== host.clientId) return 'nothing'
         const keeps = identity === 'person'
         const [before] = await tx.named('git.person.account_before')<{ id: string }>`
           select id from person_git_accounts where org_id = ${tx.orgId} and user_id = ${who.userId} and base_url = ${host.baseUrl} for update`
@@ -326,6 +397,8 @@ export class PersonGit {
     if ((await this.choiceOf(tx, userId)).identity !== 'person') return { needs: 'not_linked' }
     const row = await this.rowOf(tx, userId, baseUrl)
     if (!row || row.state === 'identity') return { needs: 'not_linked' }
+    // it stays as it is until the server's kind is switched on again
+    if (this.isSwitchedOff(tx.orgId, row.provider)) throw new HostAway('This kind of Git server is switched off.')
     if (row.state !== 'valid' || !row.sealed) return { needs: row.state === 'sso' ? 'sso' : 'ended' }
     const account = toAccount(row)
     const access = await this.open(tx, row.id, row.sealed)
@@ -418,7 +491,7 @@ export class PersonGit {
       where org_id = ${tx.orgId} and id = ${id}`
     await this.deps.auditSink.record({ action: 'user.git_account_ended', orgId: tx.orgId, actor: { type: 'system', id: null }, target: { type: 'user', id: userId }, outcome: 'success', details: { provider, reason: state } }, tx)
     await this.deps.notifier.notify(tx, {
-      type: 'git.account_needed', orgId: tx.orgId, recipients: [userId], payload: { why: state, host: new URL(baseUrl).host }, dedupeKey: `git.account_needed:${id}:${linkedAt.getTime()}:${state}`,
+      type: 'git.account_needed', orgId: tx.orgId, recipients: [userId], payload: { why: state, host: serverName(baseUrl) }, dedupeKey: `git.account_needed:${id}:${linkedAt.getTime()}:${state}`,
     })
   }
 
@@ -447,7 +520,7 @@ export class PersonGit {
    */
   async take(
     tx: OrgTx, userId: string | null, which: { rowId?: string; baseUrl?: string }, reason: GoneReason, actor: AuditActor, meta: Meta,
-  ): Promise<Array<{ host: PersonHost; access: HostAccess }>> {
+  ): Promise<Taken[]> {
     const rows = await tx.named('git.person.take')<{ id: string; userId: string; provider: PullRequestHost; baseUrl: string; sealed: Uint8Array | null }>`
       delete from person_git_accounts
       where org_id = ${tx.orgId} and (${userId}::uuid is null or user_id = ${userId}::uuid) and (${which.rowId ?? null}::uuid is null or id = ${which.rowId ?? null}::uuid)
@@ -460,10 +533,10 @@ export class PersonGit {
   }
 
   /** The same without audit rows, for a hook that writes its own (`recordGone`) once the membership is gone. */
-  async takeQuietly(tx: OrgTx, userId: string): Promise<Array<{ provider: PullRequestHost; back: { host: PersonHost; access: HostAccess } | null }>> {
+  async takeQuietly(tx: OrgTx, userId: string): Promise<Array<{ provider: PullRequestHost; back: Taken | null }>> {
     const rows = await tx.named('git.person.take_leaving')<{ id: string; provider: PullRequestHost; baseUrl: string; sealed: Uint8Array | null }>`
       delete from person_git_accounts where org_id = ${tx.orgId} and user_id = ${userId} returning id, provider, base_url as "baseUrl", tokens_encrypted as sealed`
-    const out: Array<{ provider: PullRequestHost; back: { host: PersonHost; access: HostAccess } | null }> = []
+    const out: Array<{ provider: PullRequestHost; back: Taken | null }> = []
     for (const row of rows) out.push({ provider: row.provider, back: (await this.opened(tx, [row]))[0] ?? null })
     return out
   }
@@ -473,8 +546,15 @@ export class PersonGit {
     return audit.record({ action: 'user.git_account_unlinked', orgId: tx.orgId, actor, target: { type: 'user', id: userId }, outcome: 'success', details: { provider, reason }, requestId, ip, userAgent }, tx)
   }
 
+  /** One application goes with every account that was linked through it. The caller writes the audit row. */
+  async takeApp(tx: OrgTx, app: Pick<AppRow, 'id' | 'baseUrl'>, actor: AuditActor, meta: Meta): Promise<Taken[]> {
+    const taken = await this.take(tx, null, { baseUrl: app.baseUrl }, 'sign_in', actor, meta)
+    await tx.named('git.person.app_remove')`delete from git_person_apps where org_id = ${tx.orgId} and id = ${app.id}`
+    return taken
+  }
+
   /** The organisation keeps names only from now on: every access goes, the accounts stay. */
-  async forgetAccess(tx: OrgTx): Promise<Array<{ host: PersonHost; access: HostAccess }>> {
+  async forgetAccess(tx: OrgTx): Promise<Taken[]> {
     const rows = await tx.named('git.person.forget')<{ id: string; baseUrl: string; sealed: Uint8Array | null }>`
       with before as (select id, base_url, tokens_encrypted from person_git_accounts where org_id = ${tx.orgId} and state <> 'identity' for update)
       update person_git_accounts p set state = 'identity', tokens_encrypted = null, renews_until = null, renewing_until = null, updated_at = ${new Date(this.deps.now())}
@@ -483,11 +563,11 @@ export class PersonGit {
     return this.opened(tx, rows)
   }
 
-  private async opened(tx: OrgTx, rows: ReadonlyArray<{ id: string; baseUrl: string; sealed: Uint8Array | null }>): Promise<Array<{ host: PersonHost; access: HostAccess }>> {
-    const out: Array<{ host: PersonHost; access: HostAccess }> = []
+  private async opened(tx: OrgTx, rows: ReadonlyArray<{ id: string; baseUrl: string; sealed: Uint8Array | null }>): Promise<Taken[]> {
+    const out: Taken[] = []
     for (const row of rows) {
       if (!row.sealed) continue
-      const host = await this.hostOf(tx, row.baseUrl)
+      const host = await this.hostOf(tx, row.baseUrl, { evenOff: true })
       // one that cannot be read any more is deleted all the same
       const access = host && (await this.open(tx, row.id, row.sealed).catch(() => null))
       if (host && access) out.push({ host, access })
@@ -496,7 +576,7 @@ export class PersonGit {
   }
 
   /** After the transaction, a few at a time. They are deleted here already, so nobody waits for the servers. */
-  giveAllBack(taken: ReadonlyArray<{ host: PersonHost; access: HostAccess }>): void {
+  giveAllBack(taken: readonly Taken[]): void {
     const left = [...taken]
     const some = async () => {
       for (let one = left.pop(); one; one = left.pop()) await this.giveBack(one.host, one.access)

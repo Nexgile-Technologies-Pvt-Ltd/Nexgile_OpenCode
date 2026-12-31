@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioHostedCopies } from '@nexgile/platform-client'
 import { formatDateTime } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import { SaidHere } from '../../changes/parts'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { TAG } from '../TrialCard'
@@ -25,8 +26,9 @@ export function UpdatesCard({ copies, mayChoose, mayHurry, onWindow, onNow }: Up
   const { t } = useTranslation()
   const id = useId()
   const { version, newest, window: hours, update, lastUpdate } = copies
-  const isAnnounced = update?.state === 'announced'
-  // one that closes a hole, or that somebody wants now, does not wait for the hours
+  // one that somebody wants now is under way for them, also in the seconds before it begins
+  const isAnnounced = update?.state === 'announced' && (update.askedBy === null || Date.parse(update.beginsAt) > serverNow())
+  // one that closes a hole does not wait for the hours
   const next = isAnnounced ? update.beginsAt : hours.nextAt
   return (
     <section aria-labelledby={id} className={`${CARD} text-label`} data-hosted-updates={update?.state ?? 'none'}>
@@ -53,7 +55,7 @@ export function UpdatesCard({ copies, mayChoose, mayHurry, onWindow, onNow }: Up
           ) : t('studio.hosted.updates.lastNone')}
         </Row>
       </Rows>
-      <SaidHere>{update && !isAnnounced && <p className="font-medium" data-hosted-update-now={update.state}>{t(update.state === 'checking' ? 'studio.hosted.updates.checking' : 'studio.hosted.updates.changing', { version: update.to })}</p>}</SaidHere>
+      <SaidHere>{update && !isAnnounced && <p className="font-medium" data-hosted-update-now={update.state}>{t(update.state === 'changing' ? 'studio.hosted.updates.changing' : 'studio.hosted.updates.checking', { version: update.to })}</p>}</SaidHere>
       {(mayChoose || (mayHurry && isAnnounced)) && (
         <div role="group" aria-label={t('studio.hosted.updates.title')} className="flex min-w-0 flex-wrap gap-2">
           {mayChoose && <SecondaryButton onClick={onWindow} className="min-h-10" data-hosted-action="window">{t('studio.hosted.updates.choose')}</SecondaryButton>}

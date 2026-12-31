@@ -182,6 +182,7 @@ describe('the routes', () => {
       'runner.personGit': 'POST /internal/v1/runner/person-git',
       'runner.personGitPush': 'POST /internal/v1/runner/person-git/push',
       'runner.personGitPull': 'POST /internal/v1/runner/person-git/pull',
+      'runner.personGitRead': 'POST /internal/v1/runner/person-git/read',
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
       'runner.systems': 'GET /internal/v1/runner/systems',

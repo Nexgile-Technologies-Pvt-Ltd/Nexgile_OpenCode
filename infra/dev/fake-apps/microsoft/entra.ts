@@ -80,6 +80,8 @@ export interface Entra {
   tokenForBot(person: Person): string
   /** The access of a person who has agreed that the app of the connections works in their name. Null: the app in its own name. */
   tokenFor(person: Person | null, audience: string, scopes: readonly string[]): string
+  /** What the sign-in gives for Microsoft Graph after this person, and an administrator for them, agreed to every right that the app of the connections has for people. */
+  account(person: Person): Record<string, unknown>
   /** What the app `connections` or `bot` has. */
   app(clientId: string): Registered | undefined
   isGuest(person: Person): boolean
@@ -420,6 +422,13 @@ export function createEntra(around: Around): Entra {
       return { status: 404 }
     },
     tokenFor: (person, audience, scopes) => accessToken(grants.grant({ clientId: DEV_ENTRA.connections.clientId, person, scopes: [...scopes], audience, tenant: DEV_ENTRA.tenantId })),
+    account(person) {
+      if (person.outside && !guests.has(person.key)) throw new BadCommand(`${person.name} is no guest of Fabrikam, so there is no account to sign in with. The command guest makes one`)
+      const app = apps.get(DEV_ENTRA.connections.clientId)!
+      app.agreed.set(entraId(person), new Set([...agreedTo(app, person), ...app.delegated]))
+      const oidc = ['openid', 'profile', 'offline_access']
+      return given(grants.grant({ clientId: app.clientId, person, scopes: [...app.delegated].filter(isOf(GRAPH)), audience: GRAPH, tenant: DEV_ENTRA.tenantId }), oidc).body as Record<string, unknown>
+    },
     tokenForBot: person => accessToken(grants.grant({ clientId: DEV_ENTRA.bot.clientId, person, scopes: ['access_as_user'], audience: botUri(), tenant: DEV_ENTRA.tenantId })),
     commands: {
       app: {

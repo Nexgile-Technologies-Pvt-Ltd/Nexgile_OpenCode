@@ -65,6 +65,7 @@ export function gitHubPeople(git: GitServices): PersonHost {
   return {
     provider: 'github',
     baseUrl: git.github.webUrl.replace(/\/+$/, ''),
+    clientId: app.clientId,
     signInUrl({ state, challenge }) {
       const url = new URL('/login/oauth/authorize', git.github.webUrl)
       url.search = new URLSearchParams({ client_id: app.clientId, state, allow_signup: 'false', scope: 'offline_access', code_challenge: challenge, code_challenge_method: 'S256' }).toString()

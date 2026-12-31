@@ -35,7 +35,7 @@ import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord 
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
-import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { HelpDoors, type ToldDoor } from '../help-doors.ts'
 import { helpLooks } from '../hosted/help.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
@@ -81,6 +81,7 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { MAY_ASK, SALES_KEY, salesLine } from './salesforce-office.ts'
+import { AREA_FEATURES } from '../features.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
@@ -311,9 +312,13 @@ const TURNED_AREAS = ['switchyard', 'signalbox', 'turntable', 'roundhouse', 'sid
 const BEGINS_WITH_PARTS = 'seedling'
 const FOR_ALL_PARTS = 'testbed'
 TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
+/** Every part is on in it, also when the rest of the tests has them as each test says (RDY-2). */
+const EVERY_PART = 'panorama'
+TURNED_AREAS.push(EVERY_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
+BUDGET_AREAS[EVERY_PART] = { parts: [...AREA_FEATURES] }
 BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
 BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
@@ -967,7 +972,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key,
         keys: {
           jira: jiraToken('mia', true), 'jira-data-center': jiraToken('mia', false), confluence: confluenceToken('mia', true), 'confluence-data-center': confluenceToken('mia', false), github: githubToken('mia'),
-          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY,
+          linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY, instantly: SOCIAL_KEYS.INSTANTLY_KEY,
+        },
+        // the app of the company at each, with which an administrator agrees over there
+        apps: {
+          linkedin: [DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret], x: [DEV_X.clientId, DEV_X.clientSecret], youtube: [DEV_GOOGLE.client.clientId, DEV_GOOGLE.client.clientSecret],
+          instagram: [DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret],
         },
       },
       microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },

@@ -21,6 +21,8 @@
  */
 
 import type { LlmConnection } from '@nexgile/shared/config'
+import { budgetEndLine, sayBudgetEnglish, type BudgetEndNotice } from '@nexgile/shared/budgets'
+import { audioSeconds, speechUse, type VoiceMeter } from './voice-cost'
 
 /** What a route accepts: the recorder's own WebM/Opus, or 16-bit PCM WAV the window makes. */
 export type VoiceAudioFormat = 'webm' | 'wav'
@@ -35,6 +37,8 @@ export interface VoiceEngine {
   format: VoiceAudioFormat
   /** The longest clip one request may carry, when the provider sets one; longer ones are split. */
   maxSeconds?: number
+  /** A budget in money is at its end, and this one costs: it would refuse the recording (CTL-1). */
+  budgetEnd?: BudgetEndNotice
 }
 
 export interface VoiceTranscriptionRequest {
@@ -55,10 +59,11 @@ export type VoiceTranscriptionErrorCode =
   | 'endpoint_missing'
   | 'request_failed'
   | 'network'
+  | 'budget'
 
 export type VoiceTranscriptionResult =
   | { ok: true; text: string; engine: VoiceEngine }
-  | { ok: false; code: VoiceTranscriptionErrorCode; message: string; engine?: VoiceEngine }
+  | { ok: false; code: VoiceTranscriptionErrorCode; message: string; engine?: VoiceEngine; budgetEnd?: BudgetEndNotice }
 
 type SpeechProtocol = 'openai-transcriptions' | 'deepseek-asr' | 'xai-stt' | 'minimax-stt' | 'gemini'
 
@@ -215,6 +220,16 @@ export class SpeechlessAddresses {
   }
 }
 
+/** The engines with the budgets that are at their end for this person; asked before anybody speaks. */
+export async function withBudgetEnds(engines: VoiceEngine[], connections: LlmConnection[], person: string | null, meter: VoiceMeter | null): Promise<VoiceEngine[]> {
+  if (!meter) return engines
+  return Promise.all(engines.map(async engine => {
+    const connection = connections.find(({ slug }) => slug === engine.connectionSlug)
+    const budgetEnd = connection && await meter.endFor({ person, connection, model: engine.model })
+    return budgetEnd ? { ...engine, budgetEnd } : engine
+  }))
+}
+
 /** Every connection that can transcribe, the default connection first. */
 export function listVoiceEngines(connections: LlmConnection[], defaultSlug: string | null, speechless?: SpeechlessAddresses): VoiceEngine[] {
   const ordered = [...connections].sort((a, b) => Number(b.slug === defaultSlug) - Number(a.slug === defaultSlug))
@@ -267,6 +282,10 @@ export interface VoiceTranscriptionDeps {
   getApiKey: (slug: string) => Promise<string | null>
   fetch?: typeof fetch
   timeoutMs?: number
+  /** Who speaks (the `sub`). */
+  person?: string | null
+  /** The budgets that a dictation counts in; none on the desktop. */
+  meter?: VoiceMeter | null
 }
 
 /** The request for one route: URL, headers and body. */
@@ -310,20 +329,23 @@ function buildRequest(route: SpeechRoute, audio: Buffer, mimeType: string, langu
 }
 
 /** The transcript in a successful answer. */
-function transcriptOf(route: SpeechRoute, body: string): string {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(body)
-  } catch {
-    // `text` response format: the body is the transcript
-    return body.trim()
-  }
+function transcriptOf(route: SpeechRoute, body: string, parsed: unknown): string {
+  // `text` response format: the body is the transcript
+  if (parsed === undefined) return body.trim()
   if (route.protocol === 'gemini') {
     const parts = (parsed as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }> })?.candidates?.[0]?.content?.parts ?? []
     return parts.map(part => typeof part.text === 'string' ? part.text : '').join('').trim()
   }
   const text = (parsed as { text?: unknown } | null)?.text
   return typeof text === 'string' ? text.trim() : ''
+}
+
+const jsonOf = (body: string): unknown => {
+  try {
+    return JSON.parse(body)
+  } catch {
+    return undefined
+  }
 }
 
 /** The provider's own explanation in a failed answer. */
@@ -361,16 +383,31 @@ export async function transcribeVoice(request: VoiceTranscriptionRequest, deps: 
   const language = request.language?.trim().toLowerCase()
   const { url, init } = buildRequest(route, audio, request.mimeType || '', language && language !== 'auto' ? language : undefined, apiKey)
 
+  const seconds = audioSeconds(audio)
+  const person = deps.person ?? null
+  const asked = await deps.meter?.begin({ person, connection, model: engine.model, seconds })
+  if (asked?.state === 'ended') {
+    const { end } = asked
+    const message = budgetEndLine(end, { say: sayBudgetEnglish, language: 'en', isOwn: end.scope === 'person' && end.person === person })
+    return { ok: false, code: 'budget', message, engine, budgetEnd: end }
+  }
+  if (asked?.state === 'unreachable') return { ok: false, code: 'network', message: 'The budget of this work could not be asked for, so nothing was transcribed. Try again.', engine }
+
   const doFetch = deps.fetch ?? fetch
-  let response: Response
+  let response: Response | undefined
+  let body: string
   try {
     response = await doFetch(url, { ...init, signal: AbortSignal.timeout(deps.timeoutMs ?? 60_000) })
+    body = await response.text()
   } catch (error) {
+    // Too late, or broken off, is not refused: the provider had the recording, and charges for it
+    asked?.done(response?.ok || (error instanceof Error && error.name === 'TimeoutError') ? { seconds } : null)
     const reason = error instanceof Error ? error.message : String(error)
     return { ok: false, code: 'network', message: `Could not reach ${connection.name} to transcribe: ${redact(reason, apiKey)}`, engine }
   }
 
-  const body = await response.text()
+  const parsed = jsonOf(body)
+  asked?.done(response.ok ? speechUse(parsed, seconds) : null)
   if (!response.ok) {
     const detail = redact(errorDetailOf(body).trim().slice(0, 300), apiKey)
     if (response.status === 401 || response.status === 403) {
@@ -383,5 +420,5 @@ export async function transcribeVoice(request: VoiceTranscriptionRequest, deps: 
     return { ok: false, code: 'request_failed', message: `${connection.name} could not transcribe (${response.status}): ${detail}`, engine }
   }
 
-  return { ok: true, text: transcriptOf(route, body), engine }
+  return { ok: true, text: transcriptOf(route, body, parsed), engine }
 }

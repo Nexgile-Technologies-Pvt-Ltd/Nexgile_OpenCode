@@ -6,6 +6,7 @@
  * time of each state, counts the version up when a caller can see a difference, and answers the row as it is then.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { WorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import {
   isEndedCoworkThread,
   type CoworkThread,
@@ -51,7 +52,7 @@ export interface ThreadRow {
   state: CoworkThreadState
   stateAt: Date
   waitsFor: 'active_runs' | 'workspace' | 'threads' | null
-  pause: 'ai_limit' | 'ai_failed' | null
+  pause: WorkItemWaitReason | null
   question: CoworkThreadQuestion | null
   report: string | null
   errorCode: CoworkThreadError | null

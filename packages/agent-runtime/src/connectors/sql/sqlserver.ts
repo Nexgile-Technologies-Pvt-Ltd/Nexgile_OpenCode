@@ -6,7 +6,7 @@
  */
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
 import type { Connection } from 'tedious'
-import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
 import { connectionLost, guarded, openedInTime, tooLarge } from './guard.ts'
@@ -160,7 +160,10 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
   const selected = columns.map(([, column], index) => {
     const type = typeOf(column)
     // a file is not carried here only to be left out
-    const value = kindOf(type) === 'binary' ? `case when ${quoted(column)} is null then null else 1 end` : type === 'sql_variant' ? `cast(${quoted(column)} as nvarchar(4000))` : own(column)
+    const value = kindOf(type) === 'binary' ? `case when ${quoted(column)} is null then null else 1 end`
+      : type === 'sql_variant' ? `cast(${quoted(column)} as nvarchar(4000))`
+        // JSON of SQL Server has 16 digits of it, and 17 say which number it is
+        : type === 'float' ? `convert(nvarchar(60), ${quoted(column)}, 3)` : own(column)
     return `${value} as c${index}`
   })
   /** Alone, a name such as "c0" would mean the column of the answer. An empty value stands at the end in both directions. */
@@ -344,6 +347,10 @@ class SqlServerSession implements Session {
         throw error
       }
     })
+  }
+
+  change(statement: string, signal: AbortSignal): Promise<void> {
+    return this.guarded(signal, MAX_CHANGE_MS, async () => { await this.run(statement, [], true) })
   }
 
   catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {

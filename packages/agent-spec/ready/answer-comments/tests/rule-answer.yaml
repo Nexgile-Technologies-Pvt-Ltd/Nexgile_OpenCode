@@ -1,0 +1,5 @@
+id: rule-answer
+title: A plain answer goes to a person
+rule: gets-an-answer
+input: { kind: "question", answer: "Yes, spare switches can be had for ten years. The page \"Contact\" shows the way to our service." }
+expect: { output: ["${output.gets} == 'answer'"] }

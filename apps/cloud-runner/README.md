@@ -2027,7 +2027,7 @@ only: not by the runner, the gateway, another workspace or the host, and not aft
 ## Visitors of an app (SHW-1)
 
 An app of the workspace can have an address outside of it ([docs/cloud/previews.md](../../docs/cloud/previews.md)). platform-api lets
-the visitor in and brings the request to the runner's RPC port (`4310`), where `src/previews.ts` takes it. No other port is opened.
+the visitor in and brings the request to the runner's RPC port (`9100`), where `src/previews.ts` takes it. No other port is opened.
 
 1. **Which requests.** A plain HTTP request or an upgrade below `/preview`; without a valid token in `X-Nexgile-Preview-Token` it is refused. Every
    other plain request on this port gets `426` as before, and every other upgrade is a client's own connection (`WsRpcServer.takeUpgrade`).

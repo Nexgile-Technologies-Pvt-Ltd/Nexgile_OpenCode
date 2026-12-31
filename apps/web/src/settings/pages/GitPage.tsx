@@ -303,7 +303,7 @@ export default function GitPage() {
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* PRQ-6: whose name stands on what agents commit */}
-      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} />}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} connections={installations?.length ?? 0} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
@@ -340,6 +340,7 @@ export default function GitPage() {
             <>
               <p>{t('web.settings.git.removeDescription')}</p>
               {removing.provider === 'github' && <p className="text-foreground/70">{t('web.settings.git.removeKeepsApp')}</p>}
+              {names && removing.connection && !removing.connection.relay && removing.provider !== 'generic' && <p>{t('web.settings.git.removeUnlinks', { host: removing.connection.baseUrl.replace(/^https?:\/\//, '') })}</p>}
             </>
           }
           expected={removing.accountLogin}

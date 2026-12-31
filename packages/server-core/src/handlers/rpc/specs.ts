@@ -408,6 +408,8 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       workingDirectory: projectRoot,
       permissionMode: 'safe',
     })
+    // The page waits for the answer: at the end of a budget it says so, and nothing goes on by itself (CTL-1)
+    deps.sessionManager.setWork?.(session.id, { kind: 'chat', goesOnBy: 'sender' })
     log.info(`SPECS_SYNC_FILES: Checking the tasks of spec "${name}" in session ${session.id}`)
     const push = (result: Omit<SpecSyncFilesResult, 'specName' | 'sessionId'>) =>
       pushTyped(server, RPC_CHANNELS.specs.SYNCED, { to: 'workspace', workspaceId }, workspaceId, { specName: spec.name, sessionId: session.id, ...result })

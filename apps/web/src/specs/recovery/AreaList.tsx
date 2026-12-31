@@ -50,7 +50,8 @@ function useSummary() {
   const { t } = useTranslation()
   return (a: RecoveryArea): string =>
     [
-      ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
+      // (a part of a new product has no code)
+      ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : a.branch && a.repository.id === null && a.files === 0 ? [] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
       ...(a.branch ? [t('specs.recovery.branch.pages', { count: a.branch.pages.all, pages: formatNumber(a.branch.pages.all), written: formatNumber(a.branch.pages.written) })] : []),
       ...(a.documents > 0 && !a.branch ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
       ...(a.page && a.page.suggested > 0 ? [t('specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
@@ -89,7 +90,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <Heading className="min-w-0 text-label font-medium wrap-anywhere">{!page && `${formatNumber(area.position)}. `}<span {...nameProps(area.name, 200)} /></Heading>
-          {withRepository && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
+          {withRepository && area.repository.fullName && <p className="break-all font-mono text-foreground/70">{area.repository.fullName}</p>}
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
           {now && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-now={now.kind}>{t(BRANCH_NOW_KEYS[area.state === 'running' ? 'running' : 'waiting'][now.kind], { title: now.title })}</p>}
           {peopleOf && !page && <AreaOwners area={area} peopleOf={peopleOf} />}
@@ -112,9 +113,9 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
       <div id={`${id}-more`} hidden={!open} className="min-w-0">
         {open && (
           <div className="flex min-w-0 flex-col gap-3">
-            <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
+            {area.paths.length > 0 && <ul className="flex max-h-60 min-w-0 flex-col gap-1 overflow-y-auto" tabIndex={0} aria-label={t('specs.recovery.area.placesOf', { name: area.name })}>
               {area.paths.map((p) => <li key={p.path} className="min-w-0"><PlaceName path={p.path} /> <span className="text-foreground/70">{!page && t('specs.recovery.area.files', { count: p.files, files: formatNumber(p.files) })}{p.owners && ` · ${p.owners.map((o) => o.name).join(', ')}`}</span></li>)}
-            </ul>
+            </ul>}
             {(area.startedAt || area.commitSha) && (
               <p className="text-foreground/70">
                 {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t(commitKey(area), { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}

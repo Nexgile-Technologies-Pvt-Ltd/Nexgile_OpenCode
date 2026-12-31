@@ -40,7 +40,7 @@ export async function bringIntoRepository(env: WikiEnv, orgId: string, repositor
     // read behind it: whoever made the last one has just saved it
     const wiki = repository && (await store.wikiById(tx, repositoryId))
     if (!wiki) throw notThere()
-    if (!before) throw refuse('busy', 'Somebody brings the wiki into the repository at this moment.')
+    if (!before) throw refuse('being_brought', 'Somebody brings the wiki into the repository at this moment.')
     const pages = treeOf(await store.pagesOf(tx, repositoryId))
     if (pages.length === 0 || !wiki.commit) throw refuse('no_pages', 'The wiki has no page yet.')
     const sections = Map.groupBy(await store.sectionsOf(tx, pages.map((page) => page.id)), (section) => section.pageId)

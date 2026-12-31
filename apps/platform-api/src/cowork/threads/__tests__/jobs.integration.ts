@@ -296,6 +296,22 @@ describe('events', () => {
     expect((await readThread(me(), thread.id)).pause).toBeNull()
   })
 
+  test('a budget in money is used up: it works still, waits for money, and its workspace may sleep for days without an end', async () => {
+    const thread = await T.working(T.P.dana)
+    const until = new Date(T.w.clock.now + 3 * 86_400_000).toISOString()
+    await T.say(thread.id, { running: true, retry: { kind: 'budget', attempt: 1, since: new Date(T.w.clock.now).toISOString(), until } as never })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'working', pause: 'ai_budget' })
+    T.instead.read = lost('workspace_unavailable', 'stopped')
+    for (let i = 0; i < 4; i++) {
+      T.w.clock.now += SILENT_MS + RESYNC_WORKING_MS
+      await T.jobs(RESYNC_JOB, thread.id)
+    }
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'working', pause: 'ai_budget', error: null })
+    T.instead.read = null
+    await T.say(thread.id, { retry: undefined })
+    expect((await readThread(me(), thread.id)).pause).toBeNull()
+  })
+
   test('somebody goes on with it in the app after its end: it works again for everybody who follows it', async () => {
     const thread = await T.working(T.P.dana)
     await stopThread(me(), thread.id)

@@ -1863,6 +1863,175 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** Which databases, indexes, models and services that look at texts this area can have checked, and how the program knows that each kind works: tried how, when, and with which version. */
+  'proofs.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      here: Array<{
+        kind: "database" | "index" | "model" | "cloud-check"
+        name: string
+        system: string
+        title: string
+        checkedAt: string | null
+      }>
+      tried: Array<{
+        kind: "database" | "index" | "model" | "cloud-check"
+        system: string
+        title: string
+        with: "real_account" | "program" | "made_up"
+        on: string
+        version: string | null
+        works: number
+        without: Array<string>
+      }>
+      timeZone: string
+    }
+  }
+  /** What a check of this database, index, model or service could do, and how the last one stands. `name`: of a connection, of the role of a model, or of a service of the settings file. */
+  'proofs.look': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      can: {
+        system: string
+        title: string
+        place: string
+        connection: string | null
+        whyOnlyReads: "only_reads" | "area_not_for_tests" | "connection_not_for_tests" | null
+        hasDear: boolean
+        script: {
+          schema: string
+          make: Array<string>
+          drop: Array<string>
+          isReaderKnown: boolean
+        } | null
+      }
+      last: {
+        id: string
+        given: {
+          makes: boolean
+          costs: boolean
+          schema: string | null
+        }
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        endedAt: string | null
+        state: "open" | "leaving" | "done" | "stopped" | "failed"
+        why: "asked" | "stop" | "no_role" | "not_for_tests" | "changed" | "gone" | "sign_in" | "away" | "tries" | null
+        isStopAsked: boolean
+        now: {
+          kind: "database" | "index" | "model" | "cloud-check"
+          system: string
+          title: string
+          version: string | null
+          day: string
+          ms: number
+          isWhole: boolean
+          isStopped: boolean
+          results: Array<{
+            step: "sign_in" | "rights" | "schema" | "type" | "zone" | "clock" | "rows" | "count" | "find" | "more" | "too_large" | "too_slow" | "stop" | "person" | "row_rights" | "question" | "fields" | "read" | "words" | "meaning" | "one" | "make" | "write" | "near" | "readers" | "change" | "delete" | "many" | "slow" | "other_size" | "drop" | "answer" | "tool" | "shape" | "stream" | "picture" | "longest" | "too_long" | "busy" | "tokens" | "no_key" | "ends" | "finds" | "lets_through" | "together" | "long_text" | "own"
+            about: string | null
+            state: "works" | "refused" | "differs" | "not_tried"
+            why: "right_missing" | "settings" | "person_needed" | "other_sign_in" | "plan" | "not_allowed" | "before" | "lasts" | "thing_missing" | "odd" | "not_reached" | "not_told" | "not_done" | "busy" | "away" | "sign_in" | "stopped" | "not_there" | "no_place" | "only_reads" | "has_key" | "costs" | "not_busy" | "not_said" | "takes_long" | "own_index" | "not_set" | "keeps_files" | null
+            because: string | null
+            differs: Array<{
+              what: "kind" | "value" | "missing" | "added" | "right" | "count" | "slow" | "refusal" | "taken" | "not_found" | "not_ended" | "ends"
+              at: string | null
+              ours: string
+              theirs: string
+            }>
+            facts: Record<string, number>
+            ms: number | null
+          }>
+          made: number
+          takenAway: number
+          doing: {
+            step: "sign_in" | "rights" | "schema" | "type" | "zone" | "clock" | "rows" | "count" | "find" | "more" | "too_large" | "too_slow" | "stop" | "person" | "row_rights" | "question" | "fields" | "read" | "words" | "meaning" | "one" | "make" | "write" | "near" | "readers" | "change" | "delete" | "many" | "slow" | "other_size" | "drop" | "answer" | "tool" | "shape" | "stream" | "picture" | "longest" | "too_long" | "busy" | "tokens" | "no_key" | "ends" | "finds" | "lets_through" | "together" | "long_text" | "own"
+            about: string | null
+          } | null
+          waits: "busy" | "away" | null
+        } | null
+        left: Array<string>
+        isOld: boolean
+      } | null
+      triedAt: string | null
+      timeZone: string
+    }
+  }
+  /** Begins a check, and answers before it is done. It only reads, unless `given.makes` says otherwise: that needs an area and a connection for tests, and its place. The same id once more is the same check. */
+  'proofs.begin': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+      given?: {
+        makes?: boolean
+        costs?: boolean
+        schema?: string | null
+      }
+      place?: string | null
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Stops a check. What it has made is taken away. */
+  'proofs.stop': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** Tries once more to take away what a check has left. */
+  'proofs.clean_up': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: null
+  }
+  /** What a check has found, as a text for an issue. It holds nothing of the company. */
+  'proofs.file': {
+    params: {
+      area: string
+      kind: "database" | "index" | "model" | "cloud-check"
+      name: string
+      check: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string
+      text: string
+    }
+  }
   /** The connections of the area to MCP servers, and the well-known servers that it can add. */
   'mcp_servers.list': {
     params: {
@@ -28697,6 +28866,12 @@ connections.check.stop POST ~/connections/{connection}/check/stop administrator
 connections.check.answer POST ~/connections/{connection}/check/answer administrator
 connections.check.clean_up POST ~/connections/{connection}/check/clean-up administrator
 connections.check.files GET ~/connections/{connection}/check/{check}/files administrator
+proofs.list GET ~/checks-of-everything administrator
+proofs.look GET ~/checks-of-everything/{kind}/{name} administrator
+proofs.begin POST ~/checks-of-everything/{kind}/{name} administrator
+proofs.stop POST ~/checks-of-everything/{kind}/{name}/stop administrator
+proofs.clean_up POST ~/checks-of-everything/{kind}/{name}/clean-up administrator
+proofs.file GET ~/checks-of-everything/{kind}/{name}/{check}/file administrator
 mcp_servers.list GET ~/mcp-servers builder,operator,auditor,administrator
 mcp_servers.look POST ~/mcp-servers/look administrator
 mcp_servers.look_again POST ~/mcp-servers/{connection}/look builder,administrator

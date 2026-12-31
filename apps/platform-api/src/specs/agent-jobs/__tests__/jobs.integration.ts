@@ -1462,14 +1462,16 @@ describe("the runner's failures", () => {
     { name: 'the cost cap', out: { ok: false, error: 'cost_limit', detail: 'over_cap', usage: { inputTokens: 90_000, outputTokens: 4000, costUsd: 1.0213, model: 'deepseek-chat' } }, status: 'failed', code: 'cost_limit', cost: 1.0213 },
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
+    { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]
-  for (const k of cases) {
+  for (const [at, k] of cases.entries()) {
     test(`${k.name}: ${k.status} / ${k.code}, no suggestion, usage kept`, async () => {
       const spec = await newSpec()
       script = () => k.out
-      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      // Two people take turns: one may ask for 30 jobs an hour, and the tests below ask as the owner too
+      const id = await created(at % 2 ? P.editor2 : P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
       await dispatchAll()
       const job = (await jobRow(id))!
       expect(job).toMatchObject({ status: k.status, errorCode: k.code, suggestionCount: 0 })

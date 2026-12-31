@@ -306,7 +306,7 @@ export interface HookConfirmState {
  */
 export interface GitAccountCard {
   provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
-  /** The server, as Git names it. */
+  /** The server's name: `github.com`, `dev.azure.com/contoso`. */
   server: string;
   needs: 'not_linked' | 'ended' | 'sso';
   /** Who has to link it; the name is empty when nobody said it. */
@@ -342,6 +342,42 @@ export interface SkillProposalCard {
   savedPath?: string;
   /** Why the last Save did not work, in the person's words. */
   error?: string;
+}
+
+/** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
+export interface BudgetEndNotice {
+  scope: 'organization' | 'person';
+  /** The kind of work that the budget is for, or `all`. */
+  work: string;
+  period: 'day' | 'week' | 'month';
+  /** Null of a budget of the organisation: what it spends is for those who may see it. */
+  amountUsd: number | null;
+  /** When the next period begins. */
+  resetsAt: string;
+  /** The organisation's time zone (IANA). */
+  timeZone: string;
+  /** Whose budget it is; absent when nobody known asked. */
+  person?: string;
+  /** The turn was under way: its last step was finished. */
+  isCut?: boolean;
+  /** A model that costs nothing and that this workspace has: with it the work goes on now. */
+  freeModel?: { connection: string; model: string; name: string };
+}
+
+/** A chat waits because a budget in money is used up. */
+export interface BudgetWait {
+  /** When the next day, week or month of the budget begins. */
+  until: string;
+  /** A turn was under way and stopped. */
+  isCut?: boolean;
+  /** The messages that no turn has read, in their order. */
+  messages?: string[];
+  /** The person said that it does not go on by itself. */
+  isLeft?: boolean;
+  /** Its project goes on with it, as with all its threads. */
+  isOfThread?: boolean;
+  /** What the app adds to one of the messages for the agent (`turnNote`). */
+  notes?: Record<string, string>;
 }
 
 /**
@@ -515,6 +551,8 @@ export interface Message {
   gitAccount?: GitAccountCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
+  /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
+  budgetEnd?: BudgetEndNotice;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;         // Unique ID for the auth request
   authRequestType?: AuthRequestType;
@@ -661,6 +699,8 @@ export interface StoredMessage {
   gitAccount?: GitAccountCard;
   /** What a skill's or command's `!` commands did (role 'info'; SKL-07). */
   skillCommandsRan?: SkillCommandsRan;
+  /** A budget in money was used up, and the turn stopped or did not begin (role 'info'; CTL-1). */
+  budgetEnd?: BudgetEndNotice;
   // Auth-request-specific fields (for role='auth-request')
   authRequestId?: string;
   authRequestType?: AuthRequestType;

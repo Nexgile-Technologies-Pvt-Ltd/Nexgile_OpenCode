@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { SessionCompletionEvent } from '../../sessions/SessionManager'
-import { GO_ON_AT_MOST, GO_ON_MESSAGE, waitForTurnReply } from './tasks'
+import { GO_ON_AT_MOST, GO_ON_MESSAGE, TurnEndedAtBudget, waitForTurnReply } from './tasks'
 
 // Found 2026-10-11: a fixed 180 s limit failed authoring turns that were slow but still writing.
 // A turn now fails only when it stops making progress, or runs past a generous cap.
@@ -149,6 +149,18 @@ describe('waitForTurnReply', () => {
     stopped.complete({ reason: 'interrupted' })
     await expect(ended).rejects.toThrow('stopped')
     expect(stopped.sent).toEqual([])
+  })
+
+  it('says that a budget in money ended the turn, in the words of the chat (CTL-1)', async () => {
+    const budgetEnd = { scope: 'organization', work: 'all', period: 'month', amountUsd: 5, resetsAt: '2027-02-01T00:00:00.000Z', timeZone: 'UTC' } as const
+    for (const evt of [{ reason: 'error', refused: true, finalText: 'It is used up.' }, { reason: 'interrupted', errorText: 'It is used up.' }] as const) {
+      const fake = fakeSessions()
+      const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 1_000 })
+      fake.complete({ ...evt, budgetEnd })
+      const error = await reply.catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(TurnEndedAtBudget)
+      expect((error as Error).message).toBe('It is used up.')
+    }
   })
 
   it('ignores other sessions', async () => {

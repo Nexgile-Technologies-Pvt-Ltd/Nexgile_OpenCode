@@ -337,6 +337,7 @@ export function handleInfo(
     content: event.message,
     timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     infoLevel: event.level,
+    ...(event.budgetEnd ? { budgetEnd: event.budgetEnd } : {}),
   }
 
   return {

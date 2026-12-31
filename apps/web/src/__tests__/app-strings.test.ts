@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import i18next, { type i18n as I18n } from 'i18next'
-import { appStringsOptions, loadAppStrings, loadSecurityStrings, loadSettingsStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withSecurityStrings, withSettingsStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
+import { appStringsOptions, loadAppStrings, loadCoworkStrings, loadSettingsStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, withCoworkStrings, withSettingsStrings, withSpecsStrings, type AppStringsSource } from '../app-strings'
 
 const SHELL = { 'web.title': 'The shell' }
 const SPECS = { 'specs.home.title': 'Specs' }
@@ -97,8 +97,8 @@ describe('loadAppStrings', () => {
   test('the page Security waits for its own strings, which are a set of their own (SCN-1)', async () => {
     const i18n = await shellI18n()
     const security = counted(SECURITY)
-    await Promise.all([loadSecurityStrings(i18n, security.source), loadSecurityStrings(i18n, security.source)])
-    expect(await withSecurityStrings(i18n, () => Promise.resolve('the page'))()).toBe('the page')
+    await Promise.all([loadCoworkStrings(i18n, security.source), loadCoworkStrings(i18n, security.source)])
+    expect(await withCoworkStrings(i18n, () => Promise.resolve('the page'))()).toBe('the page')
     expect([security.calls(), i18n.t('web.security.title'), i18n.t('specs.home.title')]).toEqual([1, 'Security', 'specs.home.title'])
   })
 

@@ -3048,6 +3048,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (WHL-7, #2250):** `read_run_page` answers with the kind `product` for a page of a new product itself. In a run about a product without code
+  `propose_document` takes no design, and no requirement on the page of a feature that comes later. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** in `sources`, `written` names in place of a file what people wrote of the project itself: `description`, `answers` (what the
   person of the chat said in Get started) or a product page (`page:problem`), with the words copied. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** `get_workflow_state` and `set_workflow_state` answer `wholeProduct` for Get started of a new product: the page on which a

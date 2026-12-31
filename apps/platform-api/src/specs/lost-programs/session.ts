@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { createJobQueue, isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import { ATTACHMENT_LIMITS, type ProgramSessionError } from '@nexgile/platform-client'
 import { isHostAllowed } from '@nexgile/shared/sandbox/settings'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import { buildLostProgramPrompt } from '@nexgile/shared/specs/lost-program-prompt'
 import {
   SPEC_PROGRAM_LIMITS,
@@ -504,7 +505,7 @@ function endOf(result: SpecTestExecutionResult, on: boolean): End {
     case 'browser_unavailable':
       return { status: 'failed', error: 'runner_unavailable' }
     default:
-      return { status: 'failed', error: 'turn_failed' }
+      return { status: 'failed', error: result.detail === SPEC_AGENT_BUDGET_ENDED ? SPEC_AGENT_BUDGET_ENDED : 'turn_failed' }
   }
 }
 

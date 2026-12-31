@@ -13,7 +13,7 @@ import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'answer-comments', 'enquiries', 'offer', 'prepare-visit', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -35,6 +35,13 @@ export const READY: readonly Ready[] = [
     area: 'customer-service',
     title: 'Answers from your help texts',
     description: 'A customer asks a question. An agent looks for the answer in your own texts, and names the text it comes from. When the texts do not say it, a person of the service team answers.',
+  },
+  {
+    id: 'answer-comments',
+    area: 'customer-service',
+    title: 'Answer mentions and comments',
+    needs: ['cnx', 'fil', 'flw', 'lib', 'qua'],
+    description: 'People write about you on X, and under your videos and pictures. An agent sorts what is new and drafts an answer to each one, a table says which of them get one, and a person sees each answer as it will look before anybody else does. The page of the round says what went out, what somebody has to look at, which messages wait, and how the campaigns go.',
   },
   {
     id: 'supervisor',
@@ -134,6 +141,7 @@ export const READY_IDS: readonly ReadyId[] = [...OWN_READY_IDS, ...TEMPLATE_IDS]
 
 const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryReadyId>, () => Promise<{ default: Readonly<Record<string, string>> }>>> = {
   'help-answers': () => import('./files/help-answers.ts'),
+  'answer-comments': () => import('./files/answer-comments.ts'),
   enquiries: () => import('./files/enquiries.ts'),
   offer: () => import('./files/offer.ts'),
   'prepare-visit': () => import('./files/prepare-visit.ts'),

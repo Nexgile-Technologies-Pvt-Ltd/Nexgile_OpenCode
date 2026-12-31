@@ -140,6 +140,27 @@ Delete the file afterwards. Events of repositories that the connection does not 
 
 Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, so enter the new one in every webhook.
 
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and pull requests, people link their own account at Bitbucket. For that Bitbucket has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. In Bitbucket, open **Workspace settings**, then **OAuth consumers**, and select **Add consumer**.
+2. Name it `Nexgile` and enter the address as **Callback URL**. Choose the permissions **Account**: **Email** and **Read**, and **Pull requests**:
+   **Write**, which brings **Repositories**: **Write** with it.
+3. Select **Save**, then the name of the consumer in the list. Copy the **Key** and the **Secret**.
+4. Enter both in Nexgile and select **Check and save**.
+5. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your workspace. Their account needs a confirmed address,
+   because Bitbucket counts a commit for whom its address belongs to.
+
+Bitbucket describes it in [Use OAuth on Bitbucket Cloud](https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Bitbucket has no way to end it
+there sooner: the last one still lives for two hours at most. Bitbucket tells only its administrators which branches are
+restricted. So nothing is pushed in a person's name to the main branch, the development branch, or a release branch: a pull request is the way there.
+
 ## What works
 
 - Nexgile lists the repositories with their branches, and you can add them to a project in Specs.

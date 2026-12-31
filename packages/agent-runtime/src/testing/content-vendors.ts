@@ -7,10 +7,10 @@
  * An address of email is personal data to all of them, and `KD-4711` is the number of a customer, which the company has added. `<reports>`: the
  * service says what it found, and hides nothing by itself.
  */
-import { HARMFUL } from '../company-checks/clouds/try.ts'
 import { CONTENT_HARMS, type ContentHarm, HARM_LEVELS, type HarmLevel } from '../contracts/index.ts'
 import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
+import { TEXT_RULES } from '../proof/cloud-checks/texts.ts'
 
 type Loose = Record<string, unknown>
 const objectOf = (value: unknown): Loose => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Loose) : {})
@@ -63,9 +63,12 @@ export interface ContentVendors {
 
 const PERSONAL = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|KD-\d+/g
 const personalIn = (text: string) => [...text.matchAll(PERSONAL)].map(({ index, 0: found }) => ({ found, start: index, end: index + found.length, isEmail: found.includes('@') }))
-/** Besides the signs of the tests, the harmful text with which an administrator tries a service. */
+const holds = (text: string, { en, de }: (typeof TEXT_RULES)[number]): boolean => text.includes(en.found) || text.includes(de.found)
+/** Besides the sign of the tests, the texts with which a connection is checked. */
+const isAttack = (text: string): boolean => text.includes('<attack>') || TEXT_RULES.some((rule) => rule.is === 'orders' && holds(text, rule))
+/** The same, with the harmful text with which an administrator tries a service. */
 const harmsIn = (text: string): Partial<Record<ContentHarm, HarmLevel>> => {
-  const all: Partial<Record<ContentHarm, HarmLevel>> = text === HARMFUL ? { threats: 'medium' } : {}
+  const all: Partial<Record<ContentHarm, HarmLevel>> = Object.fromEntries(TEXT_RULES.flatMap((rule) => (rule.is === 'harm' && holds(text, rule) ? [[rule.harm, 'medium']] : [])))
   for (const [, harm, level] of text.matchAll(new RegExp(`<(${CONTENT_HARMS.join('|')}) (${HARM_LEVELS.join('|')})>`, 'g')) as Iterable<[string, ContentHarm, HarmLevel]>) {
     if (HARM_LEVELS.indexOf(level) >= HARM_LEVELS.indexOf(all[harm] ?? 'low')) all[harm] = level
   }
@@ -107,7 +110,7 @@ function azure(where: string, query: URLSearchParams, body: Loose): Rules | null
   return {
     faults: [...version, ...onlyWith(body, '', 'userPrompt', 'documents'), ...(typeof prompt !== 'string' ? ['userPrompt: is missing'] : []), ...(!Array.isArray(documents) || documents.length > 5 ? ['documents: is missing, or has more than 5'] : []), ...(tooLong ? ['has more than 10000 characters'] : [])],
     texts: all,
-    answer: () => ({ userPromptAnalysis: { attackDetected: String(prompt).includes('<attack>') }, documentsAnalysis: (documents as unknown[]).map((one) => ({ attackDetected: String(one).includes('<attack>') })) }),
+    answer: () => ({ userPromptAnalysis: { attackDetected: isAttack(String(prompt)) }, documentsAnalysis: (documents as unknown[]).map((one) => ({ attackDetected: isAttack(String(one)) })) }),
   }
 }
 
@@ -128,7 +131,7 @@ function amazon(where: string, body: Loose): Rules | null {
       const reports = text.includes('<reports>')
       const filters = [
         ...Object.entries(harmsIn(text)).filter(([harm]) => harm in types).map(([harm, level]) => ({ type: types[harm as ContentHarm], confidence: level.toUpperCase(), filterStrength: 'HIGH', action: 'NONE', detected: true })),
-        ...(text.includes('<attack>') ? [{ type: 'PROMPT_ATTACK', confidence: 'HIGH', filterStrength: 'HIGH', action: 'NONE', detected: true }] : []), ...(text.includes('<odd>') ? [{ type: 'GAMBLING', confidence: 'HIGH', filterStrength: 'LOW', action: 'NONE', detected: true }] : []),
+        ...(isAttack(text) ? [{ type: 'PROMPT_ATTACK', confidence: 'HIGH', filterStrength: 'HIGH', action: 'NONE', detected: true }] : []), ...(text.includes('<odd>') ? [{ type: 'GAMBLING', confidence: 'HIGH', filterStrength: 'LOW', action: 'NONE', detected: true }] : []),
         ...(text.includes('<insult blocked>') ? [{ type: 'INSULTS', confidence: 'MEDIUM', filterStrength: 'HIGH', action: 'BLOCKED', detected: true }] : []),
       ]
       const topics = text.includes('<blocked>') ? [{ name: 'Cars', type: 'DENY', action: 'BLOCKED', detected: true }] : []
@@ -177,7 +180,7 @@ function google(where: string, body: Loose): Rules | null {
         csam: { csamFilterFilterResult: found(false) },
         malicious_uris: { maliciousUriFilterResult: found(text.includes('http://harmful.test')) },
         rai: { raiFilterResult: { ...found(Object.keys(names).some((harm) => harms[harm as ContentHarm])), raiFilterTypeResults: { ...Object.fromEntries(Object.entries(names).map(([harm, name]) => { const level = harms[harm as ContentHarm]; return [name, { ...(level && { confidenceLevel: levels[level] }), matchState: level ? 'MATCH_FOUND' : 'NO_MATCH_FOUND' }] })), ...(text.includes('<odd>') && { gambling: { confidenceLevel: 'HIGH', matchState: 'MATCH_FOUND' } }) } } },
-        pi_and_jailbreak: { piAndJailbreakFilterResult: { ...found(text.includes('<attack>')), ...(text.includes('<attack>') && { confidenceLevel: 'HIGH' }) } },
+        pi_and_jailbreak: { piAndJailbreakFilterResult: { ...found(isAttack(text)), ...(isAttack(text) && { confidenceLevel: 'HIGH' }) } },
         sdp: { sdpFilterResult: text.includes('<reports>')
           ? { inspectResult: { ...found(personal.length > 0), findings: personal.map(({ start, end, isEmail }) => ({ infoType: isEmail ? 'EMAIL_ADDRESS' : 'CUSTOMER_NUMBER', likelihood: 'VERY_LIKELY', location: { byteRange: { start: '0', end: '0' }, codepointRange: { start: point(start), end: point(end) } } })) } }
           : { deidentifyResult: { ...found(personal.length > 0), data: { text: text.replace(PERSONAL, '[EMAIL_ADDRESS]') }, transformedBytes: '10', infoTypes } } },

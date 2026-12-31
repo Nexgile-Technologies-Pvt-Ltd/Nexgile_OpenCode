@@ -407,7 +407,10 @@ export class PreviewsDoor {
     }
     if (!answer || way === null) {
       giveBack()
-      return done('asleep', await this.asleep(request, visitor, meta))
+      // Stopped, or deleted, a moment ago: what is known of it is from before
+      this.forget(preview)
+      const still = await this.visitor(preview.name, pass)
+      return still ? done('asleep', await this.asleep(request, still, meta)) : done('signed_out', this.signIn(request, url, preview.name))
     }
     const result = answer.headers.get(PREVIEW_CALL_RESULT_HEADER)
     if (result !== PREVIEW_CALL_FROM_APP) {

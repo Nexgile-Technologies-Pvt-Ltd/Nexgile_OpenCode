@@ -58,6 +58,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
+import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
 import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
@@ -207,6 +208,11 @@ export class Gateway implements ActionGateway {
   /** How a check of a ready connection asks its system (RDY-3). Nothing else goes this way. */
   forCheck(way: CheckWay): DoorsOf {
     return (needs) => doorsOfCheck(this.parts, this.systems, way, needs)
+  }
+
+  /** The same for a check of a database, an index, a model or a service that looks at texts (RDY-4). */
+  forProof(way: ProofWay): ProofGate {
+    return gateOfProof(this.parts, this.systems, way)
   }
 
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult> {

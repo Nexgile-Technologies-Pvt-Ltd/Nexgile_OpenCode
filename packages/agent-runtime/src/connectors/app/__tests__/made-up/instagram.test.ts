@@ -127,12 +127,40 @@ describe('Instagram', () => {
     test('without an address for the file nothing goes, and the area hears what is missing', async () => {
       await notDone('write-post', { pictures: ['lamp.jpg'] }, /Nobody has made an address for "lamp.jpg"/, 'bad_input', files({ 'lamp.jpg': jpegOf(1_080, 1_350) }, { hasLinks: false }))
     })
-    test('an address that Instagram cannot open', async () => {
-      const gone = lamp()
-      kept.delete('lamp.jpg')
-      const outcome: any = await world.connector.write(call('write-post', { pictures: ['lamp.jpg'] }, gone))
-      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringMatching(/could not be fetched/)])
-      expect(own()).toHaveLength(4)
+    describe('an address that Instagram cannot open', () => {
+      const away = () => { const files = lamp(); const bytes = kept.get('lamp.jpg')!; kept.delete('lamp.jpg'); return { files, back: () => kept.set('lamp.jpg', bytes) } }
+      test('for a moment, while the Runtime starts again: nothing is lost, and the post goes once', async () => {
+        const { files, back } = away()
+        const wants = call('write-post', { text: 'After a moment', pictures: ['lamp.jpg'] }, files)
+        for (let count = 0; count < 2; count++) {
+          expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: expect.stringMatching(/nothing went out yet\. It could not fetch it from the address of this Runtime/) })
+          later(30 * SECOND)
+        }
+        back()
+        expect((await untilDone(wants)).kind).toBe('done')
+        expect(own().filter((one) => one.text === 'After a moment')).toHaveLength(1)
+      })
+      test('for good: after three minutes somebody hears what has to be looked at', async () => {
+        const wants = call('write-post', { pictures: ['lamp.jpg'] }, away().files)
+        expect((await world.connector.write(wants)).kind).toBe('not_sent')
+        later(3 * MINUTE)
+        const outcome: any = await world.connector.write(wants)
+        expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringMatching(/nothing went out\. It could not fetch it from the address of this Runtime, which everybody has to reach/)])
+        expect(own()).toHaveLength(4)
+      })
+      test('for the picture of a message it is the same', async () => {
+        const { files, back } = away()
+        const wants = call('answer-message', { person: kim, picture: 'lamp.jpg' }, files)
+        expect((await world.connector.write(wants)).kind).toBe('not_sent')
+        back()
+        later(10 * SECOND)
+        expect((await world.connector.write(wants)).kind).toBe('done')
+        expect(state().messages.filter((one: any) => one.is_ours && one.files === 1)).toHaveLength(1)
+        const gone = call('answer-message', { person: kim, picture: 'lamp.jpg' }, away().files)
+        expect((await world.connector.write(gone)).kind).toBe('not_sent')
+        later(3 * MINUTE)
+        expect(await world.connector.write(gone)).toMatchObject({ kind: 'refused', message: expect.stringContaining('which everybody has to reach') })
+      })
     })
     test('no more posts today: only posts rest until the next day', async () => {
       await does('posts_left', { left: 0 })
@@ -201,10 +229,23 @@ describe('Instagram', () => {
       expect((await world.connector.write(wants)).kind).toBe('done')
       expect([newest().kind, newest().link.includes('/reel/'), state().containers.length]).toEqual(['VIDEO', true, 1])
     }, 30_000)
+    test('one that breaks at Instagram for no reason is brought again, and is there once', async () => {
+      await does('videos_break', { with: '2207053' })
+      const wants = call('write-post', { text: 'Once more', video: 'film.mp4' }, film())
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('nothing went out yet') })
+      await does('videos_break', {})
+      expect((await untilDone(wants)).kind).toBe('done')
+      expect([newest().text, state().containers.length]).toEqual(['Once more', 2])
+      await does('videos_break', { with: '2207053' })
+      const never = call('write-post', { video: 'film.mp4' }, film())
+      expect((await world.connector.write(never)).kind).toBe('not_sent')
+      later(3 * MINUTE)
+      expect((await world.connector.write(never)).kind).toBe('refused')
+    })
     test('one that Instagram cannot use is told with the reason', async () => {
       await does('videos_break', { with: '2207026' })
       const outcome: any = await world.connector.write(call('write-post', { video: 'film.mp4' }, film()))
-      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringMatching(/nothing was posted\. It does not take this form of a video/)])
+      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringMatching(/nothing went out\. It does not take this form of a video/)])
       expect(own()).toHaveLength(4)
     })
   })

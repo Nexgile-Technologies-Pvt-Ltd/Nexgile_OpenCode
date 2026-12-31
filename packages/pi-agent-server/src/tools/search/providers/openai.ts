@@ -9,6 +9,7 @@
  */
 
 import type { WebSearchProvider, WebSearchResult } from '../types.ts';
+import { responsesUse, type OnSearchUse } from '../use.ts';
 import { parseResponsesApiResults, type ResponsesApiResponse } from './responses-api-parser.ts';
 
 const DEFAULT_SEARCH_MODEL = 'gpt-6-luna';
@@ -24,6 +25,8 @@ export interface ResponsesApiSearchConfig {
   extraHeaders?: Record<string, string>;
   /** Display name for this provider (default: derived from apiBase) */
   displayName?: string;
+  /** Hears what each search used. */
+  onUse?: OnSearchUse;
 }
 
 export class ResponsesApiSearchProvider implements WebSearchProvider {
@@ -34,6 +37,7 @@ export class ResponsesApiSearchProvider implements WebSearchProvider {
   }
 
   async search(query: string, count: number): Promise<WebSearchResult[]> {
+    const model = this.config.model || DEFAULT_SEARCH_MODEL;
     const response = await fetch(`${this.config.apiBase}/responses`, {
       method: 'POST',
       headers: {
@@ -42,7 +46,7 @@ export class ResponsesApiSearchProvider implements WebSearchProvider {
         ...this.config.extraHeaders,
       },
       body: JSON.stringify({
-        model: this.config.model || DEFAULT_SEARCH_MODEL,
+        model,
         tools: [{ type: 'web_search' }],
         // One lookup, not research: keeps a reasoning model inside the timeout below
         reasoning: { effort: 'low' },
@@ -57,6 +61,8 @@ export class ResponsesApiSearchProvider implements WebSearchProvider {
     }
 
     const data = (await response.json()) as ResponsesApiResponse;
+    const use = responsesUse(data, model);
+    if (use) this.config.onUse?.(use);
     return parseResponsesApiResults(data, query, count);
   }
 }

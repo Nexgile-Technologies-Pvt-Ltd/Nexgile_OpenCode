@@ -199,6 +199,19 @@ describe('whoever is signed in and may open it', () => {
     expect(await answer.arrayBuffer().then(() => 'whole', () => 'broken')).toBe('broken')
   })
 
+  test('what changes something reaches the app once, also when the way breaks before the app answered', async () => {
+    const same = { cookie: mine, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' } }
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      // A connection from before stands ready: a request on it is the one that a client likes to send again
+      expect((await all.go(shared, '/', same)).status).toBe(200)
+      all.seen.length = 0
+      const answer = await all.go(shared, '/way-breaks', { ...same, method, ...(method !== 'DELETE' && { body: 'pay' }) })
+      expect([method, answer.status, all.seen.length]).toEqual([method, 502, 1])
+    }
+    // What only reads may come again, and in the end the visitor hears that nothing answered
+    expect((await all.go(shared, '/way-breaks', same)).status).toBe(502)
+  })
+
   test('hears events as they come, and no longer than they may', async () => {
     const { cookie } = await all.enter(shared, people().editor)
     const answer = await all.go(shared, '/events', { cookie, headers: { accept: 'text/event-stream' } })
@@ -392,6 +405,13 @@ describe('a WebSocket', () => {
     ws.binaryType = 'arraybuffer'
     ws.send(new Uint8Array(3 * 1024 * 1024).fill(7))
     expect(new Uint8Array((await next(ws)) as ArrayBuffer)).toHaveLength(3 * 1024 * 1024)
+    // An empty message is a message too, both ways, and the connection goes on after it
+    ws.send('')
+    expect(await next(ws)).toBe('')
+    ws.send(new Uint8Array(0))
+    expect(((await next(ws)) as ArrayBuffer).byteLength).toBe(0)
+    ws.send('still here')
+    expect(await next(ws)).toBe('still here')
     ws.send('leave')
     expect(await closed(ws)).toEqual({ code: 4002, reason: 'as you like' })
     await until(() => all.previews.open().long === 0)
@@ -477,6 +497,16 @@ describe('when the app is not there', () => {
       await all.settle(asleep)
       later()
     }
+    // At once, and not only when what is known of the preview is asked again
+    later()
+    expect((await all.go(there, '/.nexgile/enter?code=used', { cookie: owner.cookie })).headers.get('location')).toBe('/')
+    expect((await all.app.call(people().owner, 'POST', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${asleep}/stop`)).status).toBe(200)
+    await all.settle(asleep)
+    const atOnce = await all.go(there, '/', { cookie: owner.cookie, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-site': 'same-origin' } })
+    expect([atOnce.status, ((await atOnce.json()) as { error: { code: string } }).error.code]).toEqual([503, 'workspace_sleeps'])
+    expect((await all.app.call(people().owner, 'POST', `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${asleep}/start`)).status).toBe(200)
+    await all.settle(asleep)
+    later()
     const wanted = async () => (await all.w.t.admin`select desired_state from workspaces where id = ${asleep}`)[0]!.desired_state as string
     await stop()
     const read = await all.go(there, '/', { cookie: admin.cookie, headers: PAGE })

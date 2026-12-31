@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BadCommand, BadOrder, DEV_SLACK_APP, DEV_TELEGRAM_BOT, FAKE_APPS_PORT, FAULT_KINDS, FAULTS, GUIDE_FILE, GUIDE_MARKS, madeUpAddress, parseArgs, PEOPLE, SERVICE_NAMES, servicesGuide, startFakeApps, telegramUser, type FakeApps, type FaultKind } from '../../fake-apps.ts'
 import { FaultQueue, idOf, Limits, partsOf, readFaultOrder, uuidOf } from '../../fake-apps/core.ts'
+import { DEV_ENTRA } from '../../fake-apps/microsoft/entra.ts'
 import { ask, bearer, startApp, until, type TestApp } from './help.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..', '..')
@@ -226,7 +227,20 @@ describe('what the tests of a package ask a world for (docs/agents/tests.md)', (
     const wrong: unknown[] = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
     for (const body of wrong) expect((await ask(`${apps.url}/_dev/worlds`, 'POST', body)).status, JSON.stringify(body)).toBe(400)
     expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
-    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for a2a, todoist, zendesk, hubspot, freshdesk, intercom, salesforce, dynamics')
+    expect(() => apps.openWorld({ nothing: {} })).toThrow('there is no service "nothing": there are sign_in, slack, ')
+    for (const start of [{}, [], 'x', { did: {} }, { did: ['x'] }, { did: [{ to: 'mia' }] }, { did: [], more: 1 }]) expect(() => apps.openWorld({ slack: start })).toThrow('slack begins with { "did": [{ "command": "<one of its commands>", … }] }')
+    expect(() => apps.openWorld({ microsoft: { did: [{ command: 'constructor' }] } })).toThrow('microsoft has no command "constructor": it has ')
+    expect(() => apps.openWorld({ microsoft: { did: [{ command: 'mail', to: 'mia', colour: 'red' }] } })).toThrow('unknown field "colour"')
+    expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
+  })
+
+  it('what people did at a service before the test is there, in this world and in no other', async () => {
+    const did = [{ command: 'site', site: 'Finance', app: 'write' }, { command: 'file', in: 'Finance/Contracts', path: 'In/Loan.txt', text: 'One', by: 'eddie' }, { command: 'file', in: 'Finance/Contracts', path: 'In/Loan.txt', text: 'Two', by: 'mia' }]
+    const [one, other] = await Promise.all([{ start: { microsoft: { did } } }, {}].map(async (body) => (await ask(`${apps.url}/_dev/worlds`, 'POST', body)).body))
+    const files = async ({ url }: { url: string }) => JSON.stringify((await ask(`${url}/_dev/state`)).body.microsoft.drives)
+    expect(await files(one)).toContain('Loan.txt')
+    expect(await files(other)).not.toContain('Loan.txt')
+    for (const { id } of [one, other]) await ask(`${apps.url}/_dev/worlds/${id}`, 'DELETE')
   })
 
   it('the address of each service, and the access of a person where a service can give one', async () => {
@@ -237,9 +251,23 @@ describe('what the tests of a package ask a world for (docs/agents/tests.md)', (
     expect(Object.keys(urls)).toContain('todoist')
     const accounts = (body: unknown) => ask(`${url}/_dev/accounts`, 'POST', body)
     expect((await accounts({ system: 'todoist', account: 'mia' })).body).toMatchObject({ access_token: expect.any(String), refresh_token: expect.any(String), expires_in: 3600 })
-    for (const [body, says] of [[{ system: 'telegram', account: 'mia' }, 'gives no account here. These do: slack, todoist'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
+    for (const [body, says] of [[{ system: 'telegram', account: 'mia' }, 'gives no account here. These do: slack, microsoft, google, todoist'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
       const { status, body: { error } } = await accounts(body)
       expect([status, error]).toEqual([400, expect.stringContaining(says)])
+    }
+    // who is no guest has no account at the company
+    expect(await accounts({ system: 'microsoft', account: 'otto' })).toMatchObject({ status: 400, body: { error: 'Otto Outside is no guest of Fabrikam, so there is no account to sign in with. The command guest makes one' } })
+    await ask(`${url}/_dev/microsoft/guest`, 'POST', { person: 'otto' })
+    for (const [account, address] of [['mia', 'member@acme.test'], ['otto', 'otto@northwind.test']]) {
+      const { access_token: token, refresh_token: refresh } = (await accounts({ system: 'microsoft', account })).body
+      const me = await fetch(`${url}/graph.microsoft.com/v1.0/me`, { headers: { authorization: `Bearer ${token}` } })
+      expect([me.status, ((await me.json()) as { mail: string }).mail]).toEqual([200, address])
+      // and the access is renewed as after a sign-in
+      const { tenantId, connections } = DEV_ENTRA
+      const again = await fetch(`${url}/login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+        method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: connections.clientId, client_secret: connections.clientSecret, scope: 'https://graph.microsoft.com/.default' }),
+      })
+      expect([again.status, ((await again.json()) as { scope: string }).scope]).toEqual([200, expect.stringContaining('https://graph.microsoft.com/Files.ReadWrite')])
     }
     expect((await ask(`${url}/_dev/accounts`)).status).toBe(405)
     await ask(`${apps.url}/_dev/worlds/${id}`, 'DELETE')

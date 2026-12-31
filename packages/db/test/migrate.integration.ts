@@ -456,6 +456,8 @@ describe('bun run db:migrate', () => {
       'security_finding_events',
       'security_finding_places',
       'security_findings',
+      'security_repair_findings',
+      'security_repairs',
       'security_settings',
       'security_takes',
       'setup_handovers',

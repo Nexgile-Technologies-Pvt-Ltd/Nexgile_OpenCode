@@ -25,7 +25,7 @@ export type ActingName =
 
 export type ActingAt = ActingName & {
   provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
-  /** The server, as Git names it: `github.com`. */
+  /** The server's name: `github.com`, `dev.azure.com/contoso`. */
   host: string;
 };
 
@@ -40,6 +40,7 @@ export interface AccountAsk {
   sessionId: string;
   personId: string;
   provider: ActingAt['provider'];
+  /** As in `ActingAt`: no other server of the workspace has it. */
   host: string;
   needs: AccountNeed;
   /** Where they link it. */

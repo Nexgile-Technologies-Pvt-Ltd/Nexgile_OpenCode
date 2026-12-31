@@ -10,13 +10,14 @@
 import type { OrgTx } from '@nexgile/db'
 import { MODEL_WORDS, type AiModelDetails, type LongWorkStep, type ModelBehindWord, type ModelWord, type RecoveryEstimate, type RecoveryTree, type RecoveryTreeFactors } from '@nexgile/platform-client'
 import { orgConnectionTakesModelDetails } from '@nexgile/shared/config/org-ai-connections'
-import { ASSUMED_TREE_RATES, isToWrite, requirementsOf, TREE_MODEL_FACTORS } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_TREE_RATES, isToWrite, PRODUCT_PAGE, TREE_MODEL_FACTORS, workOf } from '@nexgile/spec-model/product-tree'
 import { chatModelsOf } from '../../modules/ai-settings/cowork-models.ts'
 import { chosenWords, isSame, offerOf } from '../../modules/ai-settings/model-words.ts'
 import { agentWorkspaceOf } from '../agent-jobs/readiness.ts'
 import { tokenPrice, WRITTEN } from '../agent-jobs/token-price.ts'
 import { verdictCosts } from '../rule-verdicts/store.ts'
 import { ASSUMED_PAGE, RULES_MEASURED_FROM } from './estimate.ts'
+import { productPagesLeft } from './product-pages.ts'
 import { chooseModel, sortingModel } from './step-models.ts'
 import type { RunRow } from './store.ts'
 import { readFeatures } from './tree-store.ts'
@@ -75,7 +76,7 @@ export function wordCosts(modelOf: (word: ModelWord, step: LongWorkStep) => Mode
 
 /** What a run did until now. */
 export interface WorkDone {
-  /** The branches that ended, with the requirements that their features were taken to have. */
+  /** The branches that ended, with the requirements that their features were taken to have, and what else they had to write counted like them. */
   branches: ReadonlyArray<{ requirements: number; usd: number; ms: number; word: ModelWord }>
   /** The rules that were checked, and how many the ended branches have. */
   rules: { checked: readonly CheckedRules[]; written: number }
@@ -223,19 +224,22 @@ interface BranchRow {
   ms: number
   word: ModelWord | null
   rules: number
-  features: Array<{ requirements: number | null; files: number }>
+  features: Array<{ requirements: number | null; files: number; later: boolean }>
+  /** Pages of a new product itself. */
+  product: number
 }
 
 /** The branches of a run that are written, or are to be: with the requirements that their features are taken to have. */
-export async function workOfBranches(tx: OrgTx, run: Pick<RunRow, 'id' | 'modelWord'>, at: Date): Promise<Array<Omit<BranchRow, 'features' | 'word'> & { requirements: number; word: ModelWord }>> {
+export async function workOfBranches(tx: OrgTx, run: Pick<RunRow, 'id' | 'modelWord'>, at: Date): Promise<Array<Omit<BranchRow, 'features' | 'product' | 'word'> & { requirements: number; word: ModelWord }>> {
   const rows = await tx.named('specs.recovery.branch_costs')<BranchRow>`
     select a.state, a.cost_usd::float8 as usd, j.ms, j.word, (select count(*) from recovery_documents d join rule_verdicts v on v.org_id = d.org_id and v.recovery_document_id = d.id where d.org_id = a.org_id and d.area_id = a.id)::int as rules,
-      coalesce((select jsonb_agg(jsonb_build_object('requirements', f.requirements, 'files', f.files)) from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid), '[]') as features
+      coalesce((select jsonb_agg(jsonb_build_object('requirements', f.requirements, 'files', f.files, 'later', f.later)) from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid), '[]') as features,
+      coalesce(jsonb_array_length(a.branch -> 'product'), 0) as product
     from recovery_areas a cross join lateral (
       select coalesce(sum(extract(epoch from coalesce(finished_at, ${at}) - started_at) * 1000), 0)::float8 as ms, (array_agg(model ->> 'word' order by started_at desc))[1] as word
       from recovery_jobs where org_id = a.org_id and area_id = a.id) j
     where a.org_id = ${tx.orgId} and a.run_id = ${run.id} and a.state <> 'left_out' and a.branch is not null`
-  return rows.map(({ features, word, ...r }) => ({ ...r, word: word ?? run.modelWord ?? 'recommended', requirements: features.reduce((n, f) => n + requirementsOf(f), 0) }))
+  return rows.map(({ features, product, word, ...r }) => ({ ...r, word: word ?? run.modelWord ?? 'recommended', requirements: features.reduce((n, f) => n + workOf({ requirements: f.requirements, files: f.files, ...(f.later ? { later: true } : {}) }), product * PRODUCT_PAGE) }))
 }
 
 /** The rates of a run now, after what it did until now, and its branches. */
@@ -252,6 +256,8 @@ export async function treeRunEstimate(tx: OrgTx, run: RunRow, open: number, at: 
   const { rates, branches } = await ratesOfRun(tx, run, at, costs)
   const going = branches.filter((b) => b.state === 'waiting' || b.state === 'running')
   const asks = going.length === 0 && (run.state === 'planned' || run.pause === 'part')
-  const left = asks ? (await readFeatures(tx, run.id)).filter(isToWrite).map((f) => ({ requirements: requirementsOf(f), usd: 0 })) : going
+  const left = asks ? (await readFeatures(tx, run.id)).filter(isToWrite).map((f) => ({ requirements: workOf(f), usd: 0 })) : going
+  // the pages of a new product come with the first of its features
+  if (asks && left.length > 0 && run.isNew) left.push({ requirements: (await productPagesLeft(tx, run)) * PRODUCT_PAGE, usd: 0 })
   return (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left, open, branches: branches.length - going.length })
 }

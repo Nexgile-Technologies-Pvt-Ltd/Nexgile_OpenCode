@@ -287,7 +287,7 @@ describe('when it comes', () => {
     const now = await all.change('POST', `/updates/${update!.id}/now`, {})
     expect(now.update).toMatchObject({ askedBy: { id: all.c.members.A.owner.userId }, state: 'announced' })
     await updated(id, 'done')
-    expect(all.w.clock.now - Date.parse(now.update!.beginsAt)).toBeLessThan(10 * MINUTE)
+    expect(all.w.clock.now - Date.parse(now.update!.beginsAt)).toBeLessThan(MINUTE)
     expect((await all.call('POST', `/updates/${update!.id}/now`, {})).body.error.details.reason).toBe('not_announced')
     const [audit] = await all.w.t.admin`select details from audit_events where target_id = ${id} and action = 'studio.hosted.update_asked'`
     expect(audit!.details).toEqual({ updateId: update!.id, version: '1.16.0' })

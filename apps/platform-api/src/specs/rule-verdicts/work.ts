@@ -50,7 +50,7 @@ const NO_MACHINE_WAIT_MS = 5 * 60_000
 /** What must be on for the agent to check anything. */
 const SWITCHES = [RULE_VERDICTS_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
-const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit'])
+const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of an agent job that say nothing about the rules: the run pauses until somebody sees to it. */
 const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
 /** Ends of a job whose agent had no chance to answer. */
@@ -74,11 +74,13 @@ export const checksRules = (env: Pick<RuleVerdictsEnv, 'switchOn'>, orgId: strin
 
 /** What of the checks is not over; the rules of areas that ended are taken first. */
 export async function checksLeft(env: RuleVerdictsEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ left: boolean; reservedUsd: number; running: number }> {
-  if (checksRules(env, tx.orgId, run.startedBy)) await collectProposed(tx, run, at)
+  // WHL-7: nothing of a new product is built, so no rule of it is held beside code. What asks for it is looked at in the check of depth
+  const checks = !run.isNew && checksRules(env, tx.orgId, run.startedBy)
+  if (checks) await collectProposed(tx, run, at)
   const { running } = await verdictJobs(tx, run.id)
   const { open, toPlace } = await openVerdicts(tx, run.id)
   // switched off, what waits stays as it is: the run ends without it
-  const waits = checksRules(env, tx.orgId, run.startedBy) ? open + toPlace : 0
+  const waits = checks ? open + toPlace : 0
   return { left: waits > 0 || running.length > 0, reservedUsd: running.reduce((n, j) => n + j.maxCostUsd, 0), running: running.length }
 }
 

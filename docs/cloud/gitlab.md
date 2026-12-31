@@ -89,6 +89,26 @@ GitLab describes the form in [Webhooks](https://docs.gitlab.com/user/project/int
 Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, also a signing token, so enter the new
 one in every webhook.
 
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and merge requests, people link their own account at GitLab. For that GitLab has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. In GitLab, open the group and then **Settings**, **Applications**. On a server of your own, an administrator can do it for everybody under
+   **Admin**, **Applications**.
+2. Name it `Nexgile`, enter the address as **Redirect URI**, and choose the scopes `api` and `write_repository`. GitLab has no smaller scope for
+   merge requests than `api`. When GitLab asks whether the application is confidential, leave the tick there.
+3. Save it, and copy the **Application ID** and the **Secret**. GitLab shows the secret only then.
+4. Enter both in Nexgile and select **Check and save**.
+5. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your GitLab.
+
+GitLab describes it in [Configure GitLab as an OAuth 2.0 authentication identity provider](https://docs.gitlab.com/integration/oauth_provider/).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Nexgile then tells GitLab that it is of no use any more. Nothing is pushed in a
+person's name to a protected branch, also when this person could: a merge request is the way there.
+
 ## What works
 
 - Nexgile lists the projects with their branches, and you can add them to a project in Specs. The list is read again every 6

@@ -124,6 +124,7 @@ const INVOICE_TREE: DraftFeature[] = [
 export const newTree = (over: Partial<RecoveryTree> = {}): RecoveryTree => ({
   ...tree({ features: featuresOf(INVOICE_TREE, 0x3000) }),
   isNew: true,
+  productPages: 4,
   read: [
     { kind: 'description', id: null, name: 'Description of the project', files: 1, read: 1, why: null },
     { kind: 'page', id: treeId(0xf002), name: 'Users and journeys', files: 1, read: 1, why: null, date: '2026-12-01' },

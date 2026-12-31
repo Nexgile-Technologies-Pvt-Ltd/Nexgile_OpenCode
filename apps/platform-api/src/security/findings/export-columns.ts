@@ -11,6 +11,8 @@ export const SECURITY_ORG_COLUMNS = {
   ],
   security_finding_events: ['org_id', 'id', 'finding_id', 'at', 'what', 'from_state', 'to_state', 'details', 'reason', 'by_user'],
   security_takes: ['org_id', 'id', 'repository_id', 'source_kind', 'source_name', 'branch', 'commit_sha', 'is_whole', 'found', 'added', 'back', 'gone', 'seen_at', 'taken_at', 'taken_by'],
+  security_repairs: ['org_id', 'id', 'repository_id', 'thread_id', 'branch', 'asked_by', 'asked_at', 'pr_number', 'pr_url', 'ended_at', 'ended_why'],
+  security_repair_findings: ['org_id', 'repair_id', 'finding_id'],
   security_settings: ['org_id', 'accept_needs_admin', 'tell_from', 'version', 'changed_by', 'changed_at'],
 } as const satisfies Record<string, readonly string[]>
 

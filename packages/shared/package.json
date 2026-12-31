@@ -300,6 +300,7 @@
     "./version": "./src/version/index.ts",
     "./version/update-signature": "./src/version/update-signature.ts",
     "./branding": "./src/branding.ts",
+    "./budgets": "./src/budgets.ts",
     "./feature-flags": "./src/feature-flags.ts",
     "./interceptor": "./src/interceptor-common.ts",
     "./search": "./src/search/index.ts",

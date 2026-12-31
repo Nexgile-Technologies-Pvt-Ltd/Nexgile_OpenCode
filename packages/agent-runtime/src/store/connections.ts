@@ -6,6 +6,7 @@
  * (`openStore`) a row only says that the connection is there, whether it is paused, and what the encrypted value of a stored secret is.
  */
 import type { Json } from '../contracts/json.ts'
+import { deleteConnectionProofs } from './connection-proofs.ts'
 import { all, one, setByOf, sqlOf, type AreaTx } from './internal.ts'
 import type { Store } from './open.ts'
 
@@ -115,6 +116,7 @@ export async function pauseConnection(tx: AreaTx, name: string, pausedAt: Date |
 }
 
 export async function deleteConnection(tx: AreaTx, name: string): Promise<boolean> {
+  await deleteConnectionProofs(tx, name)
   return (await sqlOf(tx)`delete from connections where area_id = ${tx.area} and name = ${name} returning name`).length > 0
 }
 

@@ -371,11 +371,14 @@ export interface TreePlan {
   within: RecoveryFeature[] | null
 }
 
+/** WHL-7: nobody built the product: how many pages of the product itself come first. */
+export const newOf = (tree: Pick<RecoveryTree, 'isNew' | 'productPages'>): { pages: number } | undefined => (tree.isNew ? { pages: tree.productPages ?? 0 } : undefined)
+
 /** What it will be, and whether `budget` is enough. */
-export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
+export function planOf(tree: Pick<RecoveryTree, 'rates' | 'factors' | 'shared' | 'spentUsd' | 'isNew' | 'productPages'>, features: readonly RecoveryFeature[], chosen: Chosen | null, model: ModelChoice, budget: number | null): TreePlan {
   const written = new Set(toWrite(features, chosen).map((f) => f.id))
   // what several features share is written with the whole
-  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model }
+  const o = { rates: tree.rates, factors: tree.factors, shared: chosen === null ? tree.shared.length : 0, model, isNew: newOf(tree) }
   const estimate = treeEstimate(chosen === null ? features : features.filter((f) => written.has(f.id) || !isWaiting(f)), o)
   const left = budget === null ? null : Math.max(0, budget - tree.spentUsd)
   return { estimate, left, within: left !== null && estimate.highUsd > left ? familiesWithin(features, left, o) : null }
@@ -545,9 +548,9 @@ const NEW_TODO_KEYS: Partial<Record<TodoStep, string>> = {
   check: 'specs.recovery.tree.new.todo.check',
 }
 export const todoKey = (step: TodoStep, isNew: boolean): string => (isNew ? NEW_TODO_KEYS[step] : undefined) ?? TODO_KEYS[step]
-/** While the tree waits for a person everything before it is done. */
-export function todoOf(): Array<{ step: TodoStep; state: TodoState }> {
-  const steps = Object.keys(TODO_KEYS) as TodoStep[]
+/** While the tree waits for a person everything before it is done. Of a product without code nobody writes a design, and its own pages only while nobody wrote them (`newOf`). */
+export function todoOf(product?: { pages: number }): Array<{ step: TodoStep; state: TodoState }> {
+  const steps = (Object.keys(TODO_KEYS) as TodoStep[]).filter((step) => !product || (step !== 'design' && (step !== 'overview' || product.pages > 0)))
   const at = steps.indexOf('agree')
   return steps.map((step, i) => ({ step, state: i < at ? 'done' : i === at ? 'now' : 'open' }))
 }

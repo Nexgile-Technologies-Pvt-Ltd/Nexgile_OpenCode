@@ -238,8 +238,11 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
   await flags.refresh()
 }
 
-/** LRN-4's tool is a run's of Improve our skills; DPH-6's waits for `specs.full_depth` (`mcp-requirement-cases.integration.ts`). */
-const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'record_requirement_cases'])
+/**
+ * LRN-4's tool is a run's of Improve our skills; DPH-6's waits for `specs.full_depth` (`mcp-requirement-cases.integration.ts`); WHL-3's is a branch's
+ * of a long recovery run (`recovery/__tests__/run-branches.integration.ts`); WIS-3's is every client's but the product's own two chats.
+ */
+const NOT_IN_THIS_CHAT = new Set(['read_learning_places', 'record_requirement_cases', 'read_run_page', 'read_repository_wiki'])
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
 const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 

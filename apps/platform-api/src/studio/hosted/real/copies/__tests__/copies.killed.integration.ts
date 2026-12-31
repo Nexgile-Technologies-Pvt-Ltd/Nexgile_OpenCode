@@ -26,7 +26,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(() => all?.close(), 60_000)
 
-const { change, copies, restoreIs, until } = copiesSteps(() => all.world, () => all.id)
+const { change, copies, restoreIs, signedInNow, until } = copiesSteps(() => all.world, () => all.id)
 
 /** The same numbers in each run of the test (mulberry32). */
 function numbers(seed: number): () => number {
@@ -65,6 +65,7 @@ test(`${KILLS} kills at a random moment: every refund is booked once, and none i
   const works = () => until('it works again', async () => (await ok('GET', '')).state === 'ready' && (await ada.browser.go(`${address}/api/v1/me`, { headers: { accept: 'application/json' } })).status === 200)
   for (let round = 0; round < KILLS; round++) {
     const what = ROUNDS[round % ROUNDS.length]!
+    await signedInNow()
     const first = Array.from({ length: EACH }, (_, n) => `round-${round * EACH + n}`)
     runs.push(...(await Promise.all(first.slice(0, 2).map(enter))))
     let isOver: () => Promise<unknown> = works

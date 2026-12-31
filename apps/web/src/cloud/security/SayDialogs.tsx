@@ -7,10 +7,11 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { serverNow } from '../../server-clock'
 import { useUnsentText } from '../../studio/unsent'
-import { FIELD, LABEL, Refused } from './parts'
-import { useAnswer } from './use-findings'
+import { Labelled, saidOf } from '../Labelled'
+import { FIELD, Refused } from './parts'
+import { useAnswer } from '../use-answer'
 import { severityWord } from './words'
-import { useStep } from './use-step'
+import { useStep } from '../use-step'
 
 export type Said = Omit<SayCodeFindingStateBody, 'findings'>
 const DAY = 86_400_000
@@ -26,35 +27,25 @@ interface FrameProps {
   about: string
   save: string
   busy: boolean
+  /** There is nothing that it could be about. */
+  isOff?: boolean
   error: unknown
   onClose(): void
   onSave(): void
   children: ReactNode
 }
-function Frame({ name, title, about, save, busy, error, onClose, onSave, children }: FrameProps) {
+export function Frame({ name, title, about, save, busy, isOff = false, error, onClose, onSave, children }: FrameProps) {
   const { t } = useTranslation()
   return (
     <SettingsDialog
       name={name} wide busy={busy} title={title} description={<p>{about}</p>} onClose={onClose} onSubmit={onSave}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{save}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isOff} data-save="">{save}</PrimaryButton></>}
     >
       {children}
       <Refused error={error} />
     </SettingsDialog>
   )
 }
-
-export function Labelled({ id, label, hint, problem, children }: { id: string; label: string; hint?: string; problem?: string | null; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className={LABEL}>{label}</label>
-      {children}
-      {hint && <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>}
-      {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
-    </div>
-  )
-}
-const saidOf = (id: string, hasHint: boolean, problem: string | null) => ({ id, 'aria-invalid': problem ? true : undefined, 'aria-describedby': [hasHint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined })
 
 interface SayProps {
   /** How many findings it is about, and what names the words that were typed and not sent. */

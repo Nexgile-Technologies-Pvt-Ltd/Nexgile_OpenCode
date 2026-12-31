@@ -7,6 +7,7 @@
  */
 import type { SpecAgentJobRequest, SpecAgentJobResult, SpecAgentJobStart, SpecAgentJobStop } from '@nexgile/spec-model'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { SPEC_AGENT_BUDGET_ENDED } from '@nexgile/shared/specs/agent-chat-runner'
 import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { BUDGET_ENDED } from '../modules/usage/runner-spending.ts'
 import { CHECKOUT_CALL_TIMEOUT_MS, resultOfPush } from '../specs/agent-jobs/dispatcher.ts'
@@ -185,6 +186,7 @@ async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: n
     if (result.ok && typeof result.reply === 'string') return { reply: result.reply, commit: result.checkout?.commit ?? (typeof session.checkout?.commit === 'string' ? session.checkout.commit : null), usage }
     const reason = result.error ?? 'turn_failed'
     if (reason === 'cost_limit') throw new NoAnswer('end', reason, result.detail ?? null, usage)
+    if (result.detail === SPEC_AGENT_BUDGET_ENDED) throw new NoAnswer('end', SPEC_AGENT_BUDGET_ENDED, null, usage)
     if (reason === 'timeout') throw new NoAnswer('model', reason, result.detail ?? null, usage)
     throw new NoAnswer('model', 'turn_failed', result.detail ?? reason, usage)
   } catch (err) {

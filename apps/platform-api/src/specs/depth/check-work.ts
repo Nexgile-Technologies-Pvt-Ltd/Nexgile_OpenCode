@@ -15,6 +15,8 @@ import { TurnsOver, type JobTurns } from '../agent-jobs/turns.ts'
 import { readMessage } from '../agent-chat/store.ts'
 import type { ProposalSource } from '../agent-chat/proposals.ts'
 import { findLiveProject, projectPeople } from '../authz.ts'
+import { writtenForProduct } from '../recovery/new-product.ts'
+import { readRun } from '../recovery/store.ts'
 import { enqueueWork } from '../recovery/work-store.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
@@ -125,7 +127,9 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
         return null
       }
       const requirements = pages.flatMap((p) => depthPageParts(p.markdown, p.kind).requirements)
-      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)] })
+      const run = check.runId === null ? null : await readRun(tx, check.runId)
+      const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }) : []
+      const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], written })
       const own = await requirementsOf(tx, check.id)
       // whoever asks for a look wants what stands in the sources now
       const others = await knownOf(tx, { projectId: project.id, userId, sourcesSha: check.began === 'person' ? sources.sha : null }, [...new Set(requirements.map(requirementSha))])

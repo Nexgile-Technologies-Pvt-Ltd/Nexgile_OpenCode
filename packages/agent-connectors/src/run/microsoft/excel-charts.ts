@@ -135,7 +135,8 @@ function seriesIn(wish: JsonObject, names: readonly string[]): Map<number, strin
 }
 async function give(book: Book, there: There, name: string): Promise<There> {
   if (there.chart.name === name) return there
-  await change(book, 'PATCH', CHART, { sheet: there.sheet, values: at(there), body: { name }, how: { mayRepeat: true } })
+  // once in one try: Excel finds a chart by its name, and the second one would hear that there is none. The next try finds it by its number
+  await change(book, 'PATCH', CHART, { sheet: there.sheet, values: at(there), body: { name } })
   return { ...there, chart: { ...there.chart, name } }
 }
 /**

@@ -33,3 +33,5 @@ export const scope = (name: string): string => {
   return found
 }
 export const scopesOf = (...names: string[]): readonly string[] => names.map(scope)
+/** Everything that a person of a company can agree to. The keys of a whole company are not theirs to give. */
+export const ALL_SCOPES: readonly string[] = ['openid', ALL_MAIL, ...NAMES.filter((name) => !['pubsub', 'cloud-platform'].includes(name)).map((name) => PREFIX + name)]

@@ -219,6 +219,7 @@ const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
   cost: 'web.notifications.inbox.agentWork.cost',
   day: 'web.notifications.inbox.agentWork.day',
   plan: 'web.notifications.inbox.agentWork.plan',
+  budget: 'web.notifications.inbox.agentWork.budget',
   rights: 'web.notifications.inbox.agentWork.rights',
   signed_out: 'web.notifications.inbox.agentWork.signedOut',
   stuck: 'web.notifications.inbox.agentWork.stuck',

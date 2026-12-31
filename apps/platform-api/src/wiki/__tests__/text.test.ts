@@ -73,6 +73,14 @@ describe('sentences and their lines', () => {
   test('a name with dots ends no sentence', () => {
     expect(words('It reads `config.local.json` and e.g. the port [[a.ts:1]].')).toEqual(['It reads config.local.json and e.g. the port.'])
   })
+
+  test('code and addresses with full stops, question marks and spaces stay in one piece', () => {
+    expect(words('It calls `open(). Then()` first [[a.ts:1]]. It is `a ? B : C` [[a.ts:2]].')).toEqual(['It calls open(). Then() first.', 'It is a ? B : C.'])
+    expect(words('It asks https://api.shop.test/v1?Page=1 and imports from ../Accounts!Main [[a.ts:1]].')).toEqual([
+      'It asks https://api.shop.test/v1?Page=1 and imports from ../Accounts!Main.',
+    ])
+    expect(words('A ` alone holds nothing open [[a.ts:1]]. The next one stands for itself [[a.ts:2]].')).toHaveLength(2)
+  })
 })
 
 describe('lists, tables, code and pictures', () => {

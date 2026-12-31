@@ -391,7 +391,7 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
   before the Specs area (`apps/web/src/specs/routes.tsx`), the Studio area
-  (`apps/web/src/studio/routes.tsx`), Cowork's page Security, the settings and
+  (`apps/web/src/studio/routes.tsx`), the pages of Cowork that not everybody opens (Security, the wikis of repositories), the settings and
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.
@@ -400,8 +400,8 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
   when a module or a text of Studio is in what the app loads at its start
   (`studioAtStart` in `apps/web/build/guards.ts`).
-- `locale-en-security-<hash>.js`, the same for Cowork's page Security
-  (`SECURITY_BOUNDARIES`; the page is loaded with `withSecurityStrings`).
+- `locale-en-cowork-<hash>.js`, the same for those pages of Cowork
+  (`COWORK_BOUNDARIES`; they are loaded with `withCoworkStrings`).
 - `locale-en-settings-<hash>.js`, the same for the settings of an organisation
   and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
   new page among the settings is named in that list.
@@ -421,6 +421,8 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, which the browser loads
+behind the first page (`apps/web/src/paper-styles.ts`).
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end

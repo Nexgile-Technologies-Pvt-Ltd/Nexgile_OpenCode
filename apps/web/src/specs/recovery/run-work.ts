@@ -116,12 +116,13 @@ export const DOING_KEYS: Readonly<Record<RecoveryDoing, { plain: string; named: 
   check: { plain: 'specs.recovery.work.doing.check', named: 'specs.recovery.work.doing.check' },
   other: { plain: 'specs.recovery.work.doing.other', named: 'specs.recovery.work.doing.other' },
 }
-export const doingWords = ({ what, name }: Pick<NonNullable<RecoveryHelper['doing']>, 'what' | 'name'>): { key: string; name: string | null } =>
-  name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
+export const doingWords = ({ what, name }: Pick<NonNullable<RecoveryHelper['doing']>, 'what' | 'name'>, isNew = false): { key: string; name: string | null } =>
+  isNew && what === 'check' ? { key: 'specs.recovery.work.new.doing.check', name: null } : name === null || DOING_KEYS[what].named === DOING_KEYS[what].plain ? { key: DOING_KEYS[what].plain, name: null } : { key: DOING_KEYS[what].named, name }
 
 /** The name of a card without a family of its own. */
 export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {
   features: 'specs.recovery.work.helper.features',
+  product: 'specs.recovery.work.helper.product',
   overview: 'specs.recovery.work.helper.overview',
   part: 'specs.recovery.work.helper.part',
   piece: 'specs.recovery.work.helper.piece',
@@ -130,6 +131,8 @@ export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {
   rest: 'specs.recovery.work.helper.rest',
   check: 'specs.recovery.work.helper.check',
 }
+/** Nobody compares anything with code that is not there (WHL-7). */
+export const helperKey = (kind: RecoveryHelper['kind'], isNew: boolean): string => (isNew && kind === 'check' ? 'specs.recovery.work.new.helper.check' : HELPER_KEYS[kind])
 
 /** Whole minutes from its start to its end, or to the answer of the server; under a minute is 0. */
 export function minutesOf({ startedAt, endedAt }: Pick<RecoveryHelper, 'startedAt' | 'endedAt'>, at: string): number | null {
@@ -154,11 +157,12 @@ export interface TodoLine {
 
 /**
  * The list of the run, which ticks itself. A step that this run does not have is not in it: no tree was asked about, it writes no page of the design,
- * nobody compares its rules, and the pages about the product are written only for a product without code.
+ * nobody compares its rules, and the pages about the product are written only for a product without code, before all others.
  */
 export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas' | 'isNew'>, work: RecoveryWork | null): TodoLine[] {
   const { features, rules } = work ?? { features: { written: 0, all: null }, rules: null }
   const design = pagesOf(run)
+  const product = work?.product
   const isAtWork = run.areas.waiting + run.areas.running > 0
   // a family that failed for good leaves features without a page; the numbers say so, and the step is over
   const isWritten = work !== null && !isAtWork
@@ -169,7 +173,8 @@ export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas'
     ...(design.total > 0
       ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total } } as const]
       : []),
-    { step: 'features', state: isWritten ? 'done' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
+    ...(product ? [{ step: 'overview', state: isWritten || product.written >= product.all ? 'done' : 'now', of: { done: product.written, all: product.all } } as const] : []),
+    { step: 'features', state: isWritten ? 'done' : product && product.written < product.all && features.written === 0 ? 'open' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
     ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const] : []),
     { step: 'report', state: 'open' },
   ]

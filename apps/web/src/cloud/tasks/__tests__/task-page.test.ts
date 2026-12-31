@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import type { TaskOverview } from '@nexgile/platform-client'
 import { TaskPageStore, taskPageStore, forgetTaskPages, type TasksClient } from '../task-page'
-import { address, message, overview, PLACE } from './fixtures'
+import { address, AT, message, overview, PLACE } from './fixtures'
 
 class Client {
   asked = 0
@@ -26,7 +26,7 @@ beforeEach(() => {
     addEventListener: (_: string, listener: () => void) => heard.add(listener),
     removeEventListener: (_: string, listener: () => void) => heard.delete(listener),
   } as never
-  jest.useFakeTimers()
+  jest.useFakeTimers({ now: Date.parse(AT) + 3_600_000 })
 })
 afterEach(() => {
   jest.useRealTimers()
@@ -78,6 +78,19 @@ describe('a page of a task', () => {
     await settle()
     expect(client.asked).toBe(4)
     close()
+  })
+  test('every 4 seconds in the first minutes after the address was made or a message came: somebody tries it out', async () => {
+    const at = (minutes: number) => new Date(Date.parse(AT) + 3_600_000 - minutes * 60_000).toISOString()
+    for (const [made, came, asked] of [[1, null, 3], [30, null, 1], [30, 1, 3], [30, 20, 1]] as const) {
+      const client = new Client()
+      client.last = async () => overview({ address: address({ madeAt: at(made) }), messages: came === null ? [] : [message(1, { receivedAt: at(came) })] })
+      const close = new TaskPageStore(client, PLACE).subscribe(() => {})
+      await settle()
+      await wait(4_000)
+      await wait(4_000)
+      expect([made, came, client.asked]).toEqual([made, came, asked])
+      close()
+    }
   })
   test('a task that the platform does not know yet is asked for again soon', async () => {
     const client = new Client()

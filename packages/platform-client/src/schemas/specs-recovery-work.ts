@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { RECOVERY_AREA_STATES, RECOVERY_PAGE_KINDS, RECOVERY_RUN_STATES } from './specs-recovery.ts'
+import { RECOVERY_AREA_STATES, RECOVERY_DOCUMENT_KINDS, RECOVERY_PAGE_KINDS, RECOVERY_RUN_STATES } from './specs-recovery.ts'
 
 export const RECOVERY_WORK_LIMITS = {
   /** Helpers that have a card; `more` counts the others. */
@@ -32,10 +32,10 @@ export const RECOVERY_DOING = ['line', 'starts', 'code', 'look', 'history', 'fil
 export type RecoveryDoing = (typeof RECOVERY_DOING)[number]
 
 /**
- * `features`: a family of features. `map`: it looks for the parts that run. `merge`: it looks for the same twice. `rest`: it reads what nobody
+ * `features`: a family of features. `product`: the pages of a new product itself. `map`: it looks for the parts that run. `merge`: it looks for the same twice. `rest`: it reads what nobody
  * read. `check`: other agents that look at what was written; all of them have one card, whose id is the run's.
  */
-export const RECOVERY_HELPER_KINDS = ['features', ...RECOVERY_PAGE_KINDS, 'map', 'merge', 'rest', 'check'] as const
+export const RECOVERY_HELPER_KINDS = ['features', 'product', ...RECOVERY_PAGE_KINDS, 'map', 'merge', 'rest', 'check'] as const
 export type RecoveryHelperKind = (typeof RECOVERY_HELPER_KINDS)[number]
 
 const Count = z.number().int().min(0)
@@ -56,7 +56,7 @@ export const RecoveryHelper = z.strictObject({
   doing: z.strictObject({ what: z.enum(RECOVERY_DOING), name: Name.nullable(), since: Timestamp }).nullable(),
   startedAt: Timestamp.nullable(),
   endedAt: Timestamp.nullable(),
-  /** The features that have a page of it, or the one page of the design, and how many it is to write (null: nobody knows before). */
+  /** The features that have a page of it, the pages of the product, or the one page of the design, and how many it is to write (null: nobody knows before). */
   pages: Count,
   wanted: Count.nullable(),
   /** How far it is, in percent: what it read of its code, and its pages. */
@@ -83,6 +83,8 @@ export const RecoveryWork = z.strictObject({
   more: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count }),
   /** The features of the approved tree that have a page, of all; `all` null: the run has no tree. */
   features: z.strictObject({ written: Count, all: Count.nullable() }),
+  /** Of a product without code: its own pages (goals, users, measures, limits) that this run writes, and those that say something. */
+  product: z.strictObject({ written: Count, all: Count }).optional(),
 })
 export type RecoveryWork = z.infer<typeof RecoveryWork>
 
@@ -90,7 +92,7 @@ export const RecoveryWrittenPage = z.strictObject({
   /** The page of the run, whatever becomes of it. */
   id: Id,
   areaId: Id,
-  kind: z.enum(['feature', 'system_design']),
+  kind: z.enum(RECOVERY_DOCUMENT_KINDS),
   title: z.string(),
   /** Where it is once somebody took it over, by its file name; `documentId` null: it waits at `proposal`. */
   documentId: Id.nullable(),

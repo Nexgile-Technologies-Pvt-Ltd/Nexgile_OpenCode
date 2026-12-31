@@ -376,7 +376,7 @@ async function letSee(parts: FunctionParts, { id, name }: DriveItem): Promise<vo
   const place = byNumber(parts.input, id)
   const its = await itemAt(parts, place, 'id,name,publication')
   if (its?.publication?.level !== 'checkout' || !(await isOurs(parts, its.publication.checkedOutBy))) return
-  const { status, value } = await sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body: { comment: '', checkInAs: 'published' }, how: { mayRepeat: true, takes: [400, 423] } })
+  const { status, value } = await sent(parts, 'POST', `${place.path}/checkin`, { values: place.values, body: { comment: '', checkInAs: 'published' }, how: { takes: [400, 423] } })
   if (status === 400 || status === 423) parts.note(`"${name}" lies there, but it is still checked out to this account, and nobody else sees it. SharePoint did not take the check-in: ${wordsOf(value) || 'it does not say why'}`)
 }
 const putFile: AppFunction = async (parts) => {

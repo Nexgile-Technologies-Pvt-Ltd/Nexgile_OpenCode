@@ -96,6 +96,8 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
   const [seen, events, chats]: [Seen[], RunnerEventEntry[], Set<string>] = [[], [], new Set([CHAT])]
   const listening: PreviewsWorld['listening'] = []
   const given = { mb: 0 }
+  /** The connection from platform-api to the runner that the last request came over. */
+  const way: { socket: net.Socket | null } = { socket: null }
 
   const site = Bun.serve({
     hostname: '127.0.0.1', port: 0, idleTimeout: 0, maxRequestBodySize: 1024 * 1024 * 1024,
@@ -109,6 +111,10 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
         if (pathname === '/no-socket') return new Response('no', { status: 403 })
         const protocol = request.headers.get('sec-websocket-protocol')?.split(',').at(-1)?.trim()
         return server.upgrade(request, { data: { path: pathname }, ...(protocol && { headers: { 'sec-websocket-protocol': protocol } }) } as never) ? undefined : new Response('no', { status: 400 })
+      }
+      if (pathname === '/way-breaks') {
+        way.socket?.destroy()
+        return new Response('nobody hears this')
       }
       if (pathname === '/count') {
         let bytes = 0
@@ -172,7 +178,13 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     commandOf: () => 'npm run dev -- --port 5173',
     emit: (entries) => void events.push(...entries),
   })
-  const runner = await startTestRunner({ request: previews.request, upgrade: previews.upgrade })
+  const runner = await startTestRunner({
+    request: (req, res) => {
+      way.socket = req.socket
+      return previews.request(req, res)
+    },
+    upgrade: previews.upgrade,
+  })
   runner.handle('previews:describe', (args) => previews.describe(args as PreviewDescribeArgs))
 
   const provider = new FakeRunnerProvider({ endpoint: () => runner.endpoint() })

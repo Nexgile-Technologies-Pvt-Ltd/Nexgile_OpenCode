@@ -39,6 +39,21 @@ export const PAGES: RecoveryWrittenPage[] = [
 export const work = (over: Partial<RecoveryWork> = {}): RecoveryWork => ({
   at: minute(14), mark: 'm1', state: 'running', spentUsd: 4.1, rules: { checked: 704, all: 812 }, helpers: HELPERS, more: { waiting: 0, running: 0, done: 0, failed: 0 }, features: { written: 14, all: 23 }, ...over,
 })
+/** WHL-7: the same for a product that nobody built: its own pages are written first, by the first helper. */
+export const newWork = (over: Partial<RecoveryWork> = {}): RecoveryWork =>
+  work({
+    helpers: [
+      helper(1, 'The product itself', { kind: 'product', doing: { what: 'write', name: 'Limits and rules', since: minute(13) }, pages: 3, wanted: 4, done: 75 }),
+      helper(2, 'Invoices', { state: 'waiting', doing: null, startedAt: null, done: 0 }),
+      helper(9, null, { kind: 'check', areaId: null, version: null, doing: { what: 'check', name: null, since: minute(12) }, wanted: null, done: 0 }),
+    ],
+    features: { written: 0, all: 6 }, product: { written: 3, all: 4 }, rules: { checked: 0, all: 12 }, ...over,
+  })
+export const NEW_PAGES: RecoveryWrittenPage[] = [
+  written(1, 'Invoices', { requirements: 6, criteria: 51, edges: 20 }),
+  written(2, 'Problem', { kind: 'product', name: 'problem', requirements: 0, criteria: 0, edges: 0 }),
+  written(3, 'Users', { kind: 'product', name: 'users', requirements: 0, criteria: 0, edges: 0, state: 'taken', documentId: treeId(0x906), proposal: null }),
+]
 export const pages = (over: Partial<RecoveryWorkPages> = {}): RecoveryWorkPages => ({ mark: 'm1', written: { features: 14, designs: 1, requirements: 97, criteria: 812, edges: 252, differs: 9 }, pages: PAGES, more: 0, ...over })
 export const writing = (over: Partial<RecoveryRun> = {}): RecoveryRun =>
   run({ id: RUN, way: 'tree', treeVersion: 3, state: 'running', startedAt: minute(0), budgetUsd: 25, spentUsd: 4.1, areas: { waiting: 0, running: 3, done: 2, failed: 0, left_out: 0 }, pages: { waiting: 6, running: 1, done: 4, failed: 0, left_out: 0 }, allowed: ['plan', 'pause', 'budget', 'stop'], ...over } as Partial<RecoveryRun>)

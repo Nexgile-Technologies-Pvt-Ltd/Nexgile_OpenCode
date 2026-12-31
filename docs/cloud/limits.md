@@ -76,10 +76,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `git.install` (POST /api/v1/orgs/:orgId/git/github/install) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.detach` (DELETE /api/v1/orgs/:orgId/git/installations/:id) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.peopleCallback` (GET /api/v1/git/people/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `git.relays.list` (GET /api/v1/orgs/:orgId/git/relays) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `git.settings.get` (GET /api/v1/orgs/:orgId/git/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
-| `git.settings.remind` (POST /api/v1/orgs/:orgId/git/settings/remind) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `git.settings.remind` (POST /api/v1/orgs/:orgId/git/settings/remind) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `git.settings.update` (PUT /api/v1/orgs/:orgId/git/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `git.signIns.list` (GET /api/v1/orgs/:orgId/git/sign-ins) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `git.signIns.remove` (DELETE /api/v1/orgs/:orgId/git/sign-ins/:signInId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `git.signIns.save` (PUT /api/v1/orgs/:orgId/git/sign-ins) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `guest.changeRequests.decide` (POST /api/v1/orgs/:orgId/guest/change-requests/:requestId/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `guest.changeRequests.get` (GET /api/v1/orgs/:orgId/guest/change-requests/:requestId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
 | `guest.changeRequests.list` (GET /api/v1/orgs/:orgId/guest/change-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
@@ -321,9 +325,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.heartbeat` (POST /internal/v1/runner/heartbeat) | runner instance | 6 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.librarySkills.bundle` (GET /internal/v1/runner/library-skills/:name/versions/:version/bundle) | runner instance | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
-| `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
-| `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
-| `runner.personGitPush` (POST /internal/v1/runner/person-git/push) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.personGitPush` (POST /internal/v1/runner/person-git/push) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.personGitRead` (POST /internal/v1/runner/person-git/read) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -369,6 +374,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.findings.state` (POST /api/v1/orgs/:orgId/security/findings/state) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.groups.list` (GET /api/v1/orgs/:orgId/security/groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.numbers.get` (GET /api/v1/orgs/:orgId/security/numbers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.repairs.start` (POST /api/v1/orgs/:orgId/security/repairs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -2492,9 +2498,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.fileTransfers.upload` | request | 5 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.gitCredentials` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
-| A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
-| A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
-| A request body of `runner.personGitPush` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.personGitPush` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.personGitRead` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.repositoryWiki` | request | 1 MiB | — | 413 `payload_too_large` | WIS-3 |

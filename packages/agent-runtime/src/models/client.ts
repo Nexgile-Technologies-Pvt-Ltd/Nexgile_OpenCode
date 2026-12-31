@@ -94,8 +94,15 @@ export interface ModelClientParts {
   measures?(areaId: string): boolean
   /** An administrator has saved this connection on a page, where its address was looked at. So it leads there alone, and to no other one that a server names. */
   staysAtItsAddress?(areaId: string, connection: string): boolean
+  /** The check of a connection listens to each question that goes out, to hold what the vendor says of it beside what is made of it here. */
+  hears?(): HeardAnswer
   /** Between 0 and 1. Only a test gives another one. */
   random?(): number
+}
+/** Of one question: each piece as the vendor sent it, and then its status. A question that was broken off has none. */
+export interface HeardAnswer {
+  piece(piece: unknown): void
+  ends(status: number | null): void
 }
 
 const MOST_TRIES = 3
@@ -518,6 +525,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     let pieces = 0
     let late: 'first' | 'next' | null = null
     let isSent = false
+    const heard = parts.hears?.()
     const firstWithin = slowAfter ?? chosen.connection.firstAnswerWithin
     let timer = endAfter('first', firstWithin)
     let answer: AssistantMessage
@@ -543,6 +551,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         },
         onProviderStreamEvent: piece => {
           pieces++
+          heard?.piece(piece)
           clearTimeout(timer)
           timer = endAfter('next', chosen.connection.nextPieceWithin)
           chances?.take(piece)
@@ -591,6 +600,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const usage = usageOf(answer, counted.usage, request, chosen)
     if (answer.stopReason === 'stop' || answer.stopReason === 'toolUse' || answer.stopReason === 'length') {
       record(null)
+      heard?.ends(seen.status)
       const tokens = usage.estimated ? null : usage.input + usage.cacheRead + usage.cacheWrite + usage.output
       const message = fromPi(answer, { ...placeOf(chosen), api: vendor.model.api, tokens, countedFor: beginningOf(request) })
       const likely = chances?.result()
@@ -614,6 +624,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
     if (typeof bedrock?.status === 'number' && pieces === 0) seen.status = bedrock.status
+    heard?.ends(seen.status)
     const code: ModelFailure =
       seen.tooLarge !== null || late === 'next' || (late === 'first' && seen.status !== null)
         ? 'broken_answer'

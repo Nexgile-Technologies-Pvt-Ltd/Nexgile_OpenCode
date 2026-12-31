@@ -282,7 +282,7 @@ async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge
   return merges.map(({ keep, drop, reason }) => ({ keep: { ...keep, created: created.has(keep.name) }, drop: { ...drop, created: created.has(drop.name) }, reason }))
 }
 
-export async function areasJson(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, areas: readonly AreaRow[], at: Date): Promise<RecoveryArea[]> {
+export async function areasJson(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' | 'isNew'>, areas: readonly AreaRow[], at: Date): Promise<RecoveryArea[]> {
   const chats = await readAreaChats(tx, run.id)
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, run.id)
@@ -303,7 +303,7 @@ export async function areasJson(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
   }))
 }
 
-export async function areaPage(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>, query: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number }, at: Date): Promise<RecoveryAreaPage> {
+export async function areaPage(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' | 'isNew'>, query: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number }, at: Date): Promise<RecoveryAreaPage> {
   const limit = query.limit ?? RECOVERY_LIMITS.areasPage
   const rows = await readAreas(tx, run.id, { ...query, limit: limit + 1, codeOnly: !fullDepthOf(tx.orgId) })
   const items = rows.slice(0, limit)

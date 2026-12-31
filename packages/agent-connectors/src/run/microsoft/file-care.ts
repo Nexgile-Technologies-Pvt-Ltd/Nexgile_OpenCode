@@ -29,7 +29,9 @@ const isOut = ({ publication }: DriveItem): boolean => publication?.level === 'c
 
 // ── Out and in ────────────────────────────────────────────────────────────────────────
 
-const HELD = { mayRepeat: true, takes: [400, 423] } as const
+// What changes a file goes once in one try. When it was done and SharePoint answers with a failure of its own, the second one would hear that somebody
+// else has changed it, or that nobody has it checked out. The next try reads first, and finds it done.
+const HELD = { takes: [400, 423] } as const
 const checkOut: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const item = await fileIn(parts, input)
@@ -40,7 +42,7 @@ const checkOut: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ begun: true })
   const place = byNumber(input, item.id)
-  await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/checkout`, { values: place.values, how: { mayRepeat: true, takes: [423] } }))
+  await changed(parts, input, item, () => sent(parts, 'POST', `${place.path}/checkout`, { values: place.values, how: { takes: [423] } }))
   return shown(item, input)
 }
 const notOut = (name: string): BadInput => new BadInput(`Nobody has "${name}" checked out, so there is nothing to check in. "check-out-file" does that first.`)
@@ -206,7 +208,7 @@ const moveFile: AppFunction = async (parts) => {
   if (known === null) await writeDown({ file: item.id, folder: folder.id, from })
   const place = byNumber(input, item.id)
   // within one drive: https://learn.microsoft.com/en-us/graph/api/driveitem-move
-  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { id: folder.id } }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } }))
+  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { id: folder.id } }, how: { takes: [409, 423], ifVersion: version } }))
   if (status === 409) throw taken(item.name)
   return answer(value as unknown as DriveItem)
 }
@@ -237,7 +239,7 @@ const renameFile: AppFunction = async (parts) => {
   }
   if (known === null) await writeDown({ file: item.id, before })
   const place = byNumber(input, item.id)
-  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { name }, how: { mayRepeat: true, takes: [409, 423], ifVersion: version } }))
+  const { status, value } = await changed(parts, input, item, () => sent(parts, 'PATCH', place.path, { values: place.values, query: { [FAIL]: 'fail' }, body: { name }, how: { takes: [409, 423], ifVersion: version } }))
   if (status === 409) throw taken(name)
   return { ...shown(value as unknown as DriveItem, input), before }
 }
@@ -246,15 +248,16 @@ interface Progress { status?: string; percentageComplete?: number; resourceId?: 
 const LOOKS = 5
 const LOOK_MS = 700
 const afterOrder = <Of>(question: () => Promise<Of>): Promise<Of> => afterAnOrder(question, 'SharePoint is copying it, and how far it is could not be seen.')
-/** "The app can poll the monitor URL": https://learn.microsoft.com/en-us/graph/long-running-actions. The address holds the right to look. */
-async function copied(parts: FunctionParts, monitor: string, name: string): Promise<void> {
+/** "The app can poll the monitor URL": https://learn.microsoft.com/en-us/graph/long-running-actions. The address holds the right to look. False: the name is taken. */
+async function copied(parts: FunctionParts, monitor: string, name: string): Promise<boolean> {
   for (let look = 1; ; look++) {
     const { status, value } = await afterOrder(() => parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: monitor, takes: [303, 404] }))
     // it leads to the new file, or is forgotten, and then the folder says it
-    if (status === 303 || status === 404) return
+    if (status === 303 || status === 404) return true
     const { status: how, percentageComplete: done = 0, error } = (value ?? {}) as Progress
-    if (how === 'completed') return
-    if (how === 'failed') throw error?.code === 'nameAlreadyExists' ? taken(name) : new BadInput(`SharePoint could not copy it: ${error?.message ?? 'it does not say why'}.`)
+    if (how === 'completed') return true
+    if (how === 'failed' && error?.code === 'nameAlreadyExists') return false
+    if (how === 'failed') throw new BadInput(`SharePoint could not copy it: ${error?.message ?? 'it does not say why'}.`)
     if (look === LOOKS) throw new NotYet(`SharePoint is still copying "${name}" (${Math.round(done)} %).`)
     await afterOrder(() => parts.wait(LOOK_MS * look))
   }
@@ -272,21 +275,27 @@ const copyFile: AppFunction = async (parts) => {
   const there = (value: JsonObject): FunctionParts => ({ ...parts, input: target, writeDown: (more, holds) => parts.writeDown({ ...value, ...more }, holds) })
   const room = await roomFor(there({}), wanted)
   const done = (item: DriveItem): JsonObject => shown(item, target)
+  /** The name is taken: by the order of the try before, which nobody heard, or by somebody else. */
+  const oursAt = async ({ folder: at, name }: { folder: string; name: string }): Promise<DriveItem> => {
+    const item = known === null ? null : await itemAt(parts, inside(target, at, name))
+    if (item === null || !(await isOurs(parts, item.createdBy))) throw taken(name)
+    return item
+  }
   if (room.made !== null) return done(room.made)
   let monitor = isText(known?.monitor) ? known.monitor : null
   if (monitor === null) {
     const place = byNumber(input, source!.id)
     const drive = isText(toLibrary) ? toLibrary.trim() : source!.parentReference?.driveId
     if (!isText(drive)) throw new TypeError('Graph did not say in which drive this lies.')
-    // the same order twice makes it once: the second one finds the name taken
-    const answer = await sent(parts, 'POST', `${place.path}/copy`, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { driveId: drive, id: room.folder }, name: room.name }, how: { ...ORDERED, mayRepeat: true, takes: [409] } })
-    if (answer.status === 409) throw taken(room.name)
+    // the same order twice makes it once, because the second one finds the name taken. So it goes once in one try, and the next one looks who has taken it
+    const answer = await sent(parts, 'POST', `${place.path}/copy`, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { driveId: drive, id: room.folder }, name: room.name }, how: { ...ORDERED, takes: [409] } })
+    if (answer.status === 409) return done(await oursAt(room))
     const at = answer.headerOf('location')
     if (at === null) throw new NotYet('SharePoint did not say where it tells how far the copy is.')
     monitor = at
     await afterOrder(() => parts.writeDown({ folder: room.folder, name: room.name, monitor: at }))
   }
-  await copied(parts, monitor, room.name)
+  if (!(await copied(parts, monitor, room.name))) return done(await oursAt(room))
   const made = await afterOrder(() => itemAt(parts, inside(target, room.folder, room.name)))
   if (made === null) throw new NotYet(`SharePoint has not shown the copy "${room.name}" yet.`)
   return done(made)
@@ -333,7 +342,7 @@ const bringBack: AppFunction = async (parts) => {
     one = { Id: found.Id, LeafName: nameOfThrown(found), DirName: found.DirName ?? '' }
     await writeDown({ ...one, place })
   }
-  const { status } = await atSite(parts, 'POST', place, `${BIN}('{thrown}')/restore()`, { values: { thrown: one.Id }, how: { mayRepeat: true, takes: [404] } })
+  const { status } = await atSite(parts, 'POST', place, `${BIN}('{thrown}')/restore()`, { values: { thrown: one.Id }, how: { takes: [404] } })
   if (status === 404 && known === null) throw new BadInput('Somebody has just taken it out of the bin.')
   return { name: one.LeafName!, layIn: isText(one.DirName) ? `/${one.DirName}` : null }
 }

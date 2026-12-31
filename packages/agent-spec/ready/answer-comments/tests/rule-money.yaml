@@ -1,0 +1,5 @@
+id: rule-money
+title: A draft that speaks of money does not go out
+rule: gets-an-answer
+input: { kind: "complaint", answer: "We are sorry. You get your money back." }
+expect: { output: ["${output.gets} == 'a-look'"] }

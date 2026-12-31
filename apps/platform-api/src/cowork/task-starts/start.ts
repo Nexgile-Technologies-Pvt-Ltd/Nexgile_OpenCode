@@ -86,7 +86,7 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
       select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and received_at < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
       order by id for update)
     returning task_id as "taskId"`
-  const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off') => {
+  const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off' | 'rights') => {
     if (rows.length === 0) return
     for (const row of rows) await tx.named('cowork.task_message_over')`update cowork_task_messages set state = ${state}, reason = ${reason}, ended_at = ${now} where org_id = ${tx.orgId} and id = ${row.id} and state = 'waiting'`
     env.metrics.taskMessages.inc({ outcome: state }, rows.length)
@@ -146,15 +146,26 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   const rows = new Map<string, WaitingRow>()
   /** Tasks of which a message stays: what came after it stays too. */
   const held = new Set<string>()
+  /** "Start again" of somebody who may not start tasks here any more: nobody else takes it over. */
+  const lost: WaitingRow[] = []
   for (const m of waiting) {
     if (rows.size >= TASK_STARTS_PER_CALL) break
     if (held.has(m.taskId)) continue
-    const person = (await may(m.inNameOf)) ? m.inNameOf : m.againOf === null && (await may(m.madeBy)) ? m.madeBy : null
-    if (person === null || (userId !== null && userId !== person) || (await isSpent(person))) held.add(m.taskId)
+    const isAgain = m.againOf !== null
+    const person = (await may(m.inNameOf)) ? m.inNameOf : !isAgain && (await may(m.madeBy)) ? m.madeBy : null
+    if (person === null && isAgain) lost.push(m)
+    // what a person started again keeps back nothing that comes in by itself
+    else if (person !== null && isAgain && (await isSpent(person))) continue
+    else if (person === null || (userId !== null && userId !== person) || (await isSpent(person))) held.add(m.taskId)
     else {
       userId = person
       rows.set(m.id, m)
     }
+  }
+  if (lost.length > 0) {
+    await lockMessages(tx, lost.map((m) => m.id))
+    await settle(lost, 'refused', 'rights')
+    return { kind: 'again' }
   }
   if (userId === null) return { kind: 'rest', reason: [...spent.values()].includes(true) ? 'budget' : 'rights' }
   // before the workspace has them: whatever it says of them later, they stand in this name

@@ -62,7 +62,7 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
-import { linesNote, onlyOnPage, pageWorkOf } from './design-page.ts'
+import { linesNote, onlyInProduct, onlyOnPage, pageWorkOf } from './design-page.ts'
 import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -83,6 +83,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   // DGN-2: an answer that writes a page of the system's design suggests in that page alone
   const page = pageWorkOf(agentTurnOf(ctx))
   if (page) await onlyOnPage(deps, found.org.id, page, found.hit.id)
+  // WHL-7: and one that writes the pages of a new product, in those pages
+  const product = agentTurnOf(ctx)?.recovery?.area?.branch?.product
+  if (product) await onlyInProduct(deps, ctx, found.org.id, product, found.hit.id)
   const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
   const input = given.text === undefined ? given : { ...given, text }
   // every other refusal sends the agent to another quote, and no quote leads there

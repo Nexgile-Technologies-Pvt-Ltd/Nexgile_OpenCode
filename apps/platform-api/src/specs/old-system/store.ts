@@ -248,7 +248,7 @@ export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pi
   const [row] = await tx.named('specs.old_system.to_accept')<{ kind: 'feature' | 'system_design'; name: string; documents: number }>`
     select d.kind, own.name, count(*) over ()::int as documents
     from recovery_documents d join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
-    where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and ${NOT_ACCEPTED(tx)}
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and d.kind <> 'product' and ${NOT_ACCEPTED(tx)}
     order by case d.kind when 'feature' then 0 else 1 end, own.name collate "C", own.id limit 1`
   return { toAccept: row?.documents ?? 0, firstToAccept: row ? { kind: row.kind, name: row.name } : null }
 }

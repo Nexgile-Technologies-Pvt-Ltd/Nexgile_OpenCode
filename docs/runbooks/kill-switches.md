@@ -152,7 +152,7 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **When**: a door starts work that nobody asked for, or starts too much of it. When all agent runs are the trouble, turn
   `cloud.tasks.start` off instead.
 - **What people see**: a start or a message from outside answers 403 `feature_disabled`, and nothing is kept. A thread that waited for
-  a place ends with that code.
+  a place ends with that code. The page [Security](../cloud/security-findings.md) of Cowork has no button to let an agent repair.
 - **What keeps working**: threads that work go on, and can be read and stopped from outside. In the app nothing changes.
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
@@ -278,10 +278,12 @@ accounts under Account, Git accounts.
 - **When to take it away**: an access of a person was used where it should not, or commits carry a wrong name. `bun run admin flags kill cloud.person_commits …`,
   or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds): the platform's Git address for people answers 403, and
   workspaces go on with our bot from their next turn.
-- **What people see**: the choice under Settings, Git and the accounts of their organisations are not there. Whoever had them linked keeps them.
+- **What people see**: the choice under Settings, Git, the sign-in at other Git servers and the accounts of their organisations are not there. Whoever had them
+  linked keeps them, and so do the applications.
 - **What keeps working**: every commit and pull request of our bot, and the GitHub account that somebody linked for what agents read.
 - **If an access may have leaked**: `delete from person_git_accounts` for the organisation ends what is kept here, and an Owner of the GitHub organisation, or
-  the person under "Authorized GitHub Apps", ends it at GitHub.
+  the person under "Authorized GitHub Apps", ends it at GitHub. At another server, whoever manages the application there deletes it or makes a new
+  secret: every access and renewal of it is then of no use.
 
 ### cloud.own_machines
 

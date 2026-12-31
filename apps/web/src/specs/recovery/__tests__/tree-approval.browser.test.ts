@@ -580,7 +580,11 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await row(page, 'INV-A').locator('[data-tree-asked-by] .sr-only').textContent()).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
       expect(await row(page, 'INV').locator('[data-tree-asked-by], [data-tree-idea]').count()).toBe(0)
       expect(await page.locator('[data-tree-releases]').textContent()).toBe('8 in the first release, 1 later')
+      // its own pages come first, and nobody designs what nobody built
+      expect(await page.locator('[data-tree-card="will"] dt').allTextContents()).toEqual(['Product pages', 'Feature pages', 'Requirements', 'Criteria', 'Time', 'Cost'])
+      expect(await page.locator('[data-tree-will="product"]').textContent()).toBe('4')
       expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('9')
+      expect(await page.locator('[data-tree-todo]').evaluateAll((all) => all.map((one) => one.getAttribute('data-tree-todo')))).toEqual(['read', 'find', 'agree', 'overview', 'features', 'check', 'report'])
       const left = await page.locator('[data-tree-card="left"]').innerText()
       expect(left).toContain('Paying the invoices: a source says that it is not wanted.')
       expect(left).not.toContain('0 files')

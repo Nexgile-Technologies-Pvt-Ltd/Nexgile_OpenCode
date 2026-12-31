@@ -27,6 +27,7 @@ import type { DocumentProposal } from '../../agent-chat/proposals.ts'
 import { readLiveDocument } from '../../collab/index.ts'
 import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
 import { whatModelsDid } from '../../recovery/run-models.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
@@ -772,6 +773,26 @@ describe('an answer of a long run', () => {
     const b = await inRun([card('p1', pageOf(VOUCHERS))])
     await settle()
     expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
+  })
+
+  test('WHL-7: a page of a product without code is held beside the description and the pages that a person wrote; of any other run it is not', async () => {
+    const [wish, limit] = ['A voucher counts for one order and never for two', 'At most three vouchers of a customer are open at the same time']
+    const checked = async (isNew: boolean): Promise<string> => {
+      const p = await newProject(null)
+      await w.t.admin`update spec_projects set description = ${wish} where id = ${p.id}`
+      await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, person(), p.id, { kind: 'product', name: 'constraints', title: 'Limits', markdown: `# Limits\n\n${limit}.\n` }))
+      const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+      await w.t.admin`update recovery_runs set budget_usd = 100, is_new = ${isNew} where id = ${runId}`
+      agent.requests.length = 0
+      const a = await answered(p.id, [card('p1', pageOf(VOUCHERS))])
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, 'done', 1, 1, now(), now())`
+      await settle()
+      expect((await checksOf(p.id))[0]).toMatchObject({ began: 'run', state: 'done' })
+      return agent.requests.map((r) => r.prompt).join('\n')
+    }
+    const [mine, other] = [await checked(true), await checked(false)]
+    expect([mine.includes(wish), mine.includes(limit)]).toEqual([true, true])
+    expect([other.includes(wish), other.includes(limit)]).toEqual([false, false])
   })
 
   test('TIM-3: its check takes the model that the word of the run says; one that is away is not replaced in silence', async () => {

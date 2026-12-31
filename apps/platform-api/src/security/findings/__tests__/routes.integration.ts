@@ -56,6 +56,7 @@ describe('who may do what', () => {
       'security.findings.state': ['POST', '/findings/state', { findings: [{ id, version }], state: 'confirmed' }],
       'security.findings.assign': ['PUT', `/findings/${id}/assignee`, { userId: null, version }],
       'security.findings.severity': ['PUT', `/findings/${id}/severity`, { severity: 'high', version }],
+      'security.repairs.start': ['POST', '/repairs', { findings: [{ id, version }] }],
       'security.groups.list': ['GET', '/groups?by=alike'],
       'security.numbers.get': ['GET', '/numbers'],
       'security.file.get': ['GET', '/file?format=csv'],
@@ -64,14 +65,15 @@ describe('who may do what', () => {
       'security.settings.set': ['PUT', '/settings', { acceptNeedsAdmin: false, tellFrom: 'high', version: 0 }],
     } satisfies Record<keyof typeof CODE_FINDING_ROUTES, [string, string, unknown?]>
   }
-  const CHANGES = ['security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take']
+  const CHANGES = ['security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'security.repairs.start']
 
   test('every route: all read, a Viewer changes nothing, only Owner and Admin the settings', async () => {
     const all = await requests()
+    // the repair is about a version that is over by then: who may start one hears that (repair.integration.ts starts them)
     for (const [id, [method, path, body]] of Object.entries(all)) {
       const got = Object.fromEntries(await Promise.all((['viewer', 'editor', 'admin', 'owner'] as const).map(async (role) => [role, (await ask(P()[role], method, path, body)).status])))
       const may = id === 'security.settings.set' ? ['admin', 'owner'] : CHANGES.includes(id) ? ['editor', 'admin', 'owner'] : ['viewer', 'editor', 'admin', 'owner']
-      expect({ id, ...got }).toEqual({ id, ...Object.fromEntries((['viewer', 'editor', 'admin', 'owner'] as const).map((role) => [role, may.includes(role) ? 200 : 403])) } as typeof got & { id: string })
+      expect({ id, ...got }).toEqual({ id, ...Object.fromEntries((['viewer', 'editor', 'admin', 'owner'] as const).map((role) => [role, may.includes(role) ? (id === 'security.repairs.start' ? 409 : 200) : 403])) } as typeof got & { id: string })
       expect([id, (await ask(null, method, path, body)).status]).toEqual([id, 401])
       const other = await ask(f.ctx.members.B.owner, method, path, body)
       expect([id, other.status, other.text.includes(f.repository)]).toEqual([id, 404, false])
@@ -418,7 +420,7 @@ describe('groups and numbers', () => {
     try {
       expect(await read()).toEqual({
         open: { critical: 0, high: 0, medium: 0, low: 0 }, weekAgo: { critical: 0, high: 0, medium: 0, low: 0 }, repositories: 0, repaired30: 0, hoursUntilRepaired: null, notAProblem: 0, accepted: 0, areas: [], found: [], isAsked: false,
-        notShown: null, mayWrite: false, mayManage: false, mayAccept: false,
+        notShown: null, mayWrite: false, mayManage: false, mayAccept: false, mayRepair: false,
       })
       await other.anew()
       await other.take([])

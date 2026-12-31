@@ -38,6 +38,13 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/request-reader.yaml', what: 'The names that customers use for your goods, when the goods are others.' },
     { file: 'agents/offer-writer.yaml', what: 'How your offers sound.' },
   ],
+  'answer-comments': [
+    { file: 'connections.yaml', what: 'Your accounts at X, YouTube, Instagram and Instantly. What you do not use can wait: the page of the round then says that it gave no answer.' },
+    { file: 'skills/what-everybody-may-know/SKILL.md', what: 'The facts about your shop that may stand in a public answer. The agent knows no others.' },
+    { file: 'ontology/rules/gets-an-answer.yaml', what: 'Which kinds of comments get an answer, and the words that never stand in one. Money, links and accounts are held back here.' },
+    { file: 'ontology/actions/answer-on-x.yaml', what: 'Who says yes before an answer goes out on X. The files for YouTube and Instagram beside it say the same for these two.' },
+    { file: 'workflows/round.yaml', what: 'How far a round looks back, when it starts by itself, and what stands on its page.' },
+  ],
   'prepare-visit': [
     { file: 'connections.yaml', what: 'The accounts for Apollo and Google Maps. LinkedIn can wait: without it only one line of the page is missing.' },
     { file: 'ontology/rules/be-there.yaml', what: 'How long before the visit somebody has to be there. It is ten minutes by car and five by train here.' },

@@ -32,6 +32,7 @@ import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AiModelDetails } from '@nexgile/platform-client'
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse, type RunnerAiConnection, type RunnerAiPolicy } from '@nexgile/platform-client/internal'
+import { enteredTokenPrices, type TokenPrices } from '@nexgile/shared/config/model-prices'
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS } from '@nexgile/shared/config/provider-presets'
@@ -42,6 +43,7 @@ import { atomicWriteJson } from '../atomic-json.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+import { listPrices } from '../spending/prices.ts'
 
 /** The policy file on the runner's tmpfs (RUN-01's `/run/nexgile`). */
 export const POLICY_FILE = '/run/nexgile/managed-settings.json'
@@ -165,7 +167,7 @@ const UNKNOWN_CONTEXT_WINDOW = 131_072
 function withDetails(id: string, details: AiModelDetails | undefined): ModelDefinition | string {
   if (!details) return id
   const { contextWindow, maxOutputTokens, readsImages, inputPrice, outputPrice, cachedInputPrice } = details
-  const priced = inputPrice !== undefined || outputPrice !== undefined || cachedInputPrice !== undefined
+  const pricing = enteredTokenPrices({ inputPrice, outputPrice, cachedInputPrice })
   return {
     id,
     name: id,
@@ -176,8 +178,17 @@ function withDetails(id: string, details: AiModelDetails | undefined): ModelDefi
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(readsImages !== undefined ? { supportsImages: readsImages } : {}),
     // Without a price of its own, input from the server's cache costs what other input costs
-    ...(priced ? { pricing: { input: inputPrice ?? 0, output: outputPrice ?? 0, cacheRead: cachedInputPrice ?? inputPrice ?? 0, cacheWrite: inputPrice ?? 0 } } : {}),
+    ...(pricing ? { pricing } : {}),
   }
+}
+
+/** What the organisation's contract with a provider says that its models cost, where that is not what the provider's list says (CTL-1). */
+function contractPrices(entry: RunnerAiConnection, provider: string | undefined): Record<string, TokenPrices> | undefined {
+  const prices = Object.entries(entry.modelDetails ?? {}).flatMap(([model, details]) => {
+    const price = enteredTokenPrices(details, provider ? listPrices(provider, model) : undefined)
+    return price ? [[model.replace(/^pi\//, ''), price] as const] : []
+  })
+  return prices.length > 0 ? Object.fromEntries(prices) : undefined
 }
 
 /**
@@ -189,6 +200,13 @@ function withDetails(id: string, details: AiModelDetails | undefined): ModelDefi
  * cannot be set up (platform-api's rules refuse those first).
  */
 export function orgLlmConnection(entry: RunnerAiConnection, engine: OrgConnectionEngine, createdAt = Date.now()): LlmConnection {
+  const connection = connectionOf(entry, engine, createdAt)
+  // The models of their own server carry their prices themselves (`withDetails`)
+  const modelPrices = connection.customEndpoint ? undefined : contractPrices(entry, connection.providerType === 'anthropic' ? 'anthropic' : connection.piAuthProvider)
+  return modelPrices ? { ...connection, modelPrices } : connection
+}
+
+function connectionOf(entry: RunnerAiConnection, engine: OrgConnectionEngine, createdAt: number): LlmConnection {
   const listed = [...new Set(entry.models)]
   const chosenDefault = entry.defaultModel && (listed.length === 0 || listed.includes(entry.defaultModel)) ? entry.defaultModel : listed[0]
   const base = { slug: entry.slug, name: entry.name, createdAt }
@@ -273,7 +291,7 @@ function sameAsStored(stored: LlmConnection, next: LlmConnection): boolean {
   const pick = (c: LlmConnection) => JSON.stringify([
     c.name, c.providerType, c.authType, c.piAuthProvider ?? null, c.baseUrl ?? null, c.customEndpoint ?? null, c.providerPreset ?? null,
     c.modelSelectionMode === 'automaticallySyncedFromProvider' ? null : (c.models ?? []), c.defaultModel && c.modelSelectionMode !== 'automaticallySyncedFromProvider' ? c.defaultModel : null,
-    c.modelSelectionMode ?? null, c.credentialsFrom ?? null,
+    c.modelSelectionMode ?? null, c.credentialsFrom ?? null, c.modelPrices ?? null,
   ])
   return pick(stored) === pick(next)
 }

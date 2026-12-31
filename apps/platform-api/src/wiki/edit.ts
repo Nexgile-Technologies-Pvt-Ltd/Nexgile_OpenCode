@@ -21,7 +21,9 @@ const NEW_FILES = 60
 
 export const notThere = () => new ApiError('not_found', 'There is no such repository or page, or you may not open it.')
 const changedMeanwhile = (currentVersion: number) => new ApiError('conflict', 'Somebody changed the page in the meantime.', { details: { reason: 'version_conflict', currentVersion } })
-const wrongText = (message: string) => new ApiError('validation_failed', undefined, { details: [{ path: 'body.text', message }] })
+/** `reason` and its numbers are for a page, which says it in the language of its reader. */
+const wrongText = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('validation_failed', undefined, { details: { errors: [{ path: 'body.text', message }], reason, ...more } })
+const MISSING_SAID = 5
 
 /** Why the Git host gave no file, as a route says it. */
 export function refusalOf(err: unknown): unknown {
@@ -111,9 +113,9 @@ export async function changePage(env: WikiEnv, orgId: string, repositoryId: stri
   const { title, sections: read } = sectionsIn(input.text)
   // a title of their own is a heading: the page keeps its name
   const text = title === null ? read : read[0]?.heading === '' ? [{ heading: title, text: read[0].text }, ...read.slice(1)] : [{ heading: title, text: '' }, ...read]
-  if (text.length === 0) throw wrongText('must not be empty')
-  if (text.length > WIKI_LIMITS.sections) throw wrongText(`must have at most ${WIKI_LIMITS.sections} headings`)
-  if (saysSecret(input.text)) throw wrongText('must not hold a password, a key or a token')
+  if (text.length === 0) throw wrongText('no_text', 'must not be empty')
+  if (text.length > WIKI_LIMITS.sections) throw wrongText('too_many_headings', `must have at most ${WIKI_LIMITS.sections} headings`, { max: WIKI_LIMITS.sections })
+  if (saysSecret(input.text)) throw wrongText('secret', 'must not hold a password, a key or a token')
 
   const { at, page, sections } = await load(env, orgId, repositoryId, slug, input.expectedVersion)
   const after = changedByPerson(sections, text, { userId, at: new Date(env.now()) })
@@ -129,18 +131,21 @@ export async function changePage(env: WikiEnv, orgId: string, repositoryId: stri
       const moved = settled(section, await placesNow(file, section, page.commit))
       const lines: KeptLines[] = []
       const ranges = rangesOf(moved.body)
-      if (ranges.length > TEXT_LIMITS.ranges) throw wrongText(`must name at most ${TEXT_LIMITS.ranges} places of the code below one heading`)
+      if (ranges.length > TEXT_LIMITS.ranges) throw wrongText('too_many_places', `must name at most ${TEXT_LIMITS.ranges} places of the code below one heading`, { max: TEXT_LIMITS.ranges })
       for (const range of ranges) {
         const known = moved.lines.find((one) => isSameRange(one, range))
         if (!known) named.add(range.path)
-        if (named.size > NEW_FILES) throw wrongText(`must name at most ${NEW_FILES} files that were not named before`)
+        if (named.size > NEW_FILES) throw wrongText('too_many_files', `must name at most ${NEW_FILES} files that were not named before`, { max: NEW_FILES })
         const kept = known ?? (await keptAt(file, page.commit, range))
         if (kept) lines.push(kept)
         else missing.push(nameOfRange(range))
       }
       Object.assign(section, { body: moved.body, lines })
     }
-    if (missing.length > 0) throw wrongText(`names lines that are not in the repository at ${page.commit.slice(0, 7)}: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`)
+    if (missing.length > 0) {
+      const [said, more] = [missing.slice(0, MISSING_SAID), Math.max(0, missing.length - MISSING_SAID)]
+      throw wrongText('lines_missing', `names lines that are not in the repository at ${page.commit.slice(0, 7)}: ${said.join(', ')}${more > 0 ? ` and ${more} more` : ''}`, { lines: said, more, commit: page.commit })
+    }
   } catch (err) {
     throw refusalOf(err)
   }

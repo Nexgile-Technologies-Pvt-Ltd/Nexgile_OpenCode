@@ -13,6 +13,10 @@
  * `x-token-auth`. An unknown or ended one gets 401, a missing scope 403 with `error.detail`; a token never sees what it is
  * not for (404), and one of a repository cannot list the workspace.
  *
+ * People sign in at `bitbucket.org/site/oauth2` (PRQ-6, #2320, `fake-people-oauth.ts`) through an OAuth consumer, whose permissions are
+ * what everybody allows with it: the consumer signs in with `Basic`, there is no PKCE, and an access lives 2 hours.
+ * `user/emails` and `effective-branching-model` are there for them, and Git LFS, whose files have an access of their own.
+ *
  * Shapes and behaviour are of https://developer.atlassian.com/cloud/bitbucket/rest/ and of what the real API answered
  * for a public repository on 2026-12-23: the commits of a pull request have 12 characters, `fields` gives only what it
  * names, a comparison has the commit with the changes first, a repository without the index of its pull requests answers
@@ -24,6 +28,8 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { basicOf } from './fake-git-http.ts'
+import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
+import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -121,6 +127,8 @@ export interface FakeBitbucketRepository {
   updatedAt: number
   /** Branches that take changes from pull requests only. */
   readonly guarded: Set<string>
+  /** Its branching model (https://support.atlassian.com/bitbucket-cloud/docs/configure-a-projects-branching-model/); null: none. */
+  branchingModel: { development: string; production: string | null; releasePrefix: string } | null
   /** How pull requests may be merged, the first by default. */
   mergeStrategies: string[]
   readonly mergeChecks: FakeMergeCheck[]
@@ -167,7 +175,19 @@ export interface FakeBitbucketWorkspace {
   fill(count: number, project?: string): void
 }
 
+/** Somebody who signs in (PRQ-6). */
+export interface FakeBitbucketPerson {
+  account: FakeAccount
+  emails: Array<{ email: string; is_primary: boolean; is_confirmed: boolean }>
+  /** What they may in each workspace. */
+  workspaces: Map<string, 'read' | 'write'>
+}
+
 export interface FakeBitbucketCloud extends SourceFake {
+  /** The OAuth consumers, and what people allowed with them; people are known by their nickname. */
+  readonly oauth: FakePeopleOAuth
+  readonly lfs: FakeLfs
+  signsIn(person: { name: string; nickname: string; emails: FakeBitbucketPerson['emails']; workspaces: Record<string, 'read' | 'write'> }): FakeBitbucketPerson
   workspace(slug: string): FakeBitbucketWorkspace
   person(name: string): FakeAccount
   token(value: string, token: FakeBitbucketToken): FakeAccount
@@ -184,6 +204,8 @@ interface Repository extends FakeBitbucketRepository {
 interface Held extends FakeBitbucketToken {
   account: FakeAccount
   revoked: boolean
+  /** Who allowed it, of an OAuth access: their rights hold beside its permissions. */
+  person?: FakeBitbucketPerson
   /** Of a repository's token: the repository that had its name when it was made, whatever the name is now. */
   repositoryId?: string
 }
@@ -283,6 +305,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
   const workspaces = new Map<string, { slug: string; projects: Set<string>; repositories: Repository[]; closed: boolean }>()
   const tokens = new Map<string, Held>()
+  const people = new Map<string, FakeBitbucketPerson>()
+  const oauth = createFakePeopleOAuth({ now, lifetimeSeconds: 7200, renewingEnds: true, hasPkce: false, knows: (nickname) => people.has(nickname) })
+  const lfs = createFakeLfs({ echoes: false, hrefOf: (repository, oid) => `https://media.bitbucket.test/${repository}/${oid}` })
   let ids = 1000
   let tells = true
   let near: number | null = null
@@ -297,6 +322,9 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   // ── who asks ─────────────────────────────────────────────────────────────
 
   const heldBy = (value: string | undefined): Held | null => {
+    const grant = oauth.grantOf(value)
+    const person = grant && people.get(grant.login)
+    if (person) return { kind: 'person', target: [...person.workspaces.keys()].join(','), scopes: [...new Set(grant.scopes.flatMap((s) => [s, ...(IMPLIED[s] ?? [])]))], account: person.account, revoked: false, person }
     const token = value === undefined ? undefined : tokens.get(value)
     return token && !token.revoked && (token.expiresAt === undefined || token.expiresAt > now()) ? token : null
   }
@@ -308,7 +336,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (t.repositoryId) return t.repositoryId === r.id
     return t.target.toLowerCase() === `${r.workspace}/${t.kind === 'project' ? r.project : r.slug}`.toLowerCase()
   }
-  const scopeNames = (t: Held) => (t.kind === 'person' ? t.scopes.map((s) => (s.includes(':') ? `${s.split(':')[1]}:${s.split(':')[0]}:bitbucket` : `read:${s}:bitbucket`)) : t.scopes)
+  const mayWrite = (t: Held, r: Repository) => !t.person || t.person.workspaces.get(r.workspace) === 'write'
+  const scopeNames = (t: Held) => (t.kind === 'person' && !t.person ? t.scopes.map((s) => (s.includes(':') ? `${s.split(':')[1]}:${s.split(':')[0]}:bitbucket` : `read:${s}:bitbucket`)) : t.scopes)
   /** Null when it may. */
   const lacks = (t: Held, scope: string): SourceAnswer | null => (granted(t).includes(scope) ? null : error(403, 'Your credentials lack one or more required privilege scopes.', { required: [scope], granted: scopeNames(t) }))
 
@@ -403,6 +432,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const { method, url } = request
     const query = url.searchParams
     if (parts[0] === 'user' && parts.length === 1) return lacks(token, 'account') ?? { status: 200, body: accountJson(token.account) }
+    if (parts[0] === 'user' && parts[1] === 'emails' && parts.length === 2) return lacks(token, 'email') ?? listOf(request, (token.person?.emails ?? []).map((e) => ({ type: 'email', ...e })))
     if (parts[0] !== 'repositories' || !parts[1]) return error(404, 'Resource not found')
     const workspace = workspaces.get(parts[1].toLowerCase())
     if (!parts[2]) {
@@ -424,6 +454,12 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     if (refused) return refused
     const body = () => JSON.parse(Buffer.from(request.body).toString()) as Record<string, any>
     if (!area) return { status: 200, body: repositoryJson(r) }
+    if (area === 'effective-branching-model' && method === 'GET') {
+      const m = r.branchingModel
+      if (!m) return error(404, 'No branching model')
+      const branch = (name: string) => ({ name, is_valid: r.git.head(name) !== null, use_mainbranch: name === r.mainBranch, branch: { type: 'branch', name } })
+      return { status: 200, body: { type: 'effective_repository_branching_model', branch_types: [{ kind: 'release', prefix: m.releasePrefix }, { kind: 'feature', prefix: 'feature/' }], development: branch(m.development), ...(m.production ? { production: branch(m.production) } : {}) } }
+    }
 
     if (area === 'commit' && id) {
       const sha = commitOf(r, id)
@@ -671,19 +707,40 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
 
   async function gitOver(request: SourceRequest): Promise<SourceAnswer> {
     const plain = (status: number, text: string, headers: Record<string, string> = {}): SourceAnswer => ({ status, headers: { 'content-type': 'text/plain', ...headers }, body: text })
-    const [, ws, slug, rest] = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(decodeURIComponent(request.url.pathname)) ?? []
+    if (request.url.pathname.startsWith('/site/oauth2/')) return signIn(request)
+    const [, ws, slug, rest] = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack|info\/lfs\/.+)$/.exec(decodeURIComponent(request.url.pathname)) ?? []
     const header = request.headers.authorization ?? null
     const basic = basicOf(header)
     const token = heldBy(/^Bearer (.+)$/i.exec(header ?? '')?.[1] ?? (basic?.user === 'x-token-auth' ? basic.token : undefined))
     if (!token) return plain(401, 'Unauthorized', { 'www-authenticate': 'Basic realm="Bitbucket.org HTTP"' })
     const r = workspaces.get(ws?.toLowerCase() ?? '')?.repositories.find((x) => x.slug === slug?.toLowerCase())
     if (!r || !sees(token, r) || r.scm !== 'git') return plain(404, 'Repository not found')
+    if (rest!.startsWith('info/lfs/')) return lfs.about(r.fullName, request.method, rest!.slice('info/lfs/'.length), request.body, header!, granted(token).includes('repository:write') && mayWrite(token, r))
     const push = isPushRequest(request.url.pathname, request.url.searchParams)
+    if (push && !mayWrite(token, r)) return plain(403, 'You do not have write access to this repository.')
     if (!granted(token).includes(push ? 'repository:write' : READ)) return plain(403, 'Your credentials lack one or more required privilege scopes.')
     if (r.mainBranch) r.git.pointHeadAt(r.mainBranch)
     const { dir } = r.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: token.account.displayName })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
+  }
+
+  function signIn(request: SourceRequest): SourceAnswer {
+    if (request.url.pathname === '/site/oauth2/authorize' && request.method === 'GET') {
+      const query = new URLSearchParams(request.url.searchParams)
+      // the permissions are the consumer's, whatever is asked for
+      query.delete('scope')
+      const end = oauth.authorize(query)
+      return 'location' in end ? { status: 302, headers: { location: end.location } } : { status: 400, headers: { 'content-type': 'text/html' }, body: end.error }
+    }
+    if (request.url.pathname !== '/site/oauth2/access_token' || request.method !== 'POST') return { status: 404, body: '' }
+    const basic = basicOf(request.headers.authorization ?? null)
+    const given = oauth.token(new URLSearchParams(Buffer.from(request.body).toString()), { id: decodeURIComponent(basic?.user ?? ''), secret: decodeURIComponent(basic?.token ?? '') })
+    if ('error' in given) {
+      if (given.error === 'app' || given.error === 'secret') return { status: 400, body: { error_description: 'Invalid OAuth client credentials', error: 'unauthorized_client' } }
+      return { status: 400, body: { error_description: 'The specified code or refresh token is not valid.', error: given.error === 'type' ? 'unsupported_grant_type' : 'invalid_grant' } }
+    }
+    return { status: 200, body: { scopes: given.grant.scopes.join(' '), access_token: given.access, expires_in: 7200, token_type: 'bearer', state: 'authorization_code', refresh_token: given.refresh } }
   }
 
   // ── what a test makes ────────────────────────────────────────────────────
@@ -711,7 +768,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
           get fullName() {
             return `${name}/${repo.slug}`
           },
-          mainBranch: o.mainBranch === undefined ? 'main' : o.mainBranch, private: o.private ?? true, scm: o.scm ?? 'git', updatedAt: o.updatedAt?.getTime() ?? now(), guarded: new Set<string>(), indexed: 'yes',
+          mainBranch: o.mainBranch === undefined ? 'main' : o.mainBranch, private: o.private ?? true, scm: o.scm ?? 'git', updatedAt: o.updatedAt?.getTime() ?? now(), guarded: new Set<string>(), branchingModel: null, indexed: 'yes',
           mergeStrategies: ['merge_commit', 'squash', 'fast_forward'], mergeChecks: [], mergeLooks: 0,
           get git() {
             return (git ??= new FakeGitRepository(folder()))
@@ -774,6 +831,13 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     failure: (status) => error(status, status === 429 ? 'Rate limit for this resource has been exceeded' : status === 401 ? 'Token is invalid, expired, or not supported for this endpoint.' : status >= 500 ? 'Something went wrong' : 'Refused'),
     workspace: workspaceHandle,
     person: (name) => account('user', name),
+    oauth,
+    lfs,
+    signsIn({ name, nickname, emails, workspaces: where }) {
+      const person: FakeBitbucketPerson = { account: { ...account('user', name), nickname }, emails, workspaces: new Map(Object.entries(where)) }
+      people.set(nickname, person)
+      return person
+    },
     token(value, token) {
       const [workspace, slug] = token.target.toLowerCase().split('/')
       const own = token.kind === 'repository' ? workspaces.get(workspace!)?.repositories.find((r) => r.slug === slug) : undefined

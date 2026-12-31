@@ -3,7 +3,7 @@
  * read: `neo4j-ask.ts`. An index is a label here: the nodes that have it are the parts. Nobody has written down which fields they have, so the first
  * ones show it, and those of a neighbour such as the document of a part belong to it, too.
  */
-import { back, Beside, byWay, check, fits, idOf, indexesOf, kindOfType, nearest, quoted, rows, TITLE, type VectorIndex } from './neo4j-ask.ts'
+import { back, Beside, byWay, check, fits, idOf, indexesOf, kindOfType, nearest, quoted, rows, TITLE, type VectorIndex, versionOf } from './neo4j-ask.ts'
 import { ownInNeo4j } from './neo4j-own.ts'
 import { type GraphLine, type IndexField, type IndexPlace, type IndexStore, listOf, loose, numberOf, StoreProblem } from './store.ts'
 
@@ -22,6 +22,7 @@ const seenIn = (value: unknown): Seen[] => listOf(value).map(loose).map(({ name,
 export const neo4j: IndexStore<GraphLine> = {
   title: TITLE,
   can: (place) => ({ words: wordsField(place) ? 'ranked' : null, meaning: vectorField(place) !== null, write: true }),
+  version: versionOf,
   async look(line, index, signal) {
     await check(line, signal)
     const label = quoted(index)

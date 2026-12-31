@@ -468,6 +468,15 @@ async function aGitAccount(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** PRQ-6: the application with which A's people sign in at a Git server; its id. */
+async function aGitSignIn(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await ctx.world.t.admin`
+    insert into git_person_apps (org_id, id, provider, base_url, client_id, client_secret_encrypted, created_at, updated_at)
+    values (${A(ctx)}, ${id}, 'gitlab', ${`https://gitlab-${++n}.test`}, ${`iso-a-app-${n}`}, ${Buffer.from('not one')}, now(), now())`
+  return id
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 /** BRN-4: a GitHub account A's owner linked (a row, as the link's callback writes it); its login. */
 async function aGitIdentity(ctx: TwoOrgContext): Promise<string> {
@@ -5856,6 +5865,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.specsAccess': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only on that workspace's access list, and only with the projects they can open (cowork-specs.integration.ts: a person of another organisation gets the answer of a workspace without projects)" },
   'runner.personGit': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace (person-git-push.integration.ts: a person of another organisation gets the answer for nobody)" },
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
+  'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.spend': { exempt: "a runner's session token names its workspace and organisation; a purse of another workspace is 404, and one of another organisation is another purse (budgets.integration.ts)" },
   'runner.repositoryWiki': { exempt: "a runner's session token names its workspace and organisation; only the wikis of that workspace's own repositories are given, and the person it names must be able to open them where the organisation wants that (wiki/__tests__/agents.integration.ts)" },
@@ -6118,6 +6128,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), accountId } }, ids: [accountId], expect: 404, mixed: { params: { orgId: B(ctx), accountId } } }
     },
   },
+  'git.signIns.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aGitSignIn(ctx)] }) },
+  'git.signIns.save': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { baseUrl: 'https://gitlab.com', clientId: 'an-application', clientSecret: 'not-a-secret' } }, ids: [await aGitSignIn(ctx)] }) },
+  'git.signIns.remove': {
+    setup: async (ctx) => {
+      const signInId = await aGitSignIn(ctx)
+      return { input: { params: { orgId: A(ctx), signInId } }, ids: [signInId], mixed: { params: { orgId: B(ctx), signInId } } }
+    },
+  },
+  'git.peopleCallback': { exempt: 'names no organisation: it ends the sign-in that its own person began, known by a random state of which only the hash is stored; the state of somebody else is refused and not used up (person-git-servers.integration.ts)' },
   'git.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'git.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { agentReadsPersonAccess: true } }, ids: [] }) },
   'git.settings.remind': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -6867,6 +6886,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),
   'security.findings.assign': codeFindingFixture(({ findingId }, ctx) => ({ params: { findingId }, body: { userId: ctx.members.A.editor.userId, version: 1 } })),
   'security.findings.severity': codeFindingFixture(({ findingId }) => ({ params: { findingId }, body: { severity: 'low', version: 1 } })),
+  'security.repairs.start': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }] } })),
   'security.groups.list': codeFindingFixture(() => ({ namesNothing: true, query: { by: 'repository', state: 'all' } })),
   'security.numbers.get': codeFindingFixture(),
   'security.file.get': codeFindingFixture(() => ({ namesNothing: true, query: { format: 'sarif', state: 'all' } })),

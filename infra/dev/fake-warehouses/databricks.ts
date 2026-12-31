@@ -265,6 +265,8 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
   const mayUseCatalog = async ({ id, groups }: Principal): Promise<boolean> =>
     (await store.query("select 1 from wh.catalog_rights where grantee = any($1) and privilege_type in ('USE CATALOG', 'ALL PRIVILEGES')", [[id, ...groups]])).length > 0
 
+  const mayAllInCatalog = async ({ id }: Principal): Promise<boolean> => (await store.query("select 1 from wh.catalog_rights where grantee = $1 and privilege_type = 'ALL PRIVILEGES'", [id])).length > 0
+
   async function work(statement: Statement, user: Principal, inCatalog: string, schema: string, values: Map<string, GivenValue>, limit: number | undefined): Promise<void> {
     const timer = setTimeout(() => {
       over(statement, 'timeout', mistake('QUERY_EXECUTION_TIMEOUT_EXCEEDED', '57KD0', `Query execution timed out after ${warehouse.statementTimeout} seconds.`))
@@ -275,6 +277,12 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       if (warehouse.state === 'STARTING') await started
       if (isOver(statement)) return
       statement.state = 'running'
+      // whoever has every right in the catalog makes places in it and gives rights over the same line
+      if (/^\s*(?:create|drop|grant|insert)\b/i.test(statement.text) && (await mayAllInCatalog(user))) {
+        await run(statement.text)
+        statement.answer = { parts: [[]], manifest: { format: 'JSON_ARRAY', schema: { column_count: 0, columns: [] }, total_chunk_count: 1, chunks: [{ chunk_index: 0, row_offset: 0, row_count: 0 }], total_row_count: 0, truncated: false } }
+        return over(statement, 'done')
+      }
       const translated = translate(statement.text, sqlFor(inCatalog, schema), values)
       for (const { schema: inSchema, name } of translated.tables) statement.readBytes += sizes.get(`${inSchema.split('.').slice(1).join('.')}.${name}`)?.read ?? (inSchema === 'wh_databricks' ? 0 : ((await store.tableOf(inSchema, name))?.bytes ?? 0))
       if (translated.tables.some(({ schema: inSchema }) => inSchema !== 'wh_databricks') && !(await mayUseCatalog(user))) throw Object.assign(new Error(`permission denied for catalog ${inCatalog}`), { code: '42501' })
@@ -354,7 +362,7 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       return last
     }
     const line = text.trim().replace(/;$/, '')
-    let found = new RegExp(`^(create schema|drop schema) ${PATH}( cascade)?$`, 'i').exec(line)
+    let found = new RegExp(`^(create schema|drop schema(?: if exists)?) ${PATH}( cascade)?$`, 'i').exec(line)
     if (found) return await store.query(`${found[1]} ${quotedName(`${catalog}.${placeOf(found[2]!).name}`)}${found[3] ?? ''}`)
     found = /^create service principal `([^`]+)` secret '([^']+)'(?: seconds (\d+))?$/i.exec(line)
     if (found) {

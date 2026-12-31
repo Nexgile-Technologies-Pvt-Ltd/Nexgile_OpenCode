@@ -26,7 +26,8 @@ export function sayingWhatAGoodModelSays(pkg: AgentPackage, says: Says): Script 
     return [agent, tests.map(({ texts, ...one }) => ({ ...one, own: texts.filter((text) => !tests.some(({ texts: others, all }) => others.includes(text) && !isDeepStrictEqual(all, one.all))) }))]
   }))
   return ({ system, input, answers }) => {
-    const agent = agents.find(({ role, instructions }) => system.startsWith(role.trim()) && system.includes(instructions.trim()))
+    // (what an agent always knows stands before its role)
+    const agent = agents.find(({ role, instructions }) => system.includes(role.trim()) && system.includes(instructions.trim()))
     if (!agent) throw new Error(`Nobody does this work: ${system.slice(0, 200)}`)
     const read = stringsIn(input).join('\n')
     const alone = Object.values(pkg.tests).find((one) => one.agent === agent.id && isDeepStrictEqual(one.input, input))

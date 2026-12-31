@@ -1,6 +1,8 @@
 /** PRQ-6: what the platform reads of a push before it passes it on, and what a Git server's no means. */
 import { describe, expect, test } from 'bun:test'
-import { readCommands, refusalOf } from '../host-git.ts'
+import { fitsRule } from '../gitlab.ts'
+import { personAuthorization, readCommands, refusalOf } from '../host-git.ts'
+import { commitEmail, commitName, serverName } from '../hosts.ts'
 
 const NONE = '0'.repeat(40)
 const OLD = '1'.repeat(40)
@@ -55,4 +57,34 @@ test('a refusal says what helps', () => {
   expect(refusalOf(403, plain, 'Write access to repository not granted.')).toBe('rights')
   expect(refusalOf(404, plain, '')).toBe('missing')
   expect([200, 302, 422, 500, 503].map((status) => refusalOf(status, plain, 'SAML SSO'))).toEqual([null, null, null, null, null])
+})
+
+test('a rule of GitLab takes a name with any letters where its stars are, and nothing else', () => {
+  const fits: Array<[rule: string, name: string, does: boolean]> = [
+    ['main', 'main', true], ['main', 'main2', false], ['main', 'x/main', false],
+    ['release/*', 'release/1.0', true], ['release/*', 'release/a/b', true], ['release/*', 'release', false],
+    ['*-stable', '16-0-stable', true], ['*', 'anything/at all', true], ['v*.*', 'v1.2', true], ['v*.*', 'v12', false],
+    ['a.b', 'axb', false], ['a+(b)[c]', 'a+(b)[c]', true], ['', 'x', false],
+  ]
+  for (const [rule, name, does] of fits) expect([rule, name, fitsRule(rule, name)]).toEqual([rule, name, does])
+})
+
+test('each server takes the access of a person in its own way', () => {
+  const as = (provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket', baseUrl: string) => {
+    const [way, value = ''] = personAuthorization({ provider, baseUrl }, 'secret').split(' ')
+    return way === 'Basic' ? atob(value) : `${way} ${value}`
+  }
+  expect(as('github', 'https://github.com')).toBe('x-access-token:secret')
+  expect(as('gitlab', 'https://git.contoso.test/gitlab')).toBe('oauth2:secret')
+  expect(as('azure_devops', 'https://dev.azure.com/contoso')).toBe('Bearer secret')
+  expect(as('bitbucket', 'https://bitbucket.org/contoso')).toBe('x-token-auth:secret')
+  expect(as('bitbucket', 'https://bitbucket.contoso.test/git')).toBe('Bearer secret')
+})
+
+test('a name and an address become what Git takes in a commit', () => {
+  expect(commitName('  Olivia <o@x.test>\n Müller ', 'olivia')).toBe('Olivia o@x.test Müller')
+  for (const none of ['', ' .,', null, 7, '<>']) expect(commitName(none, 'olivia')).toBe('olivia')
+  expect(commitEmail('olivia@contoso.test')).toBe('olivia@contoso.test')
+  for (const none of ['olivia', 'a@b, c@d', 'a b@c', '<a@b>', `${'x'.repeat(320)}@b`, null]) expect(commitEmail(none)).toBeNull()
+  expect([serverName('https://gitlab.com/'), serverName('https://dev.azure.com/contoso')]).toEqual(['gitlab.com', 'dev.azure.com/contoso'])
 })

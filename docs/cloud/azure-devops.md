@@ -127,6 +127,32 @@ with the same day.
 Azure DevOps tells Nexgile what the person may do, not which scope their token has. So the connection says "Can read, and
 push if the token has the scope Code (Read & write)" when the person may push.
 
+## Commits in the name of people
+
+What agents commit is in the name of Nexgile's bot. Where your organisation has chosen under **Settings**, **Git** that the person's name stands on
+commits and pull requests, people link their own account at Azure DevOps. For that Azure DevOps has to know Nexgile as an application. An Owner or Admin of Nexgile sees the
+steps under **Sign-in at your other Git servers**, with the address that the application needs. It ends with `/api/v1/git/people/callback`.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations** and **New registration**. Make one of its own for
+   this, beside the one that the connection signs in with. Choose **Accounts in this organizational directory only**, and as **Redirect URI** the
+   platform **Web** with the address.
+2. Copy the **Application (client) ID** and the **Directory (tenant) ID** from its overview.
+3. Under **API permissions**, select **Add a permission**, **Azure DevOps**, **Delegated permissions**, and choose `vso.code_write`. Where your tenant
+   does not let people consent themselves, an administrator selects **Grant admin consent**.
+4. Under **Certificates & secrets**, make a client secret and copy its value. Note the day it ends: people cannot sign in, and what they linked
+   stops working, until a new one is entered in Nexgile.
+5. Enter all three in Nexgile and select **Check and save**.
+6. Each person opens **Account**, **Git accounts** in Nexgile, and selects **Link** beside your organisation.
+
+Microsoft describes it in
+[Build Azure DevOps integrations with Microsoft Entra OAuth apps](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/entra-oauth).
+
+Nexgile keeps the application's secret and each person's access encrypted, and no workspace has them. An access can never do more than the person
+may, and it is deleted when they unlink their account. Microsoft has no way to
+end it there sooner: the last one still lives for an hour at most. People can also take the right away at
+[My Apps](https://myapps.microsoft.com). Nothing is pushed in a person's name to a branch with a
+policy that blocks, also when this person could pass by it: a pull request is the way there.
+
 ## What works
 
 - Nexgile lists the repositories of the chosen projects with their branches, and you can add them to a project in Specs.

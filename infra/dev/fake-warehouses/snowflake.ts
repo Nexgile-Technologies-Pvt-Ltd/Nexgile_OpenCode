@@ -459,7 +459,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
     const statement = begin(id, text, signed.user.name, tag ?? '', requestId)
     const isAsync = call.query.get('async') === 'true'
     try {
-      const said = await command(text, role, as, schema, isText(tag) ? tag : '')
+      // whoever administers the account makes places and gives rights over the same line
+      const said = isAdmin(role) && /^\s*(?:create|drop|grant|insert)\b/i.test(text) ? (await run(text), texts(['status'], [['Statement executed successfully.']])) : await command(text, role, as, schema, isText(tag) ? tag : '')
       if (said) {
         finished(statement, said[0], said[1])
         over(statement, 'done')
@@ -614,8 +615,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
   async function oneOf(line: string, values: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>> {
     let found = new RegExp(`^create schema ${PATH}$`, 'i').exec(line)
     if (found) return await store.query(`create schema ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)}`)
-    found = new RegExp(`^drop schema ${PATH} cascade$`, 'i').exec(line)
-    if (found) return await store.query(`drop schema ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)} cascade`)
+    found = new RegExp(`^drop schema (?:if exists )?${PATH} cascade$`, 'i').exec(line)
+    if (found) return await store.query(`drop schema if exists ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)} cascade`)
     found = /^create role "?(\w+)"?$/i.exec(line)
     if (found) {
       roles.set(up(found[1]!), new Set())
@@ -687,12 +688,12 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       ofDatabase.add(up(found[2]!))
       return []
     }
-    found = new RegExp(`^grant select on (all|future) (tables|views) in schema ${PATH} to role (\\w+)$`, 'i').exec(line)
+    found = new RegExp(`^grant select on (all|future) (tables|views) in schema ${PATH} to role "?(\\w+)"?$`, 'i').exec(line)
     if (found) {
       const [schema, role] = [quotedName(`${database}.${namesOf(found[3]!).at(-1)}`), quotedName(store.roleOf(up(found[4]!)))]
       return await store.query(found[1]!.toLowerCase() === 'all' ? `grant select on all tables in schema ${schema} to ${role}` : `alter default privileges in schema ${schema} grant select on tables to ${role}`)
     }
-    found = new RegExp(`^grant ([\\w, ]+) on (?:(table|view|schema) )?${PATH} to role (\\w+)$`, 'i').exec(line)
+    found = new RegExp(`^grant ([\\w, ]+) on (?:(table|view|schema) )?${PATH} to role "?(\\w+)"?$`, 'i').exec(line)
     if (found) {
       const [, rights, on = 'table', path, to] = found as unknown as [string, string, string | undefined, string, string]
       const role = quotedName(store.roleOf(up(to)))

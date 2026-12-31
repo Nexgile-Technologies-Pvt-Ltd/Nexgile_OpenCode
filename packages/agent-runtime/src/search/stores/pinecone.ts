@@ -84,7 +84,8 @@ export const pinecone: IndexStore<HttpLine> = {
   async look(line, namespace, signal) {
     const { dimension, metric, namespaces } = await stats(line, signal)
     const here = loose(namespaces)[namespace]
-    if (here === undefined) throw new StoreProblem('no_index', `${TITLE} has no namespace "${namespace}" in this index, or nothing is in it.`)
+    // one that was emptied can go on standing there for a time
+    if (here === undefined || numberOf(loose(here).vectorCount) === 0) throw new StoreProblem('no_index', `${TITLE} has no namespace "${namespace}" in this index, or nothing is in it.`)
     // the kind for vectors refuses every address for documents
     const { status } = await line.ask({ method: 'POST', path: at(namespace, 'list'), headers, body: { limit: 1 }, takes: [400, 404] }, signal)
     const isDocuments = status < 300

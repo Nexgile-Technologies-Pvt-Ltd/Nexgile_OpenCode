@@ -56,9 +56,8 @@ import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
 import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
 import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
+import { BITBUCKET_SSH_PORT } from '../person-git/addresses.ts'
 
-/** The SSH port of a Bitbucket Data Center server that nobody changed. */
-const BITBUCKET_SSH_PORT = 7999
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 /** Variables that would hand a GitHub token to every command; the token comes from the socket instead. */
 export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const
@@ -108,8 +107,6 @@ export interface GitHubAccessHandle {
   setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
   /** PRQ-6: GitHub tokens for less than the runner may do. */
   smallerBrokers: Record<'read' | 'talk', GitHubTokenBroker>
-  /** PRQ-6: a Git server of the workspace as the checkouts' remotes name it. */
-  addressOf(server: { provider: string; host: string }): { webBase: string; sshHost: string | null }
   /** RUN-05: repository trust, set once the engine is loaded. */
   setTrust(trust: TrustHooks | null): void
   /** The workspace and one project per connected repository; before the engine starts. */
@@ -392,11 +389,6 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       openAsPerson = open
     },
     smallerBrokers,
-    addressOf({ provider, host }) {
-      if (provider === 'github') return { webBase: cfg.github.webBase, sshHost: cfg.github.hostname }
-      const entry = hostTokens.current().find(e => e.provider === provider && e.host === host)
-      return entry ? { webBase: entry.webBase, sshHost: sshOf(entry).sshHost } : { webBase: `https://${host}`, sshHost: null }
-    },
     setTrust(next) {
       trust = next
     },

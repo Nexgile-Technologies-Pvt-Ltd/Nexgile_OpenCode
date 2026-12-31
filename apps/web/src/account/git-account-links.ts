@@ -101,4 +101,5 @@ export const LINK_ERROR_KEYS: Record<GitLinkError, string> = {
   already_linked: 'web.account.gitAccounts.error.alreadyLinked',
   host_unavailable: 'web.account.gitAccounts.error.hostUnavailable',
   turned_off: 'web.account.gitAccounts.error.turnedOff',
+  no_access: 'web.account.gitAccounts.error.noAccess',
 }

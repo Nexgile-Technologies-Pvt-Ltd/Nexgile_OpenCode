@@ -393,7 +393,7 @@ describe('what it will be', () => {
   test('nothing in it costs nothing; what is approved is not counted again; a quicker model costs less', () => {
     const tree = shop()
     const out = tree.filter((f) => f.parentId === null).reduce((now, f) => make(now, { do: 'leave_out', id: f.id, version: 1 }), tree)
-    expect(treeEstimate(out, o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
+    expect(treeEstimate(out, o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, product: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
     expect(treeEstimate(tree.map((f) => ({ ...f, approvedAt: '2027-01-01T00:00:00.000Z' })), o).pages).toBe(0)
     expect(treeEstimate(tree, { ...o, model: 'quick' }).highUsd).toBeLessThan(treeEstimate(tree, { ...o, model: 'recommended' }).highUsd)
   })
@@ -404,8 +404,30 @@ describe('what it will be', () => {
     expect(less.pages).toBe(all.pages - 1)
     expect(less.requirements).toBe(all.requirements - requirementsOf(named(tree, 'Returns')))
     expect(less.highUsd).toBeLessThan(all.highUsd)
-    expect(treeEstimate(tree.map((f) => ({ ...f, documentId: f.id })), o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
+    expect(treeEstimate(tree.map((f) => ({ ...f, documentId: f.id })), o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, product: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
     expect(paged.filter(isToWrite)).toHaveLength(tree.length - 1)
+  })
+  test('WHL-7: of a product that nobody built: its own pages come first, once however many families there are, and no design', () => {
+    const tree = shop()
+    const [built, planned] = [treeEstimate(tree, o), treeEstimate(tree, { ...o, shared: 0, isNew: { pages: 4 } })]
+    expect([planned.designs, planned.product, planned.pages]).toEqual([0, 4, built.pages])
+    expect(planned.highUsd).toBeCloseTo(built.highUsd + 4 * o.rates.highUsd, 2)
+    // nobody begins before they are there
+    expect(planned.minutes).toBe(built.minutes + 4 * o.rates.minutes)
+    expect(treeEstimate(tree, { ...o, isNew: { pages: 0 } }).minutes).toBe(built.minutes)
+    const all = familiesWithin(tree, 100, { ...o, isNew: { pages: 4 } })
+    expect(all).toHaveLength(4)
+    // a budget that holds a family alone does not hold it with them
+    const one = treeEstimate(branchOf(tree, all[0]!.id), { ...o, shared: 0 }).highUsd
+    expect(familiesWithin(tree, one, { ...o, isNew: { pages: 4 } }).map((f) => f.code)).not.toContain(all[0]!.code)
+    expect(familiesWithin(tree, one + 4 * o.rates.highUsd + 0.01, { ...o, isNew: { pages: 4 } }).map((f) => f.code)).toContain(all[0]!.code)
+  })
+  test('WHL-7: a page for later is short, takes its part of the time, and has no requirement', () => {
+    const tree = shop().map((f) => ({ ...f, later: true }))
+    const e = treeEstimate(tree, o)
+    expect([e.requirements, e.criteria, e.pages]).toEqual([0, 0, tree.length])
+    expect(e.highUsd).toBeCloseTo(tree.length * 0.5 * o.rates.highUsd, 2)
+    expect(e.minutes).toBeGreaterThan(0)
   })
   test('which families a budget holds', () => {
     const tree = shop()

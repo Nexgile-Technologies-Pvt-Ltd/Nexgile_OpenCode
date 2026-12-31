@@ -56,7 +56,7 @@ const MEMORY_WAIT_MS = 60_000
 const CANCEL_AGAIN_MS = 500
 const WAIT_GRACE_MS = 10_000
 
-type HelperSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
+type HelperSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity' | 'setWork'>
 
 export interface AgentHelpersOptions {
   sessions: HelperSessions
@@ -66,6 +66,8 @@ export interface AgentHelpersOptions {
   helpers: SpecAgentChatHelpers
   /** The turn's MCP address. */
   url: string
+  /** The person whose question the chat answers: their budget counts for its helpers too. */
+  askedBy?: string
   workingDirectory?: string
   llmConnection?: string
   model?: string
@@ -321,6 +323,7 @@ export class AgentHelpers {
       // before its first message: which tools it has, and what a call may do, is judged by these
       setSessionIsHelper(id, { source: this.slug })
       setSessionUnwatched(id, true)
+      sessions.setWork?.(id, { kind: 'specs', goesOnBy: 'sender', ...(this.o.askedBy ? { askedBy: this.o.askedBy } : {}) })
       setSessionForSpecsAgent(id, true)
       keepSpecAgentSessionApart(id, true)
       setSessionVerbatim(id, true)

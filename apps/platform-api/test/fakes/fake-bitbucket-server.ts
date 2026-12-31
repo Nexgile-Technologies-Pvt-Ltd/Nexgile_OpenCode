@@ -13,6 +13,10 @@
  * `x-token-auth` for the other two. An unknown or ended one gets 401; so does, with another `exceptionName`, a call that the
  * token's permission is not enough for. What a token is not for is not there (404).
  *
+ * People sign in at `/rest/oauth2/latest` (PRQ-6, #2320, `fake-people-oauth.ts`) through an incoming application link: with PKCE, an
+ * access of 2 hours, taken as `Bearer`. An answer about users names no address to somebody whom it does not know. The
+ * branching model is at `/rest/branch-utils/latest/projects/<key>/repos/<repository>/branchmodel`.
+ *
  * Shapes and behaviour are of Atlassian's description of the REST API of 8.19, 9.4 and 10.0 and of
  * https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read on 2026-12-23. Nothing of it was compared
  * with a real server: the steps are in #1104.
@@ -23,6 +27,7 @@ import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
 import { basicOf } from './fake-git-http.ts'
 import { formParts, type FakeRefChange } from './fake-bitbucket-cloud.ts'
+import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -98,6 +103,8 @@ export interface FakeServerRepository {
   write(branch: string, files: Record<string, FileContent>, options?: { message?: string; at?: Date; from?: string }): string
   /** Branches that take changes from pull requests only, `*` at the end for any: a push is refused by a hook, with its words. */
   readonly guarded: Set<string>
+  /** Its branching model; null: none. */
+  branchingModel: { development: string; production: string | null; releasePrefix: string } | null
   /** What vetoes every merge. */
   readonly vetoes: Array<{ summaryMessage: string; detailedMessage: string }>
   mergeStrategies: string[]
@@ -130,6 +137,9 @@ export interface FakeBitbucketServer extends SourceFake {
   /** Keys of the projects that are public: everybody sees their repositories, which do not say so themselves. */
   readonly publicProjects: Set<string>
   user(name: string, displayName?: string): FakeServerUser
+  /** Who signs in with OAuth 2.0: a user, and what they may in each project. */
+  readonly oauth: FakePeopleOAuth
+  signsIn(user: FakeServerUser, projects: Record<string, 'read' | 'write'>): void
   repository(fullName: string, options?: { mainBranch?: string; public?: boolean; archived?: boolean }): FakeServerRepository
   /** The names of a project's repositories. */
   names(project: string): string[]
@@ -146,6 +156,8 @@ interface Held extends FakeServerToken {
   user: FakeServerUser
   revoked: boolean
   repositoryId?: number
+  /** Of an OAuth access: what the person may, beside its own permission. */
+  projects?: Record<string, 'read' | 'write'>
 }
 
 const error = (status: number, message: string, exceptionName: string): SourceAnswer => ({ status, body: { errors: [{ context: null, message, exceptionName: `com.atlassian.bitbucket.${exceptionName}` }] } })
@@ -169,6 +181,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const repositories: FakeServerRepository[] = []
   const publicProjects = new Set<string>()
   const tokens = new Map<string, Held>()
+  const signedIn = new Map<string, { user: FakeServerUser; projects: Record<string, 'read' | 'write'> }>()
+  const oauth = createFakePeopleOAuth({ now, lifetimeSeconds: 7200, renewingEnds: true, hasPkce: true, knows: (name) => signedIn.has(name) })
   const pulls = new Map<FakeServerRepository, FakeServerPullRequest[]>()
   const builds = new Map<string, FakeServerBuild[]>()
   const buildsOf = (r: FakeServerRepository, sha: string) => {
@@ -186,6 +200,9 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   // ── who asks ─────────────────────────────────────────────────────────────
 
   const heldBy = (value: string | undefined): Held | null => {
+    const grant = oauth.grantOf(value)
+    const person = grant && signedIn.get(grant.login)
+    if (person) return { kind: 'person', target: Object.keys(person.projects).join(','), permission: grant.scopes.includes('REPO_WRITE') ? 'write' : 'read', user: person.user, revoked: false, projects: person.projects }
     const token = value === undefined ? undefined : tokens.get(value)
     return token && !token.revoked && (token.expiresAt === undefined || token.expiresAt > now()) ? token : null
   }
@@ -196,7 +213,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   }
   /** Whoever has signed in sees a public repository, and each one of a public project. */
   const sees = (t: Held, r: FakeServerRepository) => r.public || publicProjects.has(r.project) || isFor(t, r)
-  const writes = (t: Held, r: FakeServerRepository) => t.permission !== 'read' && isFor(t, r) && !r.archived
+  const writes = (t: Held, r: FakeServerRepository) => (t.projects === undefined || t.projects[r.project] === 'write') && t.permission !== 'read' && isFor(t, r) && !r.archived
 
   // ── answers ──────────────────────────────────────────────────────────────
 
@@ -358,6 +375,12 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   function branchUtils(request: SourceRequest, token: Held | null, parts: string[]): SourceAnswer {
     const r = repositories.find((x) => x.project.toUpperCase() === parts[1]?.toUpperCase() && x.slug === parts[3]?.toLowerCase())
     if (!token) return error(401, 'Authentication failed. Please check your credentials and try again.', 'auth.IncorrectPasswordAuthenticationException')
+    if (r && sees(token, r) && parts[4] === 'branchmodel' && request.method === 'GET') {
+      const m = r.branchingModel
+      if (!m) return none('No branch model is configured', 'NoSuchBranchModelException')
+      const branch = (name: string) => ({ id: `refs/heads/${name}`, displayId: name, type: 'BRANCH', latestCommit: r.git.head(name), isDefault: name === r.mainBranch })
+      return { status: 200, body: { development: branch(m.development), ...(m.production ? { production: branch(m.production) } : {}), types: [{ id: 'RELEASE', displayName: 'Release', prefix: m.releasePrefix }, { id: 'FEATURE', displayName: 'Feature', prefix: 'feature/' }] } }
+    }
     if (!r || !sees(token, r) || parts[4] !== 'branches' || request.method !== 'DELETE') return none(`Repository ${parts[1]}/${parts[3]} does not exist.`, 'repository.NoSuchRepositoryException')
     if (!writes(token, r)) return notAllowed()
     const { name, endPoint } = JSON.parse(Buffer.from(request.body).toString()) as { name: string; endPoint?: string }
@@ -505,6 +528,23 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
   }
 
+  function signIn(request: SourceRequest, what: string): SourceAnswer {
+    if (what === 'authorize' && request.method === 'GET') {
+      const end = oauth.authorize(request.url.searchParams)
+      return 'location' in end ? { status: 302, headers: { location: end.location } } : { status: 400, headers: { 'content-type': 'text/html' }, body: end.error }
+    }
+    if (what !== 'token' || request.method !== 'POST') return none('null for uri')
+    const form = new URLSearchParams(Buffer.from(request.body).toString())
+    // it wants the address of the first request with every one
+    if (!form.has('redirect_uri')) return { status: 400, body: { error: 'invalid_request', error_description: 'redirect_uri is missing' } }
+    const given = oauth.token(form, { id: form.get('client_id') ?? '', secret: form.get('client_secret') ?? '' })
+    if ('error' in given) {
+      if (given.error === 'app' || given.error === 'secret') return { status: 401, body: { error: 'invalid_client', error_description: 'The client is not known, or its secret is wrong.' } }
+      return { status: 400, body: { error: given.error === 'type' ? 'unsupported_grant_type' : 'invalid_grant', error_description: 'The code or the refresh token is not valid.' } }
+    }
+    return { status: 200, body: { access_token: given.access, token_type: 'bearer', expires_in: 7200, refresh_token: given.refresh, scope: given.grant.scopes.join(' '), created_at: Math.floor(now() / 1000) } }
+  }
+
   // ── what a test makes ────────────────────────────────────────────────────
 
   /** "Event payload" (https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html). */
@@ -535,7 +575,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       get fullName() {
         return `${repo.project}/${repo.slug}`
       },
-      mainBranch: o.mainBranch ?? 'main', public: o.public ?? false, archived: o.archived ?? false, guarded: new Set(), vetoes: [], mergeStrategies: ['no-ff', 'squash', 'ff'],
+      mainBranch: o.mainBranch ?? 'main', public: o.public ?? false, archived: o.archived ?? false, guarded: new Set(), branchingModel: null, vetoes: [], mergeStrategies: ['no-ff', 'squash', 'ff'],
       get git() {
         return (git ??= new FakeGitRepository(folder()))
       },
@@ -583,6 +623,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const held = heldBy(basic?.token)
         return gitOver(request, bearer ?? (held && basic?.user === (held.kind === 'person' ? held.user.name : 'x-token-auth') ? held : null))
       }
+      if (at.startsWith('/rest/oauth2/latest/')) return signIn(request, at.slice('/rest/oauth2/latest/'.length))
       const [rest, api, version, ...parts] = at.split('/').filter(Boolean).map(decodeURIComponent)
       const known = rest === 'rest' && (version === 'latest' || version === '1.0')
       const found = !known ? { status: 404, headers: { 'content-type': 'text/html' }, body: '<html>Not here</html>' } : api === 'api' ? answer(request, bearer, parts) : api === 'branch-utils' ? branchUtils(request, bearer, parts) : api === 'build-status' && parts[0] === 'commits' ? buildStatus(request, bearer, parts[1] ?? '') : none('null for uri')
@@ -590,6 +631,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     },
     failure: (status) => error(status, status === 429 ? 'Rate limited' : status === 401 ? 'Authentication failed. Please check your credentials and try again.' : status >= 500 ? 'Something went wrong' : 'Refused', status === 401 ? 'auth.IncorrectPasswordAuthenticationException' : 'ServerException'),
     user: (name, displayName) => userOf(name, displayName),
+    oauth,
+    signsIn: (user, projects) => void signedIn.set(user.name, { user, projects }),
     repository: makeRepository,
     names: (project) => repositories.filter((r) => r.project === project).map(({ slug }) => slug),
     removeRepository(fullName) {

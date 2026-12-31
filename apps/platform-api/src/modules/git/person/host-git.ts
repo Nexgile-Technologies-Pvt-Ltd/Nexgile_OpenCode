@@ -2,17 +2,19 @@
  * PRQ-6: a repository at its Git server, for the requests that the platform passes on for a person: where it is, how the server
  * takes an access, and what its answers mean.
  */
-import type { PullRequestHost } from '@nexgile/platform-client'
+import { BITBUCKET_CLOUD_HOST } from '../bitbucket/place.ts'
 import type { PersonRepository } from './workspace.ts'
 
-const basic = (user: string, token: string) => `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`
+export const basic = (user: string, token: string) => `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`
 
-/** How each server takes a person's access for Git over HTTPS (docs/security/person-git-tokens.md names the pages). */
-export const GIT_AUTHORIZATION: Record<PullRequestHost, (token: string) => string> = {
-  github: (token) => basic('x-access-token', token),
-  gitlab: (token) => basic('oauth2', token),
-  azure_devops: (token) => `Bearer ${token}`,
-  bitbucket: (token) => basic('x-token-auth', token),
+/** How the server takes a person's access for Git over HTTPS (docs/security/person-git-tokens.md names the pages). */
+export function personAuthorization({ provider, baseUrl }: Pick<PersonRepository, 'provider' | 'baseUrl'>, token: string): string {
+  switch (provider) {
+    case 'github': return basic('x-access-token', token)
+    case 'gitlab': return basic('oauth2', token)
+    case 'azure_devops': return `Bearer ${token}`
+    case 'bitbucket': return new URL(baseUrl).host === BITBUCKET_CLOUD_HOST ? basic('x-token-auth', token) : `Bearer ${token}`
+  }
 }
 
 /** `<server>/<owner>/<name>.git`. The path is made from our own row, never from what a runner wrote. */
@@ -23,11 +25,13 @@ export type HostRefusal = 'ended' | 'sso' | 'rights' | 'missing'
 
 /**
  * GitHub names a missing sign-in at an identity provider in a header of its REST API
- * (https://docs.github.com/en/apps/using-github-apps/saml-and-github-apps) and in the text for Git.
+ * (https://docs.github.com/en/apps/using-github-apps/saml-and-github-apps) and in the text for Git; GitLab in its text
+ * (https://docs.gitlab.com/user/group/saml_sso/).
  */
 export function refusalOf(status: number, headers: Headers, text: string): HostRefusal | null {
-  if (status === 401) return 'ended'
-  if (status === 403) return headers.has('x-github-sso') || /\bSAML (?:SSO|enforcement)\b/i.test(text) ? 'sso' : 'rights'
+  // Azure DevOps shows a page to sign in with 203
+  if (status === 401 || status === 203) return 'ended'
+  if (status === 403) return headers.has('x-github-sso') || /\bSAML (?:SSO|enforcement)\b|valid SSO session/i.test(text) ? 'sso' : 'rights'
   return status === 404 ? 'missing' : null
 }
 
