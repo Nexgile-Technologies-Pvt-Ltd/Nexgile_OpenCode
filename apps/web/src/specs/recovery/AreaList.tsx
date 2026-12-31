@@ -54,7 +54,7 @@ function useSummary() {
       ...(a.page ? [t(PAGE_KIND_KEYS[a.page.kind])] : a.branch && a.repository.id === null && a.files === 0 ? [] : [t('specs.recovery.area.files', { count: a.files, files: formatNumber(a.files) })]),
       ...(a.branch ? [t('specs.recovery.branch.pages', { count: a.branch.pages.all, pages: formatNumber(a.branch.pages.all), written: formatNumber(a.branch.pages.written) })] : []),
       ...(a.documents > 0 && !a.branch ? [t('specs.recovery.area.documents', { count: a.documents, documents: formatNumber(a.documents), created: formatNumber(a.created) })] : []),
-      ...(a.page && a.page.suggested > 0 ? [t('specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
+      ...(a.page && a.page.suggested > 0 ? [t(a.page.kind === 'features' ? 'specs.recovery.pages.suggestedDesigns' : 'specs.recovery.pages.suggested', { count: a.page.suggested, number: formatNumber(a.page.suggested) })] : []),
       ...(a.questions > 0 ? [t('specs.recovery.area.questions', { count: a.questions, questions: formatNumber(a.questions) })] : []),
       ...(a.costUsd > 0 ? [a.branch?.maxCostUsd ? t('specs.recovery.facts.spentOf', { spent: usd(a.costUsd), budget: usd(a.branch.maxCostUsd) }) : usd(a.costUsd)] : a.branch?.maxCostUsd ? [t('specs.recovery.branch.limitIs', { limit: usd(a.branch.maxCostUsd) })] : []),
       ...(a.branch && a.branch.workedMs >= 60_000 ? [t('specs.recovery.branch.worked', { count: Math.round(a.branch.workedMs / 60_000), minutes: formatNumber(Math.round(a.branch.workedMs / 60_000)) })] : []),
@@ -82,7 +82,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const { page } = area
   // the pages have a heading of their own above them
   const Heading = page ? 'h4' : 'h3'
-  const createLabel = t(page ? 'specs.recovery.pages.create' : 'specs.recovery.create.button')
+  const createLabel = t(page?.kind === 'features' ? 'specs.recovery.pages.createDesigns' : page ? 'specs.recovery.pages.create' : 'specs.recovery.create.button')
   const openLabel = t(page?.suggested ? 'specs.recovery.pages.answer' : 'specs.recovery.pages.open')
   const button = (what: AreaAsk, label: string) => <SecondaryButton key={what} onClick={ask(what)} aria-label={t('specs.recovery.area.actionOf', { action: label, name: area.name })} data-recovery-area-press={what}>{label}</SecondaryButton>
   return (

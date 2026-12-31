@@ -202,12 +202,15 @@ export const RecoveryPath = z.strictObject({
 })
 export type RecoveryPath = z.infer<typeof RecoveryPath>
 
-/** The kinds of page of the system's design (`DESIGN_PAGE_KINDS` of `@nexgile/spec-model/design-pages`; a test keeps them equal). */
 /** What a run writes: the page of a feature, its design, or a page of the product itself (WHL-7: of a product without code, before any feature). */
 export const RECOVERY_DOCUMENT_KINDS = ['feature', 'system_design', 'product'] as const
 export type RecoveryDocumentKind = (typeof RECOVERY_DOCUMENT_KINDS)[number]
 
-export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece'] as const
+/**
+ * What a run writes of the design: a page of the system (`SystemPageKind` of `@nexgile/spec-model/design-pages`; a test keeps them equal), or, as
+ * `features`, the designs of all features of one area (DGN-3).
+ */
+export const RECOVERY_PAGE_KINDS = ['overview', 'part', 'piece', 'features'] as const
 export type RecoveryPageKind = (typeof RECOVERY_PAGE_KINDS)[number]
 
 /** TIM-3: the model that did a piece of work, and the one that it stood in for while that was away. */
@@ -284,6 +287,7 @@ export const RecoveryArea = z.strictObject({
   /**
    * DGN-2: it is no area of code but a page of the system's design: the overview, a part that runs, or a piece that parts share. `name` is that of
    * its document, `documentId` the document once the project has it, and `suggested` how much was suggested there. Its `files` are 0.
+   * DGN-3: or the designs of the features that one area wrote, one document for each: then `name` is that of none of them, and `documentId` null.
    */
   page: z.strictObject({ kind: z.enum(RECOVERY_PAGE_KINDS), name: z.string().max(64), documentId: Id.nullable(), suggested: Count }).optional(),
   /** WHL-3: of a branch of a tree. A page is the text of a feature, or its design. WHL-7: one without a feature writes the pages of the product itself. */

@@ -2375,6 +2375,9 @@ The base tables:
   deleted; and `notification_rules`, a way to be told that the organisation fixed for a kind of message. `studio_runtime_agent_numbers` gets what judges
   said of an agent's runs on a day. The sums of looks begun by hand until now are added up once. Expand only: new tables, empty columns, and a list of
   words that is longer. `0657_studio_findings_of_all_indexes.sql` builds the indexes of the new columns while people write.
+- `0658_recovery_feature_designs.sql` (DGN-3, [the designs of the features](../specs/recovery-runs.md#the-designs-of-the-features)) allows one more word in
+  `recovery_areas.page`: `features`, the row that writes the designs of the features of one area. Such a row may have no places in the code, as an area of features that
+  are only planned has none. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

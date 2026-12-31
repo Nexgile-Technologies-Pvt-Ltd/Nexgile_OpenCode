@@ -96,6 +96,7 @@ import { readLiveDocument } from '../collab/index.ts'
 import { withLater } from '../flags/add.ts'
 import { lookAtFlagsLater } from '../flags/queue.ts'
 import { raiseFlags } from '../flags/raise.ts'
+import { lookAtNewDesign } from '../flags/settled.ts'
 import { flagsOfProposal, flagsOn } from '../flags/stored.ts'
 import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
@@ -135,6 +136,7 @@ import { goesOverParts, isAtWork, WORK_WATCH_MS, type StoredWork } from './work.
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
+  becomesDesignOf,
   applyItemChanges,
   applyTargetChange,
   createProposedDocument,
@@ -1757,8 +1759,11 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const page = hasPage ? takenPage({ agentChatId: chat.id, markdown: proposal.markdown }, input.text) : undefined
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals, page)
           // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
-          const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
+          const { children, designs } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
+          for (const designId of designs) await becomesDesignOf(tx, services, changer, designId, created.id)
+          // DGN-3: what was decided since the design was written is suggested in it
+          for (const designId of created.type === 'system_design' ? [created.id] : designs) await lookAtNewDesign(tx, designId)
           const text = page?.made()
           if (page && text) {
             const now = new Date(env.now())

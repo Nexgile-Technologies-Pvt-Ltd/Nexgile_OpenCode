@@ -36,8 +36,9 @@
  *
  * RPO-7.2: an answer that works on a long recovery run (`recovery` on the turn) has the few tools its work needs: the
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
- * area and the common list in its prompt. WHL-3: one that writes a branch of a tree also has `read_run_page`. SOU-1: in a run that reads what people wrote it also has the tools that read Knowledge and
- * the copied tickets, and `note_only_on_paper`. WHL-7: in a run about a product without code it has no tool that reads code, and what writes the pages of
+ * area and the common list in its prompt. One that writes a branch of a tree (WHL-3), a page of the design (DGN-2) or the designs of
+ * features (DGN-3) also has `read_run_page`. SOU-1: in a run that reads what people wrote it also has the tools that read Knowledge and the
+ * copied tickets, and `note_only_on_paper`. WHL-7: in a run about a product without code it has no tool that reads code, and what writes the pages of
  * the product itself also suggests in the ones that the project has.
  *
  * LIV-3: the helpers of an answer call with a token of their own (`helper` on the turn). It gets `SPEC_AGENT_HELPER_TOOLS`,
@@ -107,9 +108,9 @@ export interface AgentTurnRef {
 export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
 /** What an answer of a long run does: `page` writes a page of the system's design (DGN-2), whose row is one of the run's areas. */
-type RecoveryWork = RecoveryTurn['kind'] | 'page' | 'new' | 'product'
-/** WHL-7: `product` writes the pages of a product without code, `new` a branch of its features. */
-const workOf = (work: RecoveryTurn): RecoveryWork => (work.kind !== 'area' ? work.kind : work.area?.page ? 'page' : !work.isNew ? 'area' : work.area?.branch?.product ? 'product' : 'new')
+type RecoveryWork = RecoveryTurn['kind'] | 'page' | 'new' | 'product' | 'plan'
+/** WHL-7: `product` writes the pages of a product without code, `new` a branch of its features, and `plan` proposes how these could be built (DGN-3). */
+const workOf = (work: RecoveryTurn): RecoveryWork => (work.kind !== 'area' ? work.kind : work.area?.page ? (work.isNew ? 'plan' : 'page') : !work.isNew ? 'area' : work.area?.branch?.product ? 'product' : 'new')
 
 /** RPO-7.2: the tools of an answer that works on an area, of the one that only compares the list of features in its prompt, and of the one that looks for the parts of the system (DGN-1). */
 const RECOVERY_TOOLS: Record<RecoveryWork, ReadonlySet<string>> = {
@@ -120,18 +121,20 @@ const RECOVERY_TOOLS: Record<RecoveryWork, ReadonlySet<string>> = {
   page: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   new: new Set(['propose_document', 'ask_questions', 'read_skill', 'list_skills']),
   product: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'read_skill', 'list_skills']),
+  plan: new Set(['propose_document', 'suggest_spec_change', 'ask_questions', 'read_skill', 'list_skills']),
 }
 
 /** SOU-1: what an answer of a run that reads what people wrote has beside those; the one that only compares features needs none of them. */
 const SOURCE_TOOLS: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS, NOTE_ONLY_ON_PAPER])
 
-const NO_PROMISES: ReadonlySet<RecoveryWork> = new Set(['page', 'new', 'product'])
+const NO_PROMISES: ReadonlySet<RecoveryWork> = new Set(['page', 'new', 'product', 'plan'])
+/** Whether an answer has pages beside its own to read, and to link: a branch of a tree (WHL-3), and one that writes a page of the design or the designs of features (DGN-2, DGN-3). */
+export const readsPagesOfRun = (work: RecoveryTurn | null | undefined): boolean => Boolean(work?.area?.branch || work?.area?.page)
 
 function isRecoveryTool(work: RecoveryTurn, tool: string): boolean {
   const kind = workOf(work)
   if (RECOVERY_TOOLS[kind].has(tool)) return true
-  // WHL-3: only a branch of a tree has pages beside its own to read
-  if (tool === READ_RUN_PAGE) return Boolean(work.area?.branch)
+  if (tool === READ_RUN_PAGE) return readsPagesOfRun(work)
   // (nothing of a product without code is built, so everything is only on paper)
   return work.withSources && kind !== 'merge' && SOURCE_TOOLS.has(tool) && !(NO_PROMISES.has(kind) && tool === NOTE_ONLY_ON_PAPER)
 }
@@ -145,7 +148,7 @@ export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): st
   const kind = workOf(work)
   if (kind === 'page') return `${tool} is not there for a page of the system's design: read the code, propose the page or suggest what is new in it, and go on without this tool.`
   if (kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
-  if (kind === 'new' || kind === 'product') return `${tool} is not there for a product that nobody built: there is no code. Read what people wrote, and propose the pages that your instructions name. Go on without it.`
+  if (kind === 'new' || kind === 'product' || kind === 'plan') return `${tool} is not there for a product that nobody built: there is no code. Read what people wrote, and propose the pages that your instructions name. Go on without it.`
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
     : work.kind === 'map'
@@ -198,9 +201,9 @@ function notesRefusal(turn: AgentTurnRef | null, tool: string): string | null {
 export const NO_PAPER = 'note_only_on_paper belongs to the answers of a long recovery run that reads what people wrote, and this answer is none of them. Do not call it; say in your answer what is promised and not built.'
 const paperRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (tool === NOTE_ONLY_ON_PAPER && !turn?.recovery?.withSources ? NO_PAPER : null)
 
-/** WHL-3: why an answer that writes no branch of a tree reads no page of a run. */
-export const NO_BRANCH = 'read_run_page belongs to the answers of a long recovery run that write a branch of its tree, and this answer is none of them. Do not call it.'
-const branchRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (tool === READ_RUN_PAGE && !turn?.recovery?.area?.branch ? NO_BRANCH : null)
+/** WHL-3: why an answer that writes no pages of a run reads none. */
+export const NO_BRANCH = 'read_run_page belongs to the answers of a long recovery run that write a branch of its tree or a page of the design, and this answer is none of them. Do not call it.'
+const branchRefusal = (turn: AgentTurnRef | null, tool: string): string | null => (tool === READ_RUN_PAGE && !readsPagesOfRun(turn?.recovery) ? NO_BRANCH : null)
 
 /** LRN-4: why an answer of anything but a run of **Improve our skills** has none of its tools. */
 export const NOT_LEARNING = 'This tool belongs to the runs of the automation "Improve our skills", and this answer is none of them. Do not call it.'
@@ -208,6 +211,9 @@ const learningRefusal = (turn: AgentTurnRef | null, tool: string): string | null
 
 /** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3); a helper's, all that does more than read (LIV-3). */
 export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !isRecoveryTool(turn.recovery, tool)) || notesRefusal(turn, tool) !== null || paperRefusal(turn, tool) !== null || branchRefusal(turn, tool) !== null || learningRefusal(turn, tool) !== null
+
+/** DGN-3: `open` of propose_document (130 tokens) is for the answers of a long run that write the designs of features; any other answer that names it is told so. */
+export const turnHidesArgument = (turn: AgentTurnRef | null, tool: string, argument: string): boolean => tool === 'propose_document' && argument === 'open' && turn?.recovery?.area?.page?.kind !== 'features'
 
 /** Why a turn may not call `tool` now; null: it may. */
 export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool) ?? paperRefusal(turn, tool) ?? branchRefusal(turn, tool) ?? learningRefusal(turn, tool)

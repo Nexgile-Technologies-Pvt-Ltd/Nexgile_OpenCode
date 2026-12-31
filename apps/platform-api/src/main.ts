@@ -120,6 +120,7 @@ import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { registerFlagsJob } from './specs/flags/job.ts'
+import { registerSettledJob, startSettled } from './specs/flags/settled.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
@@ -768,6 +769,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-04: after each new revision, suggestions whose marks are gone become outdated (where the rooms are)
     const stopSuggestions = startSuggestions(suggestionsEnv(deps))
     deps.lifecycle.onShutdown('specs.suggestions', async () => stopSuggestions())
+    // DGN-3: a design that says of a decided flag that it is open hears of the decision, also when its text came in later
+    const stopSettled = startSettled(deps)
+    deps.lifecycle.onShutdown('specs.flags.settled', async () => stopSettled())
     // SAG-01: agent jobs (created by the API; dispatched and waited for by the worker, which writes their suggestions)
     registerDocumentJobKinds()
     configureAgentJobs(agentJobsEnvOf(deps))
@@ -1495,6 +1499,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReportJobs(registry, () => weighEnv(deps))
     // SOU-2: the flags of a page that Create could not finish
     registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
+    // DGN-3: a flag that was decided is suggested in the design that calls it open
+    registerSettledJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it

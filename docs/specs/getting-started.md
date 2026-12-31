@@ -470,7 +470,9 @@ the depth of the specification (`specs.full_depth`) is on for your organisation.
    limits), so that every agent uses the same words. Then the features are written, several at the same time. You can read each page as soon as it is there.
 5. **Take the pages over** when you have read them. A feature for later has a page that says what it is for, and no requirement, so
    that nobody builds it by mistake. What two documents say differently, and what nobody wrote, is marked at its place.
-6. Say "continue Get started" to go on with the design.
+   Each feature of the first release also has a [proposed design](recovery-runs.md#the-designs-of-the-features): what nobody decided yet stands first, and where there is a choice it
+   says what speaks for and against each way, and which one it recommends.
+6. Say "continue Get started" to go on with the design: decide what the proposals leave open.
 
 Nothing here needs code. When there is some, connect the repository and plan a run: the same tree is held against it, and it
 [says what is built](recovery-runs.md#when-the-code-comes-later). How a run works, what it costs and what you can do while it writes is in

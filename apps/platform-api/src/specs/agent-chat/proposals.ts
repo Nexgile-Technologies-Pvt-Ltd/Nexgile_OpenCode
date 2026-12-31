@@ -572,7 +572,7 @@ async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: Pro
 }
 
 /** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
-async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
+export async function becomesDesignOf(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, designId: string, featureId: string): Promise<void> {
   const [design] = await tx.named('specs.agent_chat.early_design')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and id = ${designId} and kind = 'system_design' and design_scope = 'module' and deleted_at is null and retired_at is null`
   if (design) await updateProjectDoc(tx, s.specs, person, designId, { scope: 'feature', featureId })

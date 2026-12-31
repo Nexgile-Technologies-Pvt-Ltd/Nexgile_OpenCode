@@ -1,12 +1,14 @@
 /**
  * WHL-7 (#2250): the scripted agents of a product that nobody built, for a run with runner containers: Get started, whose answer leads to the page of
  * the long run; the ones that read what people wrote and make the tree (`platform-api/src/specs/recovery/__tests__/invoices.ts`); the one that writes the
- * pages of the product; and one for each family of features. They know nothing but what the application told them.
+ * pages of the product; one for each family of features; and the one that proposes how each of these could be built (DGN-3). They know nothing but what
+ * the application told them.
  */
 import { plans } from '../../../../platform-api/src/specs/recovery/__tests__/invoices.ts'
 import type { FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { offeredToolName } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import type { ScriptedModel, StartScriptedModel } from '../../support/fixtures.ts'
+import { designsTurn } from './design-page-agent.ts'
 import { promptOf, type Body } from './scripted-prompt.ts'
 
 const JOB = '# Specs agent job: '
@@ -82,6 +84,9 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
       script.asked.push(features.map((m) => plain(m[1]!)))
       return call(body, features.map((m) => ['propose_document', featurePage(plain(m[1]!), m[2]!.includes('[later]') ? null : m[4]!)]))
     }
+
+    const design = designsTurn(body, key)
+    if (design !== null) return step > 1 ? over(body, answered) : design
 
     const text = JSON.stringify(body.messages ?? [])
     if (!text.includes('Get started')) return undefined

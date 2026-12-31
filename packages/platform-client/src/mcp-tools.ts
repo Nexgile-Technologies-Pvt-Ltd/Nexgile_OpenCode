@@ -303,6 +303,9 @@ export const SPECS_MCP_LIMITS = {
   proposalSummaryChars: 300,
   proposalMarkdownChars: AGENT_CHAT_LIMITS.documentMarkdownChars,
   proposalSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
+  /** DGN-3: the points that a design names as open, and what it says of each. */
+  openPoints: 60,
+  openPointChars: 800,
   proposalWorkItems: AGENT_CHAT_LIMITS.workItemsPerProposal,
   proposalPurposeChars: AGENT_CHAT_LIMITS.workItemPurposeChars,
   /** WI-1: a proposed work item's acceptance lines, the characters of each, and of its out of scope. */
@@ -2886,6 +2889,18 @@ const NoteOnlyOnPaperInput = z
   // an empty list beside a full one is no mistake
   .refine((v) => [v.promises, v.inCode, v.flags].some((list) => list?.length), { message: 'needs promises, inCode or flags' })
 
+/** DGN-3: what the design of a feature says of each point that nobody decided. */
+const OpenPoints = z
+  .array(
+    z.strictObject({
+      flag: z.string().regex(/^[0-9a-f]{8}$/, { message: 'must be the key in front of an open point' }).describe('The key in front of the point'),
+      today: z.string().trim().min(1).max(SPECS_MCP_LIMITS.openPointChars).refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' }).describe('What the code does today, with its lines'),
+      otherwise: z.string().trim().min(1).max(SPECS_MCP_LIMITS.openPointChars).refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' }).describe('What has to change when it is decided the other way'),
+    }),
+  )
+  .max(SPECS_MCP_LIMITS.openPoints)
+  .describe('Only when your prompt lists open points of a feature: every one of them')
+
 const ProposeDocumentInput = z.strictObject({
   type: z
     .enum(AGENT_CHAT_DOCUMENT_TYPES)
@@ -2935,6 +2950,7 @@ const ProposeDocumentInput = z.strictObject({
   evidence: NamedEvidenceList,
   states: NamedRuleStates,
   flags: NamedFlags,
+  open: OpenPoints.optional(),
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 }).superRefine(readHasEvidence)
@@ -7688,7 +7704,7 @@ export const SPECS_MCP_TOOLS = {
     agentOnly: true,
     title: 'Read a page of the run',
     description:
-      'For an answer that writes a branch of a long recovery run: a page of the product that is not its own, by its title, before it links to it: one that the project has, or the draft of another branch. It says when the page is not written yet.',
+      'For an answer that writes pages of a long recovery run: a page of the product that is not its own, by its title, before it links to it: one that the project has, or the draft of another answer. It says when the page is not written yet.',
     input: ReadRunPageInput,
     output: ReadRunPageOutput,
   }),

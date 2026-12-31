@@ -4,7 +4,7 @@
  * - **The whole way** by keyboard and mouse: a brief and the minutes of a meeting; Get started offers "All features in one go" and leads to the page;
  *   what will be read; the tree with who asks for each feature, an idea that is left out in one step and a question whose answer is taken;
  *   one approval; the page of the run, with the pages of the product before everything else and no word of code; its pages taken over; and each
- *   feature with its requirements, the later one with its purpose alone.
+ *   feature with its requirements and a proposed design (DGN-3), the later one with its purpose alone.
  * - A second person follows without a reload, and a reader is offered nothing. axe in light and dark, and 320 px.
  * - **With the switch off** a project without a repository has no such way, and Get started offers it to nobody.
  *
@@ -25,6 +25,9 @@ const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
 const KEY = 'INV'
 const PRODUCT_PAGES = ['constraints', 'measures', 'problem', 'users']
+const LATER = 'Export for the tax adviser'
+const FEATURES = ['Approving an invoice', LATER, 'Handling invoices', 'Keeping the suppliers', 'Naming a deputy', 'Receiving an invoice']
+const DESIGNED = FEATURES.filter((title) => title !== LATER)
 
 const card = (page: Page) => page.locator('[data-agent-drawer] [data-chat-questions]').last()
 const answer = (page: Page) => page.locator('[data-agent-drawer] [data-chat-message="agent"]').last()
@@ -90,7 +93,9 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await expect(row(owner, 'EXP')).toContainText('Later')
     await expect(owner.locator('[data-tree-ideas="1"]')).toBeVisible()
     await expect(owner.locator('[data-tree-will="product"]')).toHaveText('4')
-    await expect(owner.locator('[data-tree-todo="design"]')).toHaveCount(0)
+    // a design for each feature of the first release, which is a proposal
+    await expect(owner.locator('[data-tree-will="designs"]')).toHaveText('6')
+    await expect(owner.locator('[data-tree-todo="design"]')).toContainText('A proposed design for each feature')
     await inBothThemes(owner)
     await fits(owner, 'the tree')
     // nobody asked for it: one step leaves it out, and the others see that at once
@@ -117,7 +122,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
   expect(script.refused).toEqual([])
   // who the product is for is known before anybody writes a feature
   expect(script.asked[0]).toHaveLength(4)
-  expect(script.asked.slice(1).flat().toSorted()).toEqual(['Approving an invoice', 'Export for the tax adviser', 'Handling invoices', 'Keeping the suppliers', 'Naming a deputy', 'Receiving an invoice'])
+  expect(script.asked.slice(1).flat().toSorted()).toEqual(FEATURES)
 
   await test.step('all pages are read and taken over, one after another', async () => {
     const run = (await client.call('specs.recovery.list', { params })).items[0]!
@@ -125,7 +130,7 @@ test('WHL-7: from the brief through one approval to every page of a product that
     await owner.goto(`${specsPaths.project(team.orgSlug, KEY)}/take-over?run=${run.id}`)
     await owner.locator('[data-take-over-read]').click()
     const accept = owner.locator('[data-page-accept]')
-    for (let left = 6; left > 0; left--) {
+    for (let left = FEATURES.length + DESIGNED.length; left > 0; left--) {
       await expect(accept).toBeEnabled({ timeout: 30_000 })
       const title = await owner.locator('[data-page-open] > header h2').innerText()
       await accept.click()
@@ -136,11 +141,13 @@ test('WHL-7: from the brief through one approval to every page of a product that
   await test.step('each feature has its requirements, the later one its purpose, and the product its pages', async () => {
     const features = (await client.call('specs.features.tree', { params })).items
     const texts = new Map(await Promise.all(features.map(async (f) => [f.title, await storedMarkdown(team, f.id)] as const)))
-    expect([...texts.keys()].toSorted()).toEqual(['Approving an invoice', 'Export for the tax adviser', 'Handling invoices', 'Keeping the suppliers', 'Naming a deputy', 'Receiving an invoice'])
-    for (const [title, text] of texts) expect([title, text.includes('### REQ-')]).toEqual([title, title !== 'Export for the tax adviser'])
-    expect(texts.get('Export for the tax adviser')).toContain('This comes after the first release.')
+    expect([...texts.keys()].toSorted()).toEqual(FEATURES)
+    for (const [title, text] of texts) expect([title, text.includes('### REQ-')]).toEqual([title, title !== LATER])
+    expect(texts.get(LATER)).toContain('This comes after the first release.')
     const pages = (await client.call('specs.projectDocs.list', { params, query: {} })).items.filter((d) => d.kind === 'product')
     expect(pages.map((d) => d.name).toSorted()).toEqual(PRODUCT_PAGES)
+    const designs = (await client.call('specs.projectDocs.list', { params, query: {} })).items.filter((d) => d.kind === 'system_design')
+    expect(designs.map((d) => d.title).toSorted()).toEqual(DESIGNED.map((title) => `${title} design`))
     // the project had them, with their hints alone: the agent only suggested there, and a person decides
     const waiting = (await client.call('specs.suggestions.pendingDocuments', { params })).documents
     expect(waiting.map((d) => d.documentId).toSorted()).toEqual(pages.map((d) => d.id).toSorted())

@@ -752,8 +752,9 @@ Output: `noted`, `known` (stood there already), `inCode`, `onPaper` (how many th
 
 ### `read_run_page`
 
-Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree
-([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not the branch's own, before it links to it.
+Read (WHL-3), the project agent's only, in the answers of a long recovery run that write a branch of its tree, a page of the design (DGN-2) or the
+designs of features (DGN-3) ([recovery-runs.md](recovery-runs.md#links-between-the-pages)): a page of the product that is not its own, before the
+answer links to it.
 
 Input: `page`, its title as it stands in the instructions of the answer, or its name, and `cursor`. Output: `title`, `kind` (`feature` or
 `system_design`), `state`, `text` (at most 50,000 characters a call), `total` and `next`. `state` is `project` for a page of the project, `draft`

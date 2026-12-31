@@ -155,7 +155,7 @@ const restsOn = (): string[] => [
 ]
 
 const toWrite = (page: PageLeft, later: boolean): string =>
-  page === 'nothing' ? 'nothing: its page is there. Do not propose it again' : page === 'all' ? (later ? 'its page, with its purpose alone' : 'its page') : `the rest of its page, ${restOf(page.missing)}`
+  page === 'nothing' || page === 'later' ? 'nothing: its page is there. Do not propose it again' : page === 'all' ? (later ? 'its page, with its purpose alone' : 'its page') : `the rest of its page, ${restOf(page.missing)}`
 
 function featureLines(f: NewBranchFeature, i: number): string[] {
   return [

@@ -127,6 +127,7 @@ export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {
   overview: 'specs.recovery.work.helper.overview',
   part: 'specs.recovery.work.helper.part',
   piece: 'specs.recovery.work.helper.piece',
+  designs: 'specs.recovery.work.helper.designs',
   map: 'specs.recovery.work.helper.map',
   merge: 'specs.recovery.work.helper.merge',
   rest: 'specs.recovery.work.helper.rest',
@@ -134,6 +135,12 @@ export const HELPER_KEYS: Readonly<Record<RecoveryHelper['kind'], string>> = {
 }
 /** Nobody compares anything with code that is not there (WHL-7). */
 export const helperKey = (kind: RecoveryHelper['kind'], isNew: boolean): string => (isNew && kind === 'check' ? 'specs.recovery.work.new.helper.check' : HELPER_KEYS[kind])
+
+/** What its card is called: by its family or page, or by what it does. A family can have two cards, one for its features and one for their designs. */
+export function helperName(t: (key: string, values?: Record<string, unknown>) => string, { name, kind }: Pick<RecoveryHelper, 'name' | 'kind'>, isNew: boolean): string {
+  if (name === null) return t(helperKey(kind, isNew))
+  return kind === 'designs' ? t('specs.recovery.work.helper.designsOf', { name }) : name
+}
 
 /** Whole minutes from its start to its end, or to the answer of the server; under a minute is 0. */
 export function minutesOf({ startedAt, endedAt }: Pick<RecoveryHelper, 'startedAt' | 'endedAt'>, at: string): number | null {
@@ -169,14 +176,18 @@ export function todoNow(run: Pick<RecoveryRun, 'way' | 'pages' | 'map' | 'areas'
   // a family that failed for good leaves features without a page; the numbers say so, and the step is over
   const isWritten = work !== null && !isAtWork
   const mapOpen = run.map?.state === 'found' || run.map?.state === 'drawing'
+  const designs: TodoLine[] =
+    design.total > 0
+      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total } }]
+      : []
   const list: TodoLine[] = [
     { step: 'read', state: 'done' },
     ...(run.way === 'tree' ? ([{ step: 'find', state: 'done' }, { step: 'agree', state: 'done' }] as const) : []),
-    ...(design.total > 0
-      ? [{ step: 'design', state: design.ended >= design.total && !mapOpen ? 'done' : (run.pages?.running ?? 0) > 0 || design.ended > 0 || mapOpen ? 'now' : 'open', of: { done: design.ended, all: design.total } } as const]
-      : []),
+    ...(run.isNew ? [] : designs),
     ...(product ? [{ step: 'overview', state: isWritten || product.written >= product.all ? 'done' : 'now', of: { done: product.written, all: product.all } } as const] : []),
     { step: 'features', state: isWritten ? 'done' : product && product.written < product.all && features.written === 0 ? 'open' : 'now', ...(features.all === null ? {} : { of: { done: features.written, all: features.all } }) },
+    // how a feature could work is thought of once it is written
+    ...(run.isNew ? designs : []),
     ...(rules ? [{ step: 'check', state: rules.all === 0 ? 'open' : isWritten && rules.checked >= rules.all ? 'done' : 'now', of: { done: rules.checked, all: rules.all } } as const]
       // no rule of it is compared with code: each names its source when it is written, and another agent looks at the pages once more
       : run.isNew ? [{ step: 'check', state: !isWritten ? 'open' : isLookedAt ? 'now' : 'done' } as const] : []),

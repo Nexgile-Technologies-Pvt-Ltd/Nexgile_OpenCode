@@ -146,8 +146,8 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
     ['pages', t('specs.recovery.tree.will.pages'), formatNumber(e.pages)],
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
-    // how it is built is decided once somebody builds it
-    ...(tree.isNew ? [] : [['designs', t('specs.recovery.tree.will.designs'), isWhole && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)] as [string, string, string]]),
+    // the map is drawn from code
+    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]

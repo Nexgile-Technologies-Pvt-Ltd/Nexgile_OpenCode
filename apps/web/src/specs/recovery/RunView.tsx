@@ -510,7 +510,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {hasTree && !asksTree && <ApprovedTree {...tree} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
-      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total > 0) && (
+      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total + design.total > 0) && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
             <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} designHref={(name) => designDocPath(org.slug, project.key, name)} onQuery={onQuery} onAsk={onAsk} />

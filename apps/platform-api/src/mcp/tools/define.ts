@@ -584,8 +584,9 @@ function describedOnce<T>(value: T, inList: SaidInList, said = new Set<string>()
  * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
  * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn does not
  * read what it learns from an answer (`withoutKnown`), and once in each tool what an argument is (`describedOnce`).
+ * `hides`: an argument that this caller has no use for.
  */
-export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
+export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false, hides: HidesArgument = () => false): ListToolsResult {
   const inList = { words: new Set<string>(), explained: new Map<string, string>() }
   const short = (tool: ListToolsResult['tools'][number]) => {
     const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
@@ -593,11 +594,15 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
+    if (inputSchema.properties) inputSchema.properties = Object.fromEntries(Object.entries(inputSchema.properties).filter(([argument]) => !hides(tool.name, argument)))
     const { outputSchema, ...said } = shortDefinition(tool)
     return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(withoutKnown(inputSchema), { ...inList, tool: tool.name }) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }
+
+/** Whether a caller does not see an argument of a tool. */
+export type HidesArgument = (tool: string, argument: string) => boolean
 
 type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
 
@@ -614,8 +619,8 @@ function orRefusal(answer: NonNullable<ListToolsResult['tools'][number]['outputS
   return { $schema, type: 'object', anyOf: [own, REFUSAL] }
 }
 /** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
-export function installToolList(server: McpServer, oneOrganisation = false): void {
+export function installToolList(server: McpServer, oneOrganisation = false, hides?: HidesArgument): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
-  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation))
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation, hides))
 }

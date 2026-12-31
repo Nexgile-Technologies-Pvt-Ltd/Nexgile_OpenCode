@@ -547,12 +547,14 @@ export type TodoStep = keyof typeof TODO_KEYS
 const NEW_TODO_KEYS: Partial<Record<TodoStep, string>> = {
   find: 'specs.recovery.tree.new.todo.find',
   overview: 'specs.recovery.tree.new.todo.overview',
+  design: 'specs.recovery.tree.new.todo.design',
   check: 'specs.recovery.tree.new.todo.check',
 }
 export const todoKey = (step: TodoStep, isNew: boolean): string => (isNew ? NEW_TODO_KEYS[step] : undefined) ?? TODO_KEYS[step]
-/** While the tree waits for a person everything before it is done. Of a product without code nobody writes a design, and its own pages only while nobody wrote them (`newOf`). */
+/** While the tree waits for a person everything before it is done. Of a product without code the designs are proposals and come after the features, and its own pages are written only while nobody wrote them (`newOf`). */
 export function todoOf(product?: { pages: number }): Array<{ step: TodoStep; state: TodoState }> {
-  const steps = (Object.keys(TODO_KEYS) as TodoStep[]).filter((step) => !product || (step !== 'design' && (step !== 'overview' || product.pages > 0)))
+  const all = Object.keys(TODO_KEYS) as TodoStep[]
+  const steps = product ? all.filter((step) => step !== 'design' && (step !== 'overview' || product.pages > 0)).flatMap((step): TodoStep[] => (step === 'features' ? [step, 'design'] : [step])) : all
   const at = steps.indexOf('agree')
   return steps.map((step, i) => ({ step, state: i < at ? 'done' : i === at ? 'now' : 'open' }))
 }

@@ -234,10 +234,10 @@ describe('WHL-7: a product that nobody built yet', () => {
     return ids
   }
   const applied = async (runId: string, who: 'editor' | 'owner' = 'editor') => {
-    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId}`) as Array<{ chatId: string; messageId: string; proposalId: string }>
+    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId} and d.kind = 'feature'`) as Array<{ chatId: string; messageId: string; proposalId: string }>
     const res = await s.app.call(s.people[who], 'POST', `/api/v1/orgs/${s.orgId}/agent-chats/${d!.chatId}/messages/${d!.messageId}/apply`, { proposalId: d!.proposalId })
     expect([res.status, res.status === 200 ? null : res.text]).toEqual([200, null])
-    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId}`) as Array<{ id: string }>
+    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId} and kind = 'feature'`) as Array<{ id: string }>
     return doc!.id
   }
 

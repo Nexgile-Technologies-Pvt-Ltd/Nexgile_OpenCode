@@ -24,6 +24,7 @@ import { recoveryPlanEnv, recoveryWorkEnv } from '../routes.ts'
 import type { RunMap } from '../run-map.ts'
 import { RECOVERY_WORK_JOB } from '../work-store.ts'
 import { workRun, type RecoveryWorkEnv } from '../work.ts'
+import { writeDesigns } from './design-agent.ts'
 import { PAGE_NOTE, writePage } from './page-agent.ts'
 
 export const ENGINE_WS = 'engine-ws-dgn'
@@ -31,7 +32,7 @@ export const MINUTE = 60_000
 export const COMMIT = 'c'.repeat(40)
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: 'http://runner-reachable.test:4100/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 
-export type RunAnswerKind = 'map' | 'area' | 'merge' | 'page'
+export type RunAnswerKind = 'map' | 'area' | 'merge' | 'page' | 'designs'
 export interface Called {
   isError: boolean
   text: string
@@ -57,6 +58,7 @@ export const NOTHING_MORE = fence({ parts: [], lines: [], words: [] })
 function kindOf(prompt: string): RunAnswerKind {
   if (prompt.includes('## This answer completes the map')) return 'map'
   if (prompt.includes('## This answer looks for features')) return 'merge'
+  if (prompt.includes('## This answer writes how some features work inside')) return 'designs'
   return prompt.includes('## This answer writes one page of the system') ? 'page' : 'area'
 }
 const plain = (s: string) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
@@ -85,6 +87,8 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
     answers: usual as (t: Turn, before: number) => Said | Promise<Said>,
     /** The same for an answer that writes a page of the system's design. */
     pages: writePage as (t: Turn, before: number) => Said | Promise<Said>,
+    /** The same for an answer that writes the designs of an area's features (DGN-3). */
+    designs: writeDesigns as (t: Turn, before: number) => Said | Promise<Said>,
     /** The answers that broke, which is a mistake of the test. */
     problems: [] as string[],
   }
@@ -122,7 +126,7 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
     void (async () => {
       let said: Said
       try {
-        said = await (kind === 'page' ? agent.pages : agent.answers)(turn, before)
+        said = await (kind === 'page' ? agent.pages : kind === 'designs' ? agent.designs : agent.answers)(turn, before)
       } catch (err) {
         agent.problems.push(`${kind} ${title ?? ''}: ${(err as Error).message}`)
         said = { error: 'turn_failed' }
@@ -145,7 +149,7 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
       },
       setAgentWorkspaceRepositories: async (_org, _ws, ids) => ({ added: [...ids], removed: [] }),
     },
-    toolFlag: (key) => !off.has(key),
+    toolFlag: (key, who) => !off.has(key) && (key !== 'specs.full_depth' || x.w.deps.flags.isEnabled(key, who)),
     personScope: personScopeCheck({ db: x.w.deps.db, git: x.w.deps.git }),
     mcpUrl: cfg.mcpUrl,
     flushMs: 20,
@@ -161,7 +165,8 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
   const planEnv = () => recoveryPlanEnv(x.w.deps)
   const workEnv = (map?: Partial<RunMapEnv>): RecoveryWorkEnv => {
     const env = recoveryWorkEnv(x.w.deps)
-    return { ...env, config: { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 }, chat, flagEnabled: chat.flagEnabled as RecoveryWorkEnv['flagEnabled'], map: { ...env.map, ...map } }
+    // no agent here checks rules (rule-verdicts has tests of its own)
+    return { ...env, verdicts: undefined, config: { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 }, chat, flagEnabled: chat.flagEnabled as RecoveryWorkEnv['flagEnabled'], map: { ...env.map, ...map } }
   }
   const at = (p: Project) => `/spec-projects/${p.id}/recovery-runs`
   const runOf = (p: Project, id: string): Promise<RecoveryRun> => x.ok(P.viewer, 'GET', `${at(p)}/${id}`)
@@ -197,6 +202,7 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
       agent.turns = []
       agent.answers = usual
       agent.pages = writePage
+      agent.designs = writeDesigns
       agent.problems = []
       off.clear()
       x.gh.clearFaults()

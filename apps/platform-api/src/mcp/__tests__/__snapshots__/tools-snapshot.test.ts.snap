@@ -39063,7 +39063,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read a page of the run",
     },
-    "description": "For an answer that writes a branch of a long recovery run: a page of the product that is not its own, by its title, before it links to it: one that the project has, or the draft of another branch. It says when the page is not written yet.",
+    "description": "For an answer that writes pages of a long recovery run: a page of the product that is not its own, by its title, before it links to it: one that the project has, or the draft of another answer. It says when the page is not written yet.",
     "execution": {
       "taskSupport": "forbidden",
     },

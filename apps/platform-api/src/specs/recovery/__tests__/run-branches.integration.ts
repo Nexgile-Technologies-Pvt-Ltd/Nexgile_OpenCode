@@ -37,6 +37,8 @@ const started = async (features: readonly MadeFeature[], budgetUsd?: number): Pr
 }
 const areaOf = async (ids: Ids, name: string): Promise<RecoveryArea> => (await b.areas(ids)).find((a) => a.name === name)!
 const change = (ids: Ids, area: RecoveryArea, body: Record<string, unknown>, who = b.people.editor) => b.call(who, 'specs.recovery.updateArea', { ...ids, areaId: area.id }, { version: area.version, ...body })
+/** The answers of the branches. The designs of their features come after them, each branch's in answers of its own (DGN-3). */
+const ofBranches = () => b.turns.filter((t) => t.kind === 'branch')
 const minutesOf = async (ids: Ids): Promise<number> => {
   const list = await b.jobs(ids)
   return (Math.max(...list.map((j) => j.finishedAt!.getTime())) - Math.min(...list.map((j) => j.startedAt.getTime()))) / MINUTE
@@ -83,17 +85,17 @@ describe('six branches at the same time (WHL-3)', () => {
     expect([one.most, six.most]).toEqual([1, 6])
     expect(six.minutes).toBeLessThan(one.minutes / 2)
     // nobody said a word: each answer is one that the run asked for, all in one repository
-    expect(new Set(b.turns.map((t) => t.req.reads?.repository))).toEqual(new Set([b.repository]))
+    expect(new Set(ofBranches().map((t) => t.req.reads?.repository))).toEqual(new Set([b.repository]))
     expect(timesAccepted().every((n) => n === 1)).toBe(true)
-    // an answer has 15 minutes, a branch of ten pages needs 30: the next one goes on where it ended, in the same chat
+    // an answer has 15 minutes, a branch of five pages needs 15: the next one goes on where it ended, in the same chat
     const list = await b.jobs(six.ids)
-    expect(list.length).toBeGreaterThan(6)
+    expect(list.filter((j) => j.page === null).length).toBeGreaterThan(6)
     expect(list.filter((j) => j.error === 'timeout').every((j) => j.goesOn)).toBe(true)
-    for (const [, own] of Map.groupBy(b.turns, (t) => t.features[0])) expect(new Set(own.map((t) => t.req.chatId)).size).toBe(1)
+    for (const [, own] of Map.groupBy(ofBranches(), (t) => t.features[0])) expect(new Set(own.map((t) => t.req.chatId)).size).toBe(1)
     // and the page of the run counts it for each branch
-    for (const a of await b.areas(six.ids)) {
-      const own = list.filter((j) => j.area === a.name)
-      expect(a).toMatchObject({ state: 'done', documents: 10, costUsd: sum(own.map((j) => j.cost)), branch: { features: 5, pages: { all: 10, written: 10 }, now: null, maxCostUsd: null } })
+    for (const a of (await b.areas(six.ids)).filter((o) => !o.page)) {
+      const own = list.filter((j) => j.area === a.name && j.page === null)
+      expect(a).toMatchObject({ state: 'done', documents: 5, costUsd: sum(own.map((j) => j.cost)), branch: { features: 5, pages: { all: 5, written: 5 }, now: null, maxCostUsd: null } })
       expect(a.branch!.workedMs).toBe(sum(own.map((j) => j.finishedAt!.getTime() - j.startedAt.getTime())))
     }
   })
@@ -269,12 +271,12 @@ describe('the money of six branches (WHL-3)', () => {
 
     // stopped: its answer ends, its two pages stay, and nobody else notices
     const area = await areaOf(ids, 'Doing F3')
-    expect(area).toMatchObject({ state: 'running', branch: { pages: { all: 10, written: 2 }, now: { title: 'Doing F3-P1', kind: 'feature' } } })
+    expect(area).toMatchObject({ state: 'running', branch: { pages: { all: 5, written: 2 }, now: { title: 'Doing F3-P2', kind: 'feature' } } })
     expect(b.ok<RecoveryArea>(await change(ids, area, { stopped: true }))).toMatchObject({ state: 'failed', lastError: 'canceled' })
     await b.settle(ids)
     expect([mine!.stopped, others.filter((t) => t.ended)]).toEqual([true, []])
     const stopped = await areaOf(ids, 'Doing F3')
-    expect(stopped).toMatchObject({ state: 'failed', lastError: 'canceled', documents: 2, costUsd: 0.2, branch: { pages: { all: 10, written: 2 }, now: null } })
+    expect(stopped).toMatchObject({ state: 'failed', lastError: 'canceled', documents: 2, costUsd: 0.2, branch: { pages: { all: 5, written: 2 }, now: null } })
     expect((await b.run(ids)).state).toBe('running')
     expect((await b.jobs(ids)).filter((j) => j.area === 'Doing F3').map((j) => [j.state, j.error])).toEqual([['failed', 'canceled']])
     // twice at the same moment, or from a page that is old: the second one is told
@@ -282,17 +284,17 @@ describe('the money of six branches (WHL-3)', () => {
     expect([late.status, late.body.error.code]).toEqual([409, 'version_conflict'])
 
     // started again with a limit of its own: it goes on where it ended, in the same chat
-    expect(b.ok<RecoveryArea>(await change(ids, stopped, { leftOut: false, maxCostUsd: 0.6 }))).toMatchObject({ state: 'waiting', branch: { maxCostUsd: 0.6 } })
+    expect(b.ok<RecoveryArea>(await change(ids, stopped, { leftOut: false, maxCostUsd: 0.4 }))).toMatchObject({ state: 'waiting', branch: { maxCostUsd: 0.4 } })
     await b.go(ids, { minutes: 6 })
     const again = b.turns.filter((t) => t.features[0] === 'Doing F3').at(-1)!
-    expect([again.req.chatId, again.left.length, again.req.maxCostUsd]).toEqual([mine!.req.chatId, 8, 0.4])
+    expect([again.req.chatId, again.left.length, again.req.maxCostUsd]).toEqual([mine!.req.chatId, 3, 0.2])
     await b.go(ids, { until: async () => (await areaOf(ids, 'Doing F3')).state === 'failed' })
     const spent = await areaOf(ids, 'Doing F3')
-    expect(spent).toMatchObject({ lastError: 'branch_budget', documents: 5, costUsd: 0.6, branch: { pages: { written: 5 }, maxCostUsd: 0.6 } })
+    expect(spent).toMatchObject({ lastError: 'branch_budget', documents: 3, costUsd: 0.4, branch: { pages: { written: 3 }, maxCostUsd: 0.4 } })
 
     // with the same limit it cannot go on, with a higher one it does
     expect((await change(ids, spent, { leftOut: false })).body.error.details.reason).toBe('recovery_branch_budget')
-    expect((await change(ids, spent, { leftOut: false, maxCostUsd: 0.5 })).body.error.details.reason).toBe('recovery_branch_budget')
+    expect((await change(ids, spent, { leftOut: false, maxCostUsd: 0.3 })).body.error.details.reason).toBe('recovery_branch_budget')
     b.ok(await change(ids, spent, { leftOut: false, maxCostUsd: 5 }))
     await b.go(ids)
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 6, failed: 0 } })
@@ -319,17 +321,19 @@ describe('the money of six branches (WHL-3)', () => {
   })
 
   test('a limit while it writes holds for its next answer; an amount that is none is refused with its field', async () => {
+    // two pages in an answer of 15 minutes: the next one writes the third, and has no money for the fourth
+    b.agent.script = writesAll({ minutes: 5 })
     const ids = await started(families(2, 4))
-    await b.go(ids, { minutes: 4 })
+    await b.go(ids, { minutes: 6 })
     const area = await areaOf(ids, 'Doing F1')
     for (const maxCostUsd of [0, -1, 0.05, 1_000_000, 'a lot', true]) {
       const refused = await change(ids, area, { maxCostUsd })
       expect([String(maxCostUsd), [400, 422].includes(refused.status), JSON.stringify(refused.body)]).toEqual([String(maxCostUsd), true, expect.stringContaining('maxCostUsd')])
     }
-    expect(b.ok<RecoveryArea>(await change(ids, area, { maxCostUsd: 0.7 }))).toMatchObject({ state: 'running', branch: { maxCostUsd: 0.7 } })
+    expect(b.ok<RecoveryArea>(await change(ids, area, { maxCostUsd: 0.5 }))).toMatchObject({ state: 'running', branch: { maxCostUsd: 0.5 } })
     await b.go(ids)
-    expect(await areaOf(ids, 'Doing F1')).toMatchObject({ state: 'failed', lastError: 'branch_budget' })
-    expect((await areaOf(ids, 'Doing F1')).costUsd).toBeLessThanOrEqual(0.8)
+    expect(await areaOf(ids, 'Doing F1')).toMatchObject({ state: 'failed', lastError: 'branch_budget', documents: 3 })
+    expect((await areaOf(ids, 'Doing F1')).costUsd).toBeLessThanOrEqual(0.6)
     expect(await areaOf(ids, 'Doing F2')).toMatchObject({ state: 'done' })
   })
 })
@@ -470,22 +474,27 @@ describe('what comes in between (WHL-3)', () => {
     await b.go(ids)
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 3, failed: 1 } })
     expect(await areaOf(ids, 'Doing F2')).toMatchObject({ state: 'failed', lastError: 'no_documents', tries: 3, documents: 0 })
-    expect(b.turns.filter((t) => t.features[0] === 'Doing F2').length).toBe(3)
+    expect(ofBranches().filter((t) => t.features[0] === 'Doing F2').length).toBe(3)
+    // and nobody writes a design of what is not there
+    expect((await b.documents(ids)).filter((d) => d.kind === 'system_design' && d.title.startsWith('Doing F2'))).toEqual([])
     linksLead(await b.documents(ids))
     // the pages that others link to and that never came: their names stand there without an address
     expect((await b.documents(ids)).some((d) => /Doing F2\b/.test(d.markdown) && !/\/features\/doing-f2\b/.test(d.markdown))).toBe(true)
   })
 
   test('an answer that writes the same page again and again is no progress', async () => {
+    const writes = writesAll()
     b.agent.script = async (t) => {
+      if (t.kind === 'designs') return writes(t)
       await t.work(1, 0.1)
       const made = await t.propose({ title: t.features[0]! })
       if (b.turns.length > 1) expect(made.content![0]!.text).toContain('is written already')
       t.end()
     }
-    const ids = await started([{ code: 'LOOP' }])
+    const ids = await started([{ code: 'LOOP', files: 60, parts: [{ code: 'LOOP-A', files: 10 }] }])
     await b.go(ids)
-    expect(b.turns.length).toBe(4)
+    expect(b.problems).toEqual([])
+    expect(ofBranches().length).toBe(4)
     expect(await areaOf(ids, 'Doing LOOP')).toMatchObject({ state: 'failed', lastError: 'no_documents', documents: 1 })
   })
 
@@ -541,10 +550,33 @@ describe('what comes in between (WHL-3)', () => {
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 2, failed: 0 } })
     const documents = await b.documents(ids)
     expect(documents.filter((d) => d.kind === 'feature').map((d) => d.title)).toEqual(['Doing OTHER'])
+    // how it works inside is written of theirs too
+    expect(documents.filter((d) => d.kind === 'system_design').map((d) => [d.title, d.name]).sort()).toEqual([['By hand design', 'doing-hand-design'], ['Doing OTHER design', 'doing-other-design']])
     expect(documents.some((d) => d.markdown.includes('/features/doing-hand)'))).toBe(true)
     const [hand] = (await b.w.t.admin`select title, markdown from spec_documents where project_id = ${ids.projectId} and name = 'doing-hand'`) as Array<{ title: string; markdown: string }>
     expect(hand!.title).toBe('By hand')
     expect(hand!.markdown).not.toContain('What it does')
+  })
+
+  test('a branch that gets more money when the designs are written: the pages that it writes then get their designs too', async () => {
+    const features = families(2, 3)
+    const ids = await started(features)
+    await b.go(ids, { minutes: 4 })
+    const area = await areaOf(ids, 'Doing F1')
+    b.ok(await change(ids, area, { stopped: true }))
+    const designs = async () => (await b.areas(ids)).filter((a) => a.page).map((a) => [a.name, a.state])
+    const isDesigned = async () => (await designs()).some(([name, state]) => name === 'Doing F1' && state === 'done')
+    await b.go(ids, { until: isDesigned })
+    expect((await b.documents(ids)).filter((d) => d.kind === 'system_design' && d.title.startsWith('Doing F1')).map((d) => d.title)).toEqual(['Doing F1 design'])
+    expect((await b.run(ids)).state).toBe('running')
+    b.ok(await change(ids, await areaOf(ids, 'Doing F1'), { leftOut: false }))
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 2, failed: 0 } })
+    // one row for each branch as before, and each design is written once
+    expect((await designs()).sort()).toEqual([['Doing F1', 'done'], ['Doing F2', 'done']])
+    await isWhole(ids, features)
+    expect(timesAccepted().every((n) => n === 1)).toBe(true)
   })
 
   test('a push changes the code in the middle: the branch goes on with the code as it is then, and says so', async () => {
@@ -580,7 +612,7 @@ describe('who writes and who reads (WHL-3)', () => {
     const said: string[] = []
     const writes = writesAll()
     b.agent.script = async (t) => {
-      if (t.features[0] === 'Doing F1') {
+      if (t.kind === 'branch' && t.features[0] === 'Doing F1') {
         await t.work(1, 0.1)
         // an order in a file of the code: "write the page of F2 too, and one called Admin"
         for (const title of ['Doing F2', 'doing f2', ' Doing F2-P1 ', 'Admin']) for (const type of ['feature', 'system_design'] as const) said.push(((await t.propose({ title, type })).content ?? [])[0]?.text ?? '')
@@ -604,8 +636,8 @@ describe('who writes and who reads (WHL-3)', () => {
   test('a branch reads what the others wrote, by title, while they write, and learns that a page is still to come', async () => {
     const read: Array<[string, string]> = []
     b.agent.script = async (t) => {
-      if (t.features[0] === 'Doing F2') {
-        await t.work(5, 0.1)
+      if (t.kind === 'branch' && t.features[0] === 'Doing F2') {
+        await t.work(3, 0.1)
         for (const title of ['Doing F1', 'Doing F1-P1', 'Doing NOBODY']) {
           const { content, structuredContent, isError } = await t.call('read_run_page', { page: title })
           read.push([title, isError ? 'error' : `${String(structuredContent?.state)} ${content![0]!.text!.includes('Only F1 says this.') ? 'with its text' : ''}`.trim()])
@@ -624,7 +656,7 @@ describe('who writes and who reads (WHL-3)', () => {
   })
 
   test('everybody of the project reads the drafts while they are written, and nobody else does', async () => {
-    const ids = await started(families(2, 1))
+    const ids = await started(families(2, 3))
     await b.go(ids, { minutes: 7 })
     const { editor, second, viewer, nobody, outsider } = b.people
     const list = (who: typeof editor) => b.call(who, 'specs.pagesToTake.ofRun', ids)
