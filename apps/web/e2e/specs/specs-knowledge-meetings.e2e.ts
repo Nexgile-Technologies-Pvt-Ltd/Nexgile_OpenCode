@@ -124,6 +124,8 @@ testBefore('a meeting becomes suggestions in the right pages with two presses, a
       const show = page.locator('[data-meeting-hint-open]')
       await expect(panelOf(page).or(show).filter({ visible: true }).first()).toBeVisible()
       if (!(await panelOf(page).isVisible())) await show.click()
+      // the size before ended at the chat, and the page stays where it was scrolled to
+      await cards(page).first().scrollIntoViewIfNeeded()
       await expect(suggestButton(page), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
       await expect(page.locator('[data-chat-form]'), `the chat at ${width} x ${height}`).toBeVisible({ visible: hasChat })
       // each card can be reached, and the page behind the panel does not become longer
