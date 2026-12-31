@@ -182,6 +182,7 @@ describe('around a task', () => {
     expect((await lost('add-followers', { task: gid, people: ['eddie editor'] }, { method: 'POST', times: 3 })).found).toMatchObject({ kind: 'found', output: { people: [expect.any(String)] } })
     expect((await lost('remove-followers', { task: gid, people: ['eddie editor'] }, { method: 'POST', times: 3 })).found.kind).toBe('found')
     await notDone('add-followers', { task: gid, people: ['grace'] }, /grace/)
+    await notDone('add-followers', { task: gid, people: ['  '] }, /Name at least one person in "people"/)
   })
   test('a copy takes with it what was named', async () => {
     const { gid } = task('The menu is broken on phones')
@@ -218,7 +219,7 @@ describe('around a task', () => {
 })
 
 describe('tags, fields and teams of the company', () => {
-  const { read, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
+  const { read, answered, done, notDone, notRead, lost, shown, does, state } = asanaWorld()
   const fields = async (): Promise<any[]> => read('list-fields', {})
   test('a tag is made once and deleted', async () => {
     const { tag } = await done('make-tag', { name: 'Vienna', color: 'dark-red' })
@@ -231,6 +232,9 @@ describe('tags, fields and teams of the company', () => {
     await done('delete-tag', { tag })
     expect((await read('find-tags', {})).some((one: any) => ['Vienna', 'Graz'].includes(one.name))).toBe(false)
     await notDone('delete-tag', { tag: 'Paris' }, /Paris/)
+    // Asana suggests "urgent" for it, and that is another tag
+    expect(await done('make-tag', { name: 'urg' })).toMatchObject({ tag: expect.any(String) })
+    await notDone('make-tag', { name: '  ' }, /"name" needs between 1 and 1024 characters/)
   })
   test('a field with choices is made, stands in a project, gets another choice, and goes', async () => {
     const made = await done('make-field', { name: 'City', kind: 'choice', choices: ['Vienna', 'Graz'], about: 'Where it is' })
@@ -240,6 +244,8 @@ describe('tags, fields and teams of the company', () => {
     const { choice } = await done('add-choice-to-field', { field: 'City', name: 'Linz', after: 'Vienna', color: 'blue' })
     expect((await fields()).find((one) => one.name === 'City')).toMatchObject({ kind: 'choice', about: 'Where it is', choices: [{ name: 'Vienna', isOffered: true }, { choice, name: 'Linz' }, { name: 'Graz' }] })
     await notDone('add-choice-to-field', { field: 'City', name: 'linz' }, /has the choice "linz" already/)
+    await notDone('change-choice-of-field', { field: 'City', choice: 'Paris', isOffered: false }, /has no choice "Paris". There is "Vienna", "Linz"/)
+    await notDone('change-choice-of-field', { field: 'City', choice: 'Linz' }, /Say what should change/)
     expect(await done('change-choice-of-field', { field: 'City', choice: 'Linz', name: 'Linz an der Donau', isOffered: false })).toMatchObject({ choice, before: { name: 'Linz', isOffered: true } })
     // one that is not offered any more can be made again
     expect((await lost('add-choice-to-field', { field: 'City', name: 'Linz an der Donau' }, { method: 'POST' })).found).toMatchObject({ kind: 'found', output: { isOffered: false } })
@@ -276,7 +282,10 @@ describe('tags, fields and teams of the company', () => {
     expect(state().teams).toHaveLength(2)
   })
   test('anything by its name, of every kind', async () => {
-    const found = await read('find-anything', { words: 'shop' })
+    const { output, notes } = await answered('find-anything', { words: 'shop' })
+    const found = output as any
+    expect(notes).toEqual([expect.stringMatching(/It does not look into texts and comments/)])
+    await notRead('find-anything', { words: '  ' }, /"words" needs at least one letter/)
     expect(found.map((one: any) => [one.kind, one.name])).toEqual(expect.arrayContaining([['template', 'Shop opening'], ['goal', 'Open five shops'], ['team', 'Shops']]))
     expect((await read('find-anything', { words: 'mia', kinds: ['person'] })).map((one: any) => one.name)).toEqual(['Mia Member'])
     expect(await read('find-anything', { words: 'Salaries', kinds: ['project'] })).toHaveLength(1)

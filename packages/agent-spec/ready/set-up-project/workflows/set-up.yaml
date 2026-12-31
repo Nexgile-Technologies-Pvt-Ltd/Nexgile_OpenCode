@@ -138,7 +138,7 @@ steps:
             title: Make the project
             kind: action
             action: make-project-in-asana
-            with: { name: "${input.name}", template: "${steps.template.output.template}", about: "Order ${input.order} of ${input.customer}.", start: "${steps.first-day.output.start}", dates: "${input.dates}", roles: "${input.roles}", freeDays: "${input.freeDays}" }
+            with: { name: "${input.name}", template: "${steps.template.output.template}", about: "Order ${input.order} of ${input.customer}.", start: "${steps.first-day.output.start}", dates: "${input.dates}", roles: "${input.roles}", freeDays: "${input.freeDays}", zone: Europe/Berlin }
             on_failure: stop
           - { id: brought, title: What has the template brought?, kind: read, read: work-in-asana, with: { project: "${steps.make-project.output.project}" }, retry: { attempts: 5, wait: 10s } }
           - id: in-project

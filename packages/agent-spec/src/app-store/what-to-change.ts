@@ -55,7 +55,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   'set-up-project': [
     { file: 'connections.yaml', what: 'The accounts for Asana and Trello. Whoever has only one of them connects that one, and takes the other one out of “where” in the two workflows.' },
     { file: 'skills/usual-work/SKILL.md', what: 'The work that nearly every project of yours has. A board in Trello begins with it.' },
-    { file: 'workflows/set-up.yaml', what: 'The lists of a board and its labels. In Asana, sections and fields come from your template.' },
+    { file: 'workflows/set-up.yaml', what: 'The lists of a board and its labels, and your time zone, which stands there twice. In Asana, sections and fields come from your template.' },
     { file: 'ontology/actions/let-in-asana.yaml', what: 'Who says yes before people get in. The file for Trello beside it says the same for a board.' },
     { file: 'agents/plan-writer.yaml', what: 'What your company does. It fits out shops here.' },
   ],

@@ -8,7 +8,8 @@
 import { BadInput, NotDone, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing } from '../common.ts'
-import { freeFrom, isDay, offFree } from '../days.ts'
+import { dateOf, dayAt, dayOf, minuteAt, momentAt, zoneIn } from '../clock.ts'
+import { freeFrom, offFree } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
@@ -30,12 +31,7 @@ function nameOf(value: Json | undefined, field = 'name'): string {
   if (name === '' || name.length > MOST_NAME) throw new BadInput(`"${field}" needs between 1 and ${MOST_NAME} characters.`)
   return name
 }
-const dayIn = (input: JsonObject, field: string): string | null => {
-  const day = input[field]
-  if (day === undefined || day === null) return null
-  if (!isDay(day)) throw new BadInput(`"${field}" is no day. Write it as 2027-05-01.`)
-  return day
-}
+const dayIn = (input: JsonObject, field: string): string | null => (input[field] ?? null) as string | null
 export const teamIn = async (parts: Asks, value: Json | undefined): Promise<string> => oneOf(parts, 'team', value, 'The action that lists the teams shows their names.')
 const whoSees = (input: JsonObject): JsonObject => (typeof input.isPrivate === 'boolean' ? { privacy_setting: input.isPrivate ? 'private' : 'public_to_workspace' } : {})
 
@@ -181,20 +177,21 @@ export const isMade = (kind: Made): AppFunction => async (parts) => {
 // ── What belongs to a new project ─────────────────────────────────────────────
 
 const WITH_DATES = 'name,start_on,due_on,due_at,num_subtasks'
-/** Every task on one of the free days goes on to the next day of work, also the tasks below another one. Each keeps its time. */
+/** Every task on one of the free days goes on to the next day of work, also the tasks below another one. Each keeps its time, as the clock of `zone` shows it, also when the clocks change in between. */
 async function offFreeDays(parts: Asks, project: string, input: JsonObject): Promise<number> {
   const days = list<Json>(input.freeDays)
   if (days.length === 0) return 0
-  const free = freeFrom(days, input.alsoWeekends === true)
+  const [free, zone] = [freeFrom(days, input.alsoWeekends === true), zoneIn(input.zone) ?? 'UTC']
   const all = await pagesOf(parts, { path: '/tasks' }, { project, opt_fields: WITH_DATES })
   for (const { gid, num_subtasks: count } of [...all]) if (Number(count) > 0) all.push(...(await pagesOf(parts, { path: '/tasks/{task}/subtasks', values: { task: gid! } }, { opt_fields: WITH_DATES })))
   let moved = 0
   for (const task of all) {
-    const due = (task.due_on ?? null) as string | null
+    const at = isText(task.due_at) ? Date.parse(task.due_at) : null
+    const due = at !== null ? dateOf(dayAt(at, zone)) : (task.due_on ?? null) as string | null
     const to = offFree({ start: (task.start_on ?? null) as string | null, due }, free)
     if (to === null) continue
     // a start goes only together with the day on which the task is due
-    const when: JsonObject = isText(task.due_at) ? { due_at: `${to.due}${task.due_at.slice(10)}` } : { due_on: to.due }
+    const when: JsonObject = at !== null ? { due_at: new Date(momentAt(dayOf(to.due!), minuteAt(at, zone), zone)).toISOString() } : { due_on: to.due }
     await parts.ask({ method: 'PUT', path: '/tasks/{task}', body: { data: '${input.data}' } }, { task: gidOf(task)!, data: { ...when, ...(to.start !== null && { start_on: to.start }) } }, { mayRepeat: true })
     moved++
   }
@@ -233,6 +230,8 @@ const makeProject: AppFunction = async (parts) => {
   const { input } = parts
   onlyOpen(parts, 'a new project is none of them. Add "own" to it, and the connection may also work in the projects that it makes', true)
   const [name, sections] = [nameOf(input.name), sectionsWanted(input)]
+  // before anything is there
+  zoneIn(input.zone)
   if (list(input.freeDays).length > 0) freeFrom(list(input.freeDays))
   const team = isText(input.team) ? await teamIn(parts, input.team) : null
   const about = isText(input.about) ? await textOf(parts, input.about) : null
@@ -263,6 +262,8 @@ const copyProject: AppFunction = async (parts) => {
   const { input } = parts
   onlyOpen(parts, 'a copy is none of them. Add "own" to it, and the connection may also work in the projects that it makes', true)
   const [name, sections] = [nameOf(input.name), sectionsWanted(input)]
+  // before anything is there
+  zoneIn(input.zone)
   if (list(input.freeDays).length > 0) freeFrom(list(input.freeDays))
   const [start, due] = [dayIn(input, 'start'), dayIn(input, 'due')]
   if (start !== null && due !== null) throw new BadInput('Give the new beginning in "start" or the new end in "due", and not both: Asana moves every date by the same number of days.')
