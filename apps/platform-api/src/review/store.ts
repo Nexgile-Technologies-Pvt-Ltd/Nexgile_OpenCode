@@ -3,7 +3,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { ReviewCategory, ReviewCertainty, ReviewRuleFile, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import type { Usage } from './ask.ts'
 import type { SettledFinding } from './findings.ts'
-import type { WrittenHow } from './host.ts'
+import type { HostCheckout, WrittenHow } from './host.ts'
 import { learn } from './learning.ts'
 import type { Marks, NotReadWhy } from './reading.ts'
 import type { LimitedBy } from './room.ts'
@@ -36,6 +36,8 @@ export interface ReviewWork {
   /** The rules that the first look had, and their branch: the second one is held to the same. */
   rules?: ReviewRuleFile[]
   branch?: string
+  /** Where the agents find the commit. */
+  checkout?: HostCheckout
 }
 
 /** Which files with rules a review was given, and from where. */

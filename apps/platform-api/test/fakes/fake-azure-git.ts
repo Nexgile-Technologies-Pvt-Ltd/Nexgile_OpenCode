@@ -11,8 +11,13 @@
  *
  * Votes, branch policies (`policy`) with their evaluations, and completing a pull request (`status: completed`, at the commit
  * that `lastMergeSourceCommit` names) are there for the threads of a workspace (RPO-3.3, #972).
+ *
+ * For the automatic review (PRQ-3, #2317): threads at a line of either side with the iteration they are about, their status, answers
+ * and likes, and several blobs in one archive.
  */
 import { createHash } from 'node:crypto'
+import { zipSync } from 'fflate'
+import type { FakeSpot } from './comment-places.ts'
 import { FakeGitRepository, type TreeChange, type TreeEntry } from './git-repository.ts'
 import type { CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
@@ -38,6 +43,8 @@ export interface FakeComment {
   by?: { displayName?: string; uniqueName?: string; descriptor?: string }
   at?: string
   deleted?: boolean
+  /** The comment above it. */
+  parent?: number
 }
 export interface FakeThread {
   id: number
@@ -45,7 +52,11 @@ export interface FakeThread {
   comments: FakeComment[]
   deleted: boolean
   /** The file and the line it is about. */
-  file?: { path: string; line: number }
+  file?: Pick<FakeSpot, 'path' | 'line'> & Partial<FakeSpot>
+  /** PRQ-3: the iteration and the change that it was written about: with them Azure DevOps follows the lines through later pushes. */
+  context?: { iteration: number; change: number | null }
+  /** The comments that somebody liked, by their ids. */
+  likes?: number[]
 }
 export type FakeMergeStrategy = 'noFastForward' | 'squash' | 'rebase' | 'rebaseMerge'
 /** A branch policy; `status` is how it stands for every pull request into its branch. */
@@ -204,6 +215,12 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
     if (git.typeOf(id) !== 'blob') return failed(404, `TF401398: The blob ${id} could not be found.`, 'GitObjectDoesNotExistException')
     if (query.get('$format') === 'octetstream') return { status: 200, headers: { 'content-type': 'application/octet-stream' }, body: git.blob(id) }
     return { status: 200, body: { objectId: id, size: git.sizeOf(id), url: `${c.url}/blobs/${id}` } }
+  }
+
+  if (area === 'blobs' && !id && request.method === 'POST') {
+    const ids = input() as unknown
+    if (!Array.isArray(ids) || ids.some((i) => git.typeOf(String(i)) !== 'blob')) return failed(404, 'TF401398: A blob could not be found.', 'GitObjectDoesNotExistException')
+    return { status: 200, headers: { 'content-type': 'application/zip' }, body: zipSync(Object.fromEntries(ids.map((i) => [String(i), new Uint8Array(git.blob(String(i)))]))) }
   }
 
   if (area === 'items' && get) {
@@ -385,6 +402,36 @@ export function policyConfigurations(c: GitContext, repositoryId: string, refNam
   )
 }
 
+const THREAD_STATUSES: unknown[] = ['unknown', 'active', 'fixed', 'wontFix', 'closed', 'byDesign', 'pending']
+
+const placeJson = ({ line, startLine, side, text }: NonNullable<FakeThread['file']>): object =>
+  line === null ? {} : side === 'old'
+    ? { leftFileStart: { line: startLine ?? line, offset: 1 }, leftFileEnd: { line, offset: (text?.length ?? 1) + 1 } }
+    : { rightFileStart: { line: startLine ?? line, offset: 1 }, rightFileEnd: { line, offset: (text?.length ?? 1) + 1 } }
+
+/**
+ * PRQ-3: the place of a thread (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create, read 2026-12-31).
+ * Azure DevOps takes any line of any file, also one that is not there: the text of the line that it then stands at tells a test.
+ */
+function placeOf(c: GitContext, pr: FakePullRequest, at: Record<string, any>, about: Record<string, any> | undefined): Pick<FakeThread, 'file' | 'context'> | string {
+  const path = String(at.filePath ?? '')
+  if (!path.startsWith('/')) return 'The path of the file does not begin with a slash.'
+  const number = about?.iterationContext?.secondComparingIteration ?? pr.iterations.length
+  const iteration = pr.iterations[number - 1]
+  if (!iteration) return 'There is no such iteration.'
+  const change = c.git.changes(iteration.base, iteration.head).findIndex((f) => `/${f.path}` === path)
+  if (about?.changeTrackingId !== undefined && about.changeTrackingId !== change + 1) return 'The change is another one.'
+  const [side, start, end] = at.leftFileEnd ? (['old', at.leftFileStart, at.leftFileEnd] as const) : (['new', at.rightFileStart, at.rightFileEnd] as const)
+  const context = { iteration: number, change: about?.changeTrackingId ?? null }
+  const file = { path: path.slice(1), side, commit: iteration.head }
+  if (!end) return { context, file: { ...file, line: null, startLine: null, text: null } }
+  if (![start?.line, start?.offset, end.line, end.offset].every((n) => Number.isInteger(n) && n >= 1) || start.line > end.line) return 'The lines and offsets begin at 1.'
+  const was = c.git.changes(iteration.base, iteration.head)[change]
+  const blob = side === 'new' ? c.git.entry(iteration.head, file.path)?.sha : c.git.entry(iteration.base, was?.previous ?? file.path)?.sha
+  const text = blob ? (c.git.blob(blob).toString('utf8').split('\n')[end.line - 1] ?? null) : null
+  return { context, file: { ...file, line: end.line, startLine: start.line === end.line ? null : start.line, text } }
+}
+
 function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, parts: string[], input: () => Record<string, any>): SourceAnswer {
   const query = request.url.searchParams
   const [number, what, item, , comment] = parts
@@ -464,19 +511,39 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     return { status: 200, body: shown(status) }
   }
   if (sub === 'threads') {
-    const shown = (t: FakeThread) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: t.file ? { filePath: `/${t.file.path}`, rightFileStart: { line: t.file.line, offset: 1 }, rightFileEnd: { line: t.file.line, offset: 2 } } : null, comments: t.comments.map((m) => ({ id: m.id, parentCommentId: 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
+    const shown = (t: FakeThread) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: t.file ? { filePath: `/${t.file.path}`, ...placeJson(t.file) } : null, ...(t.context ? { pullRequestThreadContext: { iterationContext: { firstComparingIteration: t.context.iteration, secondComparingIteration: t.context.iteration }, changeTrackingId: t.context.change ?? 0 } } : {}), comments: t.comments.map((m) => ({ id: m.id, parentCommentId: m.parent ?? 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
     if (get && !item) return listOf(pr.threads.map(shown))
     if (!get && !who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     if (!item) {
       const b = input()
       const content = String(b.comments?.[0]?.content ?? '')
       if (!content || content.length > 150_000) return failed(400, 'The comment has no text, or more than 150000 characters.', 'InvalidArgumentValueException')
-      const thread: FakeThread = { id: c.nextId(), status: String(b.status ?? 'active'), deleted: false, comments: [{ id: 1, author: who.id, content, type: 'text' }] }
+      if (b.status !== undefined && !THREAD_STATUSES.includes(b.status)) return failed(400, 'The status is not one of a thread.', 'InvalidArgumentValueException')
+      const place = b.threadContext ? placeOf(c, pr, b.threadContext, b.pullRequestThreadContext) : {}
+      if (typeof place === 'string') return failed(400, place, 'InvalidArgumentValueException')
+      const thread: FakeThread = { id: c.nextId(), status: String(b.status ?? 'active'), deleted: false, comments: [{ id: 1, author: who.id, content, type: 'text' }], ...place }
       pr.threads.push(thread)
       return { status: 200, body: shown(thread) }
     }
     const found = pr.threads.find((t) => String(t.id) === item && !t.deleted)
+    if (found && request.method === 'PATCH' && parts.length === 3) {
+      const { status } = input()
+      if (!THREAD_STATUSES.includes(status)) return failed(400, 'The status is not one of a thread.', 'InvalidArgumentValueException')
+      found.status = status
+      return { status: 200, body: shown(found) }
+    }
+    if (found && request.method === 'POST' && parts[3] === 'comments' && parts.length === 4) {
+      const { content = '', parentCommentId = 0 } = input()
+      if (!content || content.length > 150_000) return failed(400, 'The comment has no text, or more than 150000 characters.', 'InvalidArgumentValueException')
+      const said: FakeComment = { id: Math.max(...found.comments.map((m) => m.id)) + 1, author: who.id, content: String(content), type: 'text', parent: Number(parentCommentId) }
+      found.comments.push(said)
+      return { status: 200, body: { id: said.id, parentCommentId: said.parent, content: said.content, commentType: 'text' } }
+    }
     const own = found?.comments.find((m) => String(m.id) === comment)
+    if (found && own && request.method === 'POST' && parts[5] === 'likes') {
+      ;(found.likes ??= []).push(own.id)
+      return { status: 200, body: {} }
+    }
     if (!found || !own) return failed(404, 'TF401181: The comment thread or comment was not found.', 'GitPullRequestThreadNotFoundException')
     if (request.method !== 'PATCH') return failed(405, 'Not in the fake.', 'NotSupportedException')
     if (own.author !== who.id) return failed(403, 'TF401184: You cannot edit the comment of someone else.', 'GitPullRequestCommentCannotBeUpdatedException')

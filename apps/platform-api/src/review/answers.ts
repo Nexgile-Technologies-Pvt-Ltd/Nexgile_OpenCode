@@ -11,6 +11,8 @@ import { findingsOf, noteWritten, setFindingStatus, type FindingRow } from './st
 
 /** Of a line this short nobody can say whether it is the same one: `}`, `);`. */
 const SAYS_NOTHING = 3
+/** So long the host may still show as closed what somebody opened again in Nexgile. */
+const SHOWN_LATE_MS = 10 * 60_000
 /** What is kept of the lines of a finding (findings.ts). */
 const CODE_CHARS = 2_000
 
@@ -39,12 +41,16 @@ export function linesGone(files: readonly ChangedFile[], isAll: boolean): (f: Pi
   }
 }
 
+/** Whether a person closed the conversation of an open finding. Where nobody can say who did: we close only what is closed here, so it was us only when it was opened again a moment ago. */
+const isClosedByPerson = (f: Pick<FindingRow, 'statusAt' | 'createdAt'>, resolved: OwnComment['resolved'], at: Date): boolean =>
+  resolved === 'person' || (resolved === 'unsure' && (f.statusAt === null || f.statusAt.getTime() === f.createdAt.getTime() || at.getTime() - f.statusAt.getTime() > SHOWN_LATE_MS))
+
 /** Takes the answers into the findings of a pull request, and returns those as they are then. `headSha`: the commit that is looked at. */
 export async function takeAnswers(tx: OrgTx, which: { repositoryId: string; prNumber: number; headSha: string }, comments: ReadonlyMap<string, OwnComment>, isGone: (f: FindingRow) => boolean, at: Date): Promise<FindingRow[]> {
   for (const f of await findingsOf(tx, which.repositoryId, which.prNumber)) {
     const comment = comments.get(f.id)
     if (!comment) continue
-    if (f.status === 'open' && comment.resolved === 'person') await setFindingStatus(tx, f.id, isGone(f) ? { status: 'solved', sha: which.headSha } : { status: 'closed', by: null }, at)
+    if (f.status === 'open' && isClosedByPerson(f, comment.resolved, at)) await setFindingStatus(tx, f.id, isGone(f) ? { status: 'solved', sha: which.headSha } : { status: 'closed', by: null }, at)
     else if (f.status === 'closed' && f.closedBy === null && comment.resolved === 'no') await setFindingStatus(tx, f.id, { status: 'open' }, at)
     if (f.written === null || f.commentId === null) await noteWritten(tx, f.id, { how: f.written ?? 'line', commentId: comment.commentId })
   }

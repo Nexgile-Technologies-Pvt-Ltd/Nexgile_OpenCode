@@ -24,6 +24,7 @@ import { REVIEW_FLAG, REVIEW_LIMITS, reviewEnv, type ReviewEnv } from '../env.ts
 import { registerReviewJobs, subscribeReviewDeliveries } from '../index.ts'
 import { PULL_REQUEST_JOB } from '../pull-request-job.ts'
 import { REVIEW_CHECK_NAME, SUMMARY_MARK } from '../host.ts'
+import { GITHUB_WORDS } from '../hosts/words.ts'
 import { resetReviewsForTests, reviewsIdle } from '../run.ts'
 import { RUN_JOB, SHOW_JOB } from '../store.ts'
 
@@ -322,7 +323,7 @@ export class ReviewWorld {
     return this.pull(n, repo).reviewComments
   }
   summaries(n: number, repo = REPO): string[] {
-    return this.pull(n, repo).comments.filter((c) => c.body.startsWith(SUMMARY_MARK)).map((c) => c.body)
+    return this.pull(n, repo).comments.filter((c) => c.body.startsWith(GITHUB_WORDS.hidden(SUMMARY_MARK))).map((c) => c.body)
   }
   checks(n: number, sha: string | undefined = undefined, repo = REPO) {
     sha ??= this.head(n, repo)

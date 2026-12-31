@@ -43,7 +43,7 @@ export interface PullRequestJobPayload {
   makeUp?: true
 }
 
-export type PullRequestOutcome = 'disabled' | 'no_app' | 'off' | 'not_found' | 'access_lost' | 'closed' | 'draft' | 'outdated' | 'branch' | 'author' | 'fork' | 'exists' | 'queued' | 'restarted'
+export type PullRequestOutcome = 'disabled' | 'no_app' | 'off' | 'not_found' | 'access_lost' | 'closed' | 'draft' | 'outdated' | 'branch' | 'author' | 'fork' | 'fork_unreadable' | 'exists' | 'queued' | 'restarted'
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -84,7 +84,7 @@ export function leftOut(s: Pick<ReviewRepositoryRow, 'forks' | 'branches' | 'aut
   if (trigger === 'host' && (isAccountOf(s.authorsNot, author) || (s.authors.some((a) => a.trim() !== '') && !isAccountOf(s.authors, author)))) return 'author'
   return null
 }
-const LEFT_OUT_REASON = { author: 'author_left_out', fork: 'fork_left_out' } as const
+const LEFT_OUT_REASON = { author: 'author_left_out', fork: 'fork_left_out', fork_unreadable: 'fork_unreadable' } as const
 
 async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: string, input: PullRequestJobPayload): Promise<PullRequestOutcome> {
   const { repositoryId, prNumber } = input
@@ -132,7 +132,9 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
       if (!now?.isOn || now.isRemoved) return 'off'
       await endOpen(env, tx, repositoryId, prNumber, headSha, 'newer_commit')
       const row = await reviewOf(tx, repositoryId, prNumber, headSha)
-      const why = leftOut(now, pr, input.trigger)
+      const said = leftOut(now, pr, input.trigger)
+      // a host that keeps the commits of a fork to itself: no setting changes that
+      const why = said !== 'branch' && host.checkoutOf(pr) === null ? 'fork_unreadable' : said
       const at = new Date(env.now())
       const id = row?.id ?? Bun.randomUUIDv7()
       if (why !== null) {

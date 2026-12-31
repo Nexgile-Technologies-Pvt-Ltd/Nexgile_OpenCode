@@ -8,7 +8,10 @@ import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
 import type { GitHostClient } from '../specs/repo-sync/git-host.ts'
-import { hostOn, repoSyncHost, type RepositoryPlace } from '../specs/repo-sync/hosts.ts'
+import type { AzureDevOpsHostClient } from '../specs/repo-sync/azure-host-client.ts'
+import type { BitbucketHostClient } from '../specs/repo-sync/bitbucket-host-client.ts'
+import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
+import { azureHost, bitbucketHost, gitlabHost, hostOn, repoSyncHost, type RepositoryPlace } from '../specs/repo-sync/hosts.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 
@@ -57,6 +60,8 @@ export interface ReviewMetrics {
   findings: Pick<Counter, 'inc'>
 }
 
+type ConnectedPlace = Pick<RepositoryPlace, 'installationId' | 'gitRepositoryId'>
+
 export interface ReviewEnv {
   db: Db
   logger: Logger
@@ -71,6 +76,12 @@ export interface ReviewEnv {
     botLogin(): Promise<string | null>
     /** The address of its pages. */
     webUrl: string
+  }
+  /** PRQ-3: the hosts that are reached with the credential of a connection. */
+  connected: {
+    gitlab(orgId: string, place: ConnectedPlace): GitLabHostClient
+    azure(orgId: string, place: ConnectedPlace): AzureDevOpsHostClient
+    bitbucket(orgId: string, place: ConnectedPlace): BitbucketHostClient
   }
   /** PRQ-2: the files of a repository on its host, for the rules of a team; `write` only for a pull request that a person asks for. */
   files: {
@@ -110,6 +121,7 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
           })),
       webUrl: deps.git.github.webUrl,
     },
+    connected: { gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) },
     files: { read: repoSyncHost(deps, 'repository_read'), write: repoSyncHost(deps, 'spec_export'), isHostOn: hostOn(deps) },
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
