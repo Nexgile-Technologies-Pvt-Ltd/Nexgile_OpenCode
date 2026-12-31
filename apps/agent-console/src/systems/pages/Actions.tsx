@@ -464,7 +464,7 @@ function Fields({ title, about, of, none }: { title: string; about?: string | un
           <dl className="divide-y divide-subtle">
             {lines.map(({ name, title: called, kind, isNeeded }) => (
               <div key={name} className="flex flex-wrap gap-x-3 py-1">
-                <dt className="w-24 shrink-0 font-mono text-mono-ui break-all">{name}</dt>
+                <dt className="max-w-full min-w-24 shrink-0 font-mono text-mono-ui wrap-anywhere">{name}</dt>
                 <dd className="min-w-0 flex-1 basis-40 break-words">
                   {kind}
                   {isNeeded && <span className="text-secondary"> · {texts.t('connections.actions.needed')}</span>}

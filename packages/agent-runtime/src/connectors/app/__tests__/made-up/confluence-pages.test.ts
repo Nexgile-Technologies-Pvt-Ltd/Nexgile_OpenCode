@@ -98,14 +98,14 @@ describe.each(CONFLUENCES)('$app', (kind) => {
   describe('labels', () => {
     test('of a space, by words, and everything that has one', async () => {
       expect((await read('list-labels-of-space', { space: 'SALES' })).map((one: any) => one.label).sort()).toEqual(expect.arrayContaining(['approved', 'prices']))
-      expect(await read('list-labels-of-space', { space: 'SALES', words: 'appr' })).toEqual([{ label: 'approved' }])
-      expect(await read('list-labels-of-space', { space: 'OPS' })).toEqual([])
+      expect(await read('list-labels-of-space', { space: 'SALES', words: 'appr' })).toEqual<unknown>([{ label: 'approved' }])
+      expect(await read('list-labels-of-space', { space: 'OPS' })).toEqual<unknown>([])
       await does('page', { space: 'OPS', title: 'News for all', labels: ['news'] })
       await later(2 * MINUTE)
       const found = await read('find-by-label', { labels: ['news'] })
       expect(found.map((one: any) => [one.kind, one.title, one.space]).sort()).toEqual([['page', 'News for all', 'OPS'], ['post', NEWS, 'SALES']])
       expect(await read('find-by-label', { labels: ['news'], space: ['OPS'] })).toHaveLength(1)
-      expect(await read('find-by-label', { labels: ['news', 'prices'] })).toEqual([])
+      expect(await read('find-by-label', { labels: ['news', 'prices'] })).toEqual<unknown>([])
       expect(await read('find-by-label', { labels: ['news', 'prices'], anyOfThem: true })).toHaveLength(4)
       await notRead('find-by-label', { labels: ['x" OR label = "prices'] }, /A label has no space/)
     })

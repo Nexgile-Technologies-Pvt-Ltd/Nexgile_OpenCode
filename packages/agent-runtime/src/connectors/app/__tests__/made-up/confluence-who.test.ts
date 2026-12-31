@@ -12,7 +12,7 @@ describe.each(CONFLUENCES)('$app', (kind) => {
   const named = (answer: any) => Object.fromEntries(answer.named.map((one: any) => [one.name, one.may]))
 
   test('a page that nobody has closed is open to everybody', async () => {
-    expect(await read('read-who-may-open', { page: id(PRICES) })).toEqual({ page: id(PRICES), title: PRICES, everybody: 'change', named: [], closedAbove: [] })
+    expect(await read('read-who-may-open', { page: id(PRICES) })).toEqual<unknown>({ page: id(PRICES), title: PRICES, everybody: 'change', named: [], closedAbove: [] })
   })
 
   test('it is closed for all but some people and a group, the connection keeps its own access, and the answer has what was before', async () => {
@@ -158,7 +158,7 @@ describe.each(CONFLUENCES)('$app', (kind) => {
         ['restrict-page', { page: closed, mayOpen: [FINANCE] }], ['open-page-again', { page: closed }], ['go-back-to-version', { page: closed, version: '1' }], ['change-page', { page: closed, addText: 'x' }],
         ['move-page', { page: closed, target: open }], ['move-page', { page: open, target: closed }], ['write-property', { page: closed, key: 'a', value: 'b' }], ['delete-page', { page: closed }],
       ] as const) {
-        const outcome = (await write(action, input)) as { kind: string; code: string; message: string }
+        const outcome = (await write(action, input as unknown as Parameters<typeof write>[1])) as { kind: string; code: string; message: string }
         expect([action, outcome.kind, outcome.code, outcome.message.includes(KEYS)]).toEqual([action, expect.stringMatching(/^(refused|not_sent)$/), 'not_found', false])
       }
       expect(page(KEYS)).toMatchObject({ version: 1, status: 'current', may_open: ['Olivia Owner'] })

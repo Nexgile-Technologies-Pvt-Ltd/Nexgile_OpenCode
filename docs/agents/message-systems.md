@@ -131,6 +131,7 @@ Make a bot with [@BotFather](https://t.me/BotFather), or use the one of [the cha
 - A chat is named by its number, and a group has a minus in front: `-1001234567890`.
 - When a group becomes a "supergroup", it gets another number. The refusal names the new one, and an administrator writes it into the settings.
 - To pin, to invite and to delete what others have written, the bot has to be an administrator of the group with this right.
+- A message can be deleted for 48 hours. Telegram refuses it afterwards, and the step says why.
 - What you send goes through another company, without encryption from end to end. [The page of the channel](telegram-channel.md#before-you-begin-texts-go-through-another-company) says what that means.
 
 ### Ask people, and go on with what they answer

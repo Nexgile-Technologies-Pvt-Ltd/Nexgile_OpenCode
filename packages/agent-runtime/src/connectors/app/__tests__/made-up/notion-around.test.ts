@@ -30,7 +30,7 @@ describe('a database', () => {
     { name: 'Budget', kind: 'number', format: 'euro' }, { name: 'Is new', kind: 'checkbox' }, { name: 'Page', kind: 'link' }, { name: 'Notes', kind: 'text' },
   ]
   test('is made with eight kinds of columns, filled and read again', async () => {
-    const made = await done('make-database', { parent: id('Travel'), name: 'Suppliers', about: 'Who brings what', columns: EIGHT })
+    const made = await done('make-database', { parent: id('Travel'), name: 'Suppliers', about: 'Who brings what', columns: EIGHT as never })
     expect(made.columns.map(({ name, field, kind }: any) => [name, field, kind])).toEqual([['Name', 'Name', 'title'], ...EIGHT.map(({ name, kind }) => [name, name.replaceAll(' ', '_'), kind])].map(([name, , kind], index) => [name, made.columns[index].field, kind]))
     breath()
     const more = { Country: 'Germany', Brings: ['Paper', 'Ink'], Checked_on: '2027-03-30', Contact: 'member@acme.test', Budget: '1250.5', Is_new: true, Page: 'https://hall.acme.test/', Notes: 'Rings **twice**' }
@@ -231,7 +231,7 @@ describe('copies and templates', () => {
     const { template } = await meddle('template', { title: 'Meeting room', database: 'Rooms', text: '- [ ] Order chairs', is_default: true })
     await meddle('template', { title: 'Store room', database: 'Rooms' })
     const database = base('Office: Rooms').id
-    expect(await read('list-templates', { database })).toEqual([{ template, name: 'Meeting room', isDefault: true }, { template: expect.any(String), name: 'Store room', isDefault: false }])
+    expect(await read('list-templates', { database })).toEqual<unknown>([{ template, name: 'Meeting room', isDefault: true }, { template: expect.any(String), name: 'Store room', isDefault: false }])
     await done('make-row-from-template', { database, title: 'Room 2', template })
     await done('make-row-from-template', { database, title: 'Room 3' })
     // Notion fills it some moments later

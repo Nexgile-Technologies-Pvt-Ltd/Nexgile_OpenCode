@@ -60,6 +60,7 @@ import { addKey, addPerson } from './callers.ts'
 import { caseOut, manyCaseTests, wayOfCase } from './cases-out.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { CHAT_KEYS, chatLines } from './chat-connections.ts'
 import { CONTENT_KEYS, contentLines } from './content-connections.ts'
 import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries-bench.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
@@ -544,7 +545,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...SOCIAL_KEYS, CONFLUENCE_KEY: confluenceToken('olivia', true), CONFLUENCE_SERVER_KEY: confluenceToken('olivia', false), GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...CHAT_KEYS, ...SOCIAL_KEYS, CONFLUENCE_KEY: confluenceToken('olivia', true), CONFLUENCE_SERVER_KEY: confluenceToken('olivia', false), GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -569,10 +570,12 @@ const sitesLine = `      sites: ${JSON.stringify({ kind: 'app', settings: { app:
 /** Google Docs and Google Tasks (#2143): every action under these headings, with the account of the area. */
 const PAPERS = Object.entries((await loadApp('google-workspace'))!.actions).flatMap(([id, { part }]) => (['docs-read', 'docs-change', 'docs-beside', 'tasks'].includes(part ?? '') ? [id] : []))
 const papersLine = `      papers: ${JSON.stringify({ kind: 'app', settings: { app: 'google-workspace', sign_in: { area: { client_id: DEV_GOOGLE.client.clientId } }, actions: PAPERS, starts: ['document-changed', 'task-due'], made_up: apps.url }, secret: { env: 'GOOGLE_CLIENT' }, test: true })}\n`
-/** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
+/** Notion, Telegram and Discord with everything that they can do (ACT-11). */
+const chatsLines = await chatLines(apps)
 /** Confluence with everything it can do (ACT-5), in the cloud and on own servers. */
 const wikiLines = ([['confluence', { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site }, 'CONFLUENCE_KEY'], ['confluence-data-center', { host: DEV_CONFLUENCE.host }, 'CONFLUENCE_SERVER_KEY']] as const)
   .map(([app, fields, env]) => `      ${app}: ${JSON.stringify({ kind: 'app', settings: { app, sign_in: 'key', fields, made_up: apps.url }, secret: { env }, test: true })}\n`).join('')
+/** One that is a made-up copy, one of which each person has an own account, and one for real work, to which no try goes. */
 const toTryIn = (): string => [
   githubLine('code', { made_up: apps.url }, { test: true }),
   githubLine('code-of-each', { made_up: apps.url, sign_in: { person: { client_id: DEV_GITHUB.clientId } } }, { test: true }),
@@ -584,7 +587,7 @@ const toTryIn = (): string => [
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
-  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true) + contentLines(apps) + wikiLines
+  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true) + contentLines(apps) + wikiLines + chatsLines
   if (area === 'newsroom') return socialLines(apps)
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`

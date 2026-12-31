@@ -502,3 +502,18 @@ test('Confluence in the cloud and on own servers have the same actions and start
     expect({ id, version, changes, undo, asks: asks_first, fields: Object.keys(input.properties).sort() }).toEqual({ id, version: there.version, changes: there.changes, undo: there.undo, asks: there.asks_first, fields: Object.keys(there.input.properties).sort() })
   }
 })
+
+test('Notion, Telegram and Discord ask a person before something is gone for good or somebody gets a right, and name where they may write', () => {
+  const asking = (app: string, input: Record<string, never | boolean> = {}) => Object.entries(readApp(app).actions).flatMap(([id, one]) => asksFirstOf(one, input).map((because) => `${id}: ${because}`))
+  expect(asking('notion')).toEqual(['delete-column: deletes'])
+  // a column that loses what it cannot hold
+  expect(asking('notion', { mayLose: true })).toEqual(['change-column: deletes', 'delete-column: deletes'])
+  expect(asking('telegram')).toEqual(['delete-message: deletes', 'make-invitation: rights'])
+  expect(asking('discord')).toEqual(['delete-message: deletes', 'delete-channel: deletes', 'give-role: rights', 'take-role: rights'])
+  // a bot that people talk with writes nowhere before an administrator has said where
+  for (const [app, field] of [['telegram', 'chat'], ['discord', 'channel']] as const) {
+    for (const [id, { changes, input, bounds }] of Object.entries(readApp(app).actions)) {
+      if (changes && field in (input.properties ?? {})) expect({ app, id, needed: bounds?.[field]?.needed }).toEqual({ app, id, needed: true })
+    }
+  }
+})

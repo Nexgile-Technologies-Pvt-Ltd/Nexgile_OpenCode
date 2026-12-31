@@ -59,7 +59,7 @@ export function createDiscord({ now, limits }: Around): AppService {
       { id: SERVER, name: '@everyone', permissions: String(BITS.see | BITS.write | BITS.history), managed: false, position: 0 },
       ...(Object.keys(DISCORD_ROLES) as RoleName[]).map((name, index) => ({ id: DISCORD_ROLES[name], name: name === 'bot' ? DEV_DISCORD_BOT.name : `${name[0]!.toUpperCase()}${name.slice(1)}`, permissions: String(ROLE_MAY[name]), managed: name === 'bot', position: index + 1 })),
     ]
-    rolesOf = new Map([[discordUser(PEOPLE.find(p => p.key === 'olivia')!), new Set([DISCORD_ROLES.admin])], [discordUser(PEOPLE.find(p => p.key === 'adam')!), new Set([DISCORD_ROLES.moderator])], [DEV_DISCORD_BOT.id, new Set([DISCORD_ROLES.bot])]])
+    rolesOf = new Map<string, Set<string>>([[discordUser(PEOPLE.find(p => p.key === 'olivia')!), new Set([DISCORD_ROLES.admin])], [discordUser(PEOPLE.find(p => p.key === 'adam')!), new Set([DISCORD_ROLES.moderator])], [DEV_DISCORD_BOT.id, new Set([DISCORD_ROLES.bot])]])
     ;[made, listsMembers, level, isOut] = [[], true, 0, false]
   }
   starts()

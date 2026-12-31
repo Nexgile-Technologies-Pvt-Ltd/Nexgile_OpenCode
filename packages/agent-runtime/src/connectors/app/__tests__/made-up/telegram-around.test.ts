@@ -121,10 +121,10 @@ describe('a question with buttons', () => {
     await inGroup()
     const { message } = await done('send-choices', ASKED)
     const other = await done('send-choices', { ...ASKED, text: 'And the one for Alex?' })
-    expect(await read('read-choice', { chat: GROUP, message })).toEqual({ isAnswered: false, choice: null, person: null, name: null, all: [] })
+    expect(await read('read-choice', { chat: GROUP, message })).toEqual<unknown>({ isAnswered: false, choice: null, person: null, name: null, all: [] })
     await press(message, 'mia', 'Send again')
     await press(message, 'eddie', 'Money back')
-    expect(await read('read-choice', { chat: GROUP, message })).toEqual({ isAnswered: true, choice: 'again', person: MIA, name: 'Mia Member', all: [{ choice: 'again', person: MIA, name: 'Mia Member' }, { choice: 'money', person: who('eddie'), name: 'Eddie Editor' }] })
+    expect(await read('read-choice', { chat: GROUP, message })).toEqual<unknown>({ isAnswered: true, choice: 'again', person: MIA, name: 'Mia Member', all: [{ choice: 'again', person: MIA, name: 'Mia Member' }, { choice: 'money', person: who('eddie'), name: 'Eddie Editor' }] })
     expect(await read('read-choice', { chat: GROUP, message: other.message })).toMatchObject({ isAnswered: false })
     // the buttons go when the text is written anew without them
     await done('change-message', { chat: GROUP, message, text: 'It is sent again. Thank you!' })

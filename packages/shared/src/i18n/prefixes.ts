@@ -916,6 +916,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.try.comes.fact.*': 'apps/web/src/studio/try/Comes.tsx',
   'studio.try.comes.leftOut.*': 'apps/web/src/studio/try/Comes.tsx',
   'studio.try.comes.may.*': 'apps/web/src/studio/try/Comes.tsx',
+  'studio.try.comes.standsFor.*': 'apps/web/src/studio/try/Comes.tsx',
   'studio.try.right.example.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.mine.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',

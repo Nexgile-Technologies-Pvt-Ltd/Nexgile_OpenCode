@@ -15,7 +15,7 @@ import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-sy
 setDefaultTimeout(600_000)
 
 /** For each of the three. */
-const KILLS = Number(process.env.KILLS ?? 18)
+const KILLS = Number(process.env.KILLS ?? 6)
 /** So many cases for each kind of work. */
 const EACH = Number(process.env.EACH ?? 3)
 

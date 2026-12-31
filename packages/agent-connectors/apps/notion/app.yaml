@@ -949,6 +949,7 @@ actions:
         lost: { type: integer, title: Values that it could not hold }
       required: [database, column, name, field, kind, kindBefore, rows, lost]
     record: database/{database}
+    asks_first: [{ because: deletes, when: { field: mayLose, is: [true] } }]
     code: change-column
     look: { code: changed-column, answer: { list: found } }
 

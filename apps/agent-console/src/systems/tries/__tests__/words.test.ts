@@ -34,7 +34,7 @@ describe('with which values', () => {
   test('the next ones say what is different, however deep it stands', () => {
     expect(valuesOf(COMMIT, { ...FIRST, branch: 'main' }, FIRST)).toEqual([{ name: 'Branch', value: 'main' }])
     expect(valuesOf(COMMIT, { ...FIRST, files: [{ path: '.github/workflows/ci.yml', text: 'a' }] }, FIRST)).toEqual([{ name: 'File', value: '.github/workflows/ci.yml' }])
-    expect(valuesOf(COMMIT, { ...FIRST, draft: false, labels: ['bug', 'new'] }, FIRST)).toEqual([{ name: 'Draft', value: 'false' }, { name: 'Labels', value: 'bug, new' }])
+    expect(valuesOf(COMMIT, { ...FIRST, draft: false, labels: ['bug', 'new'] }, FIRST)).toEqual([{ name: 'Draft', value: 'false', isYes: false }, { name: 'Labels', value: 'bug, new' }])
   })
 
   test('the same values once more, or one of them left out, say the first ones again', () => {

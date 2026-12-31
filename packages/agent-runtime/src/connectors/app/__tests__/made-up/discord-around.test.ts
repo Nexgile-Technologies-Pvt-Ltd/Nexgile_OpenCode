@@ -21,6 +21,8 @@ const meddle = (command: string, input: JsonObject): Promise<any> => Promise.res
 const say = async (text: string, person = 'mia', channel = 'general'): Promise<string> => (await meddle('say', { person, text, channel })).id
 const all = (): any[] => [...Object.values<any>(state().channels).flat(), ...state().made.flatMap(({ messages }: any) => messages)]
 const sent = (id: string): any => all().find((one) => one.id === id)
+/** How many calls have changed something at Discord. */
+const changes = (): number => world.apps.log.filter(({ service, what }) => service === 'discord' && /^(?:PUT|DELETE|PATCH|POST) /.test(what)).length
 const own = async (text = 'Gate 4 is closed.', channel: string = GENERAL): Promise<string> => (await done('send-message', { channel, text })).message
 const file = (name: string, size: number, type = 'application/pdf') =>
   ({ files: new Map([['f1', { id: 'f1', name, mediaType: type, size, digest: 'x', read: async function* () { yield new Uint8Array(size) } }]]) }) as unknown as JsonObject
@@ -116,11 +118,11 @@ describe('what the bot has written itself', () => {
   })
   test('and what others have written stays theirs, before Discord is asked to change it', async () => {
     const message = await say('Gate 4 is closed.', 'adam')
-    const from = world.apps.calls?.('discord')?.length ?? 0
+    const before = changes()
     await notDone('change-message', { channel: GENERAL, message, text: 'Gate 4 is open.' }, /Somebody else has written/, 'not_allowed')
     await notDone('delete-message', { channel: GENERAL, message }, /Somebody else has written/, 'not_allowed')
     expect(sent(message).text).toBe('Gate 4 is closed.')
-    expect(from).toBeGreaterThanOrEqual(0)
+    expect(changes()).toBe(before)
   })
   test('a reaction is one emoji, there once, and taken back', async () => {
     const message = await say('Gate 4 is free.')
@@ -219,13 +221,18 @@ describe('roles', () => {
     expect((await read('read-member', { server: SERVER, person: who('mia') })).roles).toEqual([{ role: ROLES.tester, name: 'Tester' }])
     expect(await done('take-role', give(ROLES.tester))).toMatchObject({ changed: true })
     expect(await done('take-role', give(ROLES.tester))).toMatchObject({ changed: false })
+    // the count below hears of a change
+    const before = changes()
+    await done('give-role', give(ROLES.guest))
+    expect(changes()).toBe(before + 1)
+    await done('take-role', give(ROLES.guest))
   })
   test('one that can change the server is given and taken by nobody here, also when an administrator has put it on the list', async () => {
     for (const role of [ROLES.admin, ROLES.keeper, ROLES.moderator, ROLES.bot]) {
       for (const action of ['give-role', 'take-role']) {
-        const before = world.apps.calls?.('discord')?.filter(({ what }: any) => /^(PUT|DELETE)/.test(what)).length ?? 0
+        const before = changes()
         await notDone(action, give(role, who('adam')), /./, 'not_allowed')
-        expect([action, role, world.apps.calls?.('discord')?.filter(({ what }: any) => /^(PUT|DELETE)/.test(what)).length ?? 0]).toEqual([action, role, before])
+        expect([action, role, changes()]).toEqual([action, role, before])
       }
     }
     expect([state().members['adam.admin'] ?? state().members.adam, await read('read-member', { server: SERVER, person: who('adam') }).then(({ roles }) => roles.map(({ name }: any) => name))][1]).toEqual(['Moderator'])

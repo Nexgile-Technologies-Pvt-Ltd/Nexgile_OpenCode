@@ -56,8 +56,8 @@ describe.each(CONFLUENCES)('$app', (kind) => {
       expect(await done('write-property', { ...at, value: 'open' })).toEqual({ ...at, before: null, beforeIsJson: null })
       const second = await done('write-property', { ...at, value: '{"by":"Finance","round":2}', isJson: true })
       expect([second, page(PRICES).properties]).toEqual([{ ...at, before: 'open', beforeIsJson: false }, { 'review.state': { by: 'Finance', round: 2 } }])
-      expect(await read('read-properties', { page: at.page })).toEqual([{ key: at.key, value: '{"by":"Finance","round":2}', isJson: true }])
-      expect(await read('read-properties', { page: at.page, key: 'other' })).toEqual([])
+      expect(await read('read-properties', { page: at.page })).toEqual<unknown>([{ key: at.key, value: '{"by":"Finance","round":2}', isJson: true }])
+      expect(await read('read-properties', { page: at.page, key: 'other' })).toEqual<unknown>([])
       const back = await done('put-property-back', { ...at, before: second.before, beforeIsJson: second.beforeIsJson })
       expect([back, page(PRICES).properties]).toEqual([{ ...at, value: '{"by":"Finance","round":2}', isJson: true }, { 'review.state': 'open' }])
       // nothing in it takes it away

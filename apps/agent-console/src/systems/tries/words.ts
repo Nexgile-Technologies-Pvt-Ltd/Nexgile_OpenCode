@@ -6,6 +6,8 @@ import { takeFilesOut } from '@nexgile/agent-spec/file-places'
 export interface Told {
   name: string
   value: string
+  /** Of a yes or no: which of both, so that it stands there in the language of the reader. */
+  isYes?: boolean
 }
 
 /** So many values stand in one line, and so much of each. */
@@ -23,6 +25,8 @@ const short = (text: string): string => {
 /** `Repository with its owner, such as acme/shop` is what a field asks for. Beside its value the beginning is enough. */
 export const called = (title: string): string => title.split(/[,.:;(]\s?/)[0]!.trim() || title
 
+const toldOf = ({ name, value, isYes }: Told): Told => ({ name, value, ...(isYes !== undefined && { isYes }) })
+
 /** The values in the order of the form, each with its place. What is empty says nothing. */
 function leavesOf(schema: DataSchema, value: unknown, name: string, place = ''): Array<Told & { place: string }> {
   if (value === null || value === undefined || value === '') return []
@@ -36,7 +40,7 @@ function leavesOf(schema: DataSchema, value: unknown, name: string, place = ''):
     if (schema.items.type !== 'object' && schema.items.type !== 'array') return value.length === 0 ? [] : [{ name, value: short(value.map(String).join(', ')), place }]
     return value.flatMap((one, index) => leavesOf(schema.items, one, name, `${place}/${index}`))
   }
-  return typeof value === 'object' ? [] : [{ name, value: short(String(value)), place }]
+  return typeof value === 'object' ? [] : [{ name, value: short(String(value)), place, ...(typeof value === 'boolean' && { isYes: value }) }]
 }
 
 /**
@@ -47,7 +51,7 @@ export function valuesOf(schema: ObjectData, input: Readonly<Record<string, unkn
   const [now, then] = [leavesOf(schema, input, ''), new Map(before === null ? [] : leavesOf(schema, before, '').map(({ place, value }) => [place, value]))]
   const others = before === null ? [] : now.filter(({ place, value }) => then.get(place) !== value)
   const first = now.filter(({ place }) => schema.required?.includes(place.split('/')[1]!) ?? false)
-  return (others.length > 0 ? others : first.length > 0 ? first : now).slice(0, MOST).map(({ name, value }) => ({ name, value }))
+  return (others.length > 0 ? others : first.length > 0 ? first : now).slice(0, MOST).map(toldOf)
 }
 
 /** So many lists of an answer stand in its line. */
@@ -62,7 +66,7 @@ export function headOf(schema: DataSchema, output: unknown, input: Told[]): Told
   const written = new Set(input.map(({ value }) => value))
   const first = leavesOf(schema, output, '').find(({ value }) => !written.has(value))
   if (!first) return null
-  if (!/^\/[^/]+\/\d+\//.test(first.place)) return [{ name: first.name, value: first.value }]
+  if (!/^\/[^/]+\/\d+\//.test(first.place)) return [toldOf(first)]
   // the first value of one entry says little about a list of them, and "1 entry" alone hides that it is the one that was refused
   const { properties } = schema as ObjectData
   const lists = listsOf(properties, output as Record<string, unknown>)
@@ -85,7 +89,7 @@ const listsOf = (properties: ObjectData['properties'], output: Record<string, un
     .slice(0, MOST_LISTS)
 
 /** Everything that somebody has written in the form. */
-export const allOf = (schema: ObjectData, input: Readonly<Record<string, unknown>>): Told[] => leavesOf(schema, input, '').map(({ name, value }) => ({ name, value }))
+export const allOf = (schema: ObjectData, input: Readonly<Record<string, unknown>>): Told[] => leavesOf(schema, input, '').map(toldOf)
 
 /** The fields that an action does not need and for which its example has nothing: they would hide the few that count. */
 export const besideOf = (schema: ObjectData, example: Readonly<Record<string, unknown>> | undefined): string[] =>

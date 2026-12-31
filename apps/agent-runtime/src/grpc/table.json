@@ -107,7 +107,7 @@
     "Approval.Shows.LeftOut": [[1,"name","string","r"],[2,"why","string","r"]],
     "Approval.Shows.Fact": [[1,"kind","string","r"],[2,"value","string","r"]],
     "Approval.Shows.Rights": [[1,"rows",".Approval.Shows.Rights.Row","lr"],[2,"more","int64","r"],[3,"moreChanges","int64","r"]],
-    "Approval.Shows.Rights.Row": [[1,"who","string","r"],[2,"about","string","onr"],[3,"before","string","onr"],[4,"after","string","onr"]],
+    "Approval.Shows.Rights.Row": [[1,"who","string","r"],[2,"about","string","onr"],[3,"before","string","onr"],[4,"after","string","onr"],[5,"standsFor","string","o"]],
     "Approval.Shows.Version": [[1,"version","string","r"],[2,"by","string","onr"],[3,"at","string","onr"],[4,"comment","string","onr"],[5,"isNow","bool","r"]],
     "Approval.Seen": [[1,"receipt","string","r"],[2,"source",".Approval.Seen.Source","r"],[3,"at","string","onr"],[4,"forPerson","string","onr"],[5,"values","string","r"],[6,"question","Value","r"],[7,"data","Value","r"],[8,"newest","string","onr"],[9,"questionFields",".Approval.InputFields","r"],[10,"fields",".Approval.InputFields","r"]],
     "Approval.Seen.Source": [[1,"kind","string","r"],[2,"id","string","r"]],
