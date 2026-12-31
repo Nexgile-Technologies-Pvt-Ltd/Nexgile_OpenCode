@@ -152,6 +152,50 @@ describe('one of them', () => {
     expect(items[0]).toMatchObject({ kind: 'night', day: '2026-10-24', count: 4, at: '2026-10-24T21:00:00.000Z' })
   })
 
+  test('refusals: ten or more, and more than three times the worst of the four weeks before', async () => {
+    const org = await madeOrg(t.db, t.admin)
+    const cases: Array<[name: string, today: number, before: Array<[day: string, count: number]>, usual: number | null]> = [
+      ['nine', 9, [], null], ['ten', 10, [], 0], ['three times four', 12, [['2026-12-10', 4]], null], ['more than that', 13, [['2026-12-05', 2], ['2026-12-10', 4]], 4],
+      ['too long ago', 13, [['2026-11-21', 9]], 0], ['four weeks ago', 13, [['2026-11-22', 9]], null],
+    ]
+    const events: Event[] = []
+    for (const [name, today, before] of cases) {
+      const actor = await person(t.admin, name, org)
+      for (const [day, count] of [...before, ['2026-12-20', today] as const]) for (let n = 0; n < count; n++) events.push({ at: new Date(`${day}T09:${String(n).padStart(2, '0')}:00Z`), actor, action: 'authz.denied', outcome: 'denied' })
+    }
+    await write(t.db, t.admin, org, events)
+    const found = async () => (await looks(org)).items.flatMap((one) => (one.kind === 'refusals' ? [[one.who.name, one.day, one.count, one.usual]] : [])).sort()
+    const wanted = cases.flatMap(([name, today, , usual]) => (usual === null ? [] : [[name, '2026-12-20', today, usual]])).sort()
+    expect(await found()).toEqual(wanted)
+    await countAll(t.db, NOW)
+    expect(await found()).toEqual(wanted)
+  })
+
+  test('nights: not of somebody who worked in three of the nights before, and not in the first week of an organisation', async () => {
+    const nightsOf = async (made: string) => {
+      const org = await madeOrg(t.db, t.admin, { made: new Date(made) })
+      const vera = await person(t.admin, 'Vera', org)
+      const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+      await write(t.db, t.admin, org, days.flatMap((day) => [1, 2].map((n): Event => ({ at: new Date(`${day}T23:1${n}:00Z`), actor: vera, action: 'secret.updated' }))))
+      return (await looks(org)).items.flatMap((one) => (one.kind === 'night' ? [one.day] : [])).sort()
+    }
+    expect(await nightsOf('2025-01-01T00:00:00Z')).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
+    expect(await nightsOf('2026-11-25T00:00:00Z')).toEqual(['2026-12-02', '2026-12-03'])
+    expect(await nightsOf('2026-11-30T00:00:00Z')).toEqual([])
+  })
+
+  test('files: the first in four weeks, one line a day, whoever took it out', async () => {
+    const org = await madeOrg(t.db, t.admin)
+    const mia = await person(t.admin, 'Mia', org)
+    const taken = (action: string, type: Event['type'], ...times: string[]) => times.map((time): Event => ({ at: new Date(time), actor: mia, action, type }))
+    await write(t.db, t.admin, org, [
+      ...taken('audit.exported', 'user', '2026-12-01T01:00:00Z', '2026-12-29T01:00:00Z'), ...taken('audit.exported', 'user', '2026-11-02T01:00:00Z'), ...taken('audit.exported', 'api_token', '2026-12-29T02:00:00Z', '2026-12-29T03:00:00Z'),
+    ].sort((a, b) => a.at.getTime() - b.at.getTime()))
+    const files = (await looks(org)).items.flatMap((one) => (one.kind === 'export' ? [[one.who.type, one.day, one.count]] : [])).sort()
+    // 29 days after the one before it, and not 28
+    expect(files).toEqual([['api_token', '2026-12-29', 2], ['user', '2026-12-01', 1]])
+  })
+
   test('of a year, only the last 92 days are looked through, and it says so', async () => {
     const org = await madeOrg(t.db, t.admin)
     const got = await looks(org, { from: new Date('2026-01-01T00:00:00Z'), to: new Date('2027-01-01T00:00:00Z') })

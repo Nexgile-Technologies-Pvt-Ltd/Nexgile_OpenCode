@@ -8,7 +8,7 @@ import { countryOf } from '../countries.ts'
 import { inTurn } from '../look.ts'
 import { GIVEN_RIGHTS, givenBy, WIDENING_ACTIONS } from '../rights.ts'
 import { askedTime, piecesOf, timeBefore } from '../time.ts'
-import { givenRights, longestPause, newCountries, type PersonDay, stoppedReaders, unusualExports, unusualNights, unusualRefusals } from '../unusual.ts'
+import { givenRights, longestPause, newCountries, stoppedReaders } from '../unusual.ts'
 
 const DAY = 86_400_000
 const at = (time: string) => new Date(time)
@@ -70,28 +70,9 @@ test('a country comes from the file in the product; an address of an own network
 })
 
 describe('what is unusual', () => {
-  const day = (date: string, count: number, person = 'mia'): PersonDay => ({ person, day: date, count, from: at(`${date}T09:00:00Z`), until: at(`${date}T10:00:00Z`) })
-  test('refusals: ten or more, and more than three times the worst of the four weeks before', () => {
-    const days = (count: number, ...before: PersonDay[]) => unusualRefusals([...before, day('2026-12-20', count)]).filter(({ facts }) => facts.day === '2026-12-20').map(({ facts }) => facts.usual)
-    expect([days(9), days(10), days(12, day('2026-12-10', 4)), days(13, day('2026-12-10', 4)), days(13, day('2026-11-21', 9)), days(13, day('2026-11-22', 9)), days(13, day('2026-12-10', 9, 'eddie'))]).toEqual([[], [0], [], [4], [0], [], [0]])
-  })
-  test('nights: not of somebody who worked in three of the nights before', () => {
-    const nights = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((date) => day(date, 2))
-    const made = at('2025-01-01T00:00:00Z')
-    expect(unusualNights(nights, made).map(({ facts }) => facts.day)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
-    // in the first week of an organisation nothing is usual yet
-    expect(unusualNights(nights, at('2026-11-25T00:00:00Z')).map(({ facts }) => facts.day)).toEqual(['2026-12-02', '2026-12-03'])
-    expect(unusualNights(nights, at('2026-11-30T00:00:00Z'))).toEqual([])
-    // in whatever order the database gives them
-    expect(unusualNights(nights.toReversed(), made).map(({ facts }) => facts.day)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
-  })
   test('countries: the first one of a person is none, each new one is, once', () => {
     const seen = [['mia', 'DE', 1], ['mia', 'PT', 5], ['mia', 'FR', 3], ['eddie', 'US', 2]].map(([person, country, n]) => ({ person: person as string, country: country as string, first: at(`2026-12-0${n}T08:00:00Z`) }))
     expect(newCountries(seen).map(({ subject, facts }) => [subject, facts.country, facts.others])).toEqual([['mia', 'PT', ['DE', 'FR']], ['mia', 'FR', ['DE']]])
-  })
-  test('files: the first in four weeks, one line a day', () => {
-    const taken = ['2026-11-01', '2026-11-20', '2026-12-25', '2026-12-25'].map((date, n) => ({ type: 'user' as const, actor: 'mia', at: at(`${date}T0${n}:00:00Z`), day: date, action: 'audit.exported' }))
-    expect(unusualExports(taken).map(({ facts, count }) => [facts.day, count])).toEqual([['2026-11-01', 1], ['2026-12-25', 2]])
   })
   test('rights: five by one person on a day are five lines, six are one', () => {
     const given = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, at: at(`2026-12-01T09:0${i}:00Z`), day: '2026-12-01', action: 'member.role_changed', right: 'admin', to: `p${i}`, type: 'user' as const, actor: 'olivia' }))
