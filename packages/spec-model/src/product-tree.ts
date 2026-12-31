@@ -491,6 +491,8 @@ export const isWrittenAlready = (f: Pick<ProductFeature, 'state' | 'leftWith' | 
 
 export interface DraftFeature extends Pick<ProductFeature, 'name'>, Partial<Omit<ProductFeature, 'id' | 'name' | 'parentId' | 'position' | 'changed' | 'changedBy' | 'approvedAt' | 'version' | 'leftWith'>> {
   parts?: readonly DraftFeature[];
+  /** A person left it out of the tree before this one, and it stays out, as if they had done it here: `reason` is theirs. */
+  isLeftByPerson?: true;
 }
 
 /**
@@ -502,13 +504,14 @@ export function treeOfDraft(draft: readonly DraftFeature[], ctx: Pick<ProductTre
   const taken = new Set<string>();
   const add = (list: readonly DraftFeature[], parent: ProductFeature | null, level: number, first = 1): number => {
     let position = first;
-    for (const { parts = [], ...given } of list) {
+    for (const { parts = [], isLeftByPerson = false, ...given } of list) {
       if (out.length >= ctx.limits.features) break;
       const code = given.code && ID_PREFIX_REGEX.test(given.code) && !taken.has(given.code) ? given.code : codeFor(given.name, parent?.code ?? null, taken, ctx.language);
       taken.add(code);
       const feature: ProductFeature = {
         sentence: '', places: [], sources: [], differences: [], files: 0, requirements: null, state: 'in', reason: null, documentId: null, ...given,
         id: ctx.newId(), parentId: parent?.id ?? null, position: position++, code, leftWith: null, changed: [], changedBy: null, approvedAt: null, version: 1,
+        ...(isLeftByPerson ? { changed: ['left_out'] as const, changedBy: 'person' as const, ...(parent?.changed.includes('left_out') ? { leftWith: parent.leftWith ?? parent.id, reason: null } : {}) } : {}),
       };
       out.push(feature);
       if (level < ctx.limits.levels) add(parts, feature, level + 1);

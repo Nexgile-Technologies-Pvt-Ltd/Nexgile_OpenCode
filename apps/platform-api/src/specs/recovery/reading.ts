@@ -40,7 +40,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
-import { comparedWithBefore, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
+import { comparedWithBefore, droppedBefore, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -247,8 +247,9 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
   const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
   const { language } = await projectWritingStandard(tx, run.projectId)
-  const already = compared ? writtenBefore(written.features, compared.now, compared.told) : new Map<string, string[]>()
-  const stored = storedTree(written, { already, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
+  const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
+  const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
+  const stored = storedTree(written, { already, dropped, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
   // WLK-2: what a reader found that speaks to agents, and files about another product, which nobody of the run gets from now on
@@ -257,7 +258,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
   if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size, dropped_before: dropped.size })
 }
 
 /** There is nothing left that may be read. */

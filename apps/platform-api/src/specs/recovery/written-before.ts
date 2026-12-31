@@ -49,8 +49,16 @@ export interface RunBefore {
   /** What the tree had as shared parts, and what it left out; of an earlier run only what is in the repositories that are taken from it. */
   shared: readonly RecoveryTreeShared[]
   leftOut: readonly RecoveryTreeLeftOut[]
+  /** What a person left out of the tree, with the reason in their words. */
+  dropped: readonly DroppedFeature[]
   /** The runs whose documents are known: this one, and the earlier ones that have all their pages. */
   read: readonly string[]
+}
+
+/** The code of a feature that a person left out, and why; null: they gave no reason. */
+export interface DroppedFeature {
+  reason: string | null
+  places: RecoveryTreeShared['places']
 }
 
 /** A feature `f` of the tree of a run that has no page: none was written, or it is gone. */
@@ -76,6 +84,11 @@ export async function runBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
   for (const { id, repositories } of runs) for (const r of repositories) if (r.commitSha && !readBy.has(r.id)) readBy.set(r.id, { runId: id, commitSha: r.commitSha })
   const trees = await tx.named('specs.recovery.trees_before')<{ id: string; tree: { shared?: RecoveryTreeShared[]; leftOut?: RecoveryTreeLeftOut[] } | null }>`
     select id, tree from recovery_runs where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set([...readBy.values()].map((r) => r.runId))])}::uuid[]) order by created_at desc, id desc`
+  // what was left out with the feature above it has that one's reason
+  const dropped = await tx.named('specs.recovery.dropped_before')<DroppedFeature & { runId: string }>`
+    select f.run_id as "runId", case when f.left_with is null then f.reason else a.reason end as reason, f.places
+    from recovery_features f left join recovery_features a on a.org_id = f.org_id and a.run_id = f.run_id and a.id = f.left_with
+    where f.org_id = ${tx.orgId} and f.run_id = any(${uuidArray(trees.map((t) => t.id))}::uuid[]) and f.state = 'left_out' and 'left_out' = any(f.changed) and f.document_id is null`
   const of = <T extends { places: RecoveryTreeShared['places'] }>(runId: string, list: readonly T[] | undefined): T[] =>
     (list ?? []).flatMap((x) => {
       const places = x.places.filter((p) => p.repositoryId !== null && readBy.get(p.repositoryId)?.runId === runId)
@@ -84,6 +97,7 @@ export async function runBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
   return {
     id: runs[0]!.id, read: runs.map((r) => r.id), commits: new Map([...readBy].map(([id, r]) => [id, r.commitSha])),
     shared: trees.flatMap((t) => of(t.id, t.tree?.shared)), leftOut: trees.flatMap((t) => of(t.id, t.tree?.leftOut)),
+    dropped: trees.flatMap((t) => of(t.id, dropped.filter((d) => d.runId === t.id))),
   }
 }
 
@@ -144,6 +158,8 @@ export interface ToldCode {
   /** What the last run had as shared parts, and what it left out in the words of its agent. */
   shared: ReadonlyArray<{ name: string; places: readonly PlacedPath[] }>
   leftOut: ReadonlyArray<{ name: string; why: AgentLeftOut; places: readonly PlacedPath[] }>
+  /** The code of the features that a person left out of it, with their reason. */
+  dropped: ReadonlyArray<{ reason: string | null; places: readonly PlacedPath[] }>
   /** Every feature of the last run has its page. */
   isWhole: boolean
 }
@@ -180,7 +196,7 @@ export async function toldCode(tx: OrgTx, projectId: string, before: RunBefore):
   for (const p of passages) documents.get(p.fileId)?.set(p.documentId, p.times)
   // what stood in no finding was left out by nobody
   const leftOut = before.leftOut.flatMap((l) => (l.why === 'not_sorted' ? [] : [{ name: l.text, why: l.why, places: placesOf(l) }]))
-  return { pages, titles: new Map([...rows, ...passages].map((r) => [r.documentId, r.title])), unwritten: left!.places, documents, shared: before.shared.map((p) => ({ name: p.name, places: placesOf(p) })), leftOut, isWhole: left!.features === 0 }
+  return { pages, titles: new Map([...rows, ...passages].map((r) => [r.documentId, r.title])), unwritten: left!.places, documents, shared: before.shared.map((p) => ({ name: p.name, places: placesOf(p) })), leftOut, dropped: before.dropped.map((d) => ({ reason: d.reason, places: placesOf(d).filter((p) => !p.alsoRead) })), isWhole: left!.features === 0 }
 }
 
 /** The repositories that the plan compared with the last run, and the files that changed since, their documents too. */
@@ -321,8 +337,34 @@ export function leftOutAgain(tree: TreeAnswer, findings: readonly TreeFinding[],
   return { ...tree, features: tree.features.filter((f) => !again.includes(f)), leftOut: [...tree.leftOut, ...leftOut] }
 }
 
-/** The features of a tree that pages tell of already, by their codes, each with the titles of these pages; none: the last run knew it, and made no page of it. Pure. */
-export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, told: ToldCode): Map<string, string[]> {
+/**
+ * The features of a tree that a person left out of the last one, by their codes, each with their reason: they said no once, and are not asked in
+ * every run. All of its files are as they were and were left out by them; it stays in when one is new or says something else, when a document came
+ * that speaks of it, and when one of its parts stays. Pure.
+ */
+export function droppedBefore(features: readonly PlacedFeature[], now: CodeNow, told: ToldCode): Map<string, string | null> {
+  const out = new Map<string, string | null>()
+  if (told.dropped.length === 0) return out
+  const byFile = new Map([...filesOfPlaces(told.dropped.flatMap((d, i) => d.places.map((p) => [String(i), p] as const)), now.repositories)].flatMap(([i, files]) => files.map((file) => [file, told.dropped[Number(i)]!.reason] as const)))
+  const ownFiles = filesOfPlaces(features.flatMap((f) => f.places.flatMap((p) => (p.alsoRead ? [] : [[f.code, p] as const]))), now.repositories)
+  const below = Map.groupBy(features, (f) => f.under)
+  const isDropped = (f: PlacedFeature): boolean => {
+    const parts = (below.get(f.code) ?? []).map(isDropped)
+    const own = ownFiles.get(f.code) ?? []
+    const is = f.page === null && own.length > 0 && !parts.includes(false) && f.places.every((p) => now.compared.has(p.repositoryId))
+      && own.every((file) => byFile.has(file) && !now.changed.has(file)) && !f.sources.some((s) => s.kind === 'knowledge' && !told.documents.has(s.id))
+    if (is) out.set(f.code, own.map((file) => byFile.get(file)!).find((reason) => reason !== null) ?? null)
+    return is
+  }
+  for (const f of below.get(null) ?? []) isDropped(f)
+  return out
+}
+
+/**
+ * The features of a tree that pages tell of already, by their codes, each with the titles of these pages; none: the last run knew it, and made no page of it.
+ * `dropped`: those that a person left out (`droppedBefore`), which keep nothing above them in the tree. Pure.
+ */
+export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, told: ToldCode, dropped: ReadonlyMap<string, unknown> = new Map()): Map<string, string[]> {
   const ownFiles = filesOfPlaces(features.flatMap((f) => f.places.flatMap((p) => (p.alsoRead ? [] : [[f.code, p] as const]))), now.repositories)
   const readFiles = filesOfPlaces(features.flatMap((f) => f.places.flatMap((p) => (p.alsoRead ? [[f.code, p] as const] : []))), now.repositories)
   const unwritten = new Set(filesOfPlaces(told.unwritten.map((p) => ['', p] as const), now.repositories).get(''))
@@ -338,6 +380,7 @@ export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, 
   /** The pages that tell of a feature and its parts; null: it stays. */
   const look = (f: PlacedFeature): Map<string, number> | null => {
     const parts = (below.get(f.code) ?? []).map(look)
+    if (dropped.has(f.code)) return new Map()
     if (f.page !== null || parts.includes(null) || f.places.some((p) => !now.compared.has(p.repositoryId))) return null
     if (f.sources.some((s) => s.kind === 'knowledge' && !told.documents.has(s.id))) return null
     // what only documents describe was there when the last run read them, and it got through all that it found

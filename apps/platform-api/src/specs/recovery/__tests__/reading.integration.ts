@@ -1017,6 +1017,32 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect((await later({}, 'stopped')).tree).toEqual({ ...all, ORD: 'in', 'ORD-RET': 'in' })
   })
 
+  test('what a person left out of the last tree stays out with their reason, in every run after it, until they take it back or its code changes', async () => {
+    const { s, first } = await wroteOnce()
+    // with the feature above it went the one below, which has no reason of its own
+    await w.t.admin`update recovery_features set state = 'left_out', document_id = null, changed = '{left_out}', changed_by = 'person', reason = case code when 'ORD' then 'The shop next door sells.' end,
+      left_with = case code when 'ORD' then null else (select id from recovery_features where run_id = ${first} and code = 'ORD') end where run_id = ${first} and code like 'ORD%'`
+    await w.t.admin`update spec_documents set deleted_at = now() where title = 'Orders' and project_id = ${s.projectId}`
+    const later = async () => {
+      const id = await readAll(s)
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      return { id, ...ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree) }
+    }
+    const orders = (tree: Awaited<ReturnType<typeof later>>) => tree.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state, f.reason, f.changed, f.changedBy, tree.features.find((x) => x.id === f.leftWith)?.code])
+    const out: ReturnType<typeof orders> = [['ORD', 'left_out', 'The shop next door sells.', ['left_out'], 'person', undefined], ['ORD-PAY', 'left_out', null, ['left_out'], 'person', 'ORD'], ['ORD-RET', 'left_out', null, ['left_out'], 'person', 'ORD']]
+    const second = await later()
+    expect(orders(second).toSorted()).toEqual(out)
+    expect(second.features.find((f) => f.code === 'CAT')).toMatchObject({ state: 'left_out', reason: 'Catalogue', changed: [] })
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${second.id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'person')).toMatchObject([{ text: 'The shop next door sells.' }])
+    // the run after that asks the one before it, and finds the same
+    expect(orders(await later()).toSorted()).toEqual(out)
+    // the code of the returns is another one: they are asked about again, with the feature that holds them
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const changed = await later()
+    expect(Object.fromEntries(changed.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state]))).toEqual({ ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'left_out' })
+  })
+
   test('a document that came after the last run keeps the feature that it speaks of', async () => {
     await fill(OWN, SHOP[SERVICE])
     const { s } = await wroteOnce()
