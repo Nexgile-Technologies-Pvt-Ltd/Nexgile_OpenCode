@@ -1,0 +1,10 @@
+# Names only. Where the shop system is, and with which account it is called, stands in the settings of the area.
+connections:
+  shop:
+    kind: http
+    title: The shop system
+    access: itself
+  handbook:
+    kind: documents
+    title: The help pages of the shop
+    access: itself

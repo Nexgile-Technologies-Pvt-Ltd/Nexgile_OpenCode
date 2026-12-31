@@ -65,6 +65,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.by step.content step.description step.goal step.message step.question step.text test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
+  ...all('public.words.closed public.words.data public.words.greeting public.words.other_way', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.expect.alike test.start wish.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money step.budget.money step.worker.budget.money workflow.budget.money', { as: v.money }),
@@ -111,6 +112,12 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('mail.texts.en mail.texts.de', { as: inside('subject', v.any) }),
   ...all('mail.allow', { as: v.word('inMail') }),
   ...all('mail.button mail.design mail.no', PLAIN),
+  // an agent for people without an account
+  ...all('agent.chat.public agent.chat.public.look', {}),
+  ...all('public.texts.en public.texts.de', { as: inside('name', v.any) }),
+  ...all('public.words.name public.words.questions public.look.color public.look.sign agent.chat.public.privacy public.hand_over.workflow public.hand_over.contact public.hand_over.message public.hand_over.talk', PLAIN),
+  ...all('agent.chat.public.hand_over', { as: inside('workflow', v.plain) }),
+  ...all('agent.chat.public.tools', { as: v.visitorTool }),
   ...all('mail.facts', { as: v.mailFact }),
   ...all('outside.people', { as: v.outsidePerson }),
   ...all('outside.files', { as: v.any }),

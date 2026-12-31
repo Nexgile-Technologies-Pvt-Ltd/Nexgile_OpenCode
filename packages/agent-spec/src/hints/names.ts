@@ -197,6 +197,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'agents':
       if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
+      // the tools that the agent has and that are not named for visitors yet. An action is none of them
+      if (where === 'chat.public.tools.*.use') return tools(here).filter(({ name }) => /^(?:read|rule):/.test(name) && listAt(file, ['tools']).includes(name) && !listAt(file, path.slice(0, -2)).some((one, index) => index !== path.at(-2) && textAt(one, ['use']) === name))
+      if (where === 'chat.public.tools.*.proof.email' || where === 'chat.public.tools.*.proof.number') return fieldsOf(at(here.value('reads', textAt(file, [...path.slice(0, -2), 'use']).slice('read:'.length)), ['output'])).map(({ isRequired: _, ...name }) => name)
+      if (where === 'chat.public.hand_over.workflow') return things(here, 'workflows')
+      if (/^chat\.public\.hand_over\.(?:contact|message|talk)$/.test(where)) return fieldsOf(at(here.value('workflows', beside('workflow')), ['input'])).map(({ isRequired: _, ...name }) => name)
       // a text stands in one of the two lists
       if (where === 'skills.*' || where === 'always_read.*') return things(here, 'skills').filter(({ name }) => !listAt(file, [where === 'skills.*' ? 'always_read' : 'skills']).includes(name))
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')

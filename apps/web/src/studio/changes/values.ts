@@ -178,6 +178,13 @@ export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
   return `${any(label, say)}: ${any(own, say)}`
 }
+/** A tool that people without an account may have, and how they prove first that the result is theirs. */
+export const visitorTool: Phrase = (value, say) => {
+  const { use, proof } = fieldsOf(value)
+  const { email, number } = fieldsOf(proof)
+  const tool = plain(use, say)
+  return email !== undefined ? say.t('studio.changes.visitorTool.email', { tool }) : number !== undefined ? say.t('studio.changes.visitorTool.number', { tool }) : tool
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)

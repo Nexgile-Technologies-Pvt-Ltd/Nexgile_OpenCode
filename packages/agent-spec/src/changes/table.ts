@@ -348,6 +348,36 @@ const outsideWith = (own: Readonly<Record<string, Field>>): Field => ({
   optional: true,
 })
 
+/** Everybody on the internet can use one more tool, or one of them without proving who they are. */
+const givesVisitors: RiskRule = (before, after, around) =>
+  before === undefined || after === undefined ? gives()(before, after, around) : guards()(own(before, 'proof'), own(after, 'proof'), around)
+const publicWords: Field = {
+  as: 'group',
+  optional: true,
+  risk: neutral,
+  shape: {
+    name: 'public.words',
+    // what becomes of the data is a promise, and the rest are words
+    fields: { name: value(neutral), greeting: { as: 'text', risk: neutral }, data: { as: 'text', risk: unclear }, questions: { as: 'set', one: neutral, optional: true }, closed: { as: 'text', risk: neutral, optional: true }, other_way: { as: 'text', risk: neutral, optional: true } },
+  },
+}
+/** An agent for people without an account. */
+const PUBLIC: Field = {
+  as: 'group',
+  optional: true,
+  risk: gives(),
+  shape: {
+    name: 'agent.chat.public',
+    fields: {
+      tools: { as: 'items', covers: ['use', 'proof', 'proof.email', 'proof.number', 'proof.asks', 'proof.asks.en', 'proof.asks.de'], like: (one) => String(one.use), one: givesVisitors },
+      texts: { as: 'group', shape: { name: 'public.texts', fields: { en: publicWords, de: publicWords } } },
+      look: { as: 'group', optional: true, risk: neutral, shape: { name: 'public.look', fields: { color: value(neutral, optional), sign: value(neutral, optional) } } },
+      privacy: value(unclear, optional),
+      hand_over: { as: 'group', optional: true, risk: gives('unclear'), shape: { name: 'public.hand_over', fields: { workflow: value(unclear), contact: value(unclear), message: value(unclear), talk: value(gives(), optional) } } },
+    },
+  },
+}
+
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
 
@@ -689,6 +719,7 @@ const AGENT: Shape = {
           examples: { as: 'set', one: neutral, optional: true },
           // it shows what it has read in another form, to the same people
           sheets: { as: 'set', one: neutral, optional: true },
+          public: PUBLIC,
         },
       },
     },

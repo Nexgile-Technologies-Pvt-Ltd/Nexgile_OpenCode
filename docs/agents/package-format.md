@@ -387,6 +387,39 @@ timeout: 5m
 | `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `chat.sheets` |  | list: `page`, `chart`, `table`, `document`, `diagram`, `picture`, `code` | What it may put beside the chat, with versions: [chart, table, document]. A program takes the numbers from what was read. Without it, it answers in words. |
+| `chat.public` |  | fields | Only for an agent that is made for people without an account, on a website. Then "open_to" is [role:visitor], and nobody reaches it before an administrator of the area has opened it, with a reason. |
+| `chat.public.tools` | yes | list: fields | Every tool of the agent, each with the word that people without an account may have it: [{ use: read:search-help }]. One that is not here is refused before the release. An empty list for an agent without tools. |
+| `chat.public.tools[].use` | yes | text | A tool of the agent, as it stands in its list: "read:search-help" or "rule:opening-hours". An action is none: what changes something is a case, which "hand_over" begins. |
+| `chat.public.tools[].proof` |  | fields | How the person has to prove who they are before the agent or they see one word of the result. Needed for everything that says something about a person. |
+| `chat.public.tools[].proof.email` |  | text | The field of the result with the address of the person: "email" or "customer.email". A code goes to this address, and only who types it in sees the result. |
+| `chat.public.tools[].proof.number` |  | text | The field of the result with a number that only this person and the system know, such as the number of the customer. The person types it in, and only when it is the same they see the result. |
+| `chat.public.tools[].proof.asks` |  | fields | Only with "number": what stands above the field in the window: { en: Your customer number }. |
+| `chat.public.tools[].proof.asks.en` |  | text | In English. |
+| `chat.public.tools[].proof.asks.de` |  | text | In German. |
+| `chat.public.texts` | yes | fields | What a visitor reads, in each language. The window takes the language of the page around it, or the first one of this list. |
+| `chat.public.texts.en` |  | fields | In English. |
+| `chat.public.texts.en.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.en.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.en.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.en.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.en.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.en.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.texts.de` |  | fields | In German. |
+| `chat.public.texts.de.name` | yes | text | What stands on top of the window: "Help of the shop". |
+| `chat.public.texts.de.greeting` | yes | text | The first words of the window: "Hello. I answer questions about orders and lamps." |
+| `chat.public.texts.de.data` | yes | text | What becomes of the data, before the first word is written: who reads it, how long it is kept. That a program answers and can be wrong, the window says by itself. |
+| `chat.public.texts.de.questions` |  | list: text | Up to four questions with which somebody can begin: [Where is my order?]. |
+| `chat.public.texts.de.closed` |  | text | What the window says when nobody can begin a talk, because the budget of the day is used up. Without it, the window has a sentence of its own. |
+| `chat.public.texts.de.other_way` |  | text | How people reach the company when the agent does not answer: "Call 030 1234567, Monday to Friday from 8 to 17." The window says it when the agent is away or closed. |
+| `chat.public.look` |  | fields | How the window looks. Without it, it has the colours of the Runtime. |
+| `chat.public.look.color` |  | text | The colour of the top of the window and of its buttons: "#0f3a66". The letters on it are black or white, whichever can be read better. |
+| `chat.public.look.sign` |  | text | What stands on the button that opens the window: a sign such as "?", or a word such as "Help". |
+| `chat.public.privacy` |  | text | The page of the company about data: "https://shop.example/privacy". The window has a link to it. |
+| `chat.public.hand_over` |  | fields | How somebody reaches a person: the window asks for a message and for a way to answer, and a case begins. Without it, the window offers only "other_way". |
+| `chat.public.hand_over.workflow` | yes | text | A workflow of this package. The window asks the person for a message and for a way to answer, and one case begins with them. |
+| `chat.public.hand_over.contact` | yes | text | The field of its input for the way to answer, such as an address or a telephone number: "contact". |
+| `chat.public.hand_over.message` | yes | text | The field of its input for what the person writes: "message". |
+| `chat.public.hand_over.talk` |  | text | The field of its input for the talk so far, as a text. Without it, the case holds only the message. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package, or with "package" an agent of that one. What it is for stands in its own file: the title, the description and the input. |

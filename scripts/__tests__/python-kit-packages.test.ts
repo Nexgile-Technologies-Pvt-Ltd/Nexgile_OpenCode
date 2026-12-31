@@ -60,6 +60,7 @@ test.skipIf(!uv).each([
   ['new-offer', 'tests/packages/new_offer.py'],
   // an agent that people talk with
   ['helpdesk', 'tests/packages/helpdesk.py'],
+  ['lamp-help', 'tests/packages/lamp_help.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
   ['judged-desk', 'tests/packages/judged_desk.py'],
