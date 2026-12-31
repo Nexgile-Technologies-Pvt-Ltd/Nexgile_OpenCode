@@ -6,8 +6,8 @@
  */
 import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import { type DocumentSearch, EARLIER_SETTINGS, type NotSorted, type SearchAnswer, USUAL_PARTS } from '../../search/index.ts'
 import { byAge, withSecondOrder } from '../../search/order.ts'
 import type { Choosing, SearchSettings } from '../../store/index.ts'
@@ -149,7 +149,7 @@ async function together(clock: Clock, bases: readonly BaseToAsk[], ask: (base: B
   })
   const over = new AbortController()
   const ended = signal ? new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true, signal: over.signal }))) : null
-  const slow = first.promise.then(() => pause(clock, slowerByMs, over.signal)).then(() => { isLate = true }, () => {})
+  const slow = first.promise.then(() => timeLimit(clock, slowerByMs, over.signal)).then(() => { isLate = true }, () => {})
   try {
     const done = Promise.all(works)
     if ((await Promise.race([done.then(() => 'done' as const), slow.then(() => 'late' as const), ...(ended ? [ended.then(() => 'ended' as const)] : [])])) === 'done') return await done

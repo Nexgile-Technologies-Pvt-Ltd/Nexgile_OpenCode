@@ -6,8 +6,8 @@
  * It never costs a step more than two seconds. Then the step goes on with the copy, compared by words, and the next ones do not ask for a while.
  */
 import { checkSeal } from '../../area-settings/index.ts'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
 import {
@@ -225,7 +225,7 @@ export class MemoryServices {
     const either = signal ? AbortSignal.any([signal, over.signal]) : over.signal
     try {
       const withinMs = this.parts.withinMs?.(areaId) ?? SERVICE_WITHIN_MS
-      const late = pause(clock, withinMs, either).then(() => {
+      const late = timeLimit(clock, withinMs, either).then(() => {
         throw new ServiceProblem('away', `It did not answer within ${withinMs / 1000} seconds.`)
       })
       return await Promise.race([ask(either), late])

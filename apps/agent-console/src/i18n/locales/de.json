@@ -6931,6 +6931,8 @@
   "connect.app.only.paths.all_other": "Nur diese Dateien und was in diesen Ordnern liegt für „{{field}}“, in allen {{count}} Aktionen mit diesem Feld",
   "connect.app.only.together_one": "„{{field}}“: eine Liste für die eine Aktion",
   "connect.app.only.together_other": "„{{field}}“: eine Liste für alle {{count}} Aktionen",
+  "connect.app.others_one": "1 weitere, die die Version nicht braucht",
+  "connect.app.others_other": "{{count}} weitere, die die Version nicht braucht",
   "connect.app.page": "Aktionen, Rechte und Tests",
   "connect.app.second": "Es würde für mehr Personen oder in mehr Postfächern arbeiten als bisher, also muss zuerst ein anderer Administrator zustimmen. Der Schlüssel bleibt.",
   "connect.app.some": "Nur was angekreuzt ist",

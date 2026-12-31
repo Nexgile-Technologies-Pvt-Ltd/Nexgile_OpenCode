@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto'
 import { OF_NO_CASE, withTextsOf } from '../../classes/index.ts'
 import type { Json } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import type { Asker, NoVector, VectorModel } from '../../search/index.ts'
 import { VectorProblem } from '../../search/vectors.ts'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { type AboutBase, sentencesOf } from './choose.ts'
 
@@ -36,7 +36,7 @@ export class CardVectors {
     for (let at = 0; at < missing.length; at += model.atOnce) this.make(asker, model, missing.slice(at, at + model.atOnce), keyOf)
     const wanted = Promise.all(sentences.map(async ({ base, texts }) => ({ base, made: await Promise.all(texts.map((text) => this.take(keyOf(text)))) })))
     const over = new AbortController()
-    const late = pause(this.parts.clock, this.parts.withinMs ?? WITHIN_MS, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = timeLimit(this.parts.clock, this.parts.withinMs ?? WITHIN_MS, over.signal).then(() => 'late' as const, () => 'late' as const)
     const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
     try {
       const got = await Promise.race([wanted, late, ...(stopped ? [stopped] : [])])

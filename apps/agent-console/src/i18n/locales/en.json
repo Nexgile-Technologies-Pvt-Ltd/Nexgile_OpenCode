@@ -6931,6 +6931,8 @@
   "connect.app.only.paths.all_other": "Only these files, and what lies in these folders, for “{{field}}”, in all {{count}} actions that have it",
   "connect.app.only.together_one": "“{{field}}”: one list for the one action",
   "connect.app.only.together_other": "“{{field}}”: one list for all {{count}} actions",
+  "connect.app.others_one": "1 more that the release does not need",
+  "connect.app.others_other": "{{count}} more that the release does not need",
   "connect.app.page": "Its actions, rights and tests",
   "connect.app.second": "It would work for more people or in more mailboxes than before, so another administrator has to agree first. Its key stays.",
   "connect.app.some": "Only what is ticked",

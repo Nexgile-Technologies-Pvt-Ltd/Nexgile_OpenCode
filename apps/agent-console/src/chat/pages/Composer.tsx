@@ -254,7 +254,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
             </>
           )}
           <Button type="submit" look="main" title={t('chat.send')} aria-label={t('chat.send')} className="shrink-0" disabled={isSending} {...(isComing && { 'aria-disabled': true, 'aria-describedby': `${id}-wait` })}>
-            <Icon name="send" />
+            {isSending ? <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" /> : <Icon name="send" />}
           </Button>
         </div>
       </div>
