@@ -87,6 +87,15 @@ const publishedUpTo = async (tx: OrgTx, projectId: string, upTo: number, without
 export const writersSinceRelease = async (tx: OrgTx, projectId: string, version: number): Promise<Array<string | null>> =>
   [...new Set((await changesOf(tx, projectId, version, await publishedUpTo(tx, projectId, version))).map(({ userId }) => userId))]
 
+/**
+ * Whose words the versions of a branch after `after`, up to `upTo`, brought in (BLD-9). `joint`: those that only brought other branches in, each with the
+ * people who decided something there. The words of others that came in with one are counted where they were written.
+ */
+export async function writersIn(tx: OrgTx, projectId: string, { after, upTo }: { after: number; upTo: number }, joint: ReadonlyMap<number, readonly string[]>): Promise<Array<string | null>> {
+  const versions = (await changedBy(tx, projectId, upTo)).map((one) => (joint.has(one.version) ? { ...one, madeBy: 'review' as const, writtenBy: joint.get(one.version)! } : one))
+  return [...new Set(changesSinceRelease(versions, [after], upTo, await cameBack(tx, projectId, upTo)).map(({ userId }) => userId))]
+}
+
 /** Who changed something up to this version since the last release that is still published. `again`: this one is signed once more, so it is since the one before it. */
 async function editorsOf(tx: OrgTx, projectId: string, upTo: number, again: string | null = null): Promise<Editors> {
   const published = await publishedUpTo(tx, projectId, upTo, again)
@@ -266,6 +275,17 @@ async function knownRelease(tx: OrgTx, projectId: string, id: string): Promise<R
   const row = await findRelease(tx, projectId, id)
   if (!row) throw new ApiError('not_found', 'This project has no such release.')
   return row
+}
+
+/** What the newest tests of the files of this version say, and why they prove nothing now (BLD-9). Null: nobody has run them. */
+export async function testsOfVersion(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, projectId: string, version: number): Promise<StudioTestReport | null> {
+  const project = { ...(await openProject(tx, projectId)), version }
+  const digest = await digestOf(tx, project)
+  const row = await newestReport(tx, projectId, digest)
+  if (!row) return null
+  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: row.report, ...(await casesOfRelease(tx, project)), now: env.now() })
+  const days = await reportDays(tx)
+  return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
 }
 
 /** One release as the list shows it, for whoever only wants to know how far it is (OPN-1). */

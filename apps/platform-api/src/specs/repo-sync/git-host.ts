@@ -276,6 +276,8 @@ export interface GitHostClient {
   findOpenPullRequest(repo: RepoRef, head: string, base: string): Promise<{ number: number; url: string } | null>
   openPullRequest(repo: RepoRef, pr: { head: string; base: string; title: string; body: string }): Promise<{ number: number; url: string }>
   updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void>
+  /** BLD-9: closes one that is open, without merging it. Its branch stays. */
+  closePullRequest(repo: RepoRef, number: number): Promise<void>
   /** Refuses before anything is written when the credential cannot write (a GitLab token without the `api` scope). */
   assertCanWrite?(repo: RepoRef): Promise<void>
   /** A pull request's state; null when there is none. */
@@ -819,5 +821,9 @@ export class GitHubHostClient implements GitHostClient {
 
   async updatePullRequestBody(repo: RepoRef, number: number, body: string): Promise<void> {
     await this.call(repo, { endpoint: 'pulls.update', method: 'PATCH', path: `/pulls/${number}`, json: { body } })
+  }
+
+  async closePullRequest(repo: RepoRef, number: number): Promise<void> {
+    await this.call(repo, { endpoint: 'pulls.update', method: 'PATCH', path: `/pulls/${number}`, json: { state: 'closed' } })
   }
 }

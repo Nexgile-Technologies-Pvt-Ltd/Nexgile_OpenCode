@@ -5066,6 +5066,32 @@ function studioLockFixture(request: { of: 'project' | 'lock'; body?: unknown }):
   }
 }
 
+/** BLD-9: a fixture of a route about what goes from one branch into another. A's project has a second branch from which something waits, and something that is there. Only A knows what was written about them. */
+function studioPromotionFixture(request: { of: 'project' | 'asked' | 'done'; body?: (p: { branchId: string }) => unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [branchId, askedId, doneId, name, message] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-branch-${++n}`, `a secret reason ${n}`]
+      const { admin } = ctx.world.t
+      const { userId } = ctx.members.A.editor
+      await admin`insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, branch_of, branch_name)
+        select ${branchId}, org_id, title, description, 1, file_count, size_bytes, size_bytes, ${userId}, id, ${name} from studio_projects where id = ${p.projectId}`
+      await admin`insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count)
+        select org_id, ${branchId}, 1, 'person', ${userId}, now(), '', null, false, null, file_count, size_bytes, 0 from studio_versions where project_id = ${p.projectId} and version = 1`
+      await admin`insert into studio_branches (org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, made_by, made_at) values (${A(ctx)}, ${branchId}, ${p.projectId}, 'main', 1, 1, 1, ${userId}, now())`
+      await admin`insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, way, state, message, asked_by, asked_at)
+        values (${A(ctx)}, ${askedId}, ${p.projectId}, ${branchId}, ${name}, 1, ${p.projectId}, 'main', 'direct', 'asked', ${message}, ${userId}, now())`
+      await admin`insert into studio_promotions (org_id, id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, asked_by, asked_at, ended_by, ended_at)
+        values (${A(ctx)}, ${doneId}, ${p.projectId}, ${p.projectId}, 'main', 1, ${branchId}, ${name}, 1, 2, 'direct', 'done', ${message}, ${userId}, now(), ${userId}, now())`
+      await admin`insert into studio_promotion_answers (org_id, promotion_id, project_id, user_id, said, note, at) values (${A(ctx)}, ${askedId}, ${p.projectId}, ${ctx.members.A.admin.userId}, 'no', ${message}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { promotionId: request.of === 'asked' ? askedId : doneId }) }, ...(request.body && { body: request.body({ branchId }) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, branchId, askedId, doneId, name, message], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** BLD-8: a fixture of a route about the branches of a project. A's project has a second one, whose name only A knows, and one that somebody deleted. */
 function studioBranchFixture(request: { of: 'project' | 'branch' | 'deleted'; body?: (b: { branchId: string; name: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
   return {
@@ -9969,6 +9995,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.branches.delete': studioBranchFixture({ of: 'branch', query: { version: '1' } }),
   'studio.branches.bringBack': studioBranchFixture({ of: 'deleted' }),
   'studio.branches.takeIn': studioGitFixture({ body: (_, { outside }) => ({ name: outside }) }),
+  // BLD-9: what goes from one branch into another
+  'studio.promotions.list': studioPromotionFixture({ of: 'project' }),
+  'studio.promotions.look': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId }) }),
+  'studio.promotions.compare': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId }) }),
+  'studio.promotions.files': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId, paths: ['agents/clerk.yaml'] }) }),
+  'studio.promotions.bring': studioPromotionFixture({ of: 'project', body: ({ branchId }) => ({ into: branchId, way: 'direct', version: 1, target: 1 }) }),
+  'studio.promotions.get': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.answer': studioPromotionFixture({ of: 'asked', body: () => ({ said: 'no', note: 'Said by B' }) }),
+  'studio.promotions.renew': studioPromotionFixture({ of: 'asked', body: () => ({ version: 1, target: 1 }) }),
+  'studio.promotions.withdraw': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.undo': studioPromotionFixture({ of: 'done', body: () => ({ target: 1 }) }),
+  'studio.promotions.request': studioPromotionFixture({ of: 'asked' }),
+  'studio.promotions.merge': studioPromotionFixture({ of: 'asked', body: () => ({ head: 'a'.repeat(40), way: 'merge' }) }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
   'studio.locks.unlock': studioLockFixture({ of: 'lock' }),

@@ -11,18 +11,24 @@
  * A branch that was made in Studio is made in the repository first, at the commit that holds the version it was made from (BLD-8). So both
  * places know what two branches have in common. One that somebody made in Git gets here what its folder has beside the main one.
  */
-import { bytesOfWords } from '@nexgile/agent-spec/files'
 import type { TextFiles } from '@nexgile/agent-spec/merge'
 import { lineOfSecret } from '@nexgile/agent-spec/secrets'
 import { STUDIO_GIT_LIMITS, STUDIO_PROJECT_LIMITS as L, type StudioGitProblemCode } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
 import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type PullRequestState, type RepoRef } from '../../specs/repo-sync/git-host.ts'
-import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { approvedIn } from '../promotions/along.ts'
+import { endWithout, letInBy, settle } from '../promotions/arrive.ts'
+import { Branches } from '../promotions/branches.ts'
+import { requestsInto, type PromotionRequest, type PromotionRow } from '../promotions/store.ts'
+import { holdProject, saveVersion, type Change, type StudioActor } from '../projects/service.ts'
+import type { ClassEnv } from '../classes/cases.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { PLACE_WAIT_MS } from './env.ts'
-import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
+import { commitOn, folderAt, freeName, writing } from './commit.ts'
+import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
 import { beginningOf, keepRead, keepStep, keepWritten, putStart, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
 import { branchName, commitText, README, readmeOf, requestText, versionOfCommit } from './texts.ts'
@@ -38,7 +44,7 @@ export class HandOver extends Error {
 }
 
 export interface RoundOptions {
-  env: StudioEnv & { places: PackagePlaces }
+  env: ClassEnv & { places: PackagePlaces }
   inOrg: InOrg
   host: GitHostClient
   ref: RepoRef
@@ -52,6 +58,13 @@ export interface RoundOptions {
 }
 
 type At = Place & { commit: string }
+/** A pull request of BLD-9 that somebody merged: the branch right after that, or null when a push took it away. */
+interface Merged {
+  row: PromotionRow & { request: PromotionRequest }
+  headSha: string | null
+  at: Head | null
+}
+const NOBODY = { audit: { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } } satisfies Pick<StudioActor, 'audit' | 'meta'>
 type Head = { commitSha: string; treeSha: string }
 type Blobs = Map<string, string>
 
@@ -68,6 +81,8 @@ export class Round {
   private request: RequestPlace | null
   private others: LinkRow['others'] | undefined
   private newest = 0
+  /** The pull request whose merge is taken in right now (BLD-9). */
+  private bringing: { row: PromotionRow; headSha: string | null } | null = null
   private readonly versions: VersionFiles
   private readonly last = new Map<string, string>()
 
@@ -89,6 +104,7 @@ export class Round {
     if (this.place.commit === null) await this.begin(head)
     else {
       if (merged) await this.takeMerge(merged, head)
+      await this.takePromotions(head)
       await this.takeTarget(head)
     }
     if (this.request?.open) await this.takeRequest(this.request)
@@ -114,7 +130,7 @@ export class Round {
   private async beginRepository(): Promise<void> {
     const { host, ref, link, title, address } = this.o
     try {
-      if ((await host.listBranches(ref, 1)).branches.length === 0) await this.writing(() => host.firstCommit(ref, { branch: link.branch, path: README, ...readmeOf(ref.name, title, link.folder, address) }))
+      if ((await host.listBranches(ref, 1)).branches.length === 0) await writing(() => host.firstCommit(ref, { branch: link.branch, path: README, ...readmeOf(ref.name, title, link.folder, address) }))
     } catch (err) {
       if (err instanceof GitHostBranchMovedError) throw err
       // GitHub gives the App a repository that it made itself some seconds later
@@ -140,7 +156,7 @@ export class Round {
     if (!there) {
       // kept before there is a branch: a job that is stopped now finds it again
       if (link.start === 'make') await inOrg((tx) => putStart(tx, link.projectId, 'make', commit))
-      await this.writing(() => host.createBranch(ref, link.branch, commit))
+      await writing(() => host.createBranch(ref, link.branch, commit))
     }
     const { place } = this
     // what the folder holds there is looked up: the first version with something else in it is the first commit
@@ -181,11 +197,9 @@ export class Round {
     await this.takeWhole(await this.folderAt(head.treeSha), head, (place) => ({ place, started: true }))
   }
 
-  private async folderAt(treeSha: string): Promise<Folder> {
+  private folderAt(treeSha: string): Promise<Folder> {
     const { host, ref, link } = this.o
-    const { entries, truncated } = await host.readTreeListing(ref, treeSha, link.folder === '' ? undefined : [link.folder])
-    if (truncated) throw new OutOfStep({ code: 'repository_too_large' })
-    return folderOf(entries, link.folder)
+    return folderAt({ host, ref, folder: link.folder }, treeSha)
   }
 
   /**
@@ -275,6 +289,61 @@ export class Round {
     // The folder holds what the pull request had, and maybe more: others changed it beside the request.
     const isAhead = merged.version > place.version || merged.together !== null
     await this.take(isAhead ? merged : place, place.commit, at, (to) => ({ place: to, request: null }), true, isAhead ? place : null)
+  }
+
+  /**
+   * The pull requests with which somebody brings another branch into this one (BLD-9), those that were merged since the last look: each comes in as one
+   * version, in the name of whoever asked for it. What others pushed before it comes in before, as any push.
+   */
+  private async takePromotions(head: Head): Promise<void> {
+    const { host, ref, link, inOrg } = this.o
+    if (head.commitSha === this.place.commit || !host.readPullRequest) return
+    let merged: Merged[] = []
+    for (const row of await inOrg((tx) => requestsInto(tx, link.projectId))) {
+      const now = await host.readPullRequest(ref, row.request.number)
+      if (now?.state === 'merged') merged.push({ row, headSha: now.headSha, at: await this.commitIn(head, now.mergeCommitSha ?? head.commitSha) })
+    }
+    while (merged.length > 0) {
+      let first = merged[0]!
+      for (const one of merged) if (one.at && first.at && one !== first && (await this.holds(one.at.commitSha, first.at.commitSha))) first = one
+      merged = merged.filter((one) => one !== first)
+      await this.takePromotion(first)
+    }
+  }
+
+  private async takePromotion({ row, headSha, at }: Merged): Promise<void> {
+    const { host, ref, link, inOrg } = this.o
+    // a forced push took the merge away again
+    if (!at) return this.bring(row, null, null)
+    const place = this.place as At
+    if (await this.holds(at.commitSha, place.commit)) {
+      const last = await this.lastOfFolder(at.commitSha)
+      const found = await inOrg((tx) => versionAt(tx, link.projectId, at.commitSha, last))
+      return this.bring(row, found?.version ?? place.version, headSha)
+    }
+    // with one commit on the branch, whatever way of merging it was, the branch stood at the first parent before
+    const before = headSha !== null && headSha === row.request.commit ? (await host.parentsOf?.(ref, at.commitSha))?.[0] : undefined
+    if (before && before !== place.commit && !(await this.holds(before, place.commit))) {
+      const tree = await host.getCommit(ref, before)
+      if (tree) await this.take(place, place.commit, { commitSha: before, treeSha: tree.treeSha }, (to) => ({ place: to }), true)
+    }
+    const from = this.place as At
+    this.bringing = { row, headSha }
+    await this.take(from, from.commit, at, (to) => ({ place: to }), true)
+    // nothing of it was new here, or a person decided that this one stays as it is
+    if (this.bringing) await this.bring(row, this.place.together === null ? this.place.version : null, headSha)
+    this.bringing = null
+  }
+
+  /** It came with this version, which was there already, or not at all. */
+  private bring(row: PromotionRow, version: number | null, headSha: string | null): Promise<void> {
+    const { env, inOrg, link } = this.o
+    return inOrg(async (tx) => {
+      await holdProject(tx, row.projectId)
+      const by = { ...NOBODY, userId: null }
+      if (version === null) return endWithout(env, tx, by, row, 'closed', { ...row.request!, isMerged: false, headSha })
+      await settle(env, tx, by, row.projectId, { id: row.id, source: { branch: row.sourceId, version: row.sourceVersion }, target: link.projectId, before: version, version, paths: [], approvedBefore: [] })
+    })
   }
 
   private async commitIn(head: Head, commitSha: string): Promise<Head | null> {
@@ -412,22 +481,43 @@ export class Round {
     }
     try {
       this.newest = await env.places.hold({ orgId: ref.orgId, userId: null, waitMs: PLACE_WAIT_MS }, () => inOrg(async (tx) => {
-        const { saved, version, joined } = await saveVersion(env, tx, this.pusherOf(commit, last), link.projectId, wanted, 'git')
+        const { bringing } = this
+        if (bringing) await holdProject(tx, bringing.row.projectId)
+        const paths = [...change.files.keys(), ...change.deleted]
+        const approvedBefore = bringing ? await approvedIn(tx, link.projectId, paths) : []
+        const by = this.pusherOf(commit, last)
+        const { saved, version, joined } = await (bringing ? this.saveBrought(tx, bringing, by, wanted) : saveVersion(env, tx, by, link.projectId, wanted, 'git'))
         if (saved) await keepRead(tx, link.projectId, version.version, last, text?.author ?? null)
+        if (bringing) {
+          const { row } = bringing
+          await settle(env, tx, { ...NOBODY, userId: null }, row.projectId, {
+            id: row.id, source: { branch: row.sourceId, version: row.sourceVersion }, target: link.projectId, before: saved ? version.version - 1 : version.version, version: version.version, paths: saved ? paths : [], approvedBefore,
+          })
+        }
         await this.keepIn(tx, to(version.version, joined !== null || !saved))
         return version.version
       }))
+      this.bringing = null
     } catch (err) {
       const facts = problemOfSave(err)
       throw facts ? this.problem(facts.code, last, facts) : err
     }
   }
 
+  /** A yes in Studio holds for what stood in the pull request then: with a commit of somebody else on top, the branch waits for a new one. */
+  private async saveBrought(tx: OrgTx, { row, headSha }: NonNullable<Round['bringing']>, by: StudioActor, wanted: Change): ReturnType<typeof saveVersion> {
+    const { env, link } = this.o
+    const isSeen = headSha !== null && headSha === row.request?.commit
+    const writers = await (await Branches.of(tx, row.projectId)).writers({ branch: link.projectId, version: this.newest }, { branch: row.sourceId, version: row.sourceVersion })
+    const actor = { ...by, userId: row.askedBy, decidedBy: (isSeen ? await letInBy(tx, row) : null) ?? by.decidedBy ?? null }
+    return saveVersion(env, tx, actor, link.projectId, wanted, 'git', [...new Set([...writers, ...row.deciders])].filter((id) => id !== null))
+  }
+
   /** The member whose linked account pushed one of these commits. A name in a commit proves nothing, so without one the version names nobody. */
   private pusherOf(...commits: string[]): StudioActor {
     const { pushedBy, pushedCommit } = this.o.link
     const userId = pushedCommit !== null && commits.includes(pushedCommit) ? pushedBy : null
-    return { userId, decidedBy: this.decider(commits), audit: userId ? { type: 'user', id: userId } : { type: 'webhook', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    return { userId, decidedBy: this.decider(commits), ...(userId ? { ...NOBODY, audit: { type: 'user', id: userId } } : NOBODY) }
   }
 
   /** Who decided that this commit comes in, when somebody did. A protected branch takes it from nobody else (BLD-8). */
@@ -466,8 +556,8 @@ export class Round {
     if (now.number !== null && now.version === before) return
     const rows = await this.o.inOrg(async (tx) => findVersions(tx, link.projectId, await versionNumbers(tx, link.projectId, place.version + 1, now.version)))
     const { title, body } = requestText(this.o.title, rows.reverse(), this.o.address)
-    if (now.number !== null) return this.writing(() => host.updatePullRequestBody(ref, now.number!, body))
-    const pull = (await host.findOpenPullRequest(ref, now.branch, link.branch)) ?? (await this.writing(() => host.openPullRequest(ref, { head: now.branch, base: link.branch, title, body })))
+    if (now.number !== null) return writing(() => host.updatePullRequestBody(ref, now.number!, body))
+    const pull = (await host.findOpenPullRequest(ref, now.branch, link.branch)) ?? (await writing(() => host.openPullRequest(ref, { head: now.branch, base: link.branch, title, body })))
     await this.keep({ request: { ...now, ...pull } })
   }
 
@@ -475,12 +565,8 @@ export class Round {
     return at.together === null && at.version === this.newest
   }
 
-  private async freeBranch(): Promise<string> {
-    const name = branchName(this.o.title, this.o.link.projectId, this.newest)
-    for (let n = 1; ; n++) {
-      const branch = n === 1 ? name : `${name}-${n}`
-      if (!(await this.o.host.getBranchHead(this.o.ref, branch))) return branch
-    }
+  private freeBranch(): Promise<string> {
+    return freeName(this.o, branchName(this.o.title, this.o.link.projectId, this.newest))
   }
 
   /** Writes what `branch` lacks: each version as a commit of its own, but those up to `together` as one. */
@@ -525,32 +611,9 @@ export class Round {
     return commitText(row, title, earlier.reverse(), at.together !== null && row.madeBy === 'git' ? at.commit : null)
   }
 
-  private async commit(branch: string, isThere: boolean, parentSha: string, texts: ReadonlyMap<string, string>, gone: readonly string[], message: string): Promise<string> {
+  private commit(branch: string, isThere: boolean, parentSha: string, texts: ReadonlyMap<string, string>, gone: readonly string[], message: string): Promise<string> {
     const { host, ref, link } = this.o
-    const parent = await host.getCommit(ref, parentSha)
-    if (!parent) throw new GitHostBranchMovedError(branch)
-    const files = [...texts].map(([path, content]) => ({ path: inFolder(link.folder, path), content: bytesOfWords(content) }))
-    return this.writing(async () => {
-      const { commitSha } = await host.createCommit(ref, { parentSha, baseTreeSha: parent.treeSha, files, deleted: gone.map((path) => inFolder(link.folder, path)), message, branch, ...(link.folder !== '' && { roots: [link.folder] }) })
-      // the other hosts put the commit on the branch themselves
-      if (link.provider !== 'github') return commitSha
-      if (!isThere) await host.createBranch(ref, branch, commitSha)
-      else if ((await host.updateBranch(ref, branch, commitSha)) === 'not_fast_forward') {
-        if ((await host.getBranchHead(ref, branch))?.commitSha !== parentSha) throw new GitHostBranchMovedError(branch)
-        throw new OutOfStep({ code: 'branch_protected' })
-      }
-      return commitSha
-    })
-  }
-
-  /** A host's refusal of something that writes. */
-  private async writing<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work()
-    } catch (err) {
-      const facts = problemOfHost(err, true)
-      throw facts && !PASSING.has(facts.code) ? new OutOfStep(facts) : err
-    }
+    return commitOn({ host, ref, provider: link.provider, folder: link.folder }, { branch, isThere, parentSha, texts, gone, message })
   }
 
   // ── what is kept ───────────────────────────────────────────────────────────

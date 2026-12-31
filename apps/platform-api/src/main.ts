@@ -345,6 +345,7 @@ import { assistantEnvOf } from './studio/assistant/routes.ts'
 import { stopAssistantTurns } from './studio/assistant/turns.ts'
 import { registerStudioDeletionStep, registerStudioExportPart } from './studio/privacy.ts'
 import { registerStudioGitJobs } from './studio/git/jobs.ts'
+import { registerPromotionJobs } from './studio/promotions/request.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
 import { registerStudioGivenJobs } from './studio/given/jobs.ts'
@@ -1482,6 +1483,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioGivenJobs(registry, () => ({ notifier: deps.notifier, now: deps.now }))
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))
+    // BLD-9: the pull requests with which one branch of a project is brought into another
+    registerPromotionJobs(registry, () => studioGitEnv(deps))
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
     registerSeedBuiltinJob(registry, () => ({
       library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, notifier: deps.notifier, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),

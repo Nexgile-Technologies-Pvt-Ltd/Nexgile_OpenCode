@@ -6,6 +6,7 @@ import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
 import { STUDIO_ONE_PERSON_ROUTES } from './schemas/studio-one-person.ts'
 import { STUDIO_BRANCH_ROUTES } from './schemas/studio-branches.ts'
+import { STUDIO_PROMOTION_ROUTES } from './schemas/studio-promotions.ts'
 import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
 import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
@@ -69,6 +70,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_ACCESS_ROUTES,
   ...STUDIO_ONE_PERSON_ROUTES,
   ...STUDIO_BRANCH_ROUTES,
+  ...STUDIO_PROMOTION_ROUTES,
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
   ...STUDIO_UNIT_RULE_ROUTES,

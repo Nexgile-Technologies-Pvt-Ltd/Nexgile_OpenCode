@@ -147,6 +147,49 @@ export async function copySets(tx: OrgTx, from: string, to: string): Promise<voi
     from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old`
 }
 
+/**
+ * What came into the test sets of one branch since `since` goes into those of another one of its project (BLD-9): sets that are new, cases that are new in one
+ * that both have, and what people decided about a case, unless somebody decided about it over there since. Nothing goes out: a case that somebody
+ * deleted in one branch stays in the other. `room`: a project has at most so many sets, and cases with so many bytes. What has no room stays where it is.
+ */
+export async function bringSets(tx: OrgTx, from: string, to: string, since: Date, room: { sets: number; cases: number; bytes: number }): Promise<{ sets: number; cases: number; left: number }> {
+  const sets = await tx.named('studio.tests.sets_to_bring')<{ id: string; other: string | null; count: number; bytes: number }>`
+    select s.id, o.id as other, count(c.case_id)::int as count,
+      coalesce(sum(octet_length(c.input::text) + coalesce(octet_length(c.start::text), 0) + octet_length(c.said::text) + coalesce(octet_length(c.right_answer::text), 0) + coalesce(octet_length(c.run::text), 0)), 0)::float8 as bytes
+    from studio_test_sets s
+      left join lateral (select id from studio_test_sets o where o.org_id = s.org_id and o.project_id = ${to} and o.is_whole and (o.title, o.tests_kind, o.tests_id) = (s.title, s.tests_kind, s.tests_id) order by o.created_at, o.id limit 1) o on true
+      left join studio_test_cases c on c.org_id = s.org_id and c.set_id = s.id and (o.id is null or c.added_at > ${since}) and not exists (select 1 from studio_test_cases t where t.org_id = c.org_id and t.set_id = o.id and t.case_id = c.case_id)
+    where s.org_id = ${tx.orgId} and s.project_id = ${from} and s.is_whole and (o.id is not null or s.created_at > ${since}) group by s.id, o.id, s.created_at order by s.created_at, s.id`
+  let [places, cases, bytes] = [room.sets - (await countSets(tx, to)), room.cases - (await countCases(tx, to)).reduce((sum, { count }) => sum + count, 0), room.bytes - (await storedBytes(tx, to))]
+  const pairs: Array<{ old: string; id: string; isNew: boolean }> = []
+  let left = 0
+  for (const set of sets) {
+    if (set.count > cases || set.bytes > bytes || (set.other === null && places < 1)) {
+      left += set.count
+      continue
+    }
+    cases -= set.count
+    bytes -= set.bytes
+    if (set.other === null) places--
+    pairs.push({ old: set.id, id: set.other ?? Bun.randomUUIDv7(), isNew: set.other === null })
+  }
+  if (pairs.length === 0) return { sets: 0, cases: 0, left }
+  await tx.named('studio.tests.bring_sets')`
+    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, sent, all_with_release, created_by, created_at, updated_at)
+    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.sent, s.all_with_release, s.created_by, s.created_at, s.updated_at
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid, "isNew" boolean) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old where r."isNew"`
+  const brought = await tx.named('studio.tests.bring_cases')<{ n: number }>`
+    insert into studio_test_cases as t (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path)
+    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at, c.run, c.waits, c.path
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid, "isNew" boolean) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old and (r."isNew" or c.added_at > ${since} or c.decided_at > ${since})
+    where c.added_at > ${since} or r."isNew" or exists (select 1 from studio_test_cases o where o.org_id = c.org_id and o.set_id = r.id and o.case_id = c.case_id)
+    on conflict (org_id, set_id, case_id) do update set state = excluded.state, because = excluded.because, revision = t.revision + 1, right_answer = excluded.right_answer, who_was_right = excluded.who_was_right,
+      decided_by = excluded.decided_by, decided_at = excluded.decided_at, note = excluded.note, waits = excluded.waits, path = excluded.path
+      where excluded.decided_at > ${since} and (t.decided_at is null or t.decided_at <= ${since}) and not t.locked
+    returning 1 as n`
+  return { sets: pairs.filter(({ isNew }) => isNew).length, cases: brought.length, left }
+}
+
 // ── cases ────────────────────────────────────────────────────────────────────
 
 export interface CaseCount {

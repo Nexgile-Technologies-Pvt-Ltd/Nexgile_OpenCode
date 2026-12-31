@@ -39,6 +39,11 @@ export interface Standing {
 export interface TalkingHost {
   name: TalkingName
   git: HostUnderTest['git']
+  /** The host as the connection of the organisation has it. */
+  under: Pick<HostUnderTest, 'host' | 'ref' | 'pullRequest' | 'pullRequestUrl'>
+  /** A person merges it on the page of the host, as one commit with `isSquash`: the branch gets it. */
+  mergeThere(number: number, isSquash?: boolean): Promise<void> | void
+  closeThere(number: number): Promise<void> | void
   driver: LaterDriver
   /** The pull requests as the page reads them. */
   requests: RequestsToRead
@@ -82,6 +87,9 @@ function signIn(oauth: FakePeopleOAuth, login: string, scopes: string[]): string
   return given.access
 }
 const same = (say: Say): Say => say
+const merged = (is: boolean): void => {
+  if (!is) throw new Error('the host did not merge it')
+}
 const peopleOf = (names: { vera: string; olaf: string }, vera: string | number, olaf: string | number): TalkingHost['people'] => ({ vera: { id: String(vera), login: names.vera }, olaf: { id: String(olaf), login: names.olaf } })
 const long = () => AbortSignal.timeout(60_000)
 const at = (spot: { side?: 'new' | 'old'; line?: number | null; startLine?: number | null; text?: string | null } | undefined) => ({ side: spot?.side ?? ('new' as const), line: spot?.line ?? null, startLine: spot?.startLine ?? null, text: spot?.text ?? null })
@@ -100,8 +108,13 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const app = gitHubSay(h.client, h.repository, async () => h.token)
     const pr = (n: number) => state.pull(h.repository, n)!
     const driver = githubRequests(h.apiUrl, h.repository)
+    const driverMerge = async (n: number, isSquash: boolean): Promise<void> => {
+      const res = await fetch(`${h.apiUrl}/_dev/pulls/${h.repository}/${n}/merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: isSquash ? 'squash' : 'merge' }) })
+      // 502: nobody listens to its webhooks
+      merged(res.ok || res.status === 502)
+    }
     return {
-      name: 'GitHub', git: h.git, driver, requests: gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token }), names, people,
+      name: 'GitHub', git: h.git, under: h, mergeThere: (n, isSquash = false) => driverMerge(n, isSquash), closeThere: (n) => driver.close(n), driver, requests: gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token }), names, people,
       talk: gitHubTalk({ says: app, settings: app, solved: (n) => solvedAtGitHub(h.client, h.repository, async () => h.token, n) }),
       voice: (who, around = same) => gitHubVoice(around(who === null ? app : sayAsPerson(h.client, {}, { repository, token: tokens[who], signal: long() }))),
       async open(o) {
@@ -145,7 +158,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const rules = { resolve: h.net.resolve, fetch: h.net.fetch }
     const say = (who: Speaker) => (who === null ? asGitLab(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))
     return {
-      name: 'GitLab', git: h.git, driver, requests: h.host, names, people: peopleOf(names, 9001, 9002), talk: gitLabTalk(h.host),
+      name: 'GitLab', git: h.git, under: h, mergeThere: h.merge, closeThere: h.close, driver, requests: h.host, names, people: peopleOf(names, 9001, 9002), talk: gitLabTalk(h.host),
       voice: (who, around = same) => gitLabVoice(h.host, around(say(who)), who === null ? null : names[who]),
       async open(o) {
         const number = driver.open(o) as number
@@ -186,7 +199,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     const rules = { resolve: h.net.resolve, fetch: h.net.fetch }
     const say = (who: Speaker) => (who === null ? asAzure(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))
     return {
-      name: 'Azure DevOps', git: h.git, driver, requests: h.host, names, people: peopleOf(names, ids.vera, ids.olaf), talk: azureTalk(h.host),
+      name: 'Azure DevOps', git: h.git, under: h, mergeThere: (n, squash = false) => merged(h.repository.complete(n, { squash })), closeThere: (n) => h.repository.abandon(n), driver, requests: h.host, names, people: peopleOf(names, ids.vera, ids.olaf), talk: azureTalk(h.host),
       voice: (who, around = same) => azureVoice(h.host, around(say(who)), who === null ? null : ids[who], async () => {}),
       async open(o) {
         const number = driver.open(o) as number
@@ -231,7 +244,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
       return parent ? firstOf(n, parent) : id
     }
     return {
-      name: 'Bitbucket Cloud', git: h.git, driver, requests: h.host, names, people: peopleOf(names, vera.uuid, olaf.uuid), talk: bitbucketCloudTalk(h.host),
+      name: 'Bitbucket Cloud', git: h.git, under: h, mergeThere: (n, squash = false) => merged(h.repository.merge(n, { squash })), closeThere: (n) => h.repository.decline(n), driver, requests: h.host, names, people: peopleOf(names, vera.uuid, olaf.uuid), talk: bitbucketCloudTalk(h.host),
       voice: (who, around = same) => bitbucketCloudVoice(h.host, around(who === null ? asBitbucket(h.host) : sayAsPerson(null as never, rules, { repository, token: tokens[who], signal: long() }))),
       async open(o) {
         const number = driver.open(o) as number
@@ -269,7 +282,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     type Written = ReturnType<typeof pr>['comments'][number]
     const within = (list: readonly Written[]): Written[] => list.flatMap((c) => [c, ...within(c.answers)])
     return {
-      name: 'Bitbucket Data Center', git: h.git, driver, requests: h.host, names, people: peopleOf(names, vera.id, olaf.id), talk: bitbucketServerTalk(h.host),
+      name: 'Bitbucket Data Center', git: h.git, under: h, mergeThere: (n, squash = false) => merged(h.repository.merge(n, { squash })), closeThere: (n) => h.repository.decline(n), driver, requests: h.host, names, people: peopleOf(names, vera.id, olaf.id), talk: bitbucketServerTalk(h.host),
       voice: (who, around = same) => bitbucketServerVoice(h.host, around(say(who)), { slug: who === null ? null : () => bitbucketServerSlug(rules, h.fake.baseUrl, tokens[who], names[who]), isRelayed: false }),
       async open(o) {
         const number = driver.open(o) as number

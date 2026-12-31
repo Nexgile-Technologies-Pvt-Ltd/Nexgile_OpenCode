@@ -815,6 +815,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return { status: 200, body: participantsOf(pr).find((x) => x.user.uuid === token.account.uuid) }
     }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)
+    if (at.sub === 'decline' && !at.third && method === 'POST') {
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      Object.assign(pr, { head: headOf(r, pr), state: 'DECLINED', closedAt: now() })
+      return { status: 200, body: pullRequestJson(r, pr, true) }
+    }
     return error(404, 'Resource not found')
   }
 

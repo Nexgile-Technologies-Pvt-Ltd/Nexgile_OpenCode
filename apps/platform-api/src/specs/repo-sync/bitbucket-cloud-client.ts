@@ -256,6 +256,11 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PUT', json: { title: pr.title, description: shortened(body, BITBUCKET_DESCRIPTION_MAX), reviewers }, scope: CLOUD_SCOPES.writeRequests }))
   }
 
+  /** `POST …/decline` (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). */
+  async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
+    this.ok('pull_requests.decline', await this.send('pull_requests.decline', `/pullrequests/${number}/decline`, { method: 'POST', scope: CLOUD_SCOPES.writeRequests }))
+  }
+
   async pullRequest(number: number): Promise<BitbucketPullRequest | null> {
     const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
     if (!found) return null

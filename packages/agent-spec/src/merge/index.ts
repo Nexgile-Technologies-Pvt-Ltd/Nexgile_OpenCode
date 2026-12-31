@@ -9,12 +9,12 @@
  */
 import { isNoText } from '../files/bytes.ts'
 import { isNotePath } from '../schema/package.ts'
-import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
+import { joinSequences, type SequenceConflict, type Side, type Words } from './sequence.ts'
 import { sideAt, sidesOf, type Decision, type Prefer } from './sides.ts'
 import { lines, paragraphs, statementName, statements } from './text-files.ts'
 import { joinYaml, type JoinedText, type Json, type Place, type Together } from './yaml-file.ts'
 
-export type { Decision, Json, Place, Side }
+export type { Decision, Json, Place, Side, Words }
 export { joinOrAsk, type HalfJoined, type Undecided } from './decide.ts'
 export { replacedParts } from './sequence.ts'
 export { readForSingles, singleAt, singlesOf, withSingle, type Single, type SinglePlace } from './single.ts'
@@ -39,8 +39,8 @@ export type JoinedPackage =
       conflicts: Conflict[]
     }
 
-/** With a side as `prefer` there is no conflict: where both changed the same, this side counts. With decisions, each counts for its place alone. */
-export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Side | readonly Decision[]): JoinedPackage {
+/** With a side as `prefer` there is no conflict: where both changed the same, this side counts, or what was there before (`base`). With decisions, each counts for its place alone. */
+export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles, prefer?: Words | readonly Decision[]): JoinedPackage {
   const files = new Map<string, string>()
   const both: string[] = []
   const conflicts: Conflict[] = []
@@ -53,14 +53,14 @@ export function joinPackages(base: TextFiles, theirs: TextFiles, mine: TextFiles
     else if (b === undefined || t === undefined || m === undefined) {
       const place: Place = { path: [], what: t === undefined ? 'deleted_by_them' : m === undefined ? 'deleted_by_me' : 'file' }
       const side = sideAt(sides, place)
-      if (side) text = side === 'mine' ? m : t
+      if (side) text = { base: b, theirs: t, mine: m }[side]
       else conflicts.push({ file, ...place })
     } else {
       const joined = joinTexts(file, b, t, m, sides)
       if ('text' in joined) {
         text = joined.text
         both.push(file)
-      } else if (typeof sides === 'string') text = sides === 'mine' ? m : t
+      } else if (typeof sides === 'string') text = { base: b, theirs: t, mine: m }[sides]
       else conflicts.push(...joined.places.map(place => ({ file, ...place })))
     }
     if (text !== undefined) files.set(file, text)
@@ -74,20 +74,20 @@ const OF_NOTES: Together = { answers: 'grows', closed: 'once' }
 /** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
 export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Prefer): JoinedText {
   // the bytes of a picture or a Word file have no lines that can be put together
-  if ([base, theirs, mine].some(isNoText)) return wholeFile(theirs, mine, prefer)
+  if ([base, theirs, mine].some(isNoText)) return wholeFile(base, theirs, mine, prefer)
   if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   // Line by line, as every tool for code does it. A second person reads the script before a release
   if (/\.(?:py|js)$/i.test(file)) return joinPieces(lines, line => line.trim().slice(0, 120), base, theirs, mine, prefer, true)
-  return wholeFile(theirs, mine, prefer)
+  return wholeFile(base, theirs, mine, prefer)
 }
 
 const WHOLE: Place = { path: [], what: 'file' }
 /** A side for every place leaves a whole file to the caller, which knows of the files that one side deleted. */
-function wholeFile(theirs: string, mine: string, prefer: Prefer | undefined): JoinedText {
+function wholeFile(base: string, theirs: string, mine: string, prefer: Prefer | undefined): JoinedText {
   const side = typeof prefer === 'function' ? prefer(WHOLE) : undefined
-  return side === undefined ? { places: [WHOLE] } : { text: side === 'mine' ? mine : theirs }
+  return side === undefined ? { places: [WHOLE] } : { text: { base, theirs, mine }[side] }
 }
 
 function joinPieces(cut: (text: string) => string[], name: (piece: string) => string, base: string, theirs: string, mine: string, prefer?: Prefer, isCode = false): JoinedText {
@@ -95,7 +95,7 @@ function joinPieces(cut: (text: string) => string[], name: (piece: string) => st
   const closed = [base, theirs, mine].map(text => (text === '' || text.endsWith('\n') ? text : `${text}\n`)) as [string, string, string]
   const open: Place[] = []
   const known = new Map<string, number>()
-  const sideOf = (conflict: SequenceConflict): Side | undefined => {
+  const sideOf = (conflict: SequenceConflict): Words | undefined => {
     const place = pieceConflict(conflict, name)
     // two pieces can begin with the same words, and each is decided alone
     const key = `${place.what} ${place.path[0]}`
@@ -124,7 +124,7 @@ function joinMarkdown(base: string, theirs: string, mine: string, prefer?: Prefe
   const heading = (piece: string) => piece.trim().split('\n', 1)[0]!.slice(0, 120)
   if (parts.every(part => part === null)) return joinPieces(paragraphs, heading, base, theirs, mine, prefer)
   const [b, t, m] = parts
-  if (!b || !t || !m) return wholeFile(theirs, mine, prefer)
+  if (!b || !t || !m) return wholeFile(base, theirs, mine, prefer)
   const head: JoinedText = m[2] === b[2] ? { text: t[2]! } : t[2] === b[2] || t[2] === m[2] ? { text: m[2]! } : joinYaml(b[2]!, t[2]!, m[2]!, prefer)
   const body = joinPieces(paragraphs, heading, base.slice(b[0].length), theirs.slice(t[0].length), mine.slice(m[0].length), prefer)
   if ('text' in head && 'text' in body) return { text: t[1]! + head.text + t[3]! + body.text }
