@@ -96,7 +96,7 @@ The chat that needs no workspace is looked at on Nexgile's servers, before a mod
   send as it is may go on for the rest of this chat.
 - **A message that a rule refuses** stays in the box, with the rule and whom to ask above it.
 - The chat is kept in your browser alone, as before. What was hidden is not in it.
-- When the chat [reads your code](home.md#ask-about-your-code), each piece of code is looked at as well before the model gets it. What a rule hides, asks
+- When the chat reads your code (Home, **Chat**, without a workspace), each piece of code is looked at as well before the model gets it. What a rule hides, asks
   about or refuses has a sign in its place there, because nobody can be asked in the middle. A file that a rule names is left out, and the answer says how many were.
 
 ### What Nexgile asks a model by itself
