@@ -186,6 +186,22 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
 
+### cloud.chat_programs
+
+- **For one organisation**: `set cloud.chat_programs --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai` is.
+- **When to take it away**: the bot writes into chats what nobody wants there or what not everybody there may read, messages start
+  more work than they should, or a chat program complains about the bot. For one program it is enough that an owner or admin of the
+  organisation presses **Pause** on its card, and for one channel that they change what it shows ([Chat programs](../cloud/chat-programs.md)).
+- **Command**: `bun run admin flags set cloud.chat_programs --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.chat_programs …` for all.
+- **What people see**: the settings have no page "Chat programs". The bot is silent in every chat: what is written to it is not
+  kept, its buttons do nothing, and nobody is told so there. The chat program itself hears 404 and may show the bot as broken.
+- **What keeps working**: threads that began in a chat go on in the app, with their questions, their report and their pull request. To
+  stop those too, stop them in the app, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.chat_programs --enabled true --allow-org <slug> …`; programs, channels and linked accounts
+  are as they were. What was said meanwhile of threads that are still under way is written then, as it is by then; what somebody wrote to
+  the bot meanwhile is lost.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.

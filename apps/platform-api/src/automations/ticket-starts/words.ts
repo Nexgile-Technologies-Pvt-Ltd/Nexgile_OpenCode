@@ -6,8 +6,9 @@
  * the agent works, at most two questions, and the report. A third question stands in the comment that changes. Whoever may not give
  * the agent work is told so there too, each person once.
  */
-import type { CoworkThreadError, CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
+import type { CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
 import type { ThreadRow } from '../../cowork/threads/store.ts'
+import { whyFailed } from '../../cowork/threads/words.ts'
 import type { OwnComment, TalkAccount } from '../../trackers/talk.ts'
 import type { AgentComment, AgentRun, TicketWriting } from './store.ts'
 
@@ -70,21 +71,6 @@ const NEEDS: Readonly<Record<string, string>> = {
   budget: 'The money for this work is used up. Somebody can allow more in the app.',
   setup: 'The workspace is not set up for this yet. That is done in the app.',
   other_thread: 'I wait for other work that is not finished yet.',
-}
-
-const FAILED: Partial<Record<CoworkThreadError, string>> = {
-  quota_exceeded: 'the limits of this organisation left no room for it',
-  cost_limit: 'the limit for costs is reached',
-  daily_cap: 'the limit of runs for a day is reached',
-  budget_reached: 'the money for this work is used up',
-  paused: 'the work of agents is paused',
-  person_gone: 'the person who asked for it is no member any more',
-  access_lost: 'the person who asked for it may no longer work in the workspace',
-  repository_gone: 'the repository is not connected any more',
-  workspace_gone: 'its workspace was deleted',
-  workspace_unavailable: 'its workspace did not start',
-  runner_unavailable: 'its workspace did not start',
-  silent: 'its workspace said nothing any more',
 }
 
 const question = (words: AgentComment['words']): string => {
@@ -173,7 +159,7 @@ function statusComment(s: Shown): WantedComment {
   }
 }
 
-const failedText = (t: ShownThread): string => `I could not finish this: ${FAILED[t.errorCode ?? 'thread_failed'] ?? 'something went wrong'}. The app says more.`
+const failedText = (t: ShownThread): string => `I could not finish this: ${whyFailed(t.errorCode)}. The app says more.`
 
 function reportComment(s: Shown): WantedComment | null {
   const t = s.thread

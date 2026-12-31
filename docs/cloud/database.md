@@ -2522,6 +2522,11 @@ The base tables:
   way brought so far; `security_source_entries`, one entry of it and which finding it became, with the state on both sides; and `security_batches` with `security_batch_pieces`,
   a group of findings that is repaired and each of its pull requests. `security_settings.repairs_at_once` says how many of those are open at one moment, and
   `security_findings.reach` with its three columns whether the program reaches a weak place. Expand only: new tables, and columns that may be empty or have a usual value.
+- `0716_cowork_chat.sql` (DOR-4, [chat programs](chat-programs.md)) adds six tables on the tenant convention, with `guest_limit`. `cowork_chat_programs`: a chat program that is
+  connected, its login encrypted by the organisation's key. `cowork_chat_rooms`: the channels in which its bot is, with their repository, who may start and what is shown.
+  `cowork_chat_accounts`: who wrote to the bot, and whose account it is; the link goes with the membership. `cowork_chat_conversations`: which conversation is which thread.
+  `cowork_chat_events`: what the program said, once for each of its numbers (`unique (org_id, program_id, key)`), and `cowork_chat_messages`: what the bot says, once for each
+  place in a conversation (`unique (org_id, program_id, place, slot)`). All of it goes with the program. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

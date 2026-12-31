@@ -25,6 +25,7 @@ import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/s
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
@@ -557,6 +558,9 @@ const CloudRunDetails = z.strictObject({
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
 })
+/** DOR-4: which chat program (`slack`), and whose account in it; never its number or name there. */
+const ChatKind = z.string().max(40)
+const ChatAccountDetails = z.strictObject({ programId: Uuid, kind: ChatKind, userId: Uuid })
 /** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
 const CoworkThreadDetails = z.strictObject({
   door: z.enum(COWORK_THREAD_DOORS),
@@ -5437,6 +5441,55 @@ export const AUDIT_ACTIONS = {
     details: CoworkThreadDetails,
     description: 'Such a thread ended: finished, failed or stopped, with its error code and what it spent. A message lets it go on, and then it ends once more.',
     sample: { door: 'api', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', state: 'finished', spentUsd: 1.2345 },
+  },
+  // DOR-4: chat programs (ids, kinds and settings; never a name, a login or what somebody wrote).
+  'cowork_chat.program_connected': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, isNew: z.boolean() }),
+    description: 'Someone connected a chat program, or gave its bot a new login, so that people can start threads of Cowork there.',
+    sample: { kind: 'slack', isNew: true },
+  },
+  'cowork_chat.program_changed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind, paused: z.boolean() }),
+    description: 'Someone paused the bot of a chat program, or let it go on.',
+    sample: { kind: 'slack', paused: true },
+  },
+  'cowork_chat.program_removed': {
+    targetType: 'cowork_chat_program',
+    details: z.strictObject({ kind: ChatKind }),
+    description: 'Someone removed a chat program, with the links of its people and the settings of its channels.',
+    sample: { kind: 'slack' },
+  },
+  'cowork_chat.room_changed': {
+    targetType: 'cowork_chat_room',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, repositoryId: Uuid.nullable(), who: z.enum(CHAT_ROOM_WHO), showsReports: z.boolean(), showsCode: z.boolean(), showsCost: z.boolean() }),
+    description: "Someone changed a channel of a chat program: the repository that threads work in, who may start one, or what its messages show.",
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', repositoryId: '01a2273d-97a2-7000-9e62-918f72541cb3', who: 'linked', showsReports: true, showsCode: false, showsCost: false },
+  },
+  'cowork_chat.account_linked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'Someone linked their account in a chat program: what they write to the bot there is done with their rights.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_refused': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'A wrong number was given for the link of an account in a chat program; after a few of them the link ends.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.account_unlinked': {
+    targetType: 'cowork_chat_account',
+    details: ChatAccountDetails,
+    description: 'An account in a chat program is linked with nobody any more, by its person or by somebody who looks after the connections.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'cowork_chat.approval_answered': {
+    targetType: 'cowork_thread',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, workspaceId: Uuid, answer: z.enum(['approve', 'allow_thread', 'deny']) }),
+    description: 'Someone answered from a chat program what a thread asked to be allowed (never what it wants to do).',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', answer: 'approve' },
   },
   // SAG-07: Rebuild index (ids only).
   'code_index.rebuild_requested': {

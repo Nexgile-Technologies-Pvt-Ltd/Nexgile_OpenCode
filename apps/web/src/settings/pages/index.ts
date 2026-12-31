@@ -61,6 +61,8 @@ registerOrgSettingsPage({ id: 'connections', group: 'documents', titleKey: 'web.
 registerOrgSettingsPage({ id: 'unread-files', group: 'documents', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', load: withSpecsStrings(i18n, () => import('./UnreadFilesPage')) })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
 registerOrgSettingsPage({ id: 'automations', group: 'agents', titleKey: 'specs.automations.org.title', order: 210, aboutAgents: true, load: withSpecsStrings(i18n, () => import('../../specs/automations/OrgAutomationsPage')) })
+// DOR-4: the chat programs from which people start threads, their channels, and whose account is whose. Owners and Admins change it
+registerOrgSettingsPage({ id: 'chat-programs', group: 'agents', titleKey: 'web.settings.chatPrograms.title', order: 215, aboutAgents: true, flag: 'cloud.chat_programs', load: withCoworkStrings(i18n, () => import('../../cloud/chat-programs/ChatProgramsPage')) })
 // RDY-1: what is new in Studio and opened for the organisation. Every member sees what is on; owners and admins turn it on and off
 registerOrgSettingsPage({ id: 'new-parts', group: 'agents', titleKey: 'web.settings.studioParts.title', order: 220, ofStudio: true, load: withStudioStrings(i18n, () => import('../../studio/parts/PartsPage')) })
 // STP-3: how the emails look in which the organisation asks people. Every member sees the designs; owners and admins change them

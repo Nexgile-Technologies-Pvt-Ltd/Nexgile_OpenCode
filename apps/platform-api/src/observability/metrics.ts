@@ -519,6 +519,8 @@ export interface HttpMetrics {
   trackerWebhooks: Counter
   ticketAgentNews: Counter
   ticketAgentComments: Counter
+  coworkChatEvents: Counter
+  coworkChatMessages: Counter
   knowledgeMails: Counter
   knowledgeThreads: Counter
   trackerWebhookChecks: Counter
@@ -812,6 +814,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
     ticketAgentNews: registry.counter('ticket_agent_news_total', 'What webhooks said of tickets that an agent may have to hear of, by what became of it (started, went_on, told, stopped, refused, own, …; DOR-7).', ['result']),
     ticketAgentComments: registry.counter('ticket_agent_comments_total', 'Comments that agents write into tickets, by kind (status, question, report, refusal) and result (written, changed, refused, gone; DOR-7).', ['kind', 'result']),
+    coworkChatEvents: registry.counter('cowork_chat_events_total', 'What chat programs said of messages and buttons, by kind of program and what became of it (started, passed_on, answered, known, not_linked, …; DOR-4).', ['kind', 'result']),
+    coworkChatMessages: registry.counter('cowork_chat_messages_total', 'Messages of the bot in chat programs, by kind of program and result (written, changed, put_off, refused, given_up, …; DOR-4).', ['kind', 'result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     figmaReads: registry.counter('figma_reads_total', 'Times a file in Figma was asked for, by what came of it (read, unchanged, waiting: Figma asked for time, closed: the account does not see it, failed; DSI-5).', ['result']),
     figmaFrames: registry.counter('figma_frames_total', 'Frames read from Figma, by what became of them (same, changed, gone, too_large; DSI-5).', ['result']),

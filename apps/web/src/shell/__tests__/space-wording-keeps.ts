@@ -451,6 +451,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.budgets.form.personGone': 'team',
   'web.budgets.form.scope.organisation': 'team',
   'web.budgets.form.warnHint': 'team',
+  'web.chatPrograms.who.editorsLong': 'team',
   'web.settings.activity.verb.memberLeft': 'team',
   'web.settings.activity.verb.orgTransferred': 'team',
   'web.settings.activity.verb.orgUpdated': 'team',

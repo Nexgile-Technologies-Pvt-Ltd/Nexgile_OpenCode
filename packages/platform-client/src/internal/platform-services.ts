@@ -106,6 +106,12 @@ export const PLATFORM_SERVICES = {
    */
   'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
   /**
+   * What a person presses in a chat program (DOR-4): the yes or no to something that a thread from outside asks to approve. platform-api has
+   * checked that this person may approve in this workspace. The runner takes only what the chat showed whole, and never a merge. This service
+   * starts nothing and reads no thread: `cowork-doors` does.
+   */
+  'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
+  /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.

@@ -84,6 +84,8 @@ export const SPENDING: SpendingTable = {
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
+  // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
+  'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',

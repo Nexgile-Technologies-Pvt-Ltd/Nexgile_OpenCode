@@ -297,6 +297,19 @@ export const FLAGS = [
     enforcedIn: '`ticketAgentsOn` of automations/ticket-starts (decide.ts: nothing starts and no comment is taken; news.ts: only agents that work hear of their tickets). `cloud.start_outside`, `specs.trackers`, `specs.tracker_sync` and `specs.tracker_sending` stop it too',
   },
   {
+    key: 'cloud.chat_programs',
+    description:
+      'Threads of Cowork that people start and follow from a chat program (DOR-4): they mention the bot, it asks what it needs to know with buttons, and one message there follows the thread. Off: the bot hears and says nothing, and the page Settings, Chat programs is not there; threads that it started go on in the app; what is connected and who is linked stays.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['chatPrograms.list', 'chatPrograms.connect', 'chatPrograms.update', 'chatPrograms.check', 'chatPrograms.problems', 'chatPrograms.remove', 'chatPrograms.rooms', 'chatPrograms.readRoom', 'chatPrograms.updateRoom', 'chatPrograms.people', 'chatPrograms.unlink', 'chatPrograms.lookAtLink', 'chatPrograms.claimLink'] },
+    enforcedIn: '`chatProgramsOn` of cowork/chat (hear.ts: an event is refused, once its program proved to have sent it; desk.ts: what came before waits; say.ts: nothing is said; jobs.ts: nothing is swept). `cloud.start_outside` stops it too',
+  },
+  {
     key: 'cloud.browser_tool',
     description: "The agent's browser tools and the Browser panel in the runner (RUN-06): every browser call is refused and Chromium closes.",
     owner: OWNER,

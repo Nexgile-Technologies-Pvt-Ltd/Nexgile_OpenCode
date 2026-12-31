@@ -183,6 +183,7 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
+import { chatEnvOf, registerCoworkChatJobs, watchChatThreads } from './cowork/chat/jobs.ts'
 import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
@@ -252,6 +253,7 @@ import { configureCallbacks, registerCallbackJob } from './cowork/threads/api/ca
 import { callbacksEnvOf, coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
+import { registerChatAccountsExportPart } from './cowork/chat/privacy.ts'
 import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerThreadMachinesExportPart } from './modules/runners/threads/privacy.ts'
@@ -653,6 +655,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // DOR-7: the comments in a ticket, and its work item, follow the thread that works on it
   const stopWatchingTickets = watchTicketRuns({ now: deps.now, logger, workItems: workItemsEnv(deps).work })
   deps.lifecycle.onShutdown('ticket_agents.runs', async () => stopWatchingTickets())
+  // DOR-4: the messages in a chat follow the thread of their conversation
+  const stopWatchingChats = watchChatThreads(deps)
+  deps.lifecycle.onShutdown('cowork_chat.threads', async () => stopWatchingChats())
   // SCN-1: security findings follow the thread that repairs them
   const stopWatchingRepairs = watchRepairs(deps.now)
   deps.lifecycle.onShutdown('security.repairs', async () => stopWatchingRepairs())
@@ -1301,6 +1306,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTrackerSendingJobs(registry, trackerSending)
     // DOR-7: what happens in a ticket that an agent works on, or is asked to, and its comments there
     registerTicketAgentJobs(registry, ticketAgentsEnvOf(deps))
+    // DOR-4: what people write to the bot of a chat program, and what it says there
+    registerCoworkChatJobs(registry, chatEnvOf(deps))
     // the tickets of a whole spec: one for the spec, one for each requirement and one for each work item
     registerTrackerLevelsJobs(registry, { ...trackerSending, check: specsCheckOf(deps), scope: (orgId, userId) => scopeOn(deps.flags, orgId, userId) })
     // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
@@ -1495,6 +1502,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWorkspaceLineExportPart()
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
+    registerChatAccountsExportPart()
     registerInnerSystemsExportPart()
     // CTL-7: where a person signed in with their own account
     registerSourceSignInsExportPart()

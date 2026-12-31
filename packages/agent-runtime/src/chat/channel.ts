@@ -27,6 +27,8 @@ export interface Place {
   isShared?: boolean
   /** Of a thread in the chat with one person: that chat itself. */
   within?: string
+  /** The channel or the group in which it is, as its settings name it. `name`, `isClosed` (only its members read it), `isArchived`: where the chat program says it. */
+  room?: { id: string; name?: string; isClosed?: boolean; isArchived?: boolean }
 }
 
 export type Language = 'en' | 'de'
@@ -46,11 +48,16 @@ export interface ChannelEvent {
   /**
    * `changed` and `deleted`: a message of before, `about` is its key, and `text` what it says now. `file`: the answer to a file that was offered.
    * `added` and `removed`: the bot itself, in this place. `home`: the person has opened the page that a bot has for each of them.
+   * `room`: the channel of the place has another name, or was put away: `place.room` says how it is now.
    */
-  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home'
+  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home' | 'room'
   about?: string
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
+  /** Why this can be nobody of the company: a guest of the workspace, somebody of another one, or a program. */
+  stranger?: 'guest' | 'other_company' | 'bot'
+  /** It stands in a thread of a channel and does not name the bot. */
+  isAside?: true
   place: Place
   /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
   isWaitingForWords?: true
@@ -79,6 +86,8 @@ export interface SaidBefore {
   /** ISO 8601 */
   at: string
   text: string
+  /** As `ChannelEvent.key` has it. */
+  key?: string
 }
 
 /** The page that a bot has for each person. */
@@ -234,6 +243,12 @@ export interface Channel {
    * message with this key. `without`: numbers of messages of the bot that the conversation has already.
    */
   before?(place: string, key: string, known: { since: string | null; without: ReadonlySet<string> }): Promise<SaidBefore[]>
+  /** What people have written in this thread after the message `key`, the oldest first. A program that hears them only once the bot takes part misses those that came before. */
+  after?(place: string, key: string): Promise<ChannelEvent[]>
+  /** The address at which a person opens a message there. */
+  linkTo?(place: string, key: string): Promise<string | null>
+  /** The channels in which the bot is now. */
+  rooms?(): Promise<Array<NonNullable<Place['room']>>>
   /**
    * People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. `names`:
    * it says only what waits for somebody, with a way to the Console.

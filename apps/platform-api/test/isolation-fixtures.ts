@@ -110,6 +110,7 @@ import { setSystem, storeTools } from '../src/knowledge/systems/store.ts'
 import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
 import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
+import { saveProgram } from '../src/cowork/chat/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -4462,6 +4463,35 @@ function startedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
 }
 
 /** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
+/** DOR-4: a chat program of A with a channel and somebody's linked account. */
+async function aChatProgram(ctx: TwoOrgContext): Promise<{ id: string; roomId: string; accountId: string; ids: string[] }> {
+  const k = ++n
+  const made = { workspace: `A secret chat workspace ${k}`, outside: `TASECRET${k}`, room: `a-secret-channel-${k}`, account: `UASECRET${k}`, name: `A secret colleague ${k}` }
+  const at = new Date(ctx.world.clock.now)
+  const [roomId, accountId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const id = await ctx.world.t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      const { id } = await saveProgram(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), {
+        kind: 'made_up', outsideId: made.outside, name: made.workspace, botName: 'Nexgile', settings: {}, credential: { token: `a-secret-chat-token-${k}` }, by: ctx.members.A.owner.userId, at,
+      })
+      await tx.named('test.chat.room')`insert into cowork_chat_rooms (id, org_id, program_id, outside_id, name, created_at, updated_at) values (${roomId}, ${tx.orgId}, ${id}, ${`C${k}`}, ${made.room}, ${at}, ${at})`
+      await tx.named('test.chat.account')`
+        insert into cowork_chat_accounts (id, org_id, program_id, outside_id, name, user_id, linked_at, created_at, updated_at) values (${accountId}, ${tx.orgId}, ${id}, ${made.account}, ${made.name}, ${ctx.members.A.owner.userId}, ${at}, ${at}, ${at})`
+      return id
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, roomId, accountId, ids: [id, roomId, accountId, ...Object.values(made)] }
+}
+const chatProgramFixture = (more: (c: Awaited<ReturnType<typeof aChatProgram>>) => Partial<FixtureRequest> = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aChatProgram(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
+  },
+})
+
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
   const [id, connectionId, ticketId, k] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), ++n]
@@ -9233,6 +9263,22 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
   'specs.trackers.mapping': trackerFixture(),
   'specs.trackers.saveMapping': trackerFixture({ body: { mapping: trackerMapping('Story'), saveAs: 'Another set' } }),
+  // DOR-4: threads from chat programs
+  'chatPrograms.list': chatProgramFixture(),
+  // no chat program can be connected in this suite: another organisation's answer is the same with and without one
+  'chatPrograms.connect': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', fields: { token: 'x' } } }, ids: [] }) },
+  'chatPrograms.update': chatProgramFixture((c) => ({ params: { programId: c.id }, body: { paused: true, version: 1 } })),
+  'chatPrograms.check': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.problems': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.remove': chatProgramFixture((c) => ({ params: { programId: c.id } })),
+  'chatPrograms.rooms': chatProgramFixture(),
+  'chatPrograms.readRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId } })),
+  'chatPrograms.updateRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId }, body: { who: 'editors', version: 1 } })),
+  'chatPrograms.people': chatProgramFixture(),
+  'chatPrograms.unlink': chatProgramFixture((c) => ({ params: { accountId: c.accountId } })),
+  'chatPrograms.lookAtLink': { exempt: 'opened by the secret of a link, which only the person in the chat program got, in the body: it is looked for in the organisation of the path only, so that of another one is 404 (cowork/chat/__tests__/links.integration.ts)' },
+  'chatPrograms.claimLink': { exempt: 'the same link: 404 in another organisation (cowork/chat/__tests__/links.integration.ts)' },
+  'chatPrograms.hear': { exempt: "a chat program's event, with the program's own proof: it finds its organisation by the id of the program, and nothing is said about it without the proof (cowork/chat/__tests__/hear.integration.ts)", signedOut: { request: { params: { programId: '01a2273d-97a2-7000-9e62-918f72541c90' }, body: {} }, status: 404, code: 'not_found' } },
   'ticketStarts.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aTracker(ctx)).ids }) },
   'ticketStarts.updateWriting': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { report: false, version: 0 } }, ids: [] }) },
   'ticketStarts.read': trackerFixture(),

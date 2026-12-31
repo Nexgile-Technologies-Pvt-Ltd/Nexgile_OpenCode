@@ -127,6 +127,7 @@ import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { CHAT_PROGRAM_KINDS, type ChatProgramKind } from '../cowork/chat/kinds.ts'
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 import { containersOffer } from '../containers/index.ts'
@@ -291,6 +292,8 @@ export interface AppDeps {
    * `infra/.data/dev-recommended-automations/` are offered too (automations/dev-recommended.ts).
    */
   recommendedAutomations: RecommendedCatalogue
+  /** DOR-4: the chat programs that can be connected; tests pass a made-up one. */
+  chatProgramKinds: readonly ChatProgramKind[]
 }
 
 /** The error reporter SENTRY_DSN asks for; a DSN that cannot be used is logged, and nothing is reported then. */
@@ -671,6 +674,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
+    chatProgramKinds: overrides.chatProgramKinds ?? CHAT_PROGRAM_KINDS,
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),
     oauth,
     legal: overrides.legal ?? createLegalGate({ db, now }),

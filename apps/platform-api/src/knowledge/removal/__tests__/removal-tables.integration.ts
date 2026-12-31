@@ -160,6 +160,7 @@ const HOLDS_NONE: Record<string, string> = {
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
     `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
+  'which chat programs an organisation connected, who writes to the bot there, and what the bot says about threads, without a file': `cowork_chat_programs cowork_chat_rooms cowork_chat_accounts cowork_chat_conversations cowork_chat_events cowork_chat_messages`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,

@@ -13,6 +13,7 @@
  * - the API for threads (`COWORK_THREAD_ROUTES`, `COWORK_THREAD_API_LIMITS`, DOR-2), and the words of a thread that something outside starts (`CoworkThread`, DOR-1);
  * - what starts a task of a Cowork workspace from outside: its address and the messages to it (`TASK_START_ROUTES`, `TASK_START_LIMITS`, AUT-1);
  * - whether a ticket that is assigned to an agent, or a comment that mentions it, starts work (`TICKET_START_ROUTES`, DOR-7);
+ * - threads of Cowork that people start and follow from a chat program (`CHAT_PROGRAM_ROUTES`, DOR-4);
  * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
@@ -449,6 +450,7 @@ export * from './schemas/specs-standards.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/task-starts.ts'
 export * from './schemas/ticket-starts.ts'
+export * from './schemas/chat-programs.ts'
 export * from './schemas/workspace-line.ts'
 export * from './schemas/thread-machines.ts'
 export * from './schemas/workspace-place.ts'

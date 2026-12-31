@@ -1502,6 +1502,8 @@ export const RPC_CHANNELS = {
     SEND_TO_OUTSIDE_THREAD: 'threads:sendToOutsideThread',
     /** DOR-2: its chat in pages, or the files that it changed. */
     READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
+    /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
+    ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
   },
   pages: {
     GET: 'pages:get',

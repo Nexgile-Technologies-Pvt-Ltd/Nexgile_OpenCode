@@ -1,0 +1,164 @@
+/**
+ * The page Settings, Chat programs (DOR-4, docs/cloud/chat-programs.md) with made-up programs: the answers of the platform come from here, so that a test can show
+ * every state, 1,000 channels and somebody else's change at the same moment. What the platform answers is tested against its database
+ * (`apps/platform-api/src/cowork/chat/__tests__`), and the whole way with a made-up chat program in `chat-program-*.e2e.ts`.
+ */
+import { randomUUID } from 'node:crypto'
+import { expect, type APIRequestContext, type Page, type Route } from '@playwright/test'
+import type { ChatAccount, ChatPerson, ChatProblem, ChatProgram, ChatProgramList, ChatRoom, ChatRoomDetails, UpdateChatRoomBody } from '@nexgile/platform-client'
+import { setFlag } from './admin.ts'
+import type { TestOrg } from './fixtures.ts'
+import { platformClient } from './platform.ts'
+
+export const CHAT_FLAG = 'cloud.chat_programs'
+export async function setChatPrograms(request: APIRequestContext, org: Pick<TestOrg, 'id' | 'slug'>, on: boolean): Promise<void> {
+  await setFlag(CHAT_FLAG, on ? '--allow-org' : '--remove-allow-org', org.slug)
+  await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[CHAT_FLAG], { timeout: 30_000 }).toBe(on)
+}
+
+const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
+export const PEOPLE = ['Dana Bright', 'Sam Okafor', 'Vera Lindt', 'Mika Sato'].map((displayName) => ({ userId: randomUUID() as string, displayName }))
+const [dana, sam, vera, mika] = PEOPLE as [Named, Named, Named, Named]
+type Named = (typeof PEOPLE)[number]
+
+export const programOf = (over: Partial<ChatProgram> = {}): ChatProgram => ({
+  id: randomUUID(), kind: 'slack', title: 'Slack', name: 'acme', botName: 'nexgile', state: 'works', word: null, since: null, heardAt: ago(4), rooms: 6, linked: 12,
+  address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2027-01-04T09:00:00.000Z', version: 1, ...over,
+})
+export const roomOf = (program: ChatProgram, name: string | null, over: Partial<ChatRoom> = {}): ChatRoom => ({
+  id: randomUUID(), programId: program.id, name, isPrivate: false, isThere: true, isArchived: false, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, version: 1, ...over,
+})
+export const accountOf = (program: ChatProgram, name: string, over: Partial<ChatAccount> = {}): ChatAccount => ({
+  id: randomUUID(), programId: program.id, outsideId: `U${randomUUID().slice(0, 8).toUpperCase()}`, name, state: 'linked', refused: 0, lastMessageAt: ago(4), ...over,
+})
+
+export interface ChatWorld {
+  list: ChatProgramList
+  rooms: ChatRoom[]
+  repositories: ChatRoomDetails['repositories']
+  people: ChatPerson[]
+  problems: ChatProblem[]
+  /** The next request whose path ends so is answered with this instead. */
+  refuse(ends: string, status: number, code: string, details?: Record<string, unknown>): void
+  /** What was sent, the newest last. */
+  sent: Array<{ method: string; path: string; body: unknown }>
+  /** Holds each answer until it is let go. */
+  hold(): () => void
+}
+
+/** Two programs, one of which misses a consent, with channels and people as a team has them. */
+export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' | 'people' | 'problems'> {
+  const slack = programOf()
+  const teams = programOf({ kind: 'teams', title: 'Microsoft Teams', name: 'Acme GmbH', state: 'missing', word: 'ChannelMessage.Read.Group', rooms: 1, linked: 3, heardAt: ago(90) })
+  const repositories = ['acme/shop', 'acme/backend', 'acme/website'].map((fullName) => ({ id: randomUUID() as string, fullName }))
+  return {
+    list: {
+      items: [slack, teams], mayChange: true, mine: [{ accountId: randomUUID(), programId: slack.id, name: 'olivia.owner', linkedAt: ago(9_000) }],
+      kinds: [
+        { kind: 'slack', title: 'Slack', guide: null, fields: [{ name: 'token', label: 'Bot token', hint: 'It begins with xoxb-.', isSecret: true }, { name: 'secret', label: 'Signing secret', hint: null, isSecret: true }] },
+        { kind: 'teams', title: 'Microsoft Teams', guide: null, fields: [{ name: 'tenant', label: 'Tenant ID', hint: 'It stands in the Entra admin center.', isSecret: false }] },
+      ],
+    },
+    rooms: [
+      roomOf(slack, 'dev-orders', { repository: repositories[0]! }),
+      roomOf(slack, 'team-backend', { repository: repositories[1]!, who: 'people', people: [dana, sam], shows: { reports: true, code: true, cost: true } }),
+      roomOf(slack, 'management', { isPrivate: true, who: 'editors', shows: { reports: true, code: false, cost: true } }),
+      roomOf(teams, 'Support', {}),
+      roomOf(slack, 'old-project', { isArchived: true, shows: { reports: false, code: false, cost: false } }),
+    ],
+    repositories,
+    people: [
+      { person: dana, accounts: [accountOf(slack, 'dana'), accountOf(teams, 'Dana Bright', { lastMessageAt: ago(300) })] },
+      { person: sam, accounts: [accountOf(slack, 'sam.o', { lastMessageAt: ago(2_000) })] },
+      { person: vera, accounts: [] },
+      { person: mika, accounts: [accountOf(teams, 'Mika Sato', { lastMessageAt: null })] },
+      { person: null, accounts: [accountOf(slack, 'mstone', { outsideId: 'U04KMSTONE', state: 'refused', refused: 2 })] },
+      { person: null, accounts: [accountOf(slack, 'guest.of.shop', { state: 'guest' })] },
+    ],
+    problems: [{ at: ago(12), code: 'busy', word: '429', room: 'dev-orders' }, { at: ago(700), code: 'gone', word: 'channel_not_found', room: null }],
+  }
+}
+
+/** Answers every route of the page from `world`; what the page changes is changed there. */
+export async function answerChat(page: Page, org: Pick<TestOrg, 'id'>, start: Partial<ChatWorld> = teamWorld()): Promise<ChatWorld> {
+  const refusals: Array<{ ends: string; status: number; code: string; details?: Record<string, unknown> }> = []
+  let held: Promise<void> | null = null
+  const world: ChatWorld = {
+    list: { items: [], kinds: [], mine: [], mayChange: true }, rooms: [], repositories: [], people: [], problems: [], ...start,
+    sent: [],
+    refuse: (ends, status, code, details) => void refusals.push({ ends, status, code, ...(details && { details }) }),
+    hold: () => {
+      let go = () => {}
+      held = new Promise((resolve) => { go = () => { held = null; resolve() } })
+      return go
+    },
+  }
+  const refusal = (status: number, code: string, details?: Record<string, unknown>) => ({ status, json: { error: { code, message: 'x', requestId: randomUUID(), ...(details && { details }) } } })
+  const gone = refusal(404, 'not_found')
+  const stale = refusal(409, 'conflict', { reason: 'version_conflict' })
+  const paged = <T>(rows: T[], url: URL, words: (row: T) => string) => {
+    const q = (url.searchParams.get('q') ?? '').toLowerCase()
+    const found = q ? rows.filter((row) => words(row).toLowerCase().includes(q)) : rows
+    const from = Number(url.searchParams.get('cursor') ?? 0)
+    const to = from + Number(url.searchParams.get('limit') ?? 50)
+    return { json: { items: found.slice(from, to), nextCursor: to < found.length ? String(to) : null, total: found.length } }
+  }
+  const answer = (method: string, path: string, url: URL, body: Record<string, unknown>): Parameters<Route['fulfill']>[0] => {
+    const [area, id, rest] = path.split('/')
+    const { list } = world
+    if (area === 'chat-rooms' && !id) return paged(world.rooms, url, (r) => `${r.name} ${r.repository?.fullName ?? ''}`)
+    if (area === 'chat-people') return paged(world.people, url, (p) => `${p.person?.displayName ?? ''} ${p.accounts.map((a) => `${a.name} ${a.outsideId}`).join(' ')}`)
+    if (area === 'chat-rooms') {
+      const room = world.rooms.find((r) => r.id === id)
+      if (!room) return gone
+      if (method === 'GET') return { json: { item: room, repositories: world.repositories, people: PEOPLE } }
+      const { version, repositoryId, people, shows, who } = body as UpdateChatRoomBody
+      if (version !== room.version) return stale
+      const next: ChatRoom = {
+        ...room, version: room.version + 1, ...(who && { who }), shows: { ...room.shows, ...shows } as ChatRoom['shows'], ...(people && { people: PEOPLE.filter((p) => people.includes(p.userId)) }),
+        ...(repositoryId !== undefined && { repository: world.repositories.find((r) => r.id === repositoryId) ?? null }),
+      }
+      world.rooms = world.rooms.map((r) => (r.id === id ? next : r))
+      return { json: { item: next } }
+    }
+    if (area === 'chat-accounts') {
+      list.mine = list.mine.filter((one) => one.accountId !== id)
+      world.people = world.people.map((p) => ({ ...p, accounts: p.accounts.filter((a) => a.id !== id) }))
+      return { json: {} }
+    }
+    if (area !== 'chat-programs') return gone
+    if (!id && method === 'GET') return { json: list }
+    if (!id) {
+      const { kind } = body as { kind: string }
+      const made = list.items.find((p) => p.kind === kind)
+      const program = made ? { ...made, state: 'works' as const, word: null, version: made.version + 1 } : programOf({ kind, title: list.kinds.find((k) => k.kind === kind)!.title, rooms: 0, linked: 0, heardAt: null })
+      list.items = made ? list.items.map((p) => (p.id === made.id ? program : p)) : [...list.items, program]
+      return { json: { item: program } }
+    }
+    const program = list.items.find((p) => p.id === id)
+    if (!program) return gone
+    if (rest === 'problems') return { json: { items: world.problems } }
+    if (method === 'DELETE') {
+      list.items = list.items.filter((p) => p.id !== id)
+      list.mine = list.mine.filter((one) => one.programId !== id)
+      world.rooms = world.rooms.filter((r) => r.programId !== id)
+      return { json: {} }
+    }
+    if (rest !== 'check' && body.version !== program.version) return stale
+    const next: ChatProgram = { ...program, version: program.version + 1, word: null, state: rest !== 'check' && body.paused ? 'paused' : 'works' }
+    list.items = list.items.map((p) => (p.id === id ? next : p))
+    return { json: { item: next } }
+  }
+  await page.route((url) => url.pathname.startsWith(`/api/v1/orgs/${org.id}/chat-`), async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.slice(`/api/v1/orgs/${org.id}/`.length)
+    const body = (request.postDataJSON() ?? {}) as Record<string, unknown>
+    if (request.method() !== 'GET') world.sent.push({ method: request.method(), path, body })
+    if (held) await held
+    const at = refusals.findIndex((one) => path.endsWith(one.ends))
+    const refused = at < 0 ? undefined : refusals.splice(at, 1)[0]
+    await route.fulfill(refused ? refusal(refused.status, refused.code, refused.details) : answer(request.method(), path, url, body)).catch(() => {})
+  })
+  return world
+}
