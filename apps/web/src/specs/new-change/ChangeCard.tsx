@@ -11,7 +11,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
 import { SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
 import { SPEC_NAME_MAX } from '../new-spec-form'
-import { agreedOf, cardSentence, samePath, valuesOf, type AgreedChange, type CardValues, type ChangeProposal } from './change-card'
+import { agreedOf, cardSentence, isFeaturePage, isThere, samePath, standsUnderFeature, valuesOf, type AgreedChange, type CardValues, type ChangeProposal } from './change-card'
 
 const KIND: Record<ChangeKind, string> = { feature: 'specs.newChange.kind.feature', small: 'specs.newChange.kind.small', bug: 'specs.newChange.kind.bug' }
 export const TEMPLATE_NAME: Record<SpecStarterTemplate, string> = { data_migration: 'specs.migration.template.dataMigration', ai_feature: 'specs.ai.template.name' }
@@ -36,7 +36,8 @@ export function ChangeCard({ card, folders, startsIn = null, templates, isLocked
   const [values, setValues] = useState<CardValues>(() => valuesOf(card, startsIn))
   const [isOpen, setIsOpen] = useState(false)
   const name = useRef<HTMLInputElement>(null)
-  const there = card.change.existing !== null
+  const there = isThere(card)
+  const isPage = isFeaturePage(card)
   const set = (change: Partial<CardValues>) => setValues((now) => ({ ...now, ...change }))
   const isNamed = /[\p{L}\p{N}]/u.test(values.title)
   // the agent may name a folder that is not there yet: it is made with the page
@@ -51,7 +52,8 @@ export function ChangeCard({ card, folders, startsIn = null, templates, isLocked
         <div className="flex min-w-0 flex-col gap-1">
           <p id={`${id}-says`} className="text-label-lg font-semibold wrap-anywhere" data-change-says="">{cardSentence(card, t, values)}</p>
           <p className="text-label-sm wrap-anywhere text-secondary" data-change-why="">{card.change.why.slice(0, AGENT_CHAT_LIMITS.changeWhyChars)}</p>
-          {!there && values.kind !== 'bug' && values.template && <p className="text-label-sm text-secondary" data-change-template={values.template}>{t('specs.newChange.card.template', { template: t(TEMPLATE_NAME[values.template]) })}</p>}
+          {!there && card.feature && <p className="text-label-sm wrap-anywhere text-secondary" data-change-feature={card.feature.id}>{t('specs.agent.chat.proposal.changesFeature', { feature: card.feature.title })}</p>}
+          {!there && !isPage && values.kind !== 'bug' && values.template && <p className="text-label-sm text-secondary" data-change-template={values.template}>{t('specs.newChange.card.template', { template: t(TEMPLATE_NAME[values.template]) })}</p>}
         </div>
       </div>
       {isOpen && (
@@ -64,13 +66,15 @@ export function ChangeCard({ card, folders, startsIn = null, templates, isLocked
             />
             {!isNamed && <p id={`${id}-unnamed`} className="text-label-sm text-destructive">{t('specs.project.newSpec.nameRequired')}</p>}
           </div>
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <label htmlFor={`${id}-kind`} className={SPECS_LABEL}>{t('specs.newChange.card.kind')}</label>
-            <select id={`${id}-kind`} value={values.kind} className={SPECS_FIELD} onChange={(event) => set({ kind: event.target.value as ChangeKind })}>
-              {CHANGE_KINDS.map((kind) => <option key={kind} value={kind}>{t(KIND[kind])}</option>)}
-            </select>
-          </div>
-          {choices.length > 0 && (
+          {!isPage && (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor={`${id}-kind`} className={SPECS_LABEL}>{t('specs.newChange.card.kind')}</label>
+              <select id={`${id}-kind`} value={values.kind} className={SPECS_FIELD} onChange={(event) => set({ kind: event.target.value as ChangeKind })}>
+                {CHANGE_KINDS.map((kind) => <option key={kind} value={kind}>{t(KIND[kind])}</option>)}
+              </select>
+            </div>
+          )}
+          {choices.length > 0 && !standsUnderFeature(card) && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-folder`} className={SPECS_LABEL}>{t('specs.contents.newSpec.folder')}</label>
               <select id={`${id}-folder`} value={chosen} className={SPECS_FIELD} onChange={(event) => set({ folder: choices[Number(event.target.value)] ?? [] })}>
@@ -79,7 +83,7 @@ export function ChangeCard({ card, folders, startsIn = null, templates, isLocked
               </select>
             </div>
           )}
-          {offered.length > 0 && values.kind !== 'bug' && (
+          {offered.length > 0 && !isPage && values.kind !== 'bug' && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-template`} className={SPECS_LABEL}>{t('specs.migration.template.label')}</label>
               <select id={`${id}-template`} value={values.template ?? ''} className={SPECS_FIELD} onChange={(event) => set({ template: (event.target.value || null) as SpecStarterTemplate | null })}>

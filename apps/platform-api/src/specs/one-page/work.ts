@@ -85,13 +85,24 @@ export async function featuresWithCode(tx: OrgTx, projectId: string, ids: readon
   return new Set(rows.map((r) => r.id))
 }
 
-/** The features among `ids` that are drafts: nothing of them is built, and nobody approved them. */
-export async function draftFeatures(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set()
-  const free = await tx.named('specs.feature_work.free')<{ id: string }>`
-    select id from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and lock = 'none'`
+/** Of a live feature: it is a draft (nothing of it is built, and nobody approved it), and something is planned for it. */
+export interface PageStage {
+  isDraft: boolean
+  hasWork: boolean
+}
+
+/** The stage of each live feature among `ids`. */
+export async function stagesOfPages(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, PageStage>> {
+  if (ids.length === 0) return new Map()
+  const live = await tx.named('specs.feature_work.free')<{ id: string; isFree: boolean }>`
+    select id, lock = 'none' as "isFree" from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
   const changes = await changesOfFeatures(tx, projectId)
-  const coded = await featuresWithCode(tx, projectId, free.map((r) => r.id))
-  return new Set(free.map((r) => r.id).filter((id) => !workOf(changes.get(id) ?? [], coded.has(id)).isBuilt))
+  const coded = await featuresWithCode(tx, projectId, live.map((r) => r.id))
+  return new Map(live.map(({ id, isFree }) => [id, { isDraft: isFree && !workOf(changes.get(id) ?? [], coded.has(id)).isBuilt, hasWork: (changes.get(id) ?? []).length > 0 }]))
+}
+
+/** The features among `ids` that are drafts. */
+export async function draftFeatures(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Set<string>> {
+  return new Set([...(await stagesOfPages(tx, projectId, ids))].flatMap(([id, { isDraft }]) => (isDraft ? [id] : [])))
 }

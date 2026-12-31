@@ -8,6 +8,7 @@ import { FEATURE_DESIGN_LIMITS, type FeatureDesign, type SpecProjectDetail } fro
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useSetFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -25,6 +26,7 @@ export function FeatureDesignsDialog({ client, orgId, orgSlug, project, onClose 
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
   const [sum, setSum] = useState<WrittenSum | null>(null)
   const { busy, problem, run } = useOneAction<AgentProblem>(writeProblem)
+  const onePage = useSetFlag('specs.full_depth', orgId)
   const mayWrite = projectAllows(project, 'document.edit')
   const answer = useRef<HTMLDivElement>(null)
   // the answer stands under a list that is longer than the window
@@ -48,7 +50,7 @@ export function FeatureDesignsDialog({ client, orgId, orgSlug, project, onClose 
     <SettingsDialog
       name="feature-designs"
       title={t('specs.featureDesigns.dialog.title')}
-      description={<p>{t('specs.featureDesigns.dialog.intro')}</p>}
+      description={<p>{t(onePage ? 'specs.featureDesigns.dialog.introOnePage' : 'specs.featureDesigns.dialog.intro')}</p>}
       wide="lg"
       scrollBody
       busy={busy}

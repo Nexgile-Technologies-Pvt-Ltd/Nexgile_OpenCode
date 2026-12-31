@@ -53,6 +53,7 @@ describe('several at once', () => {
   })
   test('why nothing started: nothing to write from, no AI connection, a limit, somebody signed out', () => {
     expect(writeProblem(isFrom(409, 'conflict', { reason: 'nothing_to_write_from' })).key).toBe('specs.featureDesigns.refused.nothingToWriteFrom')
+    expect(writeProblem(isFrom(409, 'conflict', { reason: 'no_requirements' })).key).toBe('specs.featureDesigns.refused.nothingToWriteFromPage')
     for (const error of [isFrom(409, 'agent_not_ready', { reason: 'no_ai_connection' }), isFrom(429, 'limit_reached', {}), isFrom(403, 'forbidden', {}), isFrom(503, 'unavailable', {}), new Error('the network')]) expect([error, isSaid(writeProblem(error).key)]).toEqual([error, true])
     expect(writeProblem(isFrom(503, 'unavailable', {})).retryable).toBe(true)
   })

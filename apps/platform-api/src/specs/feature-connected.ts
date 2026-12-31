@@ -9,7 +9,8 @@
  *   document links, SPC-09) or that link to it, by title, each saying which way. A feature has no file in the
  *   repository, so a document links to it by the address of its page in the web app
  *   (`https://…/o/<org>/specs/<KEY>/features/<name>`, any of the organisation's slugs), stored as an external link.
- * - **Work items**: the work items of those specs with their status (the category and the project's own name).
+ * - **Work items**: the work items of those specs with their status (the category and the project's own name); with
+ *   `specs.full_depth` (DPH-7) also those that were made from the page itself, after them.
  * - **Code links**: the feature's own `code` links with the status of their last check.
  * - **Test cases**: the live test cases linked to a criterion of those specs (`test_case_criteria`, TST-1) or to a rule of the
  *   feature (`test_case_rules`, DBR-7), only for a
@@ -46,6 +47,8 @@ export interface ConnectedReader {
   principal: Principal
   /** The Tests module (`specs.tests`) is on for the person. */
   testsOn: boolean
+  /** `specs.full_depth`: work comes from the page of a feature as well. */
+  onePage?: boolean
 }
 
 /** Whether the reader may see, or write, the project's test cases (a token's scopes count). */
@@ -109,9 +112,11 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
     })
     .sort((a, b) => a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
 
+  // DPH-7: made from the page, which stands in the context of the item
+  const isOfPage = (id: string, specId: string | null) => reader.onePage === true && specId === null && own.some((r) => r.t === `work_item:${id}`)
   const workItems = [...details.items]
-    .flatMap(([id, i]) => (i.specId !== null && specOrder.has(i.specId) ? [{ id, number: i.number, key: `${project.key}-${i.number}`, title: i.title, status: i.status as Connected['workItems'][number]['status'], statusName: i.statusName, specId: i.specId }] : []))
-    .sort((a, b) => bySpec(a, b) || a.number - b.number)
+    .flatMap(([id, i]) => ((i.specId !== null && specOrder.has(i.specId)) || isOfPage(id, i.specId) ? [{ id, number: i.number, key: `${project.key}-${i.number}`, title: i.title, status: i.status as Connected['workItems'][number]['status'], statusName: i.statusName, specId: i.specId }] : []))
+    .sort((a, b) => Number(a.specId === null) - Number(b.specId === null) || (a.specId !== null && b.specId !== null ? bySpec({ specId: a.specId }, { specId: b.specId }) : 0) || a.number - b.number)
     .map(({ number: _number, ...i }) => i)
 
   type CodeLink = Connected['codeLinks'][number]

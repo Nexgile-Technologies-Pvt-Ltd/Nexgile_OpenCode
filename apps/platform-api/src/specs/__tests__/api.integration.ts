@@ -913,6 +913,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
   // EAS-1: how complete they are; behind specs.full_depth, which is off here (the rest: src/specs/depth/__tests__/numbers.integration.ts)
   'specs.features.numbers': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/numbers`) },
+  // DPH-7: what comes next for a feature; behind the same switch (the rest: src/specs/one-page/__tests__/feature-next.integration.ts)
+  'specs.features.next': { action: 'document.read', ok: 403, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/next`) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
   // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)

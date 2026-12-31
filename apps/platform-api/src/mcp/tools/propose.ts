@@ -114,9 +114,9 @@ import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, wi
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
-import { featureChanged, specBesideFeature } from '../../specs/one-page/agent.ts'
+import { featureChanged, pageOffered, specBesideFeature } from '../../specs/one-page/agent.ts'
 import { criteriaNow, draftedFrom, featureCriteriaNow } from '../../specs/agent-chat/drafted-from.ts'
-import { namedSpecs, nearlySame } from '../../specs/agent-chat/new-change.ts'
+import { freeFeatureName, namedPages, nearlySame } from '../../specs/agent-chat/new-change.ts'
 import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
   addTurnProposal,
@@ -519,11 +519,35 @@ async function askedDocument(
     return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}), ...(concluded.length > 0 ? { concludedCount: concluded.length } : {}) }
   }
 
+  /**
+   * DPH-7: the card of a new change that is a feature: the page of one of which nothing is built, or a new one. Its name is no name that
+   * people would take for a page that is there, a feature's or a spec's.
+   */
+  async function featureCard(tx: OrgTx, { why, existing }: NonNullable<ProposeDocumentInput['change']>): Promise<NewDocumentProposal> {
+    const base = { kind: 'document' as const, summary: input.summary, documentType: 'feature' as const, specType: null, flow: null, scope: null, markdown: '' }
+    if (existing !== undefined) {
+      const offered = await pageOffered(tx, place.projectId, existing)
+      if (!offered) throw new McpToolFailure('not_found', `change.existing: this project has no feature "${existing}". Name one from the list in your prompt, or leave it out for a new one.`)
+      if ('problem' in offered) throw new McpToolFailure('invalid_input', offered.problem)
+      const { id: documentId, name, title } = offered.page
+      await checkRight(deps, tx, ctx, 'document.suggest', { projectId: place.projectId, documentId })
+      return { ...base, title, name, change: { why, template: null, existing: null, page: { documentId, name } } }
+    }
+    await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
+    const same = nearlySame(await namedPages(tx, place.projectId, true), input.title)
+    if (same) throw new McpToolFailure('invalid_input', `title: the project has the ${same.kind} "${same.title}" (${same.slug}) already. When it is about the same, offer to change that one: type "${same.kind}" and change.existing "${same.slug}". When it is about something else, give the new one a name that tells the two apart.`)
+    checkRoom(specsContextOf(deps, ctx), await documentCounts(tx, place.projectId), 1, 'feature')
+    return { ...base, title: input.title, name: await freeFeatureName(tx, place.projectId, input.title), ...(input.parent !== undefined ? { parent: input.parent } : {}), change: { why, template: null, existing: null } }
+  }
+
   /** HLP-2: the card of a new change: the spec that is about it already, or a new one whose name no page has, or nearly. */
-  async function changeProposal(tx: OrgTx, { why, template, existing }: NonNullable<ProposeDocumentInput['change']>): Promise<NewDocumentProposal> {
-    if (input.type !== 'spec') throw new McpToolFailure('invalid_input', 'type: a new change is a spec.')
+  async function changeProposal(tx: OrgTx, change: NonNullable<ProposeDocumentInput['change']>): Promise<NewDocumentProposal> {
+    const { why, template, existing } = change
+    const fullDepth = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+    if (input.type !== 'spec' && !(input.type === 'feature' && fullDepth)) throw new McpToolFailure('invalid_input', `type: a new change is a spec${fullDepth ? ', or a feature' : ''}.`)
     if (input.markdown.trim()) throw new McpToolFailure('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
-    if (!hasLetterOrDigit(input.title)) throw new McpToolFailure('invalid_input', 'title: a spec needs a title with letters or digits.')
+    if (!hasLetterOrDigit(input.title)) throw new McpToolFailure('invalid_input', `title: a ${input.type} needs a title with letters or digits.`)
+    if (input.type === 'feature') return featureCard(tx, change)
     const base = { kind: 'document' as const, summary: input.summary, documentType: 'spec' as const, name: null, scope: null, markdown: '' }
     if (existing !== undefined) {
       const found = await findSpec(tx, place.projectId, existing)
@@ -534,11 +558,14 @@ async function askedDocument(
       return { ...base, title: spec.title, specType: spec.type, flow: spec.type !== 'bugfix' && isSpecFlow(flow) ? flow : null, change: { why, template: null, existing: { specId: spec.id, slug: spec.slug } } }
     }
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
-    const same = nearlySame(await namedSpecs(tx, place.projectId), input.title)
-    if (same) throw new McpToolFailure('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already. When it is about the same, offer to change that one: change.existing "${same.slug}". When it is about something else, give the new one a name that tells the two apart.`)
+    const same = nearlySame(await namedPages(tx, place.projectId, fullDepth), input.title)
+    if (same) throw new McpToolFailure('invalid_input', `title: the project has the ${same.kind} "${same.title}" (${same.slug}) already. When it is about the same, offer to change that one: ${same.kind === 'feature' ? 'type "feature" and ' : ''}change.existing "${same.slug}". When it is about something else, give the new one a name that tells the two apart.`)
     const specType = input.specType ?? 'feature'
     const isFeature = specType === 'feature'
-    return { ...base, title: input.title, specType, flow: isFeature ? (input.flow ?? 'requirements-first') : null, ...(await folderOf(tx)), change: { why, template: (isFeature && template) || null, existing: null } }
+    // DPH-7: the feature that will be different: the new page stands under it
+    const changes = input.parent === undefined || !fullDepth ? null : await featureChanged(tx, place.projectId, place.turn.chatId, input.parent, { isBugfix: !isFeature, isCard: true })
+    if (changes && 'problem' in changes) throw new McpToolFailure('invalid_input', changes.problem)
+    return { ...base, title: input.title, specType, flow: isFeature ? (input.flow ?? 'requirements-first') : null, ...(await folderOf(tx)), ...(changes ? { feature: changes.feature } : {}), change: { why, template: (isFeature && template) || null, existing: null } }
   }
 
   /** #1443: whether the answer writes down what live code does: an area of a long run, or a chat that follows a Reverse engineering run. */
@@ -629,7 +656,7 @@ async function askedDocument(
         if (beside) throw new McpToolFailure('invalid_input', beside)
       }
       const specType = input.specType ?? 'feature'
-      const changes = input.parent === undefined ? null : await featureChanged(tx, place.projectId, place.turn.chatId, input.parent, specType === 'bugfix')
+      const changes = input.parent === undefined ? null : await featureChanged(tx, place.projectId, place.turn.chatId, input.parent, { isBugfix: specType === 'bugfix', isCard: false })
       if (changes && 'problem' in changes) throw new McpToolFailure('invalid_input', changes.problem)
       return { ...base, documentType: 'spec', name: null, specType, flow: specType === 'bugfix' ? null : (input.flow ?? null), scope: null, ...(changes ? { feature: changes.feature } : {}) }
     }

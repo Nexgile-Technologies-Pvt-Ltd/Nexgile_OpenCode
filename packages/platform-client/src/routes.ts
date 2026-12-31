@@ -104,6 +104,7 @@ import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
+import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
@@ -313,6 +314,7 @@ export const ROUTES = {
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
+  ...SPECS_ONE_PAGE_ROUTES,
   ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_PAGE_DEPTH_ROUTES,
   ...SPECS_DEPTH_ROUTES,

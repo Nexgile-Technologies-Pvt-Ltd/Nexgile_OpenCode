@@ -5,6 +5,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import { fullDepthOn } from '../full-depth.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { featureDesigns } from './store.ts'
 import { writeDesigns } from './updates.ts'
@@ -32,7 +33,9 @@ export function featureDesignHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        return { items: await writeDesigns({ db: deps.db, jobs, specs: specsContext(deps, ctx) }, params.orgId, actorOf(ctx), params.projectId, body.featureIds) }
+        const actor = actorOf(ctx)
+        const fullDepth = fullDepthOn(deps.flags, params.orgId, actor.userId)
+        return { items: await writeDesigns({ db: deps.db, jobs, specs: specsContext(deps, ctx), fullDepth }, params.orgId, actor, params.projectId, body.featureIds) }
       },
     },
   }

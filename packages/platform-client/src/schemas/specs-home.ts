@@ -651,7 +651,12 @@ export type ProjectFirstStep = (typeof PROJECT_FIRST_STEPS)[number]
 /** The names of the people who may connect code that somebody without that right reads. */
 export const FIRST_STEPS_CONNECTORS = 3
 
-const FirstStepsSpec = z.strictObject({ slug: z.string().max(200), title: z.string().max(200) })
+const FirstStepsSpec = z.strictObject({
+  slug: z.string().max(200),
+  title: z.string().max(200),
+  /** DPH-7: it is the page of a feature, and `slug` its name. */
+  isFeature: z.literal(true).optional(),
+})
 export const ProjectFirstSteps = z.strictObject({
   /** The six in their order; none for somebody who may not write in the whole project, and could do none of them. */
   steps: z.array(z.strictObject({ step: z.enum(PROJECT_FIRST_STEPS), done: z.boolean() })).max(PROJECT_FIRST_STEPS.length),

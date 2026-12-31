@@ -550,6 +550,8 @@ export const AgentChatNewChange = z.strictObject({
   template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
   /** The spec that is about it already: the agent would change that one, and no second one is made. */
   existing: z.strictObject({ specId: Id, slug: z.string().max(100) }).nullable(),
+  /** DPH-7: the page of a feature of which nothing is built yet: what the person wants goes into it. Nothing is made. */
+  page: z.strictObject({ documentId: Id, name: z.string().max(64) }).optional(),
 })
 export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
 
@@ -769,8 +771,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
      */
     folder: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).optional(),
     /**
-     * HLP-2: a spec only: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once
-     * the person agreed.
+     * HLP-2: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once the person
+     * agreed. A spec; DPH-7: or a feature, a new one or the page of one that is there (`change.page`).
      */
     change: AgentChatNewChange.optional(),
     /**

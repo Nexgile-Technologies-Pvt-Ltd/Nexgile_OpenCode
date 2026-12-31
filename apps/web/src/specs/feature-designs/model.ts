@@ -81,6 +81,7 @@ export function writtenSum(items: readonly WrittenFeatureDesign[], titleOf: (fea
 const REFUSALS: Readonly<Record<string, string>> = {
   up_to_date: 'specs.featureDesigns.refused.upToDate',
   nothing_to_write_from: 'specs.featureDesigns.refused.nothingToWriteFrom',
+  no_requirements: 'specs.featureDesigns.refused.nothingToWriteFromPage',
 }
 const refusalKey = (reason: string): string => REFUSALS[reason] ?? jobProblem({ code: reason, reason: null }).key
 

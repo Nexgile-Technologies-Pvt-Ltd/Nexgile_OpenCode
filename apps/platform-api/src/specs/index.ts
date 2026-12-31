@@ -16,6 +16,7 @@ import type {
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENT_CHECK_ROUTES,
   SPECS_FEATURE_DESIGN_ROUTES,
+  SPECS_ONE_PAGE_ROUTES,
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
@@ -237,6 +238,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { onePageHandlers } from './one-page/routes.ts'
 import { requirementCaseHandlers } from './requirement-cases/routes.ts'
 import { pageDepthHandlers } from './depth/routes.ts'
 import { variantHandlers } from './variants/routes.ts'
@@ -270,6 +272,7 @@ export function specsHandlers(
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_COMMENT_CHECK_ROUTES &
     typeof SPECS_FEATURE_DESIGN_ROUTES &
+    typeof SPECS_ONE_PAGE_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
@@ -470,6 +473,7 @@ export function specsHandlers(
     ...demandHandlers(deps),
     ...controlHandlers(deps),
     ...topicHandlers(deps),
+    ...onePageHandlers(deps),
     ...requirementCaseHandlers(deps),
     ...pageDepthHandlers(deps),
     ...scopeHandlers(deps),

@@ -162,9 +162,16 @@ describe('PGE-2: a work item from selected text', () => {
   })
   test('only from a document of a spec, by those who may change work items', () => {
     const allowed = ['document.read', 'workItem.write']
-    expect(makesWorkItems({ specId: SPEC_ID, allowed })).toBe(true)
-    expect(makesWorkItems({ specId: null, allowed })).toBe(false)
-    expect(makesWorkItems({ specId: SPEC_ID, allowed: ['document.read'] })).toBe(false)
-    expect(makesWorkItems({ specId: SPEC_ID, allowed, shared: true })).toBe(false)
+    const of = { orgId: 'org', kind: 'requirements', specId: SPEC_ID, allowed } as const
+    expect(makesWorkItems(of)).toBe(true)
+    expect(makesWorkItems({ ...of, specId: null })).toBe(false)
+    expect(makesWorkItems({ ...of, allowed: ['document.read'] })).toBe(false)
+    expect(makesWorkItems({ ...of, shared: true })).toBe(false)
+  })
+  test('DPH-7: from the page of a feature too, where each feature has one page', () => {
+    const flags = (on: boolean) => ({ isSetOn: (orgId: string, key: string) => on && orgId === 'org' && key === 'specs.full_depth' })
+    const page = { orgId: 'org', kind: 'feature', specId: null, allowed: ['workItem.write'] } as const
+    expect([makesWorkItems(page, flags(true)), makesWorkItems(page, flags(false))]).toEqual([true, false])
+    for (const other of [{ kind: 'steering' as const }, { part: true }, { shared: true }, { guest: true }, { allowed: [] }]) expect(makesWorkItems({ ...page, ...other }, flags(true))).toBe(false)
   })
 })

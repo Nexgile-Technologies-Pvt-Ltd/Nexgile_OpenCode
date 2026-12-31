@@ -3,6 +3,7 @@
  * (`specs.projects.firstSteps`, `specs.project.view`, session only). What each step means is said at `PROJECT_FIRST_STEPS` of
  * platform-client.
  *
+ * - DPH-7: where a feature has one page (`specs.full_depth`), its page counts as the requirements of a spec do (`one-page/steps.ts`).
  * - They stand beside every page of a project, so this is one query, which answers with no text: whether a document is written is a
  *   fact of it (document-facts.ts). When the facts of a spec are behind its text they are caught up, and the query runs once more.
  * - The last step leads to an item that Cowork can build: not to one that is blocked, that is divided into others or that says nothing
@@ -20,7 +21,9 @@ import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsProjectRef } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
+import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
+import { pageSteps, type PageSteps } from './one-page/steps.ts'
 
 type Next = ProjectFirstSteps['next']
 interface StepsRow {
@@ -48,6 +51,19 @@ const FINISHED_READ = 50
 
 const NO_STEPS: ProjectFirstSteps = { steps: [], files: 0, next: { requirement: null, design: null, workItems: null, build: null }, connectors: [] }
 
+/** Of a work item `w`: whether it says nothing yet, is divided into others, is built, and is built just now. */
+export const itemFacts = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`
+        w.purpose !~ '[^[:space:]]' and jsonb_array_length(w.acceptance) = 0 and cardinality(w.requirement_ids) = 0 as empty,
+        exists (select 1 from work_items c where c.org_id = w.org_id and c.parent_id = w.id and c.status <> 'canceled') as divided,
+        exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and (r.status = 'finished' or r.pr_url is not null))
+          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null)
+          -- where no agent builds, a person says that it is done
+          or (w.status = 'done' and exists (select 1 from org_ai_policies p where p.org_id = w.org_id and not p.uses_ai)) as built,
+        exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and r.status in ('queued', 'starting', 'running', 'needs_you')) as running`
+/** Of an item `i` with those facts: Cowork can build it, and which one comes first. */
+export const canBeBuilt = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`not i.built and not i.running and i.status not in ('done', 'in_review')`
+export const buildFirst = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`i.status = 'blocked', i.divided or i.empty, i.empty, i.divided`
+
 /**
  * An item counts while it is not canceled and its spec is there, as the number of the home counts it (SHL-2). An item that Cowork
  * finished, or that has a pull request, is built; one that a run works on now is nothing to begin.
@@ -66,13 +82,7 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
       group by s.id
     ), items as materialized (
       select w.id, w.spec_id, w.number, w.status, w.created_at,
-        w.purpose !~ '[^[:space:]]' and jsonb_array_length(w.acceptance) = 0 and cardinality(w.requirement_ids) = 0 as empty,
-        exists (select 1 from work_items c where c.org_id = w.org_id and c.parent_id = w.id and c.status <> 'canceled') as divided,
-        exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and (r.status = 'finished' or r.pr_url is not null))
-          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null)
-          -- where no agent builds, a person says that it is done
-          or (w.status = 'done' and exists (select 1 from org_ai_policies p where p.org_id = w.org_id and not p.uses_ai)) as built,
-        exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and r.status in ('queued', 'starting', 'running', 'needs_you')) as running
+        ${itemFacts(tx)}
       from work_items w
       where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and (w.spec_id is null or w.spec_id in (select id from written))
     )
@@ -93,7 +103,7 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
         from written s where requirement and not exists (select 1 from items i where i.spec_id = s.id)
         order by design desc, updated_at desc, id limit 1) as "toSplit",
       (select p.key || '-' || i.number from items i join spec_projects p on p.id = ${projectId}
-        where not i.built and not i.running and i.status not in ('done', 'in_review') order by i.status = 'blocked', i.divided or i.empty, i.empty, i.divided, i.spec_id is null, i.number limit 1) as "toBuild",
+        where ${canBeBuilt(tx)} order by ${buildFirst(tx)}, i.spec_id is null, i.number limit 1) as "toBuild",
       (select coalesce(sum(behind), 0)::int from written) as behind,
       -- of the oldest finished items one was finished before this person came
       exists (select 1 from (select id, created_at from items where status = 'done' order by number limit ${FINISHED_READ}) f
@@ -101,6 +111,17 @@ export async function readFirstSteps(tx: OrgTx, projectId: string, userId: strin
           < coalesce((select pm.created_at from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and pm.user_id = ${userId}::uuid), 'infinity')) as "cameLater"`
   return row!
 }
+
+/** DPH-7: where a feature has one page, the page is a requirement as a spec is. What somebody began in a spec comes first. */
+const withPages = (specs: StepsRow, pages: PageSteps): StepsRow => ({
+  ...specs,
+  requirement: specs.requirement || pages.requirement,
+  design: specs.design || pages.design,
+  toWrite: specs.toWrite ?? pages.toWrite,
+  toDesign: specs.toDesign ?? pages.toDesign,
+  toSplit: specs.toSplit ?? pages.toSplit,
+  behind: specs.behind + pages.behind,
+})
 
 /** Whoever may connect code, the owners of the project before its admins: people whom somebody without that right can ask. */
 async function connectorsOf(tx: OrgTx, project: SpecsProjectRef): Promise<string[]> {
@@ -129,7 +150,8 @@ export function firstStepsHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HO
               const { role, allowed, guest } = await allowedSpecsActions(tx, actor, project)
               if (!role) throw new ApiError('not_found')
               if (!allowed.includes('spec.create') || guest) return null
-              const row = await readFirstSteps(tx, project.id, actor.userId)
+              const specs = await readFirstSteps(tx, project.id, actor.userId)
+              const row = fullDepthOn(deps.flags, params.orgId, actor.userId) ? withPages(specs, await pageSteps(tx, project.id)) : specs
               return { row, connectors: row.code || allowed.includes('repositories.manage') ? [] : await connectorsOf(tx, project) }
             },
             { userId: actor.userId, name: 'specs.projects.firstSteps.read' },
