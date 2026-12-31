@@ -265,6 +265,8 @@ export const RecoveryReport = z.strictObject({
   written: z.strictObject({
     features: Count,
     designs: Count,
+    /** Pages about the product as a whole: its goals, its users, what it leaves out. */
+    products: Count,
     requirements: Count,
     criteria: Count,
     /** Of `criteria`: what happens when something goes wrong or a limit is reached. */

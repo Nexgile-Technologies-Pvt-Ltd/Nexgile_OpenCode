@@ -543,6 +543,9 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
+    // WLK-1: its pages about the product are pages too, as in the list of Take over
+    expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes')
+    expect(await text(page, '[data-report-written]')).toContain('About the product 4 pages')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
     expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
     await page.locator('[data-recovery-models-did] summary').click()

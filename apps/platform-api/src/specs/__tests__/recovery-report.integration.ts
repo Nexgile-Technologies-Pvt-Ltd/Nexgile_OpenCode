@@ -169,7 +169,7 @@ const pointsIn = async (ids: Ids) => Number(((await w.t.admin`select count(*)::i
 interface Page {
   title: string
   markdown: string
-  kind?: 'feature' | 'system_design'
+  kind?: 'feature' | 'system_design' | 'product'
   /** Somebody took it over. */
   taken?: boolean
   /** Flags that stand at its sentences: comments where somebody took it over, else with the page that waits. */
@@ -327,6 +327,11 @@ const FULL: Left = {
 // ---- tests ----
 
 describe('what the report says (WHL-5)', () => {
+  test('WLK-1: the pages about the product are counted beside the features and the designs, so all of them together are the pages that wait and those that were taken over', async () => {
+    const { written } = await get(await aRun({ ...FULL, pages: [...FULL.pages!, { title: 'Goals', markdown: '## Overview\n\nWhy we build it.\n', kind: 'product' }] }))
+    expect(written).toMatchObject({ features: 3, designs: 1, products: 1, requirements: 3, taken: 1, waiting: 4, gone: 0 })
+  })
+
   test('its lines from everything the run left, its numbers from the pages, with the names of their sources', async () => {
     const ids = await aRun(FULL)
     const report = await get(ids)
@@ -336,7 +341,7 @@ describe('what the report says (WHL-5)', () => {
       early: null,
       minutes: 52,
       costUsd: 7.8,
-      written: { features: 3, designs: 1, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
+      written: { features: 3, designs: 1, products: 0, requirements: 3, criteria: 9, edges: 6, parts: null, taken: 1, waiting: 3, gone: 0 },
       checked: null,
       counts: { differs: { open: 5, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } },
       leftOut: [{ why: 'tools', text: 'Scripts that build the shop', files: 7 }],
@@ -1322,7 +1327,7 @@ describe('who may what (WHL-5)', () => {
       isPart: true,
       minutes: null,
       costUsd: null,
-      written: { features: 1, designs: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
+      written: { features: 1, designs: 0, products: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
       checked: null,
       leftOut: [],
       before: null,

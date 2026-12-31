@@ -48,6 +48,7 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
     { name: 'features', words: [n('row.pages', w.features), n('row.requirements', w.requirements)].join(', '), href: pages },
     { name: 'criteria', words: w.edges > 0 ? t(`${K}.row.criteria`, { criteria: formatNumber(w.criteria), edges: formatNumber(w.edges) }) : formatNumber(w.criteria), href: pages },
     ...(w.designs > 0 ? [{ name: 'designs', words: n('row.pages', w.designs), href: pages }] : []),
+    ...(w.products > 0 ? [{ name: 'products', words: n('row.pages', w.products), href: pages }] : []),
     ...(w.parts !== null ? [{ name: 'map', words: n('row.parts', w.parts), href: designPath(place.orgSlug, place.projectKey) }] : []),
     ...(checked && checked.all > 0 ? [{ name: 'checked', words: t(`${K}.numbers.agree`, { agree: formatNumber(checked.agree + checked.decided), all: formatNumber(checked.all) }), href: run }] : []),
     ...(minutes !== null || costUsd !== null ? [{ name: 'cost', words: [minutes === null ? null : t(`${K}.minutes`, { count: minutes, formatted: formatNumber(minutes) }), costUsd === null ? null : say.money(costUsd)].filter(Boolean).join(', '), href: run }] : []),

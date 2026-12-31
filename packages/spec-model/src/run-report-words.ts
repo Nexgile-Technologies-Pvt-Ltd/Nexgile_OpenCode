@@ -18,25 +18,27 @@ export interface ReportOfHead {
   early: string | null;
   minutes: number | null;
   costUsd: number | null;
-  written: { features: number; designs: number; taken: number };
+  written: { features: number; designs: number; products: number; taken: number };
 }
 
 /** Why the run ended early, what is written, how long it took and what it cost, and that nothing counts yet. */
 export function reportHead(report: ReportOfHead, { t, number, money }: ReportSay): string[] {
-  const { features, designs, taken } = report.written;
+  const { features, designs, products, taken } = report.written;
+  const all = features + designs + products;
   const pages = [
-    ...(features > 0 || designs === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
+    ...(features > 0 || all === 0 ? [t(`${K}.featurePages`, { count: features, formatted: number(features) })] : []),
     ...(designs > 0 ? [t(`${K}.designPages`, { count: designs, formatted: number(designs) })] : []),
-  ].join(` ${t(`${K}.and`)} `);
+    ...(products > 0 ? [t(`${K}.productPages`, { count: products, formatted: number(products) })] : []),
+  ];
   const how = report.minutes === null ? 'plain' : report.costUsd === null ? 'in' : 'inFor';
   return [
     ...(report.early ? [t(`${K}.early.${report.early}`)] : []),
     t(`${K}.written.${how}`, {
-      pages,
+      pages: [pages.slice(0, -1).join(', '), pages.at(-1)!].filter(Boolean).join(` ${t(`${K}.and`)} `),
       minutes: report.minutes === null ? '' : t(`${K}.minutes`, { count: report.minutes, formatted: number(report.minutes) }),
       cost: report.costUsd === null ? '' : money(report.costUsd),
     }),
-    ...(features + designs === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= features + designs ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
+    ...(all === 0 ? [] : [taken === 0 ? t(`${K}.nothingCounts`) : taken >= all ? t(`${K}.allTaken`) : t(`${K}.takenOver`, { count: taken, formatted: number(taken) })]),
   ];
 }
 

@@ -122,7 +122,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
   const readHref = takeOverPath(org.slug, project.key, { run: runId })
   const ended = report.endedAt ? t(`${K}.runEnded`, { date: formatDateTime(report.endedAt) }) : t(`${K}.runWaits`)
   const shown = sheet?.kind === LINE_SHEET ? sheet : null
-  const written = report.written.features + report.written.designs + report.written.gone
+  const written = report.written.features + report.written.designs + report.written.products + report.written.gone
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-run-report={report.runId} data-report-early={report.early ?? undefined}>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">

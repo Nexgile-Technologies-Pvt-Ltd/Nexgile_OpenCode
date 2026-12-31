@@ -24,7 +24,7 @@ const line = (over: Partial<RecoveryReportLine> = {}): RecoveryReportLine => ({
 const count = (open = 0, asked = 0, decided = 0) => ({ open, asked, decided })
 const report = (over: Partial<RecoveryReport> = {}): RecoveryReport => ({
   runId: '01a2273d-97a2-7000-9e62-918f72541c02', projectId: '01a2273d-97a2-7000-9e62-918f72541c03', product: 'Shop', isPart: false, state: 'done', early: null, endedAt: '2026-12-30T10:00:00.000Z', minutes: 52, costUsd: 7.8,
-  written: { features: 23, designs: 19, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 42, gone: 0 },
+  written: { features: 23, designs: 19, products: 0, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 42, gone: 0 },
   checked: null, missing: [], leftOut: [], counts: { differs: count(), nobody: count() }, lines: [], more: 0, closed: 0, before: null, order: { state: 'weighed', error: null }, testsUsd: 3, allowed: [], ...over,
 })
 const tree = (over: Partial<RecoveryReport>) => documentTree(reportDocument(RecoveryReport.parse(report(over)), words))
@@ -64,6 +64,15 @@ describe('the head of the report', () => {
     expect(head({ minutes: 1, ...written({ features: 1, designs: 1 }) })[0]).toBe('1 feature page and 1 design page, written in 1 minute for $7.80.')
     expect(head(written({ designs: 0 }))[0]).toBe('23 feature pages, written in 52 minutes for $7.80.')
     expect(head(written({ features: 0 }))[0]).toBe('19 design pages, written in 52 minutes for $7.80.')
+  })
+
+  test('WLK-1: the pages about the product are pages too, so the head says as many as the list of Take over', () => {
+    expect(head(written({ products: 4 }))[0]).toBe('23 feature pages, 19 design pages and 4 pages about the product, written in 52 minutes for $7.80.')
+    expect(head(written({ products: 1, designs: 0 }))[0]).toBe('23 feature pages and 1 page about the product, written in 52 minutes for $7.80.')
+    expect(head(written({ features: 0, designs: 0, products: 4 }))[0]).toBe('4 pages about the product, written in 52 minutes for $7.80.')
+    // 42 of 46 is not every page
+    expect(head(written({ products: 4, taken: 42 }))[1]).toBe('42 pages are taken over. The rest does not count until you accept it.')
+    expect(head(written({ products: 4, taken: 46 }))[1]).toBe('Every page is taken over.')
   })
 
   test('what somebody took over, all of it, and a run that wrote nothing', () => {
