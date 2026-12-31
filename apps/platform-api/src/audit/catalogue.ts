@@ -1328,6 +1328,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person put a proposed line for the rules off (later), or wants a kind of finding written again that people had closed as no problem (again; PRQ-2).',
     sample: { state: 'later' },
   },
+  'review.explanation_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, again: z.boolean() }),
+    description: "A person opened a pull request in Nexgile as the first one, or asked once more: its changes went to the organisation's model, which explains them (PRQ-4).",
+    sample: { pr_number: 214, again: false },
+  },
   'review.requested': {
     targetType: 'repository',
     details: z.strictObject({ pr_number: Count }),

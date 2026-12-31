@@ -1,6 +1,6 @@
 /**
  * The pull requests of the connected repositories, to be read in Cowork (PRQ-4; docs/cloud/read-pull-requests.md): a list of the open ones,
- * and a page for one of them on GitHub, GitLab, Azure DevOps or Bitbucket.
+ * and a page for one of them on GitHub, GitLab, Azure DevOps or Bitbucket, with an explanation that a model wrote.
  *
  * GET  /api/v1/orgs/:orgId/pull-requests                                                       pullRequests.list                repo.list
  * POST /api/v1/orgs/:orgId/pull-requests/look                                                  pullRequests.look                repo.list
@@ -12,6 +12,8 @@
  * GET  /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/search             pullRequests.search              repo.list
  * GET  /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/picture            pullRequests.picture             repo.list
  * PUT  /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/read-files         pullRequests.readFiles           repo.list
+ * GET  /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation        pullRequests.explanation         repo.list
+ * POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation        pullRequests.explain             cowork.threads.start
  *
  * Those that read take a personal or a service token with `pull_requests:read`: a scope of its own, because a difference is code. A person
  * who may not open the repository at its Git host gets 404 when the organisation wants that checked (`git.settings`), as for one that is not
@@ -123,6 +125,7 @@ export const PullRequestPageAnswer = z.strictObject({
   openedAt: Timestamp.nullable(), changedAt: Timestamp.nullable(), mergedAt: Timestamp.nullable(),
   /** When the Git host said this; with a `problem` it does not answer now, and this is what was known then. */
   known: z.strictObject({ at: Timestamp, problem: z.enum(PULL_REQUEST_PROBLEMS).nullable() }),
+  may: z.strictObject({ explain: z.boolean() }),
 })
 export type PullRequestPageAnswer = z.infer<typeof PullRequestPageAnswer>
 
@@ -133,8 +136,8 @@ export const PullRequestCommitsAnswer = z.strictObject({
 })
 export type PullRequestCommitsAnswer = z.infer<typeof PullRequestCommitsAnswer>
 
-/** Why a file needs no reading. `spaces`: only spaces changed. `moved`: its lines only changed their place. */
-export const PULL_REQUEST_QUIET = ['lock', 'generated', 'binary', 'renamed', 'moved', 'spaces'] as const
+/** Why a file needs no reading. `spaces`: only spaces changed. */
+export const PULL_REQUEST_QUIET = ['lock', 'generated', 'binary', 'renamed', 'spaces'] as const
 export type PullRequestQuiet = (typeof PULL_REQUEST_QUIET)[number]
 export const PULL_REQUEST_GROUPS = ['data', 'code', 'settings', 'pictures', 'words', 'tests', 'quiet'] as const
 export type PullRequestGroupKind = (typeof PULL_REQUEST_GROUPS)[number]
@@ -145,6 +148,8 @@ const ChangedFile = z.strictObject({
   /** Why there is no difference to show. `none`: the Git host does not say why. */
   without: z.enum(['too_large', 'binary', 'none']).nullable(),
   quiet: z.enum(PULL_REQUEST_QUIET).nullable(),
+  /** All its lines stood somewhere else before. In another place they may do something else, so this is no reason not to read them. */
+  isMoved: z.boolean(),
   /** A picture that `pullRequests.picture` answers. */
   isPicture: z.boolean(),
   /** A fingerprint of the change: a file that was read is unread again when it is another one. */
@@ -180,12 +185,46 @@ export const PullRequestSearchAnswer = z.strictObject({
 })
 export type PullRequestSearchAnswer = z.infer<typeof PullRequestSearchAnswer>
 
+/** Lines of the difference that show a sentence. */
+const Place = z.strictObject({ path: Path, side: Side, from: z.number().int().min(1), to: z.number().int().min(1) })
+export type PullRequestPlace = z.infer<typeof Place>
+const Said = z.strictObject({ text: z.string().min(1).max(600), places: z.array(Place).min(1).max(6) })
+export type PullRequestSaid = z.infer<typeof Said>
+
+/**
+ * Why there are no words. `no_model`: the organisation has none that can be asked. `budget`: it is used up. `credentials`, `balance`, `model`: the provider refused.
+ * `busy`: it did not answer. `answer`: what it wrote could not be used. `host`: the Git host did not answer. `nothing`: no file that somebody has to read.
+ */
+export const PULL_REQUEST_EXPLANATION_PROBLEMS = ['no_model', 'budget', 'credentials', 'balance', 'model', 'busy', 'answer', 'host', 'nothing'] as const
+export type PullRequestExplanationProblem = (typeof PULL_REQUEST_EXPLANATION_PROBLEMS)[number]
+
+export const PullRequestExplanation = z.strictObject({
+  /** Of the commit that was asked about. `none`: nobody asked for one yet. With `writing` or `failed` the words are the ones of before, when there are some. */
+  state: z.enum(['none', 'writing', 'written', 'failed']),
+  problem: z.enum(PULL_REQUEST_EXPLANATION_PROBLEMS).nullable(),
+  /** The commit that the words were written for; null: there are none. Another one than was asked about: of an earlier one, what its lines still show. */
+  head: Sha.nullable(),
+  what: z.array(Said).max(20),
+  /** In what order to read, in groups that belong together. */
+  order: z.array(z.strictObject({ name: z.string().min(1).max(80), why: z.string().max(300), paths: z.array(Path).min(1).max(PULL_REQUEST_LIMITS.files) })).max(30),
+  risks: z.array(Said).max(20),
+  untested: z.array(Said).max(20),
+  /** Files that were too much for one question. */
+  leftOut: whole,
+  model: z.string().max(200).nullable(),
+  writtenAt: Timestamp.nullable(),
+})
+export type PullRequestExplanation = z.infer<typeof PullRequestExplanation>
+const ExplanationAnswer = z.strictObject({ explanation: PullRequestExplanation })
+
 export const PullRequestReadFilesBody = z.strictObject({
   head: Sha,
   files: z.array(z.strictObject({ path: Path, digest: z.string().min(1).max(64) })).min(1).max(PULL_REQUEST_LIMITS.files),
   isRead: z.boolean(),
 })
 export type PullRequestReadFilesBody = z.infer<typeof PullRequestReadFilesBody>
+export const PullRequestExplainBody = z.strictObject({ head: Sha, /** Write it once more, also when it is there. */ isAgain: z.boolean().default(false) })
+export type PullRequestExplainBody = z.infer<typeof PullRequestExplainBody>
 
 const Org = z.strictObject({ orgId: Id })
 const One = z.strictObject({ orgId: Id, repositoryId: Id, number: Number_ })
@@ -222,4 +261,6 @@ export const PULL_REQUESTS_ROUTES = {
     response: { kind: 'stream', contentTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] }, answerSeconds: 60, ...reads,
   }),
   'pullRequests.readFiles': defineRoute({ id: 'pullRequests.readFiles', method: 'PUT', path: `${at}/read-files`, params: One, body: PullRequestReadFilesBody, response: z.strictObject({ read: whole }), ...people }),
+  'pullRequests.explanation': defineRoute({ id: 'pullRequests.explanation', method: 'GET', path: `${at}/explanation`, params: One, query: AtHead, response: ExplanationAnswer, answerSeconds: 60, ...reads }),
+  'pullRequests.explain': defineRoute({ id: 'pullRequests.explain', method: 'POST', path: `${at}/explanation`, params: One, body: PullRequestExplainBody, response: ExplanationAnswer, status: 202, idempotency: 'supported', ...people }),
 } as const

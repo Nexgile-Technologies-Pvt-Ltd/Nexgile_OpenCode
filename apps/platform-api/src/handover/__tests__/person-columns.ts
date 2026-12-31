@@ -233,6 +233,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_units.created_by',
     'org_wiki_settings.updated_by',
     'repository_wikis.created_by',
+    'pull_request_explanations.asked_by',
     'pull_request_read_files.user_id',
     'repository_wiki_sections.written_by',
     'repository_wiki_runs.requested_by',

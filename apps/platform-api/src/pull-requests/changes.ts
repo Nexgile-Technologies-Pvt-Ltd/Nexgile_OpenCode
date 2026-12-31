@@ -14,6 +14,8 @@ import type { FileToRead } from '../specs/repo-sync/request-to-read.ts'
 export interface ReadChange extends FileToRead {
   hunks: Hunk[]
   quiet: PullRequestQuiet | null
+  /** Its lines stood somewhere else before. They are read all the same: in another place they may do something else. */
+  isMoved: boolean
   isPicture: boolean
   digest: string
 }
@@ -40,9 +42,19 @@ const CODE_GROUPS = 8
 /** Only the spaces of these lines are others than before, and that means nothing in this kind of file. */
 function onlySpaces(path: string, hunks: readonly Hunk[]): boolean {
   if (SPACES_MATTER.test(path)) return false
+  // between two lines that stayed the same words must stand: a line that went past another one is a change
   return hunks.length > 0 && hunks.every((h) => {
-    const text = (sign: '+' | '-') => h.lines.filter((l) => l.sign === sign).map((l) => plainLine(l.text)).filter((t) => t !== '').join('\n')
-    return text('-') === text('+')
+    let [went, came] = ['', '']
+    for (const l of h.lines) {
+      // spaces between words stay: they may stand in a text that somebody reads
+      const text = l.text.trim()
+      if (l.sign === '-') went += text && `${text}\n`
+      else if (l.sign === '+') came += text && `${text}\n`
+      else if (text === '') continue
+      else if (went !== came) return false
+      else went = came = ''
+    }
+    return went === came
   })
 }
 
@@ -50,9 +62,14 @@ function quietOf(file: FileToRead, hunks: readonly Hunk[]): PullRequestQuiet | n
   if (PICTURE.test(file.path) || DRAWING.test(file.path)) return file.status === 'renamed' && hunks.length === 0 && file.without === null ? 'renamed' : null
   if (file.isGenerated) return 'generated'
   const why = nothingIn({ ...file, additions: file.additions ?? 1, deletions: file.deletions ?? 0 }, hunks)
-  if (why === 'lock' || why === 'generated' || why === 'binary' || why === 'renamed' || why === 'moved') return why
+  if (why === 'lock' || why === 'generated' || why === 'binary' || why === 'renamed') return why
   if (why === 'none_new' || (why === null && onlySpaces(file.path, hunks))) return SPACES_MATTER.test(file.path) ? null : 'spaces'
   return null
+}
+
+const isMoved = (hunks: readonly Hunk[]): boolean => {
+  const changed = hunks.flatMap((h) => h.lines).filter((l) => l.sign !== ' ' && plainLine(l.text) !== '')
+  return changed.length > 0 && changed.every((l) => l.moved)
 }
 
 /**
@@ -70,7 +87,7 @@ function digestOf(file: FileToRead, hunks: readonly Hunk[], head: string): strin
 export function readChanges(files: readonly FileToRead[], head: string): ReadChange[] {
   const parsed = files.map((file) => ({ file, hunks: file.patch === null ? [] : parsePatch(file.patch) }))
   markMoved(parsed)
-  return parsed.map(({ file, hunks }) => ({ ...file, hunks, quiet: quietOf(file, hunks), isPicture: PICTURE.test(file.path), digest: digestOf(file, hunks, head) }))
+  return parsed.map(({ file, hunks }) => ({ ...file, hunks, quiet: quietOf(file, hunks), isMoved: isMoved(hunks), isPicture: PICTURE.test(file.path), digest: digestOf(file, hunks, head) }))
 }
 
 const kindOf = (f: ReadChange): PullRequestGroupKind => {

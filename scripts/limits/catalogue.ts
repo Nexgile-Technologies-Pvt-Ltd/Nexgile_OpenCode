@@ -281,6 +281,7 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
+import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
@@ -2361,6 +2362,9 @@ function pullRequestArea(): LimitArea {
       row('The difference that is shown', 'file', `${num(l.differenceChars)} characters`, 'it ends there, and the page says so'),
       row('Files whose differences are read at once', 'question', num(l.differencesAtOnce), '400 `validation_failed`'),
       row('Places that a search finds', 'pull request', num(l.searchHits), 'the first ones are shown, and the page says that there are more'),
+      row('Changed lines that the model gets for an explanation', 'pull request', `${num(QUESTION_LIMITS.chars)} characters, and ${num(QUESTION_LIMITS.fileChars)} of a file`, 'the files where a mistake matters most are shown to it, and the page says how many were not'),
+      row('How long the answer of the model may be', 'explanation', `${num(QUESTION_LIMITS.answerTokens)} tokens`, 'it is asked once more, then the page says that there is none'),
+      row('Explanations that a person asks for', 'person', '20', '429 `rate_limited` with `Retry-After`', '1 minute'),
       row('A picture that is shown', 'file', bytes(l.pictureBytes), 'the page says that it is too large, with a link to the Git host'),
     ],
   }

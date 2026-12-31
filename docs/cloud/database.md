@@ -2461,6 +2461,8 @@ The base tables:
   `0688_member_use_index.sql` builds the last one again, with `starts_with` in place of two borders: between them no key lies in a database that sorts as a language does.
 - `0689_studio_tool_texts_shut.sql` (TOL-3, [who opens a project](../agents/project-members.md)) gives the two tables of `0676` the policy `project_access` that every table below a project
   of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
+- `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what
+  it cost, on the tenant convention. It goes with the pull request, and when the one of a newer commit is written. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

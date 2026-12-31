@@ -25,7 +25,7 @@ export function lookView(row: LookRow, open: readonly string[] | null): PullRequ
   }
 }
 
-export function pageView(repository: RepositoryRow, { request, known }: Shown, who: { accounts: readonly HostAccount[]; agent: { threadId: string | null; userId: string | null; forName: string | null } | null }): PullRequestPageAnswer {
+export function pageView(repository: RepositoryRow, { request, known }: Shown, who: { accounts: readonly HostAccount[]; agent: { threadId: string | null; userId: string | null; forName: string | null } | null }): Omit<PullRequestPageAnswer, 'may'> {
   const isMe = (person: Parameters<typeof isOneOf>[2]) => isOneOf(who.accounts, repository, person)
   const body = kept(request.body, PULL_REQUEST_LIMITS.bodyChars)
   const author: PullRequestAuthor = {
@@ -44,7 +44,7 @@ export function pageView(repository: RepositoryRow, { request, known }: Shown, w
 
 /** Unread again when the change is another one than the person read. */
 export const fileView = (file: KeptFile, read: ReadonlyMap<string, string>): PullRequestFile => ({
-  path: file.path, previousPath: file.previousPath, status: file.status, additions: file.additions, deletions: file.deletions, without: file.without, quiet: file.quiet, isPicture: file.isPicture, digest: file.digest,
+  path: file.path, previousPath: file.previousPath, status: file.status, additions: file.additions, deletions: file.deletions, without: file.without, quiet: file.quiet, isMoved: file.isMoved, isPicture: file.isPicture, digest: file.digest,
   isRead: read.get(file.path) === file.digest,
 })
 

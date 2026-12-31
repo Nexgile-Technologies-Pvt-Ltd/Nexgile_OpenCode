@@ -1049,6 +1049,8 @@ describe('the registry', () => {
       // PRQ-4: the list and the page of pull requests
       'pullRequests.commits',
       'pullRequests.differences',
+      'pullRequests.explain',
+      'pullRequests.explanation',
       'pullRequests.files',
       'pullRequests.find',
       'pullRequests.get',

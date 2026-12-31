@@ -254,7 +254,7 @@ export async function gonePullRequest(tx: OrgTx, repositoryId: string, number: n
 // ── what the page showed last ───────────────────────────────────────────────
 
 /** A changed file without its difference. */
-export type KeptFile = Pick<ReadChange, 'path' | 'previousPath' | 'status' | 'additions' | 'deletions' | 'without' | 'quiet' | 'isPicture' | 'digest'>
+export type KeptFile = Pick<ReadChange, 'path' | 'previousPath' | 'status' | 'additions' | 'deletions' | 'without' | 'quiet' | 'isMoved' | 'isPicture' | 'digest'>
 export interface KeptFiles {
   version: number
   head: string
@@ -304,8 +304,8 @@ export async function saveFiles(tx: OrgTx, pullRequestId: string, files: KeptFil
     update pull_request_pages set files = ${clean(files)}::jsonb where org_id = ${tx.orgId} and pull_request_id = ${pullRequestId} and head_sha = ${files.head}`
 }
 
-export const keptFile = ({ path, previousPath, status, additions, deletions, without, quiet, isPicture, digest }: ReadChange | (FileToRead & KeptFile)): KeptFile =>
-  ({ path, previousPath, status, additions, deletions, without, quiet, isPicture, digest })
+export const keptFile = ({ path, previousPath, status, additions, deletions, without, quiet, isMoved, isPicture, digest }: ReadChange | (FileToRead & KeptFile)): KeptFile =>
+  ({ path, previousPath, status, additions, deletions, without, quiet, isMoved, isPicture, digest })
 
 // ── which files the person has read ─────────────────────────────────────────
 

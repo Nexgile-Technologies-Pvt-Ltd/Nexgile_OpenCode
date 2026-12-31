@@ -345,6 +345,8 @@ import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerExplainJob } from './pull-requests/explain/run.ts'
+import { PullRequestReader } from './pull-requests/read.ts'
 import { PULL_REQUESTS_FLAG, pullRequestsEnv } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerPullRequestJobs } from './pull-requests/jobs.ts'
@@ -1374,8 +1376,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps))
+    let explains: PullRequestReader | null = null
     // PRQ-4: the list of pull requests is read from the Git hosts when somebody looks at it, and what happens there is noted
     registerPullRequestJobs(registry, () => pullRequestsEnv(deps))
+    registerExplainJob(registry, () => pullRequestsEnv(deps), () => (explains ??= new PullRequestReader(pullRequestsEnv(deps))))
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('pull_requests.events', async () => removePullRequestEvents())
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due

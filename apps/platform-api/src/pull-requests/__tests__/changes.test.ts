@@ -25,13 +25,19 @@ describe('what needs no reading', () => {
     expect(quiet(file('fonts/a.woff2', { patch: null, additions: 0, without: 'binary' }))).toBe('binary')
     expect(quiet(file('src/b.ts', { patch: null, additions: 0, status: 'renamed', previousPath: 'src/a.ts' }))).toBe('renamed')
   })
-  test('code that only moved, and lines where only spaces changed, but not where spaces mean something', () => {
-    const lines = Array.from({ length: 6 }, (_, i) => `  const value${i} = readTheValueOf(${i})`)
-    expect(quiet(file('src/new-place.ts', { came: lines }), file('src/old-place.ts', { came: [], went: lines }))).toBe('moved')
+  test('lines where only spaces changed, but not where spaces mean something, nor in a text', () => {
     expect(quiet(file('src/a.ts', { went: ['if (a) {', 'go()'], came: ['  if (a) {', '    go()'] }))).toBe('spaces')
     expect(quiet(file('src/a.py', { went: ['go()'], came: ['    go()'] }))).toBeNull()
     expect(quiet(file('deploy/values.yaml', { went: ['port: 1'], came: ['  port: 1'] }))).toBeNull()
     expect(quiet(file('src/a.ts', { went: ['', ''], came: [] }))).toBe('spaces')
+    expect(quiet(file('src/a.ts', { went: ["say('a  b')"], came: ["say('a b')"] }))).toBeNull()
+  })
+  test('a line that went past another one is a change, and so is a block that moved, which says so', () => {
+    const past = '@@ -26,4 +26,4 @@ func Run() {\n before()\n-wg.Add(1)\n go func() {\n+  wg.Add(1)\n work()'
+    expect(quiet(file('go/pool.go', { patch: past }))).toBeNull()
+    const lines = Array.from({ length: 6 }, (_, i) => `  const value${i} = readTheValueOf(${i})`)
+    const [to, from, other] = readChanges([file('src/new-place.ts', { came: lines }), file('src/old-place.ts', { came: [], went: lines }), file('src/a.ts')], HEAD)
+    expect([to, from, other].map((f) => [f!.quiet, f!.isMoved])).toEqual([[null, true], [null, true], [null, false]])
   })
   test('a change, a picture, a deleted file, one that is too large and a renamed one with a changed line are to be read', () => {
     expect(quiet(file('src/a.ts'))).toBeNull()

@@ -546,14 +546,14 @@ export const FLAGS = [
   {
     key: 'cloud.pull_request_page',
     description:
-      'Pull requests in Cowork (PRQ-4): a list of the open ones of the connected repositories on GitHub, GitLab, Azure DevOps and Bitbucket that a person may open there, with what waits for them, and a page that shows one with its text, commits, checks and changed files. Off by default until the owner turns it on; while off the list and the page are not there, no Git host is asked for them, and everything is as before.',
+      'Pull requests in Cowork (PRQ-4): a list of the open ones of the connected repositories on GitHub, GitLab, Azure DevOps and Bitbucket that a person may open there, with what waits for them, and a page that shows one with its text, commits, checks and changed files, and with an explanation that the model of the organisation writes. Off by default until the owner turns it on; while off the list and the page are not there, no Git host is asked for them, and everything is as before.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['pullRequests.list', 'pullRequests.look', 'pullRequests.find', 'pullRequests.get', 'pullRequests.commits', 'pullRequests.files', 'pullRequests.differences', 'pullRequests.search', 'pullRequests.picture', 'pullRequests.readFiles'] },
-    enforcedIn: 'the route gates above, pull-requests/jobs.ts (no Git host is asked) and pull-requests/events.ts (nothing that a host tells is noted)',
+    gates: { routes: ['pullRequests.list', 'pullRequests.look', 'pullRequests.find', 'pullRequests.get', 'pullRequests.commits', 'pullRequests.files', 'pullRequests.differences', 'pullRequests.search', 'pullRequests.picture', 'pullRequests.readFiles', 'pullRequests.explanation', 'pullRequests.explain'] },
+    enforcedIn: 'the route gates above, pull-requests/jobs.ts (no Git host is asked), pull-requests/explain/run.ts (no model is asked) and pull-requests/events.ts (nothing that a host tells is noted)',
   },
   {
     key: 'cloud.thread_machines',

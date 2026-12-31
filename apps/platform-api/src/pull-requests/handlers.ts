@@ -2,10 +2,13 @@
  * The routes of the list and the page of pull requests (schemas: `@nexgile/platform-client` schemas/pull-requests.ts; docs/cloud/read-pull-requests.md). Every member
  * reads (`repo.list`), also Viewers. Whoever may not open the repository at its Git host gets the same 404 as for one that is not there (access.ts). Nothing here
  * writes to a Git host.
+ *
+ * The explanation costs money, so only somebody who may start agents has it written (`cowork.threads.start`); a Viewer reads what is there.
  */
 import type { OrgTx } from '@nexgile/db'
 import { PULL_REQUEST_LIMITS, type ROUTES } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf } from '../authz/authorize.ts'
+import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -15,9 +18,11 @@ import { filesSwitchOf } from '../specs/repo-sync/hosts.ts'
 import { mayRead, openRepositories } from './access.ts'
 import { pullRequestAt } from './address.ts'
 import { pullRequestsEnv, type PullRequestsEnv } from './env.ts'
+import { explanationView, isForgotten, NOTHING_YET, orderExplanation } from './explain/run.ts'
+import { askFor, explanationsOf } from './explain/store.ts'
 import { orderLook, providersOf } from './jobs.ts'
 import { ownAccounts, type OwnAccounts } from './people.ts'
-import { notThere, PullRequestReader } from './read.ts'
+import { headMoved, notThere, PullRequestReader, type Change } from './read.ts'
 import * as store from './store.ts'
 import { entryView, fileView, knownView, lookView, pageView, searchIn } from './views.ts'
 
@@ -30,6 +35,8 @@ const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 180, windowSeconds: 60 }
 const LOOKS: RateLimitRule = { key: 'user', limit: 12, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+/** Each asks a model. */
+const EXPLAINS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 
 const encodeCursor = (sort: string, row: store.EntryRow): string => Buffer.from(JSON.stringify([sort, row.sortValue, row.id]), 'utf8').toString('base64url')
 function decodeCursor(sort: string, cursor: string | undefined): store.Wanted['after'] {
@@ -66,6 +73,8 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
   }
   const lookNow = async (orgId: string, userId: string | null, open: readonly string[] | null) =>
     lookView(await inOrg(orgId, userId, 'look', (tx) => store.lookOf(tx, providersOf(env, orgId), new Date(env.now()))), open)
+
+  const mayExplain = (ctx: RequestContext): boolean => ctx.principal.kind === 'user' && ctx.org !== undefined && memberAllows(ctx.org.standing, 'cowork.threads.start')
 
   const read = { authz: { action: 'repo.list', orgFrom: 'params.orgId', transaction: 'authz-only' }, rateLimit: READS, audit: null } as const
   const changes = { ...read, rateLimit: CHANGES } as const
@@ -124,7 +133,7 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
         const shown = await reader.request(params.orgId, repository, params.number)
         return inOrg(params.orgId, userId, 'get', async (tx) => {
           const { accounts } = await accountsOf(tx, userId)
-          return pageView(repository, shown, { accounts, agent: await store.agentOf(tx, shown.row.id, env.botLogin) })
+          return { ...pageView(repository, shown, { accounts, agent: await store.agentOf(tx, shown.row.id, env.botLogin) }), may: { explain: mayExplain(ctx) && env.isAiOn(params.orgId) } }
         })
       },
     },
@@ -168,6 +177,52 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
       async handle(ctx, { params, query }) {
         const { bytes, type } = await reader.picture(params.orgId, await repositoryOf(ctx, params), params.number, query.head, query.file, query.side)
         return { contentType: type, body: bytes }
+      },
+    },
+
+    'pullRequests.explanation': {
+      ...changes, rateLimit: READS,
+      async handle(ctx, { params, query }) {
+        const repository = await repositoryOf(ctx, params)
+        const { row } = await reader.at(params.orgId, repository, params.number, query.head)
+        const rows = await inOrg(params.orgId, asker(ctx), 'explanation', async (tx) => {
+          const found = await explanationsOf(tx, row.id, query.head)
+          // the program that wrote it is gone: whoever looks has another one go on
+          if (found.here && isForgotten(found.here, env.now())) await orderExplanation(env, params.orgId, found.here.id, new Date(env.now()), tx)
+          return found
+        })
+        let files: Change[] | null = null
+        // where the lines of an older one stand now; while the host is away nobody knows
+        if (!rows.here?.content && rows.before) files = await reader.differences(params.orgId, repository, params.number, query.head).then((c) => c.files, () => null)
+        return { explanation: explanationView(rows, files) }
+      },
+    },
+
+    'pullRequests.explain': {
+      ...read, authz: { action: 'cowork.threads.start', orgFrom: 'params.orgId', transaction: 'authz-only' }, rateLimit: EXPLAINS,
+      audit: { none: 'the handler writes the audit row in the transaction that orders the explanation; whoever comes second orders nothing' },
+      async handle(ctx, { params, body }) {
+        if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+        const { orgId } = params
+        const { userId } = ctx.principal
+        const repository = await repositoryOf(ctx, params)
+        if (!env.isAiOn(orgId)) throw new ApiError('feature_disabled', 'This organisation does not use AI.', { details: { flag: 'cloud.ai' } })
+        const { row, request } = await reader.at(orgId, repository, params.number, body.head)
+        if (request.headSha !== body.head) throw headMoved(request.headSha)
+        // nothing is kept of it: with a model it is written the next time somebody opens the page
+        if (!(await env.models.of(orgId, null, userId))) return { explanation: { ...NOTHING_YET, state: 'failed' as const, problem: 'no_model' as const } }
+        const rows = await inOrg(orgId, userId, 'explain', async (tx) => {
+          const { id, isAsked } = await askFor(tx, row.id, body.head, { userId, isAgain: body.isAgain, at: new Date(env.now()) })
+          if (isAsked) {
+            await orderExplanation(env, orgId, id, new Date(env.now()), tx)
+            await deps.auditSink.record({
+              action: 'review.explanation_requested', orgId, actor: { type: 'user', id: userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
+              details: { pr_number: params.number, again: body.isAgain }, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512).toWellFormed() ?? null, requestId: ctx.requestId,
+            }, tx)
+          }
+          return explanationsOf(tx, row.id, body.head)
+        })
+        return { explanation: explanationView(rows, null) }
       },
     },
 

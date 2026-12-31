@@ -4,6 +4,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { botLoginOf } from '../modules/git/github/bot.ts'
 import { hostOn, repoSyncHost } from '../specs/repo-sync/hosts.ts'
 import type { GitHostClient } from '../specs/repo-sync/git-host.ts'
+import { wikiModels, type WikiModels } from '../wiki/model.ts'
 import type { RequestsToRead } from '../specs/repo-sync/request-to-read.ts'
 import { requestsHost, type RequestsPlace } from './hosts/index.ts'
 
@@ -24,6 +25,10 @@ export interface PullRequestsEnv {
   /** Whether the repositories of this host are read for the organisation now. */
   isHostOn: (orgId: string, provider: string) => boolean
   requests: (orgId: string, repository: RequestsPlace) => RequestsToRead
+  /** The organisation's own model, for the explanation. */
+  models: WikiModels
+  /** Whether the organisation uses AI. */
+  isAiOn: (orgId: string) => boolean
   /** For the pictures. */
   files: (orgId: string, repository: RequestsPlace) => Pick<GitHostClient, 'readFileAt' | 'getBranchHead'>
 }
@@ -41,6 +46,8 @@ export function pullRequestsEnv(deps: AppDeps): PullRequestsEnv {
     isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }),
     isHostOn: hostOn(deps),
     requests: requestsHost(deps),
+    models: wikiModels(deps, { work: 'review', source: 'pull_request_explanation', fakeModel: 'nexgile-fake-explainer' }),
+    isAiOn: (orgId) => deps.flags.isEnabled('cloud.ai', { orgId }),
     files: (orgId, { id, installationId, provider }) => files(orgId, { installationId, gitRepositoryId: id, provider }),
   }
 }

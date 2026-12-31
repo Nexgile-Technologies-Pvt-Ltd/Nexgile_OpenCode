@@ -3436,7 +3436,7 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 Off by default until the owner turns it on (`set cloud.pull_request_page --enabled true`, or `--allow-org <slug>` for some organisations).
 
 - **When**: the [page that shows a pull request](../cloud/read-pull-requests.md) shows somebody what they may not open at the Git host, a Git host limits us because of
-  it, or its job (`pull_requests.look`) makes the database slow.
+  it, or one of its jobs (`pull_requests.look`, `pull_requests.explain`) makes the database slow or costs more for the model than it should.
 - **Command and back on**: `set cloud.pull_request_page --enabled false`, or `set cloud.pull_request_page --deny-org <slug>` for one organisation, then
   `set cloud.pull_request_page --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Pull requests is not in Cowork, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.

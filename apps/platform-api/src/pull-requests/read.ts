@@ -50,7 +50,7 @@ export interface Changes {
 }
 
 /** Another program may have grouped them in another way: what it kept is read again. */
-const FILES_VERSION = 1
+const FILES_VERSION = 2
 
 export const notThere = (): ApiError => new ApiError('not_found', 'There is no such pull request.')
 export const headMoved = (head: string): ApiError => new ApiError('conflict', 'The pull request has a newer commit.', { details: { reason: 'head_moved', head } })

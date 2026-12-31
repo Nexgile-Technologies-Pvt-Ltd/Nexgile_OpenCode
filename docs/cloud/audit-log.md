@@ -430,6 +430,7 @@ audit rows until retention or OPS-07 removes them.
 | `review.made_up` | `organization` | `repository_id`, `pull_requests` |  | An owner or admin had the reviews made up that a limit had left out (PRQ-2). |
 | `review.rule_added` | `repository` | `pr_number` |  | A person had a line for the rules of the reviews put into a pull request of the repository (PRQ-2). Without a number, the line stood there already. |
 | `review.kind_changed` | `repository` | `state` |  | A person put a proposed line for the rules off (later), or wants a kind of finding written again that people had closed as no problem (again; PRQ-2). |
+| `review.explanation_requested` | `repository` | `pr_number`, `again` |  | A person opened a pull request in Nexgile as the first one, or asked once more: its changes went to the organisation's model, which explains them (PRQ-4). |
 | `review.requested` | `repository` | `pr_number` |  | A person asked for a new review of a pull request in Nexgile (PRQ-1). |
 | `review.finding_changed` | `pull_request_review_finding` | `repository_id`, `pr_number`, `status` |  | A person said that a finding of an automatic review is no problem (closed), or is one after all (open; PRQ-1). |
 | `review.finished` | `pull_request_review` | `repository_id`, `pr_number`, `status`, `reason`, `must`, `should`, `note`, `cost_usd` |  | An automatic review of a pull request is over (actor system): how it ended, how many findings are open, and what it cost (PRQ-1). |

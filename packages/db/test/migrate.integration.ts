@@ -407,6 +407,7 @@ describe('bun run db:migrate', () => {
       'publish_targets',
       'published_page_edits',
       'published_pages',
+      'pull_request_explanations',
       'pull_request_pages',
       'pull_request_read_files',
       'pull_request_repositories',

@@ -363,6 +363,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `pullRequests.commits` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/commits) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.differences` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/differences) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.explain` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
+| `pullRequests.explanation` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.files` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/files) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.find` (GET /api/v1/orgs/:orgId/pull-requests/find) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
@@ -3844,6 +3846,9 @@ PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pul
 | The difference that is shown | file | 400,000 characters | — | it ends there, and the page says so | PRQ-4 |
 | Files whose differences are read at once | question | 20 | — | 400 `validation_failed` | PRQ-4 |
 | Places that a search finds | pull request | 200 | — | the first ones are shown, and the page says that there are more | PRQ-4 |
+| Changed lines that the model gets for an explanation | pull request | 140,000 characters, and 30,000 of a file | — | the files where a mistake matters most are shown to it, and the page says how many were not | PRQ-4 |
+| How long the answer of the model may be | explanation | 8,000 tokens | — | it is asked once more, then the page says that there is none | PRQ-4 |
+| Explanations that a person asks for | person | 20 | 1 minute | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | A picture that is shown | file | 5,000,000 bytes | — | the page says that it is too large, with a link to the Git host | PRQ-4 |
 
 ## Wikis of repositories

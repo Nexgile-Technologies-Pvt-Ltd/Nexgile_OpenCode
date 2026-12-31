@@ -8,8 +8,10 @@ import { InMemoryGitEventBus, type GitEvent } from '../../modules/git/event-bus.
 import type { CommitToRead, FileToRead, HostPerson, HostReviewer, OpenRequest, RequestsToRead, RequestToRead } from '../../specs/repo-sync/request-to-read.ts'
 import { pullRequestsEnv, PULL_REQUESTS_FLAG, type PullRequestsEnv } from '../env.ts'
 import { registerPullRequestEvents } from '../events.ts'
+import { explain } from '../explain/run.ts'
 import { pullRequestHandlers } from '../handlers.ts'
 import { look } from '../jobs.ts'
+import { PullRequestReader } from '../read.ts'
 
 let made = 0
 export const shaOf = (n: number): string => n.toString(16).padStart(40, '0')
@@ -138,6 +140,18 @@ export async function pullRequestsWorld() {
     return n
   }
 
+  /** The explanations that were ordered, also those for later: the clock goes to their time. Answers how many. */
+  const explains = async (orgId = A, over: Partial<PullRequestsEnv> = {}): Promise<number> => {
+    const rows = await w.t.admin<Array<{ id: string; at: Date }>>`
+      with gone as (delete from jobs where kind = 'pull_requests.explain' and org_id = ${orgId} returning payload->>'explanationId' as id, run_at as at) select id, at from gone order by at`
+    for (const row of rows) {
+      // the database's own clock says when a job for now runs
+      if (row.at.getTime() > Date.now() + 5_000 || row.at.getTime() > w.clock.now) w.clock.now = Math.max(w.clock.now, Math.min(row.at.getTime(), w.clock.now + 60_000))
+      await explain({ ...env, ...over }, new PullRequestReader({ ...env, ...over }), orgId, row.id, new AbortController().signal)
+    }
+    return rows.length
+  }
+
   const bus = new InMemoryGitEventBus()
   const stopFollowing = registerPullRequestEvents({ bus, db: w.t.db, now: () => w.clock.now, isOn: (orgId) => env.isOn(orgId) })
   const tell = (event: Partial<GitEvent> & Pick<GitEvent, 'event' | 'repositoryId' | 'payload'>) => bus.publish({ provider: 'github', orgId: A, action: null, deliveryId: Bun.randomUUIDv7(), ...event })
@@ -187,7 +201,7 @@ export async function pullRequestsWorld() {
       values (${A}, ${Bun.randomUUIDv7()}, ${who.userId}, ${provider}, ${baseUrl}, ${of.id}, ${of.login}, ${of.name}, 'someone@a.test', 'identity', now(), now())`
 
   return {
-    w, c, A, P, api, makeApp, hosts, flag, work, jobs, tell, repository, listAt, at, list, page, files, account, env: () => env, outsider: c.members.B.owner,
+    w, c, A, P, api, makeApp, hosts, flag, work, jobs, explains, tell, repository, listAt, at, list, page, files, account, env: () => env, outsider: c.members.B.owner,
     logs: () => [w, ...apps].flatMap((app) => app.logs()).map((line) => JSON.stringify(line)),
     async member(role: OrgRole, name: string) {
       const who = await w.signIn(`pulls-${name}-${Date.now().toString(36)}@a.test`)

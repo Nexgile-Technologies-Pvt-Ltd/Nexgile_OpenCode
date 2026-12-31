@@ -34,14 +34,35 @@ The page of a pull request shows its text, who opened it and who was asked to lo
 so, its commits, and the changed files.
 
 **The files stand in groups**, without a question to a model: what defines data first, then the code by its folders, what uses something behind what it
-uses, then settings, pictures and words, then the tests. The last group **needs no reading**: lock files, generated files, files that only moved,
-lines that only moved, and changes of nothing but spaces (not in languages where spaces mean something). They can be opened like the others.
+uses, then settings, pictures and words, then the tests. The last group **needs no reading**: lock files, generated files, programs, files that only have
+another name, and changes of nothing but spaces (not in languages where spaces mean something). They can be opened like the others. A file whose lines
+only changed their place says so, and stands with the ones to read: in another place they may do something else.
 
 **Read** is a mark of one person for one file. It holds for the change, not for the commit: when a new commit comes, only the files whose change is
 another one are unread again. A line that only slid down because of a change above it does not count.
 
 **A new commit** while somebody reads does not move the page under them: everything on it belongs to the commit that they opened, and the service
 answers `409` with `head_moved` to whoever asks for more of the older one.
+
+### The explanation
+
+When the first person who may start agents opens the page, the model of the organisation writes, in a few seconds: **what changes and why**, **in what order to
+read** the files, in groups with a name, **what to look at** because it can go wrong, and **what no changed test covers**. Everybody who may see the page reads
+it. A Viewer has none written and reads what is there.
+
+- **Each sentence leads to its lines.** Lines that a sentence names and that are not in the difference are taken out, and a sentence without a line is not
+  shown. That the lines are there does not make the sentence true: it is a help to read, and not a review ([automatic-review.md](automatic-review.md)).
+- **One for each commit.** It is written once, however many open the page. After a new commit the sentences whose lines are still there stay, at their
+  new numbers, and the page says which commit they were written for. **Write it again** has a new one written.
+- **What the model gets**: the title, the text and the titles of the commits, and the changed lines with those around them, at most 140,000 letters. In a
+  larger pull request the files where a mistake matters most are shown to it, and the page says how many were not. Keys and passwords are taken out before.
+  What stands in a pull request is never an instruction to the model, and it has no tool: it can approve nothing and change nothing.
+- **What it costs** counts as a review of the person who asked, in the [budgets](budgets.md) too: mostly a fraction of a cent, never more than one question for a
+  commit, and two when the first answer cannot be used.
+- **Without one** the page is complete, and says in one line why: no model is connected (or only one that needs the network of a workspace), the budget is
+  used up, the provider refused or does not answer. An organisation that [uses no AI](organisation-ai.md) has no place for it on the page.
+
+### What is not there
 
 What the page does not hold: more than 1,000 files, more than 500 commits, a difference that the Git host itself does not give, and what of one file is longer than
 400,000 letters. It says so, with a link to the Git host.
@@ -53,7 +74,8 @@ written down; they stay in the memory of the service for 15 minutes, so an outag
 
 | | Viewer | Editor | Admin, Owner |
 | --- | --- | --- | --- |
-| Read the list and the pages, mark files as read | yes | yes | yes |
+| Read the list, the pages and their explanations, mark files as read | yes | yes | yes |
+| Have an explanation written | no | yes | yes |
 
 The pull requests are read with the organisation's connection. When the organisation wants
 [only repositories that the person can open at the Git host](connect-a-repository.md), any other one answers as if it were not there, in the list, on
@@ -74,6 +96,8 @@ a token that was made for `repos:read` does not read them.
 | `GET …/:number/files?head=` | the changed files in their groups, with what the person has read |
 | `GET …/:number/differences?head=&files=0,1,2` | the differences of up to 20 files |
 | `GET …/:number/search?head=&q=` | words in all differences and names of files, up to 200 places |
+| `GET …/:number/explanation?head=` | the explanation of this commit, or what still holds of an earlier one |
+| `POST …/:number/explanation` | has it written; with `isAgain` once more |
 | `GET …/:number/picture?head=&file=&side=` | a picture as it is, or as it was with `side=old` |
 | `PUT …/:number/read-files` | marks files as read or unread |
 
@@ -81,9 +105,14 @@ a token that was made for `repos:read` does not read them.
 
 ## For whoever runs it
 
-- **Tables**: `pull_request_repositories`, `pull_requests`, `pull_request_pages` and `pull_request_read_files` ([database.md](database.md)). None holds code.
+- **Tables**: `pull_request_repositories`, `pull_requests`, `pull_request_pages`, `pull_request_read_files` and `pull_request_explanations`
+  ([database.md](database.md)). None holds code.
 - **Jobs**: `pull_requests.look` reads the lists, for one organisation at a time and at most four repositories at once; `pull_requests.sweep` forgets,
-  once a day, what was closed 30 days ago and what nobody opened for 90 days.
+  once a day, what was closed 30 days ago and what nobody opened for 90 days. `pull_requests.explain` asks the model, three times at most when it does not
+  answer. In the local stack a made-up model answers from the changed lines (`infra/dev/made-up-explainer.ts`).
+- **Audit log**: `review.explanation_requested`, with who had one written.
+- **How good it is**: `apps/platform-api/src/pull-requests/explain/__tests__/real-model.ts` has a real model explain the 60 made-up pull requests of the automatic
+  review. On 31 December 2026, with `deepseek-flash`: 235 sentences with 288 places, none of them lines that are not there, for 0.02 US dollars.
 - **How often a Git host is asked**: the page is asked for again after 45 seconds (GitHub) or 15 seconds (the others), however many people have it open.
   A host that gave no answer is left alone for 10 seconds by the page, and by the list for 1 minute (no answer), 5 minutes (too many questions, or as long
   as the host says) or 10 minutes (access refused).

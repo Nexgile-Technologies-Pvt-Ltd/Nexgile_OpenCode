@@ -373,12 +373,12 @@ async function aPullRequest(ctx: TwoOrgContext): Promise<{ repositoryId: string;
     number: 7, title, state: 'open', url, headRef: `secret-branch-${n}`, baseRef: 'main', headSha: HEAD_7, baseSha: 'b'.repeat(40), author: null, isByProgram: false, openedAt: null, changedAt: null, body: 'What only A knows.', checks: [],
     summary: { checks: 'none', review: 'none' }, reviewers: [], approvalsMissing: null, additions: 1, deletions: 0, files: 1, commits: 1, mergedAt: null,
   }
-  const file = { path, previousPath: null, status: 'added', additions: 1, deletions: 0, without: null, quiet: null, isPicture: false, digest: 'x' }
+  const file = { path, previousPath: null, status: 'added', additions: 1, deletions: 0, without: null, quiet: null, isMoved: false, isPicture: false, digest: 'x' }
   await ctx.world.t.admin`
     insert into pull_requests (id, org_id, repository_id, number, title, url, state, head_ref, base_ref, head_sha, read_at) values (${id}, ${ctx.orgA.id}, ${repo.repoId}, 7, ${title}, ${url}, 'open', ${request.headRef}, 'main', ${HEAD_7}, ${now})`
   await ctx.world.t.admin`
     insert into pull_request_pages (org_id, pull_request_id, head_sha, page, files, read_at)
-    values (${ctx.orgA.id}, ${id}, ${HEAD_7}, ${{ request, commits: { head: HEAD_7, commits: [], isMore: false } }}::jsonb, ${{ version: 1, head: HEAD_7, files: [file], isMore: false, groups: [{ kind: 'code', folder: 'secret', files: [0] }] }}::jsonb, ${now})`
+    values (${ctx.orgA.id}, ${id}, ${HEAD_7}, ${{ request, commits: { head: HEAD_7, commits: [], isMore: false } }}::jsonb, ${{ version: 2, head: HEAD_7, files: [file], isMore: false, groups: [{ kind: 'code', folder: 'secret', files: [0] }] }}::jsonb, ${now})`
   await ctx.world.t.admin`insert into pull_request_repositories (org_id, repository_id, wanted_at, looked_at) values (${ctx.orgA.id}, ${repo.repoId}, ${now}, ${now})`
   return { repositoryId: repo.repoId, url, ids: [repo.repoId, repo.fullName, id, title, path, request.headRef] }
 }
@@ -6644,6 +6644,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'pullRequests.differences': pullRequestFixture({ query: { head: HEAD_7, files: '0' } }),
   'pullRequests.search': pullRequestFixture({ query: { head: HEAD_7, q: 'knows' } }),
   'pullRequests.picture': pullRequestFixture({ query: { head: HEAD_7, file: '0' } }),
+  'pullRequests.explanation': pullRequestFixture({ query: { head: HEAD_7 } }),
+  'pullRequests.explain': pullRequestFixture({ body: { head: HEAD_7 } }),
   'pullRequests.readFiles': pullRequestFixture({ body: { head: HEAD_7, files: [{ path: 'secret/file.ts', digest: 'x' }], isRead: true } }),
 
   // WIS-3: the wiki of a repository
