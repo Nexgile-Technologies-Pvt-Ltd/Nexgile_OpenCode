@@ -32,6 +32,7 @@ import { FileCode2, Gauge, Hammer, Waypoints } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import { notePageRead } from '@nexgile/spec-editor/collab/events'
 import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -40,7 +41,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
-import { aheadOr, lookAhead } from '../../shell/read-ahead'
+import { aheadAskedAt, aheadOr, lookAhead } from '../../shell/read-ahead'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
@@ -152,9 +153,12 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   /** What the address asked for while this page was still on its way (read-ahead.ts) stands there from the first moment. */
   const [first] = useState(() => {
     const spec = lookAhead(client, 'spec', `${project.id}:${specSlug}`)
+    const readAt = aheadAskedAt(client, 'spec', `${project.id}:${specSlug}`)
+    // before anything on the page opens the project's event stream, which happens in effects
+    if (readAt !== undefined) notePageRead(project.id, readAt)
     const kind = spec ? documentKind ?? shownDocumentKind(null, spec, false, mayWrite) : null
     const documentId = contractId === null && !impact && !plan ? spec?.documents.find((d) => d.kind === kind)?.id : undefined
-    return { spec, document: documentId ? lookAhead(client, 'document', documentId) : undefined }
+    return { spec, readAt, document: documentId ? lookAhead(client, 'document', documentId) : undefined }
   })
   const [spec, setSpec] = useState<Loaded<Spec>>(first.spec ? { status: 'ready', value: first.spec } : { status: 'loading' })
   const [shownKind, setShownKind] = useState<SpecDocKind | null>(first.spec ? shownDocumentKind(null, first.spec, false, mayWrite) : null)
@@ -292,7 +296,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     void loadSpec(true)
     void loadContracts()
     setEventsSeen((n) => n + 1)
-  }, undefined, first.spec !== undefined)
+  }, undefined, first.readAt)
 
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
   const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)

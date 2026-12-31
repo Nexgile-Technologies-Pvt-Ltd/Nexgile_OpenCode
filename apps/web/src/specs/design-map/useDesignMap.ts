@@ -74,7 +74,7 @@ export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, pr
     // the blocks and the links of a document are read out just after its new text is stored
     clearTimeout(later.current)
     later.current = setTimeout(() => void reload(), LINKS_REBUILD_MS)
-  }, undefined, false, isOnlySums)
+  }, undefined, undefined, isOnlySums)
   useEffect(() => () => clearTimeout(later.current), [reload])
   useEffect(() => {
     const back = () => document.visibilityState === 'visible' && void reload()

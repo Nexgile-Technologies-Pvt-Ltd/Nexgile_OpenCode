@@ -73,6 +73,12 @@ export class ReadAhead {
     return this.find(kind, id)?.value as Answers[K] | undefined
   }
 
+  /** When the server was asked for the answer that `look` finds. */
+  askedAt(kind: Kind, id: string): number | undefined {
+    const kept = this.find(kind, id)
+    return kept?.value === undefined ? undefined : kept.at
+  }
+
   /** The answer, or the one that is on the way, for the one who asks first; null when the page has to ask by itself. */
   take<K extends Kind>(kind: K, id: string): Promise<Answers[K] | null> | null {
     const kept = this.find(kind, id)
@@ -194,6 +200,9 @@ export function openReadAhead(): void {
 
 /** The answer that is there already, for the first draw of a page (never for the client of a test). */
 export const lookAhead = <K extends Kind>(client: Client, kind: K, id: string): Answers[K] | undefined => (client === platform ? readAhead.look(kind, id) : undefined)
+
+/** When the server was asked for the answer that `lookAhead` finds: what came since then, the page has to hear. */
+export const aheadAskedAt = (client: Client, kind: Kind, id: string): number | undefined => (client === platform ? readAhead.askedAt(kind, id) : undefined)
 
 /** The answer that was asked for ahead, or null: the page asks by itself. */
 export const takeAhead = <K extends Kind>(client: Client, kind: K, id: string): Promise<Answers[K] | null> | null => (client === platform ? readAhead.take(kind, id) : null)

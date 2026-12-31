@@ -180,7 +180,7 @@ export function useDriftOffer(source: { client: DriftOfferClient; orgId: string;
       timer.current = null
       void store?.refresh()
     }, DRIFT_OFFER_EVENT_MS)
-  }, undefined, false, isOnlySums)
+  }, undefined, undefined, isOnlySums)
   return { state, store }
 }
 
