@@ -6,6 +6,7 @@ import { type Answer } from '../api/client.ts'
 import { askAgainIn } from '../files/found.ts'
 import { LevelSwitch } from '../files/LevelSwitch.tsx'
 import { PageViewer } from '../files/PageViewer.tsx'
+import { WellCard } from '../files/reader/WellCard.tsx'
 import { MOST_WAITED_MS } from '../files/waits.ts'
 import { nameOfRun } from '../runs/name.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
@@ -34,7 +35,7 @@ function FileAlone({ area, id, page }: { area: string; id: string; page: number 
   const reading = pages.data?.reading ?? null
   return (
     <Page title={file ? visible(file.name) : t('areaFiles.title')} known={known} above={file?.run && <BackToRun area={area} run={file.run} file={id} page={page} />} actions={reading && <LevelSwitch area={area} file={id} known={pages} reading={reading} onDone={refresh} />}>
-      {file && (mayLook ? <PageViewer isAlone area={area} file={file} values={[]} title="" page={page} goTo={goTo} onCorrected={refresh} /> : <Notice>{t(file.hasPassword ? 'files.password' : 'paper.case.noPages')}</Notice>)}
+      {file && (mayLook ? <PageViewer isAlone area={area} file={file} values={[]} title="" page={page} goTo={goTo} onCorrected={refresh} beside={reading && <WellCard area={area} reading={reading} />} /> : <Notice>{t(file.hasPassword ? 'files.password' : 'paper.case.noPages')}</Notice>)}
     </Page>
   )
 }

@@ -424,6 +424,29 @@ Over the API, `GET /files/{file}/pages` has `reading` for the file and `found` f
 | `PUT /files/{file}/reading` | `level` and `was` | `pages`: so many are read next. `409` with `reading_changed` when it is another level by now |
 | `POST /files/{file}/pages/{page}/read` | none | `pages`. `409` with `too_many_pages` or `no_reader` |
 
+### Choose who reads, try it and measure it
+
+**How pages of scans and photos are read** on the page **Files** of the Console leads to a page of its own: `/areas/<area>/page-reading`. It says how much is read, who reads the pages, where they go for it, what a day and a file may cost, and what this day has cost so far. Builders, operators, auditors and administrators see it. Only administrators change something there.
+
+- **Change** writes the setting `pageReading` as a form. When a second administrator has to agree, the page says who has asked for the change, and leads to it.
+- **Who could read them** lists this machine, each model that sees, and the three services, each with where the pages go and what one costs at most. What is missing stands there too, such as the price of a model.
+- **Try it with a made-up page** sends one page that nobody of your company has written, and says how much of it was found, how long it took and what it cost. It changes nothing. A service can be tried before it is connected, with what stands in the form. The page counts for the money of the day.
+- **Connect** and **Take it away** write the setting `pageServices.<service>`. The key is chosen among the secrets of the area, or named by its place in a key service. A secret that somebody else has typed in goes to the service only after a second administrator has agreed.
+- **Measure it** gives whoever reads the pages now 20, 50 or 200 made-up pages with known answers: notes by hand, tables, formulas, charts, stamps, signatures, boxes to tick, and empty and dirty pages. The page says before what that costs at most. It goes on in the background, also when the Runtime starts again in the middle, and waits while the area is stopped. **Stop measuring** ends it. One goes on at a time in an area.
+
+**How well it reads** then shows for each kind how much was right: words by hand that are the same, fields of tables, formulas, values of charts within 5 percent, the words and the day of stamps, signatures there or not, and boxes. It also counts the words that the reader made up on empty and dirty pages. The numbers stand beside each page of a file too, as long as the same reader reads. The last 20 measurements are kept.
+
+The reader on this machine got this on the 200 pages: handwriting 91 percent, tables 99, formulas 90, charts 98, stamps 97, signatures 96, boxes 92, and no made-up word. Your scans are other ones, so a look at some of them says more than these numbers.
+
+| Route | What it does | Who |
+| --- | --- | --- |
+| `GET /api/v1/areas/<area>/page-reading` | All of this: the setting, the reader, the choices, the services and the measurements | Builder, operator, auditor, administrator |
+| `POST …/page-reading/try` | One made-up page: `by`, and `settings` for a service that is not saved. `problem` says why nothing was read | Administrator, as a person |
+| `POST …/page-reading/tests` | Begins a measurement of `pages`, 10 to 200. `409` with `running` or `no_reader` | Administrator, as a person |
+| `POST …/page-reading/tests/<test>/stop` | Ends it | Administrator, as a person |
+
+The record of the area has `page_reading.test_begun`, `page_reading.test_stopped` and `page_reading.tested`, with the reader, the numbers and the cost.
+
 ### A service that reads pages
 
 An area can let one of three services of other companies read its pages: Azure Document Intelligence, Google Document AI or Amazon Textract. The setting `pageServices.<service>` connects one. It says yes to pictures of pages that leave your network, and this yes stands in the record with the reason and the name of whoever gave it. Nothing goes to the service before `pageReading` names it, which takes a second administrator.

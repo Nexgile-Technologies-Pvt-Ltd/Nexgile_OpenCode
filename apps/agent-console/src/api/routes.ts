@@ -23789,6 +23789,18 @@ export interface ApiRoutes {
         usdOfFile: string | null
         usdOfDay: string | null
         pagesOfFile: number
+        measured: {
+          pages: number
+          at: string
+          score: {
+            kinds: Array<{
+              kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+              right: number
+              all: number
+            }>
+            madeUp: number
+          }
+        } | null
         mayChange: boolean
       } | null
     }
@@ -24412,6 +24424,184 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       pages: number
+    }
+  }
+  /** How much is read on the pages of the area that are pictures, who reads it and where that is, what it costs and may cost, who else could read them, and how well it went with made-up pages. */
+  'page_reading.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      setting: {
+        level: "text" | "everything" | "itself"
+        by: string
+        sends: "checked" | "all"
+        moneyOfDay: string
+        moneyOfFile: string
+        pagesOfFile: number
+        atOnce: number
+        change: number | null
+      }
+      reader: {
+        kind: "here" | "model" | "service"
+        name: string
+        title: string | null
+        model: string | null
+        goesTo: string | null
+      } | null
+      why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      usdOfPage: string | null
+      today: {
+        usd: string
+        pages: number
+      }
+      choices: Array<{
+        by: string
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        }
+        usdOfPage: string | null
+        why: "no_folder" | "no_model" | "not_seeing" | "no_price" | "no_service" | null
+      }>
+      services: Array<{
+        id: "azure-document-intelligence" | "google-document-ai" | "amazon-textract"
+        title: string
+        vendor: string
+        addressExample: string
+        needsAddress: boolean
+        fields: Array<{
+          name: "region" | "project" | "processor" | "version" | "client"
+          example: string
+          choices: Array<string>
+          isOptional: boolean
+          onlyWith: Array<"machine" | "workload" | "key"> | null
+        }>
+        signIn: Array<"machine" | "workload" | "key">
+        keyAt: string
+        keyForm: "aws" | "service_account" | null
+        pricesAt: string
+        finds: Array<"print" | "handwriting" | "table" | "formula" | "chart" | "stamp" | "signature" | "picture" | "tick">
+        extras: Array<"formulas" | "ticks">
+        usualExtras: Array<"formulas" | "ticks">
+        mostExtras: number
+        whyNot: string | null
+        now: {
+          address: string
+          place: Record<string, string>
+          signIn: "machine" | "workload" | "key"
+          key: {
+            in: "named" | "vault" | "aws" | "azure" | "google"
+            at: string
+          } | null
+          extras: Array<"formulas" | "ticks">
+          priceOf1000: string
+        } | null
+        change: number | null
+      }>
+      waits: Array<{
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }>
+      tests: Array<{
+        id: string
+        state: "running" | "done" | "stopped" | "failed"
+        why: "away" | "no_money" | "reader" | null
+        reader: {
+          kind: "here" | "model" | "service"
+          name: string
+          title: string | null
+          model: string | null
+          goesTo: string | null
+        }
+        isNow: boolean
+        pages: number
+        done: number
+        score: {
+          kinds: Array<{
+            kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+            right: number
+            all: number
+          }>
+          madeUp: number
+        }
+        msOfPage: number | null
+        costUsd: string
+        mostUsd: string | null
+        begunBy: {
+          id: string
+          name: string | null
+        }
+        begunAt: string
+        endedAt: string | null
+      }>
+      pagesOfTest: {
+        least: number
+        most: number
+      }
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Has one made-up page read by somebody whom the area could choose, and says how much of it was found: a delivery note with a table, a note by hand, a stamp, a formula, a chart, a tick box and a line for a signature. Nothing of the area is sent, and nothing is changed. */
+  'page_reading.try': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      by: string
+      settings?: Record<string, unknown>
+    }
+    answer: {
+      problem: {
+        why: "later" | "too_much" | "broken" | "not_allowed" | "no_money" | "no_room"
+        message: string
+      } | null
+      score: {
+        kinds: Array<{
+          kind: "handwriting" | "tables" | "formulas" | "charts" | "stamps" | "signatures" | "ticks"
+          right: number
+          all: number
+        }>
+        madeUp: number
+      } | null
+      ms: number | null
+      costUsd: string
+    }
+  }
+  /** Begins to measure how well the pages of the area are read: whoever reads them gets made-up pages whose right answers are known. It goes on in the background, and its money counts to that of the day. */
+  'page_reading.begin_test': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      pages: number
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Ends a test. What it has measured until then stays, and the pages that are on their way are not waited for. */
+  'page_reading.stop_test': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      state: "done" | "stopped" | "failed"
     }
   }
   /** The versions of a file that a step or an agent has written, the newest first, and the approvals that somebody still has to give and that name this one. For whoever may open the file. */
@@ -33385,7 +33575,11 @@ files.pages ~/files/{file}/pages
 .correct_piece +~/files/{file}/pages/{page}/pieces/{piece}
 .set_reading =~/files/{file}/reading
 .read_page +~/files/{file}/pages/{page}/read
-.versions ~/files/{file}/versions
+page_reading.get ~/page-reading boua
+.try +~/page-reading/try a
+.begin_test +~/page-reading/tests a
+.stop_test +~/page-reading/tests/{test}/stop a
+files.versions ~/files/{file}/versions
 .lines ~/files/{file}/lines
 .text ~/files/{file}/text
 .shown ~/files/{file}/shown

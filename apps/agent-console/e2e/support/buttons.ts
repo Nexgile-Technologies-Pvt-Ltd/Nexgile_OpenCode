@@ -271,6 +271,8 @@ async function atHelp(bench: Bench, context: BrowserContext, { isOpen = false } 
 const PHOTO_AREA = 'darkroom'
 /** Where a made-up reader finds everything on a page (BLD-4). */
 const READER_AREA = 'lens'
+/** An area of the page that says who reads the pages. */
+const ABOUT_READER = 'duplicator'
 /** An area with the made-up Todoist. */
 const APP_AREA = 'grindery'
 /** Somebody has agreed on the page of the made-up Todoist, for the area or for themselves. */
@@ -328,6 +330,31 @@ async function ofPage(bench: Bench, context: BrowserContext, more: object = {}) 
   await expect(main(page).getByRole('region', { name: 'What was found' })).toBeVisible()
   await settled(page)
   return { page, events: async (type: string): Promise<any[]> => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === type) }
+}
+
+const AZURE = 'pageServices.azure-document-intelligence'
+/** The page that says who reads the pages of an area (BLD-4). `isConnected`: a service can read them too. Its measurement goes on until somebody ends it. */
+async function whoReads(bench: Bench, context: BrowserContext, { isConnected = false, isMeasuring = false } = {}) {
+  await bench.tell('pageReader', { area: ABOUT_READER, says: null })
+  const { address, key } = await bench.tell('pageService', { says: { lines: [] } })
+  // given by this person: a value of somebody else goes to no new place before a second administrator agrees
+  const secret = unique('scan').toLowerCase()
+  const first = async (send: Send, get: Get): Promise<void> => {
+    const { tests } = await get('page-reading')
+    for (const { id, state } of tests) if (state === 'running') await send('POST', `page-reading/tests/${id}/stop`, {})
+    if (isMeasuring) await send('POST', 'page-reading/tests', { pages: 10 })
+    await send('POST', 'secrets', { name: secret, value: key, reason: 'For a test' })
+    const now = (await get('settings')).settings.find(({ name }: { name: string }) => name === AZURE)
+    const value = { address, signIn: 'key', key: { named: secret }, extras: [], priceOf1000: String(10 + Math.floor(Math.random() * 1e6) / 100), pagesLeaveTheNetwork: true }
+    if (isConnected) await send('PUT', `settings/${AZURE}`, { value, replaces: now?.change?.number ?? null, reason: 'For a test' })
+    else if (now?.value) await send('POST', `settings/${AZURE}/back`, { to: 0, replaces: now.change.number, reason: 'For a test' })
+  }
+  const { page, get } = await at(bench, context, ABOUT_READER, 'page-reading', ['administrator'], { first })
+  await settled(page)
+  const region = (name: string): Locator => main(page).getByRole('region', { name })
+  const service = region('Who could read them').getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Azure Document Intelligence', exact: true }) })
+  const now = async (name: string): Promise<any> => (await get('settings')).settings.find((one: { name: string }) => one.name === name)
+  return { page, address, secret, region, service, now, get }
 }
 
 /** One with a question whose answer is known (#1998). */
@@ -4499,6 +4526,61 @@ export const BUTTONS: Record<string, PressedButton> = {
         page, written, words: '12', button: () => main(page).getByRole('button', { name: 'Save', exact: true }), shows: says(page, 'Every word of this page is sure or was checked.'),
         count: async () => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: any) => event.type === 'file.corrected').length,
       }
+    },
+  },
+  'who reads the pages of an area, and how much': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, region, now } = await whoReads(bench, context)
+      const before = (await now('pageReading'))?.value.pagesOfFile ?? 100
+      const pages = (before % 900) + 1
+      const form = await inDialog(page, region('How much, and by whom').getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      await dialog(page).getByLabel('Pages of one file').fill(String(pages))
+      return { page, ...form, shows: () => expect(region('How much, and by whom')).toContainText(`on ${pages} page`), count: async () => ((await now('pageReading'))?.value.pagesOfFile === pages ? 1 : 0) }
+    },
+  },
+  'a service that reads pages': {
+    route: 'settings.set',
+    hears: /^The service is connected\. It reads nothing until somebody chooses it as the reader\./,
+    async open(bench, context) {
+      const { page, address, secret, service, now } = await whoReads(bench, context)
+      const form = await inDialog(page, service.getByRole('button', { name: /^Connect/ }), 'Reason, for the record', 'Connect it')
+      await dialog(page).getByLabel('Address', { exact: true }).fill(address)
+      await dialog(page).getByLabel('Key', { exact: true }).selectOption({ label: `Secret of the area: ${secret}` })
+      await dialog(page).getByLabel('Price of 1,000 pages').fill('10')
+      await dialog(page).getByRole('checkbox', { name: /^Pages with all that is on them/ }).check()
+      return { page, ...form, shows: () => expect(service).toContainText('The pages go to 127.0.0.1'), count: async () => ((await now(AZURE))?.value ? 1 : 0) }
+    },
+  },
+  'a service that reads pages and is taken away': {
+    route: 'settings.back',
+    hears: /^The service is taken away\.$/,
+    async open(bench, context) {
+      const { page, service, now } = await whoReads(bench, context, { isConnected: true })
+      const form = await inDialog(page, service.getByRole('button', { name: /^Take it away/ }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(service.getByRole('button', { name: /^Take it away/ })).toHaveCount(0), count: async () => ((await now(AZURE))?.value ? 0 : 1) }
+    },
+  },
+  'a measurement of how well pages are read': {
+    route: 'page_reading.begin_test',
+    hears: /^The measurement has begun\. It goes on when you leave this page\./,
+    async open(bench, context) {
+      const { page, region, get } = await whoReads(bench, context)
+      const count = async (): Promise<number> => (await get('page-reading')).tests.filter(({ state }: { state: string }) => state === 'running').length
+      await region('How well it reads').getByRole('button', { name: /^Measure it/ }).click()
+      await dialog(page).getByRole('radio', { name: '20', exact: true }).check()
+      await settled(page)
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Begin' }), shows: () => expect(region('How well it reads')).toContainText('0 of 20 pages are read'), count }
+    },
+  },
+  'the end of a measurement': {
+    route: 'page_reading.stop_test',
+    hears: /^The measurement is stopped\.$/,
+    async open(bench, context) {
+      const { page, region, get } = await whoReads(bench, context, { isMeasuring: true })
+      const count = async (): Promise<number> => 1 - (await get('page-reading')).tests.filter(({ state }: { state: string }) => state === 'running').length
+      return { page, button: () => region('How well it reads').getByRole('button', { name: 'Stop measuring' }), shows: () => expect(region('How well it reads').getByRole('progressbar')).toHaveCount(0), count }
     },
   },
   'what stands at a thing on a page': {

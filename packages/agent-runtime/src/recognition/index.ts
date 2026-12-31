@@ -26,3 +26,4 @@ export { type ModelReaderParts, mostOfPage, readerByModel } from './pieces/by-mo
 export { pictureToSend, RulesAway, type RulesForPages, type Sends } from './pieces/sent.ts'
 export * from './pieces/services/index.ts'
 export { type PageReading, pageReadingSchema, READS_HERE, USUAL_PAGE_READING } from './pieces/setting.ts'
+export { LEAST_PAGES, PAGES_OF_TEST, type ReaderTried, type ReadingPlan, type ReadingTest, ReadingTests, type ReadingTestsParts } from './pieces/reading-tests.ts'

@@ -2426,6 +2426,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdPageMoney: { call: (tx) => store.holdPageMoney(tx, { fileId: FILE.given, page: 1, was: at, day: '2026-12-05', usd: '0.1', mostADay: '1', mostAFile: '1' }), answer: 'gone' },
   settlePageMoney: { call: (tx) => store.settlePageMoney(tx, '2026-12-05', '0.5', '0'), answer: undefined },
   pageMoneyOf: { call: (tx) => store.pageMoneyOf(tx, '2026-12-05'), answer: { usd: '0', pages: 0 } },
+  // page-reading-tests.ts
+  addReadingTest: { call: async (tx) => (await store.addReadingTest(tx, { ...READING_TEST, id: 'other', at }))?.id, answer: 'other' },
+  getReadingTest: { call: (tx) => store.getReadingTest(tx, READING_TEST.id), answer: null },
+  listReadingTests: { call: async (tx) => (await store.listReadingTests(tx, 10)).filter(({ id }) => id === READING_TEST.id), answer: [] },
+  takeReadingTest: { call: async (tx) => (await store.takeReadingTest(tx, { now: new Date('2031-01-01'), until: new Date('2032-01-01') }))?.id === READING_TEST.id, answer: false },
+  keepReadingTest: { call: (tx) => store.keepReadingTest(tx, { id: READING_TEST.id, was: at, until: null }), answer: false },
+  putReadingTest: { call: (tx) => store.putReadingTest(tx, { id: READING_TEST.id, from: 0 }, { done: 9, score: {}, ms: 1, costUsd: '1' }), answer: false },
+  endReadingTest: { call: (tx) => store.endReadingTest(tx, READING_TEST.id, { state: 'stopped', at }), answer: null },
+  forgetReadingTests: { call: (tx) => store.forgetReadingTests(tx, 0), answer: undefined },
+  holdTestMoney: { call: (tx) => store.holdTestMoney(tx, { day: '2026-12-05', usd: '0.9', isAgain: false, mostADay: '1' }), answer: true },
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   // read-pages.ts
@@ -2696,6 +2706,7 @@ const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question'
 /** One that the other area keeps for a legal case. */
 const HELD_CASE = 'held-case-of-sales'
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
+const READING_TEST = { id: 'reads', reader: 'main', model: null, pages: 20, mostUsd: '1', begunBy: 'max' }
 const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14), page: fileNumber(15) }
 const linkOf = (runId: string, name: string): store.NewFileLink => ({ digest: store.sha256(new TextEncoder().encode(name)), runId, fileId: FILE.given, requestKey: 'send', connection: 'prices', account: 'prices', at, endsAt: new Date('2030-01-01') })
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
@@ -3025,6 +3036,8 @@ beforeAll(async () => {
     await store.putPage(tx, { fileId: FILE.given, page: 2 }, { state: 'read', words: 2, unsure: 1, certainty: 90, content: new Uint8Array([3]), at })
     for (const page of [1, 2]) await store.takePieces(tx, { fileId: FILE.given, page, runId, reader: 'main', model: 'eu-model sees-2', now: at, busyUntil: at })
     expect(await store.holdPageMoney(tx, { fileId: FILE.given, page: 1, was: at, day: '2026-12-05', usd: '0.5', mostADay: '1', mostAFile: '1' })).toBe('held')
+    await store.addReadingTest(tx, { ...READING_TEST, at })
+    await store.takeReadingTest(tx, { now: at, until: at })
     expect(await store.putPieces(tx, { fileId: FILE.given, page: 2, was: at }, { state: 'read', at, costUsd: '0.2', ...FOUND_ON_PAGE, content: new Uint8Array([4]) })).toBe(true)
     await store.dropFile(tx, FILE.gone)
     for (const id of [FILE.older, FILE.made]) await store.addMadeFile(tx, madeFile(id, { runId, caseId: 'c' }))
@@ -3613,6 +3626,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.listReadPages(tx, FILE.given)).map(({ page, state, content, version }) => [page, state, content, version])).toEqual([[1, 'reading', null, 1], [2, 'read', new Uint8Array([3]), 1]])
       expect((await store.listPagePieces(tx, FILE.given)).map(({ page, state, content, version, costUsd }) => [page, state, content, version, costUsd])).toEqual([[1, 'reading', null, 1, '0'], [2, 'read', new Uint8Array([4]), 2, '0.2']])
       expect(await store.pageMoneyOf(tx, '2026-12-05')).toEqual({ usd: '0.5', pages: 1 })
+      expect(await store.listReadingTests(tx, 10)).toMatchObject([{ id: READING_TEST.id, state: 'running', done: 0, costUsd: '0' }])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])

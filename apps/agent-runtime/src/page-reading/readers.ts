@@ -30,12 +30,10 @@ export type WhyNoReader =
   /** The service is not connected any more, or whoever runs the program does not allow it. */
   | 'no_service'
 
-export interface ReaderNow {
-  setting: PageReading
-  /** Null: `why` says what is missing. */
-  reader: { kind: 'here' } | { kind: 'model'; connection: string; model: string; ofPage: Decimal } | { kind: 'service'; service: string; settings: PageServiceSettings; ofPage: Decimal } | null
-  why: WhyNoReader | null
-}
+export type FoundReader = { kind: 'here' } | { kind: 'model'; connection: string; model: string; ofPage: Decimal } | { kind: 'service'; service: string; settings: PageServiceSettings; ofPage: Decimal }
+/** Null: `why` says what is missing. */
+export type ReaderOrWhy = { reader: FoundReader; why: null } | { reader: null; why: WhyNoReader }
+export type ReaderNow = { setting: PageReading } & ReaderOrWhy
 
 export interface PageReadersParts {
   settings: Pick<Settings, 'areas'>
@@ -60,6 +58,8 @@ export interface PageReadersParts {
 
 /** What a model costs is asked for with every list of pages, and changes only with the settings, which say so. A price can end by itself, though. */
 const KNOWN_MS = 30_000
+
+const NO_RULES: RulesForPages = { forModel: (_owner, texts) => Promise.resolve(texts), hides: () => Promise.resolve(false) }
 
 export class PageReaders {
   private readonly here = new Map<string, PiecesReader>()
@@ -90,22 +90,45 @@ export class PageReaders {
     return now
   }
 
+  /** Who reads the made-up pages of a measurement. What an area hides does not stand on them, so they go as they are. */
+  planOfTest(areaId: string): Promise<PiecesPlan | null> {
+    return this.planOf(areaId, 'everything', { isMadeUp: true })
+  }
+
+  /** One that the area has not chosen yet, for a made-up page. `settings`: of a service that nobody has saved. */
+  async planToTry(areaId: string, by: string, settings: PageServiceSettings | null): Promise<PiecesPlan | WhyNoReader> {
+    const setting = { ...this.parts.areaSettings.of(areaId, 'pageReading'), by }
+    const { reader, why } = settings ? { reader: { kind: 'service' as const, service: by, settings, ofPage: priceOfPage(settings) }, why: null } : await this.find(areaId, by)
+    return reader ? this.planWith(areaId, 'everything', setting, reader, { isMadeUp: true }) : why
+  }
+
+  /** All that the area could choose: the models on this machine, each role of its models, and each service that is connected. */
+  async choices(areaId: string): Promise<Array<{ by: string } & ReaderOrWhy>> {
+    const { areaSettings } = this.parts
+    const names = [READS_HERE, ...Object.keys(areaSettings.of(areaId, 'models')), ...Object.keys(areaSettings.of(areaId, 'pageServices'))]
+    return Promise.all(names.map(async (by) => ({ by, ...(await this.find(areaId, by)) })))
+  }
+
   /** `wished`: what the field or the knowledge base of the file says. Null: only the words are read. */
-  async planOf(areaId: string, wished: ReadingLevel | null): Promise<PiecesPlan | null> {
+  async planOf(areaId: string, wished: ReadingLevel | null, { isMadeUp = false } = {}): Promise<PiecesPlan | null> {
     if (!this.isOn(areaId)) return null
     const level = wished ?? this.parts.areaSettings.of(areaId, 'pageReading').level
     if (level === 'text') return null
     const { setting, reader } = await this.of(areaId)
-    if (reader === null) return null
+    return reader && this.planWith(areaId, level, setting, reader, { isMadeUp })
+  }
+
+  private planWith(areaId: string, level: ReadingLevel, setting: PageReading, reader: FoundReader, { isMadeUp }: { isMadeUp: boolean }): PiecesPlan {
     const same = { level, name: setting.by, mostPages: setting.pagesOfFile }
     if (reader.kind === 'here') return { ...same, model: null, reader: this.readerHere(this.folderOf(areaId)!), atOnce: 1, money: null }
     const { ofPage } = reader
     const paid = { ...same, atOnce: setting.atOnce, money: { ofPage, aDay: setting.moneyOfDay, aFile: setting.moneyOfFile } }
     const { sends } = setting
-    if (reader.kind === 'service') return { ...paid, model: null, reader: this.readerOfService(areaId, reader, sends) }
+    const rulesOf = isMadeUp ? () => NO_RULES : this.rulesOf
+    if (reader.kind === 'service') return { ...paid, model: null, reader: this.readerOfService(areaId, reader, sends, rulesOf(['to_model', 'to_system'])) }
     return {
-      ...paid, model: reader.model,
-      reader: readerByModel({ models: this.parts.models, labelsOf: (area) => this.parts.labelsOf(area), send: (page, signal) => pictureToSend(page, { rules: this.rulesOf(['to_model']), shower: this.parts.shower, sends }, signal) }, { role: setting.by, ofPage }),
+      ...paid, model: `${reader.connection} ${reader.model}`,
+      reader: readerByModel({ models: this.parts.models, labelsOf: (area) => this.parts.labelsOf(area), send: (page, signal) => pictureToSend(page, { rules: rulesOf(['to_model']), shower: this.parts.shower, sends }, signal) }, { role: setting.by, ofPage }),
     }
   }
 
@@ -126,7 +149,7 @@ export class PageReaders {
     return settings.key === undefined ? null : tryPageService({ kind: pageServiceKind(service)!, settings, key: () => Promise.resolve(key), clock, fetch: network.fetch, identities }, signal)
   }
 
-  private readerOfService(areaId: string, { service, settings }: { service: string; settings: PageServiceSettings }, sends: Sends): PiecesReader {
+  private readerOfService(areaId: string, { service, settings }: { service: string; settings: PageServiceSettings }, sends: Sends, rules: RulesForPages): PiecesReader {
     const { clock, identities, network, secrets, shower } = this.parts
     const folder = this.folderOf(areaId)
     return readerByService({
@@ -138,26 +161,30 @@ export class PageReaders {
           throw error instanceof SecretUnreadable ? new ServiceProblem(error.code === 'away' ? 'away' : 'key', 'Its key cannot be read.') : error
         }
       },
-      send: (page, signal) => pictureToSend(page, { rules: this.rulesOf(['to_model', 'to_system']), shower, sends, mostSide: SIDE_FOR_SERVICES }, signal),
+      send: (page, signal) => pictureToSend(page, { rules, shower, sends, mostSide: SIDE_FOR_SERVICES }, signal),
       here: folder === null ? null : this.readerHere(folder),
     })
   }
 
   private async look(areaId: string): Promise<ReaderNow> {
+    const setting = this.parts.areaSettings.of(areaId, 'pageReading')
+    return { setting, ...(await this.find(areaId, setting.by)) }
+  }
+
+  private async find(areaId: string, by: string): Promise<ReaderOrWhy> {
     const { areaSettings, models, labelsOf } = this.parts
-    const setting = areaSettings.of(areaId, 'pageReading')
-    if (setting.by === READS_HERE) return this.folderOf(areaId) === null ? { setting, reader: null, why: 'no_folder' } : { setting, reader: { kind: 'here' }, why: null }
-    if (pageServiceKind(setting.by) !== null) {
+    if (by === READS_HERE) return this.folderOf(areaId) === null ? { reader: null, why: 'no_folder' } : { reader: { kind: 'here' }, why: null }
+    if (pageServiceKind(by) !== null) {
       const area = this.parts.settings.areas.find(({ id }) => id === areaId)
-      const settings = areaSettings.of(areaId, 'pageServices')[setting.by]
-      if (!area || !settings || whyNotPageService(area, setting.by) !== null) return { setting, reader: null, why: 'no_service' }
-      return { setting, reader: { kind: 'service', service: setting.by, settings, ofPage: priceOfPage(settings) }, why: null }
+      const settings = areaSettings.of(areaId, 'pageServices')[by]
+      if (!area || !settings || whyNotPageService(area, by) !== null) return { reader: null, why: 'no_service' }
+      return { reader: { kind: 'service', service: by, settings, ofPage: priceOfPage(settings) }, why: null }
     }
-    const chosen = areaSettings.of(areaId, 'models')[setting.by]
-    if (!chosen) return { setting, reader: null, why: 'no_model' }
-    if ((await models.takesPictures({ areaId, role: setting.by, labels: await labelsOf(areaId) })) === null) return { setting, reader: null, why: 'not_seeing' }
-    const ofPage = await mostOfPage(this.parts, areaId, setting.by)
-    return ofPage === null ? { setting, reader: null, why: 'no_price' } : { setting, reader: { kind: 'model', connection: chosen.connection, model: chosen.model, ofPage }, why: null }
+    const chosen = areaSettings.of(areaId, 'models')[by]
+    if (!chosen) return { reader: null, why: 'no_model' }
+    if ((await models.takesPictures({ areaId, role: by, labels: await labelsOf(areaId) })) === null) return { reader: null, why: 'not_seeing' }
+    const ofPage = await mostOfPage(this.parts, areaId, by)
+    return ofPage === null ? { reader: null, why: 'no_price' } : { reader: { kind: 'model', connection: chosen.connection, model: chosen.model, ofPage }, why: null }
   }
 
   private folderOf(areaId: string): string | null {

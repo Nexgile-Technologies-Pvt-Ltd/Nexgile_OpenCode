@@ -112,6 +112,7 @@ export {
 } from './quality-work.ts'
 export * from './quality-rounds.ts'
 export * from './page-pieces.ts'
+export * from './page-reading-tests.ts'
 export * from './read-pages.ts'
 export * from './source-answers.ts'
 export * from './source-listings.ts'

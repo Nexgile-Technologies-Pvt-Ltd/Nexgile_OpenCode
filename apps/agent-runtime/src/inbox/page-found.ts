@@ -3,11 +3,12 @@
  * how sure it is, who has read it, what that has cost, and what a person has put right.
  */
 import {
-  contentOf, isSurePiece, type KeptPiece, pageServiceKind, PIECE_KINDS, type PageOfFile, pieceContentSchema, type PiecesOfPage, piecesOn, READS_HERE, sayFormula, wantsPieces,
+  contentOf, isSurePiece, type KeptPiece, pageServiceKind, PIECE_KINDS, type PageOfFile, pieceContentSchema, type PiecesOfPage, piecesOn, READS_HERE, type ReadingTest, sayFormula, wantsPieces,
 } from '@nexgile/agent-runtime/recognition'
 import { READING_LEVELS, type ReadingLevel } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
+import type { FoundReader } from '../page-reading/readers.ts'
 import type { Runtime } from '../runtime.ts'
 
 /** `open`: somebody wants it, and it is read next. `waiting`: it is asked for again at `dueAt`. */
@@ -71,6 +72,18 @@ export const FoundOnPage = z.object({
   pieces: z.array(FoundPiece),
 })
 
+/** Why nobody can read more than the words: no folder with the small models, no model for the role, one that sees no pictures or has no price, or no such service. */
+export const WhyNoReader = z.enum(['no_folder', 'no_model', 'not_seeing', 'no_price', 'no_service'])
+
+const SCORED = ['handwriting', 'tables', 'formulas', 'charts', 'stamps', 'signatures', 'ticks'] as const
+/** Words of handwriting, cells of tables, formulas, values of charts, stamps with their day, signatures there or not, and boxes to tick. */
+export const ReadingScore = z.object({
+  kinds: z.array(z.object({ kind: z.enum(SCORED), right: z.int(), all: z.int() })),
+  /** Words that it has read on pages with nothing on them. */
+  madeUp: z.int(),
+})
+export const scoreView = ({ right, all, madeUp }: ReadingTest['score']): z.input<typeof ReadingScore> => ({ kinds: SCORED.map((kind) => ({ kind, right: right[kind], all: all[kind] })), madeUp })
+
 /** How much is read of a file, who does it, and what it costs. */
 export const ReadingOfFile = z.object({
   /** What somebody has said for this file or its field. Null: nobody has, and `levelOfArea` counts. */
@@ -78,7 +91,7 @@ export const ReadingOfFile = z.object({
   levelOfArea: z.enum(READING_LEVELS),
   /** Who reads everything on a page now. Null: nobody can, and `why` says what is missing. */
   reader: PageReaderView.nullable(),
-  why: z.enum(['no_folder', 'no_model', 'not_seeing', 'no_price', 'no_service']).nullable(),
+  why: WhyNoReader.nullable(),
   /** How many of its pages were read with everything on them, how many come, and what all of that has cost. */
   read: z.int(),
   coming: z.int(),
@@ -91,13 +104,18 @@ export const ReadingOfFile = z.object({
   usdOfFile: z.string().nullable(),
   usdOfDay: z.string().nullable(),
   pagesOfFile: z.int(),
+  /** How well this reader has read made-up pages, when somebody has measured it. Null: nobody has. */
+  measured: z.object({ pages: z.int(), at: Time, score: ReadingScore }).nullable(),
   /** Whether the caller can say how much is read. */
   mayChange: z.boolean(),
 })
 type ReadingOfFile = z.input<typeof ReadingOfFile>
 
+/** As it stands in the record: the connection and the model. Null: no model reads the pages. */
+export const modelOf = (reader: FoundReader | null): string | null => (reader?.kind === 'model' ? `${reader.connection} ${reader.model}` : null)
+
 /** `name`: as the page or the setting has it. */
-function readerView({ pageReaders }: Runtime, area: string, name: string, model: string | null): PageReaderView {
+export function readerView({ pageReaders }: Runtime, area: string, name: string, model: string | null): PageReaderView {
   if (name === READS_HERE) return { kind: 'here', name, title: null, model: null, goesTo: null }
   const service = pageServiceKind(name)
   if (service) return { kind: 'service', name, title: service.title, model: null, goesTo: pageReaders.goesTo(area, { service: name }) }
@@ -105,7 +123,7 @@ function readerView({ pageReaders }: Runtime, area: string, name: string, model:
 }
 
 /** What costs less than a millionth of a dollar is nothing. */
-const sumOf = (costs: readonly string[]): string => String(Number(costs.reduce((sum, usd) => sum + Number(usd), 0).toFixed(6)))
+export const sumOf = (costs: readonly string[]): string => String(Number(costs.reduce((sum, usd) => sum + Number(usd), 0).toFixed(6)))
 
 /** What nobody has read yet can be read at this moment, and people see that. */
 const stateNow = ({ state, isBusy = false }: PiecesOfPage): z.input<typeof FoundState> => (state === 'open' && isBusy ? 'reading' : state)
@@ -139,12 +157,15 @@ export async function readingOf(runtime: Runtime, area: string, level: ReadingLe
   if (pages.length === 0) return null
   const { setting, reader, why } = await runtime.pageReaders.of(area)
   const isPaid = reader !== null && reader.kind !== 'here'
+  const model = modelOf(reader)
+  const tested = reader && (await runtime.readingTests.tests.list(area)).find((test) => test.state === 'done' && test.reader === setting.by && test.model === model)
   const states = pages.flatMap(({ pieces }) => pieces?.state ?? [])
   return {
     level, levelOfArea: setting.level, why, mayChange,
-    reader: reader && readerView(runtime, area, setting.by, reader.kind === 'model' ? `${reader.connection} ${reader.model}` : null),
+    reader: reader && readerView(runtime, area, setting.by, model),
     read: states.filter((state) => state === 'read').length, coming: states.filter((state) => state === 'open' || state === 'reading' || state === 'waiting').length, costUsd: sumOf(pages.map(({ pieces, unused }) => (pieces ?? unused)?.costUsd ?? '0')),
     next: { everything: pages.filter((page) => isNext(page, 'everything')).length, itself: pages.filter((page) => isNext(page, 'itself')).length },
     usdOfPage: isPaid ? reader.ofPage : null, usdOfFile: isPaid ? setting.moneyOfFile : null, usdOfDay: isPaid ? setting.moneyOfDay : null, pagesOfFile: setting.pagesOfFile,
+    measured: tested ? { pages: tested.pages, at: tested.endedAt!, score: scoreView(tested.score) } : null,
   }
 }

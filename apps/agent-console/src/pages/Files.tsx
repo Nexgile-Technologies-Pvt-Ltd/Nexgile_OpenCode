@@ -9,9 +9,11 @@ import { Holds } from '../area-files/pages/Holds.tsx'
 import { HowLong } from '../area-files/pages/HowLong.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
+import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
+import { Link } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
 import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
@@ -48,6 +50,13 @@ export function Files({ area, me }: ConsolePageProps) {
       }
     >
       <p className="-mt-2 mb-5 max-w-4xl text-secondary sm:-mt-5">{t('areaFiles.about')}</p>
+      {address.leadsTo(areaPath(area.id, 'page-reading')) !== null && (
+        <p className="-mt-3 mb-5 text-label">
+          <Link to={areaPath(area.id, 'page-reading')} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('areaFiles.reading')}
+          </Link>
+        </p>
+      )}
       {space.data && <SpaceNotice space={space.data} />}
       {seesList ? (
         <FilesAndHolds area={area} looked={looked} space={space} beside={howLong} />
