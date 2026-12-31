@@ -13,6 +13,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -208,7 +209,7 @@ test.describe('the features on the map', () => {
       await expect(map(page).locator('[data-map-feature]')).toHaveCount(5)
       await page.locator('[data-map-take-button]').click()
       const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-map-take="picture"]').click()])
-      const picture = readFileSync((await file.path())!)
+      const picture = readFileSync(await savedAt(file))
       expect(picture.subarray(1, 4).toString()).toBe('PNG')
       // on paper there are the same marks
       await expect(page.locator('.map-paper .map-feature')).toHaveCount(5)

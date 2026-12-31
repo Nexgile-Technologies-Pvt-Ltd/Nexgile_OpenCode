@@ -9,6 +9,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, LENGTH, many, SCANNER, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
@@ -210,13 +211,13 @@ test('what is searched stands in the address, for the list, its groups and its f
   await page.locator('[data-write-out]').click()
   await inBothThemes(page)
   const [csv] = await Promise.all([page.waitForEvent('download'), save(page).click()])
-  const table = await readFile((await csv.path())!, 'utf8')
+  const table = await readFile(await savedAt(csv), 'utf8')
   expect(table.trim().split('\r\n')).toHaveLength(3)
   expect(table).toContain(COOKIE.title)
   await page.locator('[data-write-out]').click()
   await dialog(page).locator('input[value="sarif"]').check()
   const [sarif] = await Promise.all([page.waitForEvent('download'), save(page).click()])
-  expect(JSON.parse(await readFile((await sarif.path())!, 'utf8')).runs.flatMap(({ results }: { results: object[] }) => results)).toHaveLength(2)
+  expect(JSON.parse(await readFile(await savedAt(sarif), 'utf8')).runs.flatMap(({ results }: { results: object[] }) => results)).toHaveLength(2)
 })
 
 test('many at once, with the keyboard alone', async ({ page, org }) => {

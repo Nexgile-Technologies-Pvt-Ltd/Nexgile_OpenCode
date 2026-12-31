@@ -22,6 +22,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { platformScript } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -153,7 +154,7 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await page.locator('[data-usage-export]').click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`usage-${org.slug}-${from}-${to}.csv`)
-  const csv = await readFile((await file.path())!, 'utf8')
+  const csv = await readFile(await savedAt(file), 'utf8')
   expect(csv.split('\n')[0]).toBe('\uFEFFday,meter,dimension,quantity\r')
   // Kept with the results: the closing comment quotes its first lines
   await writeFile(testInfo.outputPath('usage-export-head.csv'), csv.split('\n').slice(0, 6).join('\n'))

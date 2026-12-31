@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { answerChat, PEOPLE, RIGHTS, roomOf, setChatPrograms, setChatProgramsWhole, TEAM_RIGHT, TEAMS_FILE, TEAMS_PLACE, teamWorld } from './support/chat-programs.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
@@ -226,7 +227,7 @@ test('Microsoft Teams: the address for the bot, what is wrong with a field, and 
   const file = await coming
   expect(file.suggestedFilename()).toBe('nexgile-teams-app.zip')
   // its bytes, and not the text that they came in
-  expect(new Uint8Array(await readFile(await file.path()))).toEqual(TEAMS_FILE)
+  expect(new Uint8Array(await readFile(await savedAt(file)))).toEqual(TEAMS_FILE)
   await inBothThemes(page)
   await shot(page, 'teams-file')
   for (const width of [390, 360]) {

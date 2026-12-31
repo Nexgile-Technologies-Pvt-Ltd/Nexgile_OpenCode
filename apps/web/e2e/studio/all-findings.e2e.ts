@@ -9,6 +9,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { platformClient } from '../support/platform.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -430,7 +431,7 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await press(page, 'report-file').click()
   const file = await saving
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  const rows = (await readFile(await savedAt(file), 'utf8')).trim().split(/\r?\n/)
   expect(rows).toHaveLength(1 + 6 + 1)
   expect(rows[0]).toContain('Month')
   expect(rows.at(-1)).toMatch(new RegExp(`^"?All months"?,3,1,1,0,2,.*,${about}`))
@@ -469,7 +470,7 @@ test('what each role sees: a viewer changes nothing, an auditor reads every find
     await shot(page, 'auditors')
     const saving = page.waitForEvent('download')
     await press(page, 'audit-file').click()
-    const text = await readFile(await (await saving).path(), 'utf8')
+    const text = await readFile(await savedAt(await saving), 'utf8')
     expect(text.trim().split(/\r?\n/)).toHaveLength(8)
     expect(text).not.toMatch(/other tickets|whole invoice/)
     await filterBy(page, 'severity', 'critical')

@@ -42,6 +42,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
 import { DESIGN_STYLES } from '@nexgile/shared/artifacts/design-styles'
+import { savedAt } from '../support/downloads.ts'
 import { lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
 import { connect, DEV_RUNNER, describeViolations, FAKE_LLM_PORT, FRAME_PAGE, openWorkspace, REPLY, serverToken, seriousViolations, sha256, watch, workspaceRoot, type Watch } from './support'
@@ -318,7 +319,7 @@ test('Open: the zip downloads with its bytes; pictures, PDF, Word, Markdown and 
   await clickFile(page, 'report.zip')
   const zip = await download
   expect(zip.suggestedFilename()).toBe('report.zip')
-  expect(sha256(readFileSync((await zip.path())!))).toBe(sha256(readFileSync(join(chatFolder!, 'report.zip'))))
+  expect(sha256(readFileSync(await savedAt(zip)))).toBe(sha256(readFileSync(join(chatFolder!, 'report.zip'))))
   await closeOverlays(page)
 
   // The PNG and the SVG in the image preview: drawn in an <img>, never as a document
@@ -411,7 +412,7 @@ test('Show in folder: the path with Copy path and Download; an odd name stays te
       // Browsers may replace characters a file system refuses; the name is never markup
     if (name === ODD_NAME) expect(file.suggestedFilename()).toMatch(/onerror=alert\(3\).*\.txt$/)
     else expect(file.suggestedFilename()).toBe(name)
-    expect(sha256(readFileSync((await file.path())!))).toBe(sha256(readFileSync(join(chatFolder!, name))))
+    expect(sha256(readFileSync(await savedAt(file)))).toBe(sha256(readFileSync(join(chatFolder!, name))))
     // Download closes the notice
     await expect(notice).toHaveCount(0)
     await closeOverlays(page)
@@ -458,7 +459,7 @@ test('a read cut off saves nothing and offers Retry; Retry downloads the whole f
   await notice.getByRole('button', { name: 'Retry' }).click()
   const file = await download
   expect(file.suggestedFilename()).toBe('bundle.bin')
-  expect(sha256(readFileSync((await file.path())!))).toBe(sha256(BUNDLE))
+  expect(sha256(readFileSync(await savedAt(file)))).toBe(sha256(BUNDLE))
   expect(downloads).toEqual(['bundle.bin'])
   // The cut connection is the test's doing: what the page logs about it is expected
   expectNoErrors(seen, [/WebSocket|connection|Connection lost|disconnect|closed|Not connected/i])
@@ -521,7 +522,7 @@ test('exports download; Save as PDF is left out on a runner that does not print'
   await menu.getByRole('menuitem', { name: 'Export as Markdown…' }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/\.md$/)
-  expect(readFileSync((await file.path())!, 'utf8')).toContain(FILES_REPLY)
+  expect(readFileSync(await savedAt(file), 'utf8')).toContain(FILES_REPLY)
   expectNoErrors(seen)
 })
 
@@ -566,7 +567,7 @@ test('Open in browser opens the creation in a tab of its own with no opener; Exp
   await tab.getByRole('menuitem', { name: /^Markdown \(\.md\)/ }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/\.md$/)
-  expect(readFileSync((await file.path())!, 'utf8')).toContain(PLAN_TEXT)
+  expect(readFileSync(await savedAt(file), 'utf8')).toContain(PLAN_TEXT)
 
   // The download's notice goes on its own; axe reads the tab without it
   await expect(tab.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
@@ -669,7 +670,7 @@ test('Export of a creation: the Markdown and the XLSX are the bytes the desktop\
     await page.getByRole('menuitem', { name: item }).click()
     const file = await download
     expect(file.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`))
-    const browser = readFileSync((await file.path())!)
+    const browser = readFileSync(await savedAt(file))
     const written = await page.evaluate(async ({ id, format, folder }) => {
       const api = (globalThis as unknown as { electronAPI: { getWindowWorkspace(): Promise<string | null>; exportArtifact(ws: string, request: unknown): Promise<{ files: Array<{ path?: string }> }> } }).electronAPI
       const ws = (await api.getWindowWorkspace())!

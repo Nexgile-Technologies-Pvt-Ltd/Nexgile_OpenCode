@@ -38,6 +38,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
@@ -969,7 +970,7 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await shot(page, 'browser-panel-gif-preview')
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: en('web.files.download'), exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/\.gif$/)
-    expect((await readFile((await download.path())!)).equals(gif)).toBe(true)
+    expect((await readFile(await savedAt(download))).equals(gif)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(picture).toHaveCount(0)
 

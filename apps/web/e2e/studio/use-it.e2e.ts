@@ -13,6 +13,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioLinkAreaNow } from '@nexgile/agent-spec/studio-link'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -152,7 +153,7 @@ test('from the picture of a workflow to code that somebody copies, for the area 
   await expect(page.locator('[data-use-it-key]')).toContainText('start “')
 
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: en('studio.useIt.settings.save'), exact: true }).click()])
-  const settings = JSON.parse(await readFile(await file.path(), 'utf8'))
+  const settings = JSON.parse(await readFile(await savedAt(file), 'utf8'))
   expect(file.suggestedFilename()).toBe('refund.json')
   expect(JSON.stringify(settings)).toContain(`${CONSOLE}/a2a/finance/give-back`)
   expect(JSON.stringify(settings)).not.toMatch(/nxa_|ngp_/)

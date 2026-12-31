@@ -36,6 +36,7 @@
 import { readFileSync } from 'node:fs'
 import type { Browser, Locator, Page } from '@playwright/test'
 import type { AgentChat } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
@@ -313,7 +314,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await choose(page, list, answered.chat.id, 'download')
     const file = await download
     expect(nameOf(file.suggestedFilename(), browserName)).toBe('How long is the lockout.md')
-    const markdown = readFileSync(await file.path(), 'utf8')
+    const markdown = readFileSync(await savedAt(file), 'utf8')
     expect(markdown.startsWith('# How long is the lockout?\n')).toBe(true)
     const you = markdown.indexOf('## You · ')
     const agent = markdown.indexOf('## Agent · ')

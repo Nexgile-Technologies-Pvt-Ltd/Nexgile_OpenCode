@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { KnowledgeTreeRef } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { GONE_FILE } from './support/knowledge-page.ts'
 import { barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, giveName, homeOf, knowledgeShop, menuOf, noWiderThanScreen, openRowMenu, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
@@ -361,7 +362,7 @@ test('a copy, a download as folders, and the phone', async ({ page, browser, spe
   await test.step('the download has the pages as folders', async () => {
     await start(page, team, shop.path)
     const [file] = await Promise.all([page.waitForEvent('download'), barAction(page, 'Download specs and pages (.zip)')])
-    const files = unzipSync(readFileSync((await file.path())!))
+    const files = unzipSync(readFileSync(await savedAt(file)))
     const texts = Object.fromEntries(Object.entries(files).filter(([path]) => path.includes('/knowledge/')).map(([path, bytes]) => [path.slice(path.indexOf('knowledge/')), strFromU8(bytes)]))
     expect(Object.keys(texts).sort()).toEqual(['knowledge/Guide/Returns.md', 'knowledge/Guide/index.md'])
     expect(texts['knowledge/Guide/Returns.md']).toContain('Within 30 days.')

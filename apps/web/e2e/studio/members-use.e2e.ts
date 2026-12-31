@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
 import { PEOPLE_COLUMNS, type PeoplePage } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
@@ -84,7 +85,7 @@ const membersOf = async (page: Page, org: TestOrg) => {
 async function saved(page: Page): Promise<string[][]> {
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-people-file]').click()])
   expect(file.suggestedFilename()).toMatch(/^[\w.-]+\.csv$/)
-  return (await readFile(await file.path())).toString('utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((one) => one.replace(/^"(.*)"$/, '$1')))
+  return (await readFile(await savedAt(file))).toString('utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((one) => one.replace(/^"(.*)"$/, '$1')))
 }
 
 test('who was not here for 90 days, three reminded, one taken out, the list saved; on every width and in both themes', async ({ page, org }) => {

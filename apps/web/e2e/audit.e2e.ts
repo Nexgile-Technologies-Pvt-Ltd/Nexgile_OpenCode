@@ -26,6 +26,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { readFile, writeFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs as signIn, test, type TestOrg } from './support/fixtures.ts'
 import { signedInRequestContext } from './support/people.ts'
@@ -91,7 +92,7 @@ async function exportNow(page: Page, browserName: string): Promise<{ name: strin
   const download = page.waitForEvent('download')
   await page.locator('[data-audit-export]').click()
   const file = await download
-  return { name: file.suggestedFilename(), text: await readFile((await file.path())!, 'utf8') }
+  return { name: file.suggestedFilename(), text: await readFile(await savedAt(file), 'utf8') }
 }
 
 /** The rows of a CSV text (quoted fields may hold commas, quotes and line breaks). */

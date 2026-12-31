@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Locator, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../../support/downloads.ts'
 import { pdfFile } from '../../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expect } from './specs-fixtures.ts'
 
@@ -20,7 +21,7 @@ export async function saved(page: Page, act: () => Promise<void>) {
   await act()
   const done: Download = await download
   expect(await done.failure()).toBeNull()
-  return { name: done.suggestedFilename(), path: (await done.path())! }
+  return { name: done.suggestedFilename(), path: await savedAt(done) }
 }
 
 /**

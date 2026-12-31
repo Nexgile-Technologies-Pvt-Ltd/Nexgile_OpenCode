@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -44,7 +45,7 @@ interface File {
 /** The file that comes when this is done. */
 async function fileOf(page: Page, act: () => Promise<unknown>): Promise<File> {
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), act()])
-  const bytes = await readFile(await download.path())
+  const bytes = await readFile(await savedAt(download))
   const pdf = await pdfFile(new Uint8Array(bytes))
   return { name: download.suggestedFilename(), bytes, text: tight(pdf.pages.map((one) => one.tree.map((el) => el.text).join('\n')).join('\n')), size: [Math.round(pdf.pages[0]!.width), Math.round(pdf.pages[0]!.height)], headings: pdf.all('H1').map((h) => h.text) }
 }

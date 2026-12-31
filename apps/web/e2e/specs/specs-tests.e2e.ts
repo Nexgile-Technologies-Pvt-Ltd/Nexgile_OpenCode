@@ -52,6 +52,7 @@
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import { readFile } from 'node:fs/promises'
+import { savedAt } from '../support/downloads.ts'
 import { lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -915,7 +916,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await pressTool(editor, '[data-run-action="export"]')
   const file = await download
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const csv = csvRowsOf(await readFile((await file.path())!, 'utf8'))
+  const csv = csvRowsOf(await readFile(await savedAt(file), 'utf8'))
   expect(csv.map((r) => r[0])).toEqual(['Case', 'TC-1', 'TC-2', 'TC-3', 'TC-4', 'TC-5'])
   expect(csv.map((r) => r[3])).toEqual(['Result', 'Pass', 'Fail', 'Untested', 'Untested', 'Untested'])
   expect(csv[2]![5]).toBe(`'=HYPERLINK("http://evil.test","open") the card form stays blank`)

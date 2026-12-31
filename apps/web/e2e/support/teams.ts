@@ -1,6 +1,7 @@
 /** DOR-6: the made-up Microsoft Teams of the stack (`made-up-chats.ts`), as its people use it, and the pages of Microsoft on which a company makes its bot. */
 import { readFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
+import { savedAt } from './downloads.ts'
 import { type CardButton, shownIn, type TeamsMessage } from '../../../../infra/dev/fake-apps/card-words.ts'
 import { DEV_ENTRA } from '../../../../infra/dev/fake-apps/microsoft/entra.ts'
 import type { TestOrg } from './fixtures.ts'
@@ -62,7 +63,7 @@ export async function connectTeams(page: Page, org: TestOrg, first?: (form: Loca
   await expect(card).toHaveAttribute('data-state', 'works')
   const coming = page.waitForEvent('download')
   await card.locator('[data-chat-app-file] [data-chat-file]').click()
-  await teams.does('app_file', { base64: readFileSync(await (await coming).path()).toString('base64') })
+  await teams.does('app_file', { base64: readFileSync(await savedAt(await coming)).toString('base64') })
 }
 
 /** Opens the link that the bot sent to somebody alone, and gives the number of the page to the bot: the account is theirs. */

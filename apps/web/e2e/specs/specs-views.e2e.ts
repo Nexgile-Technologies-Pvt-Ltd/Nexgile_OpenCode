@@ -39,6 +39,7 @@ import { readFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
@@ -1391,7 +1392,7 @@ async function exported(page: Page): Promise<{ name: string; rows: string[][] }>
   const download = page.waitForEvent('download')
   await (await aboveList(page, '[data-export-csv]')).click()
   const file = await download
-  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile((await file.path())!, 'utf8')) }
+  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile(await savedAt(file), 'utf8')) }
 }
 
 /** The text of each header cell of the table, in order. */
