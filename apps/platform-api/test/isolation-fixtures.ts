@@ -5003,8 +5003,8 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
   }
 }
 
-/** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
-function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
+/** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. `ofRuns`: it is a real run that somebody proposes for the project (EVA-6). */
+function studioTestsFixture(request: { ofCase?: true; ofSet?: true; ofRuns?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
@@ -5012,10 +5012,12 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
       const [title, caseId] = [`a-secret-set-${++n}`, createHash('sha1').update(id).digest('hex').slice(0, 16)]
       const { userId } = ctx.members.A.admin
       await ctx.world.t.admin`
-        insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, created_by) values (${id}, ${A(ctx)}, ${p.projectId}, ${title}, 'rule', 'a-secret-rule', ${userId}, ${'5e'.repeat(32)}, ${userId})`
+        insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, created_by, asked_for, asked_by, asked_at)
+        values (${id}, ${A(ctx)}, ${p.projectId}, ${title}, ${request.ofRuns ? 'runs' : 'rule'}, 'a-secret-rule', ${userId}, ${'5e'.repeat(32)}, ${userId}, ${request.ofRuns ? 'rows' : null}, ${request.ofRuns ? userId : null}, ${request.ofRuns ? new Date() : null})`
+      const run = request.ofRuns ? JSON.stringify({ test: { id: 'a-secret-run', title: 'A secret run', workflow: 'refund', expect: { result: 'booked' } }, says: 'open', version: '1.0.0', digest: '5e'.repeat(32), note: null, made: [] }) : null
       await ctx.world.t.admin`
-        insert into studio_test_cases (org_id, project_id, set_id, case_id, state, locked, input, said, right_answer, added_by)
-        values (${A(ctx)}, ${p.projectId}, ${id}, ${caseId}, 'ready', true, '{"word":"a secret input of A"}', '[{"decision":{"allowed":true},"day":null,"times":1}]', '{"allowed":true}', ${userId})`
+        insert into studio_test_cases (org_id, project_id, set_id, case_id, state, locked, input, said, right_answer, added_by, run, waits)
+        values (${A(ctx)}, ${p.projectId}, ${id}, ${caseId}, 'ready', true, '{"word":"a secret input of A"}', '[{"decision":{"allowed":true},"day":null,"times":1}]', '{"allowed":true}', ${userId}, ${run}::text::json, ${run !== null})`
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, projectId: p.projectId, ...((request.ofSet || request.ofCase) && { setId: id }), ...(request.ofCase && { caseId }) },
         ...(request.query && { query: request.query }),
@@ -6025,6 +6027,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'studioLink.cases': {
     exempt: 'signed with the key of one Runtime, and kept in a project of its organisation alone (src/studio/case-tests/__tests__/case-tests.integration.ts)',
+  },
+  'studioLink.caseSets': {
+    exempt: 'signed with the key of one Runtime, and kept in a project of its organisation alone (src/studio/tests/__tests__/sets-of-runs.integration.ts)',
   },
   'studioLink.tests': {
     exempt: 'signed with the key of one Runtime, and orders the tests of a project of its organisation alone, in that Runtime (src/studio/releases/__tests__/wanted-by-a-runtime.integration.ts)',
@@ -8949,6 +8954,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
+  'studio.tests.change': studioTestsFixture({ ofSet: true, ofRuns: true }),
+  'studio.tests.ask': studioTestsFixture({ ofSet: true, ofRuns: true, body: { as: 'rows' } }),
+  'studio.tests.takeBack': studioTestsFixture({ ofSet: true, ofRuns: true }),
+  'studio.tests.accept': studioTestsFixture({ ofSet: true, ofRuns: true, body: { seen: 'x' } }),
+  'studio.tests.decline': studioTestsFixture({ ofSet: true, ofRuns: true }),
+  'studio.tests.saved': studioTestsFixture({ ofSet: true, ofRuns: true, query: { as: 'lines' } }),
+  'studio.tests.lookSaved': studioTestsFixture({ body: { content: 'H4sIAAAAAAAAAwMAAAAAAAAAAAA=' } }),
+  'studio.tests.keepSaved': studioTestsFixture({ body: { content: 'H4sIAAAAAAAAAwMAAAAAAAAAAAA=', seen: 'x', title: 'Made by B' } }),
   'studio.testReports.list': studioTrendFixture(),
   'studio.testReports.get': studioTrendFixture({ ofOne: true }),
   'studio.testReports.file': studioTrendFixture({ query: { format: 'json' } }),
