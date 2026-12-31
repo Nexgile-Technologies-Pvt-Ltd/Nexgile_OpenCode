@@ -99,7 +99,7 @@ test('a note only for its person: nobody else sees anything of it until it is pu
   await expectLines(page, ['Ours', '  Prices.md'], 'no line for nothing')
   // looking at the menu makes nothing
   await page.locator('[data-tree-add-button]').click()
-  expect(await menuOf(page)).toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', words('add.page'), words('add.files')])
+  await expect.poll(() => menuOf(page), 'the line of the designs comes once they are read').toEqual(['Add files', 'Add a folder of files', 'New page', 'New folder', 'Clickable designs', words('add.page'), words('add.files')])
   await page.keyboard.press('Escape')
   expect((await clientOf(team, editor).call('specs.knowledge.private.get', { params: shop.params })).area).toBeNull()
 
