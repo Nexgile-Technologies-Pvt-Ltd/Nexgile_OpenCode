@@ -230,6 +230,24 @@ describe('callRunner', () => {
     expect(broke.message).toContain('the handler broke')
   })
 
+  it('is disconnected when another start of the workspace refuses the handshake: that runner is no older one', async () => {
+    const called: RunningRunner = { endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null }
+    let there: RunningRunner | null = { ...called, runnerInstanceId: '0199a000-0000-7000-8000-0000000000ff' }
+    const h = harness({ ensure: async () => called, running: () => there })
+    runner.refuse = true
+    for (const now of [there, null]) {
+      there = now
+      const e = await failure(h.calls.callRunner(target, 'test:echo', [], asUser))
+      expect([e.reason, e.detail]).toEqual(['disconnected', 'runner_replaced'])
+    }
+    // The one that was called refuses it, or nobody can say which one it is
+    there = called
+    expect((await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
+    const h2 = harness({ ensure: async () => called, running: () => { throw new Error('database is down') } })
+    expect((await failure(h2.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('handshake_refused')
+    runner.refuse = false
+  })
+
   it('is disconnected when the runner cannot be reached or the endpoint is not a WebSocket URL', async () => {
     const closed = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true })
     await closed.listen()
