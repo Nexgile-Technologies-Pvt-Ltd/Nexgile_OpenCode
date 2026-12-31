@@ -183,8 +183,8 @@ export async function checkDepth(work: DepthWork, ports: DepthPorts): Promise<De
     } catch (err) {
       if (!(err instanceof TurnNotAnswered)) throw err
       last = err.problem
-      // the next question would end the same way
-      if (err.problem === 'cost_limit' || err.problem === 'runner_unavailable') early ??= err.problem
+      // the next question would end the same way: each one has all the time that the check has left. An answer that failed says nothing of the next
+      if (err.problem !== 'turn_failed') early ??= err.problem
       return null
     }
   }

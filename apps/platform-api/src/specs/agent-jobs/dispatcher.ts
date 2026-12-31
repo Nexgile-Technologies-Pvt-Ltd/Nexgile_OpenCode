@@ -107,8 +107,8 @@ import { connectedRepositories, opensOnDemand, readingSplit } from './project-re
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
-import { LOST_AT_MOST, runTurns, signOfLife, type TurnRunner } from './turns.ts'
-import { jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
+import { LOST_AT_MOST, ROOM_AT_MOST_MS, runTurns, signOfLife, type TurnRunner } from './turns.ts'
+import { isOfTurns, jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
@@ -1217,7 +1217,9 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
         return null
       }
       // A later attempt started after this watchdog was set: its own deadline counts.
-      const due = Math.max(planned, (await placeSince(tx, job, ctx.now())) + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS, job.startedAt ? job.startedAt.getTime() + env.config.jobTimeoutMs + WATCHDOG_GRACE_MS : 0)
+      // Questions that waited for the runner's memory may have made the job longer (turns.ts)
+      const mostMs = env.config.jobTimeoutMs + (isOfTurns(job) ? ROOM_AT_MOST_MS : 0) + WATCHDOG_GRACE_MS
+      const due = Math.max(planned, (await placeSince(tx, job, ctx.now())) + mostMs, job.startedAt ? job.startedAt.getTime() + mostMs : 0)
       if (due > nowMs) {
         await ctx.queue.enqueue({ kind: WATCHDOG_JOB, payload: { jobId, deadline: due }, dedupeKey: `agent-job-watchdog:${jobId}:at:${due}`, maxAttempts: 3, runAt: new Date(due) }, tx)
         return null

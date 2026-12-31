@@ -321,6 +321,16 @@ describe('people and problems', () => {
     expect(got.courses().every((c) => c.step === 'done' && Object.values(c.cases).every((x) => x.is === 'not_looked'))).toBe(true)
   })
 
+  test('WLK-1: without time for its gaps the check says that it took too long, and leaves them open for the next one instead of asking a person', async () => {
+    const got = await run({ pages: { Vouchers: open }, sources, ask: (p) => { if (depthPromptKind(p) === 'fill') throw new TurnNotAnswered('timeout'); return undefined } })
+    expect(got.end).toEqual({ reason: 'timeout' })
+    expect(got.count('fill')).toBe(1)
+    expect(says(got.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'gap', done_twice: 'gap' })
+    const again = await run({ pages: { Vouchers: open }, sources, known: new Map(got.kept('Vouchers').map((r) => [r.textSha, r])) })
+    expect(again.end).toEqual({ reason: null })
+    expect(says(again.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
+  })
+
   test('an answer that says nothing usable is asked for once more, and then left', async () => {
     const got = await run({ pages: { Vouchers: open }, play: { reply: (kind) => (kind === 'look' ? 'Everything is fine.' : undefined) } })
     expect(got.count('look')).toBe(2)
