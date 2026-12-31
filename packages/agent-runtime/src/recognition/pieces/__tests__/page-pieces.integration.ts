@@ -52,11 +52,12 @@ interface Made {
   leaseMs?: number
   /** What the first reading finds on each page. */
   page?: (number: number) => Page
+  isStopped?: () => boolean
 }
 const marked = (page: KeptPage, marks: number | undefined): KeptPage => ({ ...page, ...(marks !== undefined && { marks }) })
-function made({ finder = new Finder(), plan = {}, level = AREA_SAYS, clock = systemClock, leaseMs, page = () => marked(pageOf('Delivery note 7731', 'Total 640.00'), 0) }: Made = {}) {
+function made({ finder = new Finder(), plan = {}, level = AREA_SAYS, clock = systemClock, leaseMs, page = () => marked(pageOf('Delivery note 7731', 'Total 640.00'), 0), isStopped = () => false }: Made = {}) {
   const pieces = new PagePieces({
-    store: t.store, clock, keys: KEYS, record, ...(leaseMs && { leaseMs }),
+    store: t.store, clock, keys: KEYS, record, ...(leaseMs && { leaseMs }), isStopped: async () => isStopped(),
     planOf: async (_area, wished) => {
       const wanted = wished ?? level
       return level === null || wanted === null || wanted === 'text' ? null : { level: wanted, name: 'main', model: 'eu-model sees-2', reader: finder, atOnce: 4, mostPages: 100, money: null, ...plan }
@@ -329,6 +330,27 @@ describe('when it does not go well', () => {
     const next = made()
     expect((await next.pages.read(owner, file, upTo(5))).every(({ pieces: of }) => of?.state === 'read')).toBe(true)
     expect([next.finder.asked.toSorted(), next.asked]).toEqual([[3, 4, 5], []])
+  })
+
+  test('somebody stops the area in the middle: the page that was begun is read, no other one is sent or paid, and those are the first ones once it goes on', async () => {
+    const file = newFile()
+    let isStopped = false
+    const note = answered([hand(3, 'Note')], '0.01')
+    const { pages, pieces, finder } = made({ plan: { atOnce: 1, mostPages: 4, money: { ofPage: '0.05', aDay: '1', aFile: '1' } }, isStopped: () => isStopped, finder: new Finder(() => { isStopped = true; return note }) })
+    const read = await pages.read(owner, file, upTo(5))
+    expect([finder.asked, await spent()]).toEqual([[1], [{ usd: '0.01', pages: 1 }]])
+    expect(await statesOf(file.id)).toEqual(['1 read', '2 waiting stopped', '3 waiting stopped', '4 waiting stopped', '5 failed too_many'])
+    // whoever needs the file meanwhile has the words
+    expect(said(read)[1]).toBe('2 Delivery note 7731 / Total 640.00')
+    for (let i = 0; i < 3; i++) await pages.read(owner, file, upTo(5))
+    expect(finder.asked).toEqual([1])
+    isStopped = false
+    finder.answer = () => note
+    expect(await pieces.due('finance')).toEqual([{ fileId: file.id, runId: owner.runId, pages: [2, 3, 4] }])
+    expect((await pages.read(owner, file, upTo(5))).map(({ pieces: of }) => of?.state)).toEqual(['read', 'read', 'read', 'read', 'failed'])
+    expect(finder.asked).toEqual([1, 2, 3, 4])
+    // however often somebody has come to them while the area stood still, that is no try
+    expect((await rowsOf(file.id)).map(({ tries }) => tries)).toEqual([1, 2, 2, 2, 1])
   })
 
   test('a program was killed in the middle: a minute later the page is read, and what was set aside counts as spent', async () => {

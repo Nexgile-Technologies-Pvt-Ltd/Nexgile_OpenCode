@@ -4,8 +4,11 @@ import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** `waiting`: who reads it was away, and it is asked again at `dueAt`. */
 export type PiecesState = 'reading' | 'waiting' | 'read' | 'failed'
-/** `no_money`: the limit of the day or of the file is reached. `too_many`: one file has more such pages than the area reads. */
-export type WhyNoPieces = 'too_much' | 'broken' | 'not_allowed' | 'no_money' | 'too_many' | 'away'
+/**
+ * `no_money`: the limit of the day or of the file is reached. `too_many`: one file has more such pages than the area reads. `stopped`: somebody has stopped
+ * the area, and the page is read once it goes on.
+ */
+export type WhyNoPieces = 'too_much' | 'broken' | 'not_allowed' | 'no_money' | 'too_many' | 'away' | 'stopped'
 
 export interface PagePiecesRow {
   fileId: string

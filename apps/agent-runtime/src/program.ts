@@ -584,6 +584,8 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     organizationRules.onChange(() => void lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log))
     const lookAtActive = (area: string): void => void lookAtPackage(area, releases, policies, areaSettings, meanings, log).catch((err: unknown) => log.warn('package_rules_not_looked_at', { area, ...errorWords(err) }))
     const companyLooks = (area: string, place: ContentPlace): boolean => companyChecks.outside.some((one) => one.isFor?.(area, place, policyOf(area)))
+    const stops = new StoredStops({ store, record, clock })
+    const isStoppedArea = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
     // everything on a page that is a picture (BLD-4): the files need it, and it draws the pages as they do
     const pageReaders = new PageReaders({
       settings, areaSettings, content, contentOutside: createContentChecks({ ...rulesOutside, values: forgottenValues }), policyOf: contentRules.policyOf, companyLooks, labelsOf: (area) => labelsOfAgents(releases)(area),
@@ -591,18 +593,17 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       secrets, network, clock, identities: new ServiceIdentities({ fetch: network.fetch, clock: machineClock, env }),
       ...(options.readsHere && { here: options.readsHere }),
     })
-    const pieces = new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: (area, wished) => pageReaders.planOf(area, wished) })
+    const pieces = new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: (area, wished) => pageReaders.planOf(area, wished), isStopped: isStoppedArea })
     const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, pieces, fetchFile: (...args) => connectors.fetchFile(...args), fetch: network.fetch, room: whole ?? undefined })
     const mailDesigns = new MailDesigns({ store, clock, trusted: settings.releases.keys, pageKeys: studioTrust, log })
     const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, store, record, engine, content, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, log, clock })
-    const stops = new StoredStops({ store, record, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({
       settings, store, pieces, files, readers: pageReaders, stops, clock, log,
       opened: async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(objects, area, found.file)),
     }, options.pageReadingTimes)
     const readingTests = createReadingTests({
       settings, store, clock, log, readers: pageReaders, planOf: (area) => pageReaders.planOfTest(area), words: files.words, languagesOf: files.languagesOf,
-      isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, ...options.readingTests,
+      isStopped: isStoppedArea, ...options.readingTests,
     }, options.pageReadingTimes)
     const boxes = settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch })
     const browser = boxes && browserInBox(boxes)

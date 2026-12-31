@@ -15,7 +15,7 @@ export interface PageReadingBase {
   settings: Pick<Settings, 'areas'>
   store: Store
   readers: Pick<PageReaders, 'isOn'>
-  pieces: Pick<PagePieces, 'due' | 'postpone'>
+  pieces: Pick<PagePieces, 'due' | 'postpone' | 'isStopped'>
   files: Pick<FileDesk, 'pages' | 'papers'>
   /** The whole file, opened. Null: it is lost. */
   opened: ConstructorParameters<typeof LaterPages>[0]['opened']

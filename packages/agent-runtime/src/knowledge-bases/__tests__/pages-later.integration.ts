@@ -22,6 +22,7 @@ let onPage: (page: number) => PageAnswer
 let finder: Finder
 let level: ReadingLevel
 let hasReader: boolean
+let isStopped: boolean
 let keeper: BaseKeeper
 let pages: ReadPages
 let later: LaterPages
@@ -38,9 +39,11 @@ beforeEach(async () => {
   finder = new Finder(note)
   level = 'itself'
   hasReader = true
+  isStopped = false
   w.lines.length = 0
   const pieces = new PagePieces({
     store: w.t.store, clock: w.clock, keys: KEYS, record: { appendIn: () => { throw new Error('a file of a base belongs to no run') } },
+    isStopped: async () => isStopped,
     planOf: async (_area, wished) => {
       const wanted = wished ?? level
       return !hasReader || wanted === 'text' ? null : { level: wanted, name: 'here', model: null, reader: finder, atOnce: 1, mostPages: 100, money: null }
@@ -102,6 +105,24 @@ describe('when whoever finds more is away', () => {
     const before = await versions()
     await read()
     expect(await versions()).toEqual(before)
+  })
+
+  test('somebody stops the area in the middle of it: the others are not put off, and are read as soon as the area goes on', async () => {
+    finder.answer = () => away
+    await send('letter', scan(4))
+    await read()
+    w.later(2 * 60_000)
+    finder.asked.length = 0
+    finder.answer = (page) => {
+      isStopped = true
+      return note(page)
+    }
+    expect(await later.round(AREA, SIGNAL)).toBe(1)
+    expect(finder.asked).toHaveLength(1)
+    isStopped = false
+    finder.answer = note
+    expect(await later.round(AREA, SIGNAL)).toBe(3)
+    expect(finder.asked.toSorted()).toEqual([1, 2, 3, 4])
   })
 
   test('a scan that nobody can read without it waits alone: the others of the same change answer meanwhile', async () => {

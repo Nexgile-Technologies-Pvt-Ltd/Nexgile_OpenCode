@@ -109,6 +109,8 @@ test('a person puts right what was found, or says that nothing stands there; it 
   expect(done.body.text).toContain(`[written by hand] ${RIGHT.text}`)
   const chart = await shop.ask('POST', `${pages}/1/pieces/2`, { was: CHART, now: null })
   expect(chart.body.everything.pieces[1]).toMatchObject({ content: CHART, corrected: { isGone: true } })
+  // what is not there does not count
+  expect((await shop.ask('GET', pages)).body.pages[0].found).toEqual({ state: 'read', pieces: 2, unsure: 0 })
   expect(chart.body.text.join('\n')).not.toContain('Mon')
   // both readings count together: the note of eight words is certain now
   const both = await inList()

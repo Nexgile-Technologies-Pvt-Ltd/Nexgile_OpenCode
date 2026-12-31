@@ -165,7 +165,7 @@ export async function findOnPage(program: Program, owner: OwnerOfFile, file: Giv
   const { store, clock, settings, record, files } = program.runtime
   const plan = { level: 'everything' as const, name: by, model, reader: { read: async () => says }, atOnce: 1, mostPages: 9, money: null }
   const pages = [...(await files.pages.kept(owner, file.id)).values()].filter((one) => one.page === page)
-  await new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: async () => plan }).read(owner, file, pages)
+  await new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: async () => plan, isStopped: async () => false }).read(owner, file, pages)
 }
 
 /** A small picture. */

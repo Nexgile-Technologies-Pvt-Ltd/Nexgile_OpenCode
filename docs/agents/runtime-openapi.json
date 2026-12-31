@@ -106989,7 +106989,8 @@
                                             "not_allowed",
                                             "no_money",
                                             "too_many",
-                                            "away"
+                                            "away",
+                                            "stopped"
                                           ]
                                         },
                                         {
@@ -195365,7 +195366,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {
@@ -196843,7 +196845,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {
@@ -198501,7 +198504,8 @@
                                     "not_allowed",
                                     "no_money",
                                     "too_many",
-                                    "away"
+                                    "away",
+                                    "stopped"
                                   ]
                                 },
                                 {

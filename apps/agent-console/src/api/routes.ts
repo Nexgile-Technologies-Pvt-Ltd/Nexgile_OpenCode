@@ -12979,7 +12979,7 @@ export interface ApiRoutes {
         }>>>
         everything: {
           state: "open" | "reading" | "waiting" | "read" | "failed"
-          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+          why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
           dueAt: string | null
           readAt: string | null
           isWanted: boolean
@@ -24127,7 +24127,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -24323,7 +24323,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean
@@ -24563,7 +24563,7 @@ export interface ApiRoutes {
       }>>>
       everything: {
         state: "open" | "reading" | "waiting" | "read" | "failed"
-        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | null
+        why: "too_much" | "broken" | "not_allowed" | "no_money" | "too_many" | "away" | "stopped" | null
         dueAt: string | null
         readAt: string | null
         isWanted: boolean

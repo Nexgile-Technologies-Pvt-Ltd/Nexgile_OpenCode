@@ -12676,6 +12676,7 @@
   "pieces.state.noMoney": "Die Grenze dieses Tages ist erreicht. Es wurde nichts geschickt.",
   "pieces.state.open": "Diese Seite wird als Nächstes gelesen.",
   "pieces.state.reading": "Diese Seite wird gerade gelesen. Was gefunden wird, erscheint von selbst.",
+  "pieces.state.stopped": "Dieser Bereich ist angehalten. Die Seite wird gelesen, sobald jemand das aufhebt.",
   "pieces.state.wanted": "Jemand wollte alles auf dieser Seite gelesen haben.",
   "pieces.table.whole_one": "Die einzige Zeile zeigen",
   "pieces.table.whole_other": "Alle {{count}} Zeilen zeigen",

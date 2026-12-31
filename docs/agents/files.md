@@ -404,6 +404,8 @@ It takes a second administrator to let a model or a service read the pages in pl
 
 **When a reader is away**, or the money of the day is used up, the run goes on with the words alone. The page waits, and is read as soon as that is possible: after a minute first, then later and later. A document of a knowledge base waits in the same way, and is searched with its words until then. A page is read once. What a person has put right stays when it is read again.
 
+**When somebody stops the area**, the pages that are being read come to their end, and no other page is sent to anybody. The page of the file says so. The others are read first once the stop is lifted. The printed words of a page are read by this machine alone, so they are read all the same.
+
 The record of the run has `file.page_read` for each page: who has read it, how many parts were found and how many of them are not sure, what it has cost, and why nothing was read. The parts themselves lie encrypted in the database and go with the personal data of the case. They pass the same [checks of texts](content-checks.md) as every other text of a file: an order to the model in a note by hand is marked like one in an email.
 
 ### See and put right what was found

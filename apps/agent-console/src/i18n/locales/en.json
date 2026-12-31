@@ -12676,6 +12676,7 @@
   "pieces.state.noMoney": "The limit of this day is reached, so nothing was sent.",
   "pieces.state.open": "This page is read next.",
   "pieces.state.reading": "This page is being read. What was found comes by itself.",
+  "pieces.state.stopped": "Somebody has stopped this area. The page is read when that is lifted.",
   "pieces.state.wanted": "Somebody asked for everything on this page.",
   "pieces.table.whole_one": "Show the only row",
   "pieces.table.whole_other": "Show all {{count}} rows",
