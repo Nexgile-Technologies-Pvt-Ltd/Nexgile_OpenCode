@@ -856,15 +856,17 @@ export function createDrive(base: Base, gmail: Gmail, editors: readonly Editor[]
   }
   const commands: Record<string, Command> = {
     file: {
-      takes: '{ "in": "mia" | "mia/Invoices/2026" | "Finance", "name": "4711.pdf", "text"? or "base64"?, "type"?: "folder" | "document" | "spreadsheet" | "presentation" | "application/pdf", "by"?: "adam", "nowhere"?: true, "abusive"?: true, "leads_to"?: "<id of a file>" }: a person puts a file into their drive or into a shared drive, a second one of the same name too. text of a document is Markdown, of a spreadsheet CSV. nowhere: it lies in no folder any more; leads_to: a shortcut',
+      takes: '{ "in": "mia" | "mia/Invoices/2026" | "Finance", "name": "4711.pdf", "text"? or "base64"?, "type"?: "folder" | "document" | "spreadsheet" | "presentation" | "application/pdf", "by"?: "adam", "nowhere"?: true, "abusive"?: true, "leads_to"?: "<id of a file>", "id"?: "1Contract_of_the_test_0123456789abcd" }: a person puts a file into their drive or into a shared drive, a second one of the same name too. id: its number, for a test that has to know it before. text of a document is Markdown, of a spreadsheet CSV. nowhere: it lies in no folder any more; leads_to: a shortcut',
       run(input) {
-        onlyFields(input, 'in', 'name', 'text', 'base64', 'type', 'by', 'nowhere', 'abusive', 'leads_to')
+        onlyFields(input, 'in', 'name', 'text', 'base64', 'type', 'by', 'nowhere', 'abusive', 'leads_to', 'id')
         const by = input.by === undefined ? null : accountIn(input.by)
+        const id = input.id === undefined ? {} : { id: textIn(input, 'id') }
+        if (id.id !== undefined && (!/^[\w-]{25,60}$/.test(id.id) || store.items.has(id.id))) throw new BadCommand('id is a new number of 25 to 60 letters, digits, "-" and "_"')
         const { folder, owner } = placeOf(input, by)
         const name = textIn(input, 'name')
         const target = input.leads_to === undefined ? null : itemIn({ file: input.leads_to })
         const content = target ? { mime: SHORTCUT, bytes: null, content: null } : contentIn(input, name, textIn(input, 'type', ''))
-        const item = store.add({ name, ...content, owner: by && folder.driveId === null ? by : owner, parent: folder.id, abusive: input.abusive === true, target: target && { id: target.id, mime: target.mime } }, by ?? owner)
+        const item = store.add({ ...id, name, ...content, owner: by && folder.driveId === null ? by : owner, parent: folder.id, abusive: input.abusive === true, target: target && { id: target.id, mime: target.mime } }, by ?? owner)
         if (input.nowhere === true) store.change(item, null, 'update', () => (item.parent = null), ['parents'])
         return { id: item.id, name: item.name, link: linkOf(item) }
       },

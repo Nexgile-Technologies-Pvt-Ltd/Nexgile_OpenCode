@@ -2,11 +2,13 @@
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
-import type { AppFunction } from '../../index.ts'
+import type { AppFunction, FunctionParts } from '../../index.ts'
+import type { Show, ShownPart } from '../../shown.ts'
 import { keptOf, own, putBlocks, takeBlocks, type Target } from './blocks.ts'
 import { Draft, replaceIn, type Styled, type Turn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { shownOf } from './markdown.ts'
+import { Compared, holdTo, showing } from './goes.ts'
+import { blockShown, shownOf } from './markdown.ts'
 import { Marks, type Spot } from './marks.ts'
 import { type Block, type Doc, type ListKind, type Paragraph, paragraphsIn, type Part, partsIn, type Row, type Tab, THING, wordsOf } from './model.ts'
 import type { NewRow } from './tables.ts'
@@ -101,8 +103,9 @@ const MOST_PLACES = 200
 
 // ── Other words ──────────────────────────────────────────────────────────────
 
-const replaceText: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
+const otherWords = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): Plan & { goes: ShownPart[] } => {
   const { input } = parts
+  const compared = new Compared()
   const changes = (Array.isArray(input.changes) ? input.changes : []) as JsonObject[]
   const alone = input.text !== undefined && input.text !== null
   if (alone === changes.length > 0) throw new BadInput(alone ? 'Say one change with "text", or several in "changes".' : 'Say what the new text is: "text".')
@@ -129,6 +132,7 @@ const replaceText: AppFunction = (parts) => changeDocument(parts, (seen): Plan =
     return hits.length
   })
   function change({ tab, part, block }: Pick<Hit, 'tab' | 'part' | 'block'>, paragraph: Paragraph, row: Row | null, from: number, to: number, words: string): void {
+    compared.add(paragraph, tab)
     const turn = replaceIn(draft, { tab, part }, paragraph, from, to, typed(words))
     if (!touched.some((one) => one.paragraph === paragraph)) touched.push({ holder: row ?? block, paragraph })
     if (turn) turns.set(paragraph, [...(turns.get(paragraph) ?? []), turn])
@@ -142,13 +146,19 @@ const replaceText: AppFunction = (parts) => changeDocument(parts, (seen): Plan =
     return [{ do: 'words', at: placeOf(marks, holder, paragraph), turns: turnsAfter(some) }]
   })
   return {
-    requests,
+    requests, goes: compared.parts(),
     output: {
       count: counts.reduce((sum, count) => sum + count, 0), places: touched.slice(0, MOST_PLACES).map(({ holder, paragraph }) => ({ block: marks.of(holder), text: shownOf(paragraph) })),
       ...beforeOf(steps),
     },
   }
-})
+}
+/** Does what a plan says, when it is still what the person has seen. */
+export const asAgreed = (parts: FunctionParts, { goes, ...plan }: Plan & { goes: ShownPart[] }): Plan => {
+  holdTo(parts, goes)
+  return plan
+}
+const replaceText: AppFunction = (parts) => changeDocument(parts, (seen) => asAgreed(parts, otherWords(seen, parts)))
 /** Rows have no kind of their own. */
 export const isRow = (one: Block | Row): one is Row => 'cells' in one
 /** The mark, and for a paragraph in a cell which one of the row or the table it is. */
@@ -186,13 +196,18 @@ const insertText: AppFunction = async (parts) => {
   return output
 }
 
-const deleteBlock: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
-  const { input } = parts
+/** What the input means. `goes`: its words, for whoever decides. */
+function blocksIn(seen: Seen, input: JsonObject): { spots: Spot[]; goes: ShownPart[] } {
   const marks = [...(isText(input.block) ? [input.block] : []), ...(Array.isArray(input.blocks) ? input.blocks : [])]
   if (marks.length === 0) throw new BadInput('Say which block goes away: "block".')
   const spots = [...new Map(marks.map((mark) => seen.find(mark)).map((spot) => [spot.block, spot])).values()]
   const wrong = spots.find(({ row, block }) => row !== null || block.kind === 'contents')
   if (wrong) throw new BadInput(wrong.row ? `${wrong.name} is a row of a table: "delete-table-row" takes it away.` : `${wrong.name} is a table of contents, which Google writes itself. A person can take it away.`)
+  return { spots, goes: spots.map(({ block, tab }) => ({ text: blockShown(block, tab) })) }
+}
+const deleteBlock: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
+  const { spots, goes } = blocksIn(seen, parts.input)
+  holdTo(parts, goes)
   return takeAway(seen, spots)
 })
 export function takeAway(seen: Seen, spots: readonly Spot[]): Plan {
@@ -317,4 +332,5 @@ const looksOf = (paragraph: Paragraph): Styled[] => {
   }
   return all
 }
+export const SHOW: Readonly<Record<string, Show>> = { 'other-words': showing((seen, parts) => otherWords(seen, parts).goes), 'blocks-that-go': showing((seen, { input }) => blocksIn(seen, input).goes) }
 export const RUN: Readonly<Record<string, AppFunction>> = { 'replace-text': replaceText, 'insert-text': insertText, 'delete-block': deleteBlock, 'change-look': changeLook }

@@ -1140,6 +1140,7 @@ message Approval {
       optional string text = 3;
       repeated string files = 4;
       google.protobuf.Value described = 5;
+      optional string before = 6;
     }
 
     message LeftOut {

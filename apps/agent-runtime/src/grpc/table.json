@@ -95,7 +95,7 @@
     "Approval.InputFields.Form": [[1,"format","string","r"],[2,"currency","string","onr"],[3,"currencyField","string","onr"]],
     "Approval.Shows": [[1,"as",".Approval.Shows.As","nr"],[2,"parts",".Approval.Shows.Part","lr"],[3,"others","string","lr"],[4,"people","int64","onr"],[5,"records","int64","onr"],[6,"leftOut",".Approval.Shows.LeftOut","lr"],[7,"facts",".Approval.Shows.Fact","lr"],[8,"rights",".Approval.Shows.Rights",""],[9,"versions",".Approval.Shows.Version","l"]],
     "Approval.Shows.As": [[1,"name","string","r"],[2,"handle","string","onr"]],
-    "Approval.Shows.Part": [[1,"to","string","onr"],[2,"title","string","onr"],[3,"text","string","onr"],[4,"files","string","lr"],[5,"described","Value","o"]],
+    "Approval.Shows.Part": [[1,"to","string","onr"],[2,"title","string","onr"],[3,"text","string","onr"],[4,"files","string","lr"],[5,"described","Value","o"],[6,"before","string","o"]],
     "Approval.Shows.LeftOut": [[1,"name","string","r"],[2,"why","string","r"]],
     "Approval.Shows.Fact": [[1,"kind","string","r"],[2,"value","string","r"]],
     "Approval.Shows.Rights": [[1,"rows",".Approval.Shows.Rights.Row","lr"],[2,"more","int64","r"],[3,"moreChanges","int64","r"]],

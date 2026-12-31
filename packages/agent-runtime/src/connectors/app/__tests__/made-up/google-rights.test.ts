@@ -97,3 +97,28 @@ test('a person who signs in for themselves cannot work as somebody else', async 
   expect(await w.ask('find-mails', { person: MIA })).toMatchObject({ kind: 'done' })
   expect(await w.ask('find-mails', { person: EDDIE })).toMatchObject({ kind: 'not_sent' })
 })
+
+describe('who else has written into a document', () => {
+  const text = 'The price is 5 EUR.\n\nThe end.'
+  /** A paragraph that stands elsewhere by now, because Eddie has written above it. */
+  const changed = async (): Promise<any> => {
+    const document = await w.shared(text)
+    const block = await w.mark(document, 'The price')
+    return { document, change: async () => { await w.tell('type_in_document', { document, text: 'New.\n', at: 'start', by: 'eddie' }); return (await w.ask('replace-text', { document, block, find: '5 EUR', text: '6 EUR' })) as any } }
+  }
+  test('is said by name where the connection reads files anyway', async () => {
+    Object.assign(w.settings, { actions: ['read-document', 'replace-text', 'read-file'], starts: [] })
+    expect((await (await changed()).change()).output).toMatchObject({ count: 1, changedBy: 'Eddie Editor', changedAt: expect.any(String) })
+  })
+  test('is left out where it does not, and nobody hears of a right that is missing: the change is the same', async () => {
+    Object.assign(w.settings, { actions: ['read-document', 'replace-text'], starts: [] })
+    const { kind, output, notes } = await (await changed()).change()
+    expect([kind, output.count, output.moved.length, output.changedBy, output.changedAt]).toEqual(['done', 1, 1, undefined, undefined])
+    expect(JSON.stringify(notes ?? [])).not.toContain('right')
+  })
+  test.each([[['documents', 'drive.readonly'], 'Eddie Editor'], [['documents'], undefined]] as Array<[string[], string | undefined]>)('and with the account of a person who gave %p', async (scopes, name) => {
+    const one = await changed()
+    await w.signIn('mia', ...scopes)
+    expect((await one.change()).output.changedBy).toBe(name)
+  })
+})

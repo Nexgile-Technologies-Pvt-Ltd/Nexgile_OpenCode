@@ -565,7 +565,8 @@ function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
 }
 
 /** A letter that is longer than the input of an action may be comes as its beginning too. */
-const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => (part.text !== null && part.text.length > L.toolValueBytes ? { ...part, text: `${part.text.slice(0, L.toolValueBytes)}…` } : part)) })
+const beginning = (text: string): string => (text.length > L.toolValueBytes ? `${text.slice(0, L.toolValueBytes)}…` : text)
+const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => ({ ...part, text: part.text === null ? null : beginning(part.text), ...(part.before !== undefined && { before: beginning(part.before) }) })) })
 
 export function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {

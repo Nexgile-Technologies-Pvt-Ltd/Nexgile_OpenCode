@@ -78,6 +78,7 @@ function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, p
 /** What would come of a yes. A text is in rows of its own, because a row of a card is short. */
 function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights, versions = [] }: NonNullable<ApprovalView['shows']>, writer: CardWriter): AskCard['rows'] {
   const say = writer.say.bind(writer)
+  const side = (of: 'shows_now' | 'shows_then', words: string) => inRows(words === '' ? say('shows_nothing') : writer.text(words)).map((value, index) => ({ name: index === 0 ? say(of) : '', value }))
   const may = (right: string | null): string => (right === null ? say('shows_may_nothing') : isMay(right) ? say(`shows_may_${right}`) : writer.text(right))
   // a card is short, so only those stand there for whom something changes
   const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
@@ -85,9 +86,10 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
   const isTime = (kind: string, value: string) => (kind === 'at' || kind === 'until') && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
-    ...parts.flatMap(({ to, title, text, described = [] }) => [
-      { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
-      ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
+    ...parts.flatMap(({ to, title, text, before, described = [] }) => [
+      { name: to === null ? say(before === undefined ? 'shows_text' : 'shows_change') : writer.text(to), value: title === null ? '' : writer.text(title) },
+      ...(before === undefined ? [] : side('shows_now', before)),
+      ...(text === null ? [] : before === undefined ? inRows(writer.text(text)).map((value) => ({ name: '', value })) : side('shows_then', text)),
       ...described.map((words, index) => ({ name: say('shows_described', { number: String(index + 1) }), value: words === null ? say('shows_not_described') : writer.text(words) })),
     ]),
     ...versions.map(({ version, by, at, comment, isNow }) => ({

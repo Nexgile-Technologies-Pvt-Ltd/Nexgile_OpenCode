@@ -646,6 +646,13 @@ describe('what is wrong in a call', () => {
   })
 })
 
+it('a person gives a file the number that a test wants, and no second one can have it', async () => {
+  const id = '1Contract_of_the_test_0123456789abcd'
+  expect(await file({ name: 'Contract', type: 'document', text: 'One', id })).toBe(id)
+  expect((await get(`files/${id}?fields=name`)).body).toEqual({ name: 'Contract' })
+  for (const other of [id, 'short', '../../../../../../../../etc/passwd']) await expect(file({ name: 'Other', text: 'x', id: other })).rejects.toThrow('id is a new number')
+})
+
 describe('the revisions of a file', () => {
   const versions = (id: string, access = mia, more = '') => get(`files/${id}/revisions?fields=nextPageToken,revisions(id,mimeType,modifiedTime,lastModifyingUser(emailAddress,me))${more}`, access)
 

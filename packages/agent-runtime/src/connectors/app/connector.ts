@@ -9,7 +9,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
-import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
 import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
@@ -152,7 +152,7 @@ interface Prepared {
   needs: readonly string[]
 }
 /** What a call can need: an action, a start, or the question which fields there are. */
-type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only'>>
+type Needing = Pick<ActionDescription, 'right' | 'right_with'> & Partial<Pick<ActionDescription, 'input' | 'person_only' | 'right_too'>>
 /** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
@@ -439,7 +439,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -500,7 +500,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         }
         // nobody was asked, so nobody has said what it is: it is made here in the same way
         const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed })
+        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) })
         const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
@@ -615,7 +615,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (named !== undefined) {
       const own = { ...input, [field]: named }
       const needs = neededFor(system, one, own, connection)
-      return { system: way === 'service_account' ? system.as(inNameOf(system.settings, named, needs)) : system, input: own, needs }
+      const too = one.right_too === undefined ? [] : rightsThereOf(app, rightsOf({ right: one.right_too }), rightsNeeded(app, system.settings.allowed))
+      return { system: way === 'service_account' ? system.as(inNameOf(system.settings, named, [...needs, ...too])) : system, input: own, needs }
     }
     if (way === 'service_account') throw no(`The settings of the connection "${connection}" do not allow work in this name ("${field}"). An administrator writes down for whom its service account works.`)
     if (!hasOwn && people.length === 0) throw no(`The connection "${connection}" signs in as a program, which has no mailbox of its own, and its settings name none. An administrator writes down in which ones it may work ("acts_for").`)

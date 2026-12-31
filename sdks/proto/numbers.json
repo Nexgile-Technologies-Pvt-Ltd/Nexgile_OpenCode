@@ -827,7 +827,8 @@
       "title": [2,"string"],
       "text": [3,"string"],
       "files": [4,"list string"],
-      "described": [5,"Value"]
+      "described": [5,"Value"],
+      "before": [6,"string"]
     },
     "Approval.Shows.LeftOut": {
       "name": [1,"string"],

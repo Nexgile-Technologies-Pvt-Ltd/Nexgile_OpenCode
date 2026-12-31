@@ -390,6 +390,8 @@ renews_itself:
 
 An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
 
+`right_too` names a right that a function uses when the connection has it anyway, because something else that the area allows needs it. Nobody is asked for it because of this action. Without it the function does the same and says less: a change in a Google document names who else has written into it only where the connection may read Drive as well.
+
 ```yaml
 acts_for:
   field: mailbox                   # a text with format: email that can be left out
@@ -482,7 +484,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | Field | Says |
 | --- | --- |
 | `as` | In whose name everybody sees it: `{ name, handle }` |
-| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
+| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
 | `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `keeps` (the version that stays in the history) |

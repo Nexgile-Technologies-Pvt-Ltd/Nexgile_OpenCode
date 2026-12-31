@@ -264,6 +264,9 @@ function groupsOf(lines: readonly Line[]): Line[][] {
   return groups
 }
 
+/** One block by itself, for a person who decides about it: plain words where nothing else is in it, and Markdown for a table or a picture. */
+export const blockShown = (block: Block, tab: Tab): string =>
+  block.kind === 'contents' ? block.text : block.kind === 'paragraph' && block.pieces.every(({ kind, isNew }) => kind === 'text' || isNew) ? wordsOf(block) : withNotes(markdownOf(treesOf([block], tab, new Counts())))
 /** The words of a block as an agent reads them, on one line and without marks, to say which one is meant. */
 export const shownOf = (paragraph: Pick<Paragraph, 'pieces'>, most = 300): string => {
   const words = wordsOf(paragraph).replaceAll(THING, ' ').replace(/[\s\ue000-\uf8ff]+/g, ' ').trim()

@@ -104,3 +104,25 @@ test('of rights: who may do what before and after, everybody for whom something 
 test('what goes into the bin does not "go out"', () => {
   expect(textOf(read({ parts: [letter({ to: null, title: 'Approvals', text: 'Title\nAmount' })], records: 2 }, { asksFirst: ['deletes'] }))).toMatch(/^What it changes .*Approvals.*Changes 2 records/)
 })
+
+test('words that take the place of others: both stand there with a heading, all of them below each other, and it does not "go out"', () => {
+  const change = (nth: number, more: Partial<Shows['parts'][number]> = {}) => letter({ to: null, title: null, before: `The price ${nth} is 100 EUR.`, text: `The price ${nth} is 120 EUR.`, ...more })
+  const html = read({ parts: [change(1), change(2, { text: '' }), change(3, { before: '', title: 'Amount' })], facts: [{ kind: 'stands_in', value: 'Offer' }] })
+  expect(textOf(html)).toMatch(/^What it changes .*As it is now The price 1 is 100 EUR\. As it will be then The price 1 is 120 EUR\. As it is now The price 2 is 100 EUR\. As it will be then Nothing Amount As it is now Nothing As it will be then The price 3 is 120 EUR\./)
+  expect(textOf(html)).not.toMatch(/What goes out|1 of 3|The next one/)
+  expect(textOf(read({ parts: [change(1)] }, { language: 'de' }))).toStartWith('Was sich dadurch ändert')
+  expect(textOf(read({ parts: [change(1)] }, { language: 'de' }))).toMatch(/So steht es jetzt da The price 1 is 100 EUR\. So steht es danach da The price 1 is 120 EUR\./)
+  // two more than ten need no button
+  expect(textOf(read({ parts: Array.from({ length: 12 }, (_, at) => change(at + 1)) }))).toMatch(/The price 12 is 120/)
+  const many = textOf(read({ parts: Array.from({ length: 30 }, (_, at) => change(at + 1)), others: ['The price 31', 'The price 32'] }))
+  expect(many).toMatch(/The price 10 is 120 EUR\. Show all 32/)
+  expect(many).not.toMatch(/The price 11|The price 31/)
+  // so long that not even the second one is whole
+  expect(textOf(read({ parts: [change(1)], others: ['The price 2'] }))).toMatch(/These are not shown as a whole here\..* The price 2$|These are not shown as a whole here\..* The price 2 /)
+})
+
+test('in changed words nothing hides, and signs that turn the text around are written out', () => {
+  const html = read({ parts: [letter({ to: null, title: null, before: '<b>1</b>', text: 'a\u202Eb' })] })
+  expect(html).toContain('&lt;b&gt;1&lt;/b&gt;')
+  expect(html).not.toContain('\u202E')
+})

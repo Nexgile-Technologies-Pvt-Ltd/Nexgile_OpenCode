@@ -1704,6 +1704,7 @@ export interface ApiRoutes {
             to: string | null
             title: string | null
             text: string | null
+            before?: string
             files: Array<string>
             described?: Array<string | null>
           }>
@@ -25552,6 +25553,7 @@ export interface ApiRoutes {
           to: string | null
           title: string | null
           text: string | null
+          before?: string
           files: Array<string>
           described?: Array<string | null>
         }>
@@ -26106,6 +26108,7 @@ export interface ApiRoutes {
             to: string | null
             title: string | null
             text: string | null
+            before?: string
             files: Array<string>
             described?: Array<string | null>
           }>
@@ -26568,6 +26571,7 @@ export interface ApiRoutes {
             to: string | null
             title: string | null
             text: string | null
+            before?: string
             files: Array<string>
             described?: Array<string | null>
           }>
@@ -27028,6 +27032,7 @@ export interface ApiRoutes {
             to: string | null
             title: string | null
             text: string | null
+            before?: string
             files: Array<string>
             described?: Array<string | null>
           }>

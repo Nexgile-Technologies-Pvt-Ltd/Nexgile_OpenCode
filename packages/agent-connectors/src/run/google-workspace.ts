@@ -8,5 +8,7 @@ import * as sheets from './google/sheets.ts'
 import * as tasks from './google/tasks.ts'
 import * as templates from './google/templates.ts'
 import type { AppFunction } from './index.ts'
+import type { AppShows } from './shown.ts'
 
 export const RUN: Readonly<Record<string, AppFunction>> = { ...mail.RUN, ...calendar.RUN, ...people.RUN, ...drive.RUN, ...sheets.RUN, ...templates.RUN, ...docs.RUN, ...tasks.RUN }
+export const SHOW: AppShows[string] = { ...docs.SHOW, ...tasks.SHOW }

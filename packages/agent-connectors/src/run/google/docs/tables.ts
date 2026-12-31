@@ -3,12 +3,14 @@ import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
 import type { AppFunction } from '../../index.ts'
+import type { Show, ShownPart } from '../../shown.ts'
 import { asRead, keptOf, own } from './blocks.ts'
 import { Draft, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
+import { holdTo, showing } from './goes.ts'
 import { Marks, type Spot } from './marks.ts'
 import { type Cell, type Row, type Table, THING, wordsInCell, wordsOf } from './model.ts'
-import { beforeOf, paragraphsOf, placeOf, putIn, type Step, targetIn } from './text.ts'
+import { asAgreed, beforeOf, paragraphsOf, placeOf, putIn, type Step, targetIn } from './text.ts'
 import { cellOf, MOST_COLUMNS, type NewBlock, plain, placeAt, rangeAt, requestsFor, type Run, typed } from './write.ts'
 
 type InTable = Spot & { block: Table }
@@ -59,13 +61,13 @@ export function fillCell(draft: Draft, spot: InTable, cell: Cell, blocks: readon
   draft.add(spot, from, to, [...(to > from ? [{ deleteContentRange: { range: rangeAt(where, from, to) } }] : []), ...plain(where, from, from + 1), ...requestsFor(blocks, where, from, 'into')], () => void (cell.blocks = blocks.map(asRead)))
 }
 
-const changeCell: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
-  const { input } = parts
+const otherCells = (seen: Seen, input: JsonObject): Plan & { goes: ShownPart[] } => {
   const several = (Array.isArray(input.cells) ? input.cells : []) as JsonObject[]
   if (several.length > 0 === (input.row !== undefined && input.row !== null)) throw new BadInput('Say one cell with "row", "column" and "text", or several in "cells".')
   const draft = new Draft()
   const lost = new Set<string>()
   const done: Array<{ row: Row; step: (marks: Marks) => Step }> = []
+  const was: Array<{ title: string; cell: Cell; before: string }> = []
   const all = (several.length > 0 ? several : [input]).map(({ row: mark, column, text }) => {
     const spot = rowAt(seen, mark)
     const nth = columnIn(spot.block, column)
@@ -74,6 +76,7 @@ const changeCell: AppFunction = (parts) => changeDocument(parts, (seen): Plan =>
     const words = typed(String(text ?? ''))
     const { blocks } = cell
     const [first] = blocks
+    was.push({ title: headOf(spot.block, nth), cell, before: wordsShown(cell) })
     if (blocks.length === 1 && first!.kind === 'paragraph') {
       const turn = replaceIn(draft, spot, first!, 0, unitsOf(first!).length, words)
       if (turn) done.push({ row: spot.row, step: (marks) => ({ do: 'words', at: placeOf(marks, spot.row, first!), turns: turnsAfter([turn]) }) })
@@ -88,8 +91,12 @@ const changeCell: AppFunction = (parts) => changeDocument(parts, (seen): Plan =>
   })
   const requests = draft.finish()
   const marks = new Marks(seen.doc)
-  return { requests, output: { cells: all.map(({ row, column }) => ({ row: marks.of(row), column })), ...beforeOf(done.map(({ step }) => step(marks)), lost) } }
-})
+  return {
+    requests, goes: was.map(({ title, cell, before }) => ({ title, before, text: wordsShown(cell) })),
+    output: { cells: all.map(({ row, column }) => ({ row: marks.of(row), column })), ...beforeOf(done.map(({ step }) => step(marks)), lost) },
+  }
+}
+const changeCell: AppFunction = (parts) => changeDocument(parts, (seen) => asAgreed(parts, otherCells(seen, parts.input)))
 
 const addTable: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const { input } = parts
@@ -199,12 +206,20 @@ export function takeRows(seen: Seen, draft: Draft, marksOfRows: readonly (Json |
   const steps = (marks: Marks): Step[] => back.map(({ beside, side, rows }) => ({ do: 'put-rows', beside: marks.of(beside), side, rows }))
   return { steps, lost, count: spots.length }
 }
+/** `goes`: what stands in each row, under the head of its column. */
+function rowsIn(seen: Seen, input: JsonObject): { marks: Json[]; goes: ShownPart[] } {
+  const marks = [...(isText(input.row) ? [input.row] : []), ...(Array.isArray(input.rows) ? input.rows : [])]
+  if (marks.length === 0) throw new BadInput('Say which row goes away: "row".')
+  const rows = new Map(marks.map((mark) => rowAt(seen, mark)).map(({ block, row }) => [row, block]))
+  return { marks, goes: [...rows].map(([row, table]) => ({ text: row.cells.map((cell, nth) => (row === table.rows[0] ? wordsShown(cell) : `${headOf(table, nth)}: ${wordsShown(cell)}`)).join('\n') })) }
+}
+const wordsShown = (cell: Cell): string => wordsInCell(cell).replaceAll(THING, '').trim()
+const headOf = (table: Table, nth: number): string => { const head = table.rows[0]?.cells[nth]; return (head && wordsShown(head).replace(/\s+/g, ' ')) || String(nth + 1) }
 const deleteRow: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
-  const { input } = parts
-  const rows = [...(isText(input.row) ? [input.row] : []), ...(Array.isArray(input.rows) ? input.rows : [])]
-  if (rows.length === 0) throw new BadInput('Say which row goes away: "row".')
+  const { marks, goes } = rowsIn(seen, parts.input)
+  holdTo(parts, goes)
   const draft = new Draft()
-  const { steps, lost, count } = takeRows(seen, draft, rows)
+  const { steps, lost, count } = takeRows(seen, draft, marks)
   const requests = draft.finish()
   return { requests, output: { count, ...beforeOf(steps(new Marks(seen.doc)), lost) } }
 })
@@ -267,15 +282,26 @@ export function takeColumn(draft: Draft, spot: InTable, at: number, lost: Set<st
   })
   return (marks) => ({ do: 'put-column', table: marks.of(table), column: at > 0 ? at - 1 : 0, side: at > 0 ? 'right' : 'left', cells })
 }
+function columnThatGoes(seen: Seen, input: JsonObject): { spot: InTable; at: number; goes: ShownPart[] } {
+  const spot = tableAt(seen, input.block)
+  const at = columnIn(spot.block, input.column)
+  return { spot, at, goes: [{ title: headOf(spot.block, at), text: spot.block.rows.slice(1).map(({ cells }) => (cells[at] ? wordsShown(cells[at]) : '')).join('\n') }] }
+}
 const deleteColumn: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
-  const spot = tableAt(seen, parts.input.block)
+  const { spot, at, goes } = columnThatGoes(seen, parts.input)
+  holdTo(parts, goes)
   const [draft, lost] = [new Draft(), new Set<string>()]
-  const back = takeColumn(draft, spot, columnIn(spot.block, parts.input.column), lost)
+  const back = takeColumn(draft, spot, at, lost)
   const requests = draft.finish()
   const marks = new Marks(seen.doc)
   return { requests, output: { table: marks.of(spot.block), ...beforeOf([back(marks)], lost) } }
 })
 
+export const SHOW: Readonly<Record<string, Show>> = {
+  'other-cells': showing((seen, { input }) => otherCells(seen, input).goes),
+  'rows-that-go': showing((seen, { input }) => { const { marks, goes } = rowsIn(seen, input); takeRows(seen, new Draft(), marks); return goes }),
+  'column-that-goes': showing((seen, { input }) => { const { spot, at, goes } = columnThatGoes(seen, input); takeColumn(new Draft(), spot, at, new Set()); return goes }),
+}
 export const RUN: Readonly<Record<string, AppFunction>> = {
   'change-table-cell': changeCell, 'add-table': addTable, 'add-table-row': addRow, 'delete-table-row': deleteRow, 'add-table-column': addColumn, 'delete-table-column': deleteColumn,
 }

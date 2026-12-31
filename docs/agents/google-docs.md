@@ -45,11 +45,21 @@ An action that changes something takes this mark. The number says where the bloc
 
 People type while an agent works. The Runtime never writes into another paragraph than the one that was meant:
 
-- When the block stands elsewhere now, it is found by its words, and changed there. The answer says so in `moved`, with who has changed the document last.
+- When the block stands elsewhere now, it is found by its words, and changed there. The answer says so in `moved`. Who has changed the document last, and when, stands in `changedBy` and `changedAt` when the connection may read files of Drive too, because the area allows such an action.
 - When its words are others now, nothing is written. The step gets `version_changed`, and the agent reads once more.
 - When several blocks have the same words, the ones beside it say which one is meant. When that is not enough either, nothing is written.
 - All changes of one step go to Google at once. All of them are done, or none.
 - When people type so fast that it was another document each of three times, the step stops, and nothing in the document is different.
+
+Before each change the Runtime also [reads again what the agent has read](observations.md), and a document in which somebody types is another one each time. Say in the package that this decides nothing. The action itself looks whether its paragraph is still the same:
+
+```yaml
+# ontology/actions/new-price.yaml
+object: document            # its key is the field "document"
+depends_on: [document]
+```
+
+Without `depends_on`, one more word anywhere in the document is a reason to read all of it again and to decide again.
 
 ## Change a document
 

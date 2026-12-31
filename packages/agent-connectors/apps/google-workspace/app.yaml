@@ -1191,6 +1191,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: &docs_write https://www.googleapis.com/auth/documents
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1225,6 +1226,7 @@ actions:
             lost: { type: string, title: "What nobody but a person can bring back", maxLength: 5000 }
       required: [document, count, places, before]
     personal: &changed_by { changedBy: name }
+    shows: other-words
     code: replace-text
 
   insert-text:
@@ -1244,6 +1246,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1278,10 +1281,12 @@ actions:
     repeat: key
     asks_first: &deletes [{ because: deletes }]
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: &some_blocks { type: object, properties: { document: *document, block: *at_block, blocks: &more_blocks { type: array, title: "Marks of several blocks, in place of one", items: { type: string, maxLength: 100 }, minItems: 1, maxItems: 200 }, state: *state, person: *person }, required: [document] }
     output: { type: object, properties: { <<: *changed_document, count: { type: integer, title: How many blocks went }, emptyLines: { type: integer, title: "Empty lines that had to stay, such as the one below a table" }, before: *text_before }, required: [document, count, before] }
     personal: *changed_by
+    shows: blocks-that-go
     code: delete-block
 
   change-look:
@@ -1301,6 +1306,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1341,6 +1347,7 @@ actions:
     undo: null
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, before: *text_before, person: *person }, required: [document, before] }
     output: { type: object, properties: *changed_document, required: [document] }
@@ -1364,6 +1371,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1396,6 +1404,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1410,6 +1419,7 @@ actions:
       required: [document]
     output: { type: object, properties: { <<: *changed_document, cells: { type: array, title: The cells that were changed, items: { type: object, properties: { row: { type: string, title: Mark of its row now }, column: { type: integer, title: Number of its column } }, required: [row, column] } }, before: *text_before }, required: [document, cells, before] }
     personal: *changed_by
+    shows: other-cells
     code: change-table-cell
 
   add-table-row:
@@ -1427,6 +1437,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1460,10 +1471,12 @@ actions:
     repeat: key
     asks_first: *deletes
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, row: *row_mark, rows: { type: array, title: "Marks of several rows, in place of one", items: { type: string, maxLength: 100 }, minItems: 1, maxItems: 200 }, state: *state, person: *person }, required: [document] }
     output: { type: object, properties: { <<: *changed_document, count: { type: integer, title: How many rows went }, before: *text_before }, required: [document, count, before] }
     personal: *changed_by
+    shows: rows-that-go
     code: delete-table-row
 
   add-table-column:
@@ -1478,6 +1491,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1508,10 +1522,12 @@ actions:
     repeat: key
     asks_first: *deletes
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, block: { type: string, title: "Mark of the table, or of one of its rows", maxLength: 100 }, column: *doc_column, state: *state, person: *person }, required: [document, block, column] }
     output: { type: object, properties: { <<: *changed_document, table: *table_mark, before: *text_before }, required: [document, table, before] }
     personal: *changed_by
+    shows: column-that-goes
     code: delete-table-column
 
   insert-picture:
@@ -1531,6 +1547,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *made_docs
+    right_too: *drive_read
     bounds: *only_these
     input:
       type: object
@@ -1561,6 +1578,7 @@ actions:
     undo: put-picture-back
     repeat: key
     right: *made_docs
+    right_too: *drive_read
     bounds: *only_these
     input: &one_picture { type: object, properties: { document: *document, picture: { type: string, title: 'Number of the picture from "read-document"', maxLength: 200 }, file: *picture_file, state: *state, person: *person }, required: [document, picture, file] }
     output: { type: object, properties: { <<: *changed_document, picture: { type: string, title: Number of the picture }, block: *mark_place, file: { type: string, format: file, title: The picture that stood there before } }, required: [document, picture] }
@@ -1580,6 +1598,7 @@ actions:
     undo: null
     repeat: key
     right: *made_docs
+    right_too: *drive_read
     bounds: *only_these
     input: *one_picture
     output: { type: object, properties: { <<: *changed_document, picture: { type: string, title: Number of the picture }, block: *mark_place }, required: [document, picture] }
@@ -1598,6 +1617,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, block: *beside_block, where: *where_beside, tab: *in_tab, state: *state, person: *person }, required: [document] }
     output: *made_blocks
@@ -1617,6 +1637,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: &edge { type: object, properties: { document: *document, text: { type: string, title: Its text as Markdown, maxLength: 20000 }, tab: *in_tab, state: *state, person: *person }, required: [document, text] }
     output: *made_blocks
@@ -1636,6 +1657,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: *edge
     output: *made_blocks
@@ -1655,6 +1677,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, block: *at_block, behind: { type: string, title: "The words behind which its number stands. Without them, at the end of the block", minLength: 1, maxLength: 5000 }, text: { type: string, title: Its text as Markdown, minLength: 1, maxLength: 20000 }, state: *state, person: *person }, required: [document, block, text] }
     output: { type: object, properties: { <<: *changed_document, note: { type: integer, title: Number of the footnote }, block: *mark_place, blocks: *new_marks, before: *text_before }, required: [document, note, before] }
@@ -1674,6 +1697,7 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, name: &place_name { type: string, title: Its name, minLength: 1, maxLength: 200 }, block: *at_block, words: { type: string, title: "Only these words of the block. They stand once in it", minLength: 1, maxLength: 5000 }, state: *state, person: *person }, required: [document, name, block] }
     output: { type: object, properties: { <<: *changed_document, name: { type: string, title: Its name }, block: *mark_place, before: *text_before }, required: [document, name, before] }
@@ -1693,10 +1717,12 @@ actions:
     undo: put-text-back
     repeat: key
     right: *docs_write
+    right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, name: *place_name, text: { type: string, title: "The new text, without signs of Markdown", minLength: 1, maxLength: 50000 }, state: *state, person: *person }, required: [document, name, text] }
     output: { type: object, properties: { <<: *changed_document, name: { type: string, title: Its name }, count: { type: integer, title: At how many places }, places: *changed_places, before: *text_before }, required: [document, name, count, places, before] }
     personal: *changed_by
+    shows: other-places
     code: fill-named-place
 
   # ── Docs: beside people ───────────────────────────────────────────────────────────────────────────────────────────
@@ -2095,6 +2121,7 @@ actions:
     right: *tasks_write
     input: *one_task
     output: { type: object, properties: { task: { type: string, title: Number of the task } }, required: [task] }
+    shows: tasks-that-go
     code: delete-task
 
   bring-task-back:

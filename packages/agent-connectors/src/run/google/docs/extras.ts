@@ -2,14 +2,16 @@
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json } from '../../../json.ts'
 import { isText } from '../../common.ts'
-import type { AppFunction } from '../../index.ts'
+import type { AppFunction, FunctionParts } from '../../index.ts'
+import type { Show, ShownPart } from '../../shown.ts'
 import { allRead, keptOf } from './blocks.ts'
 import { Draft, pieceOf, replaceIn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
-import { shownOf } from './markdown.ts'
+import { Compared, showing } from './goes.ts'
+import { blockShown, shownOf } from './markdown.ts'
 import { Marks } from './marks.ts'
 import { isOurMark, type NamedPlace, type Paragraph, paragraphsIn, type Part, partsIn, type Tab, THING, wordsOf } from './model.ts'
-import { beforeOf, findOf, hitsOf, paragraphAt, placeOf, putIn, type Step, targetIn } from './text.ts'
+import { asAgreed, beforeOf, findOf, hitsOf, paragraphAt, placeOf, putIn, type Step, targetIn } from './text.ts'
 import { blocksOf, type NewBlock, plain, placeAt, rangeAt, requestsFor, typed } from './write.ts'
 
 // ── Headers and footers ──────────────────────────────────────────────────────
@@ -140,7 +142,7 @@ const nameAPlace: AppFunction = (parts) => changeDocument(parts, (seen): Plan =>
   return { requests: [{ createNamedRange: { name, range: rangeAt(whereOf(spot), ...range) } }], output: { name, block: seen.marks.of(spot.row ?? spot.block), ...beforeOf([{ do: 'take-name', name }]) } }
 })
 
-const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
+const otherPlaces = (seen: Seen, parts: Pick<FunctionParts, 'input' | 'note'>): Plan & { goes: ShownPart[] } => {
   const { input } = parts
   const name = String(input.name ?? '').replace(/\s+/g, ' ').trim()
   const found = placesNamed(seen.doc, name)
@@ -150,6 +152,8 @@ const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen): Pla
   }
   const text = typed(String(input.text ?? ''))
   const draft = new Draft()
+  const compared = new Compared()
+  const over: ShownPart[] = []
   const lost = new Set<string>()
   const done: Array<(marks: Marks) => Step> = []
   const holders: Array<{ of: (marks: Marks) => string; paragraph: Paragraph }> = []
@@ -163,6 +167,7 @@ const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen): Pla
       if (place.ranges.length > 1) throw new BadInput(`The place "${name}" has several parts, each over more than one paragraph. A person has to fill it.`)
       if (all.some((one) => wordsOf(one).includes(THING))) throw new BadInput(`In the place "${name}" stands something that is no text, such as a picture, and it would be lost.`)
       lost.add(`the ${all.length} paragraphs that stood in "${name}"`)
+      over.push({ before: all.map((one) => blockShown(one, tab)).join('\n'), text })
       draft.add({ tab, part }, range.from, range.to, [{ replaceNamedRangeContent: { namedRangeId: place.id, text } }])
       continue
     }
@@ -171,6 +176,7 @@ const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen): Pla
     const to = units.findLastIndex(({ at }) => at < range.to) + 1
     if (from === -1 || to <= from) continue
     const holder = holderOf(seen, first)
+    compared.add(first, tab)
     const turn = replaceIn(draft, { tab, part }, first, from, to, text)
     holders.push({ of: (marks) => marks.of(holder), paragraph: first })
     if (turn) done.push((marks) => ({ do: 'words', at: placeOf(marks, holder, first), turns: turnsAfter([turn]) }))
@@ -178,8 +184,12 @@ const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen): Pla
   if (text === '') parts.note('Nothing stands in this place now, and Google forgets the names of empty places.')
   const requests = draft.finish()
   const marks = new Marks(seen.doc)
-  return { requests, output: { name, count: found.length, places: holders.map(({ of, paragraph }) => ({ block: of(marks), text: shownOf(paragraph) })), ...beforeOf(done.map((step) => step(marks)), lost) } }
-})
+  return {
+    requests, goes: [...compared.parts(), ...over],
+    output: { name, count: found.length, places: holders.map(({ of, paragraph }) => ({ block: of(marks), text: shownOf(paragraph) })), ...beforeOf(done.map((step) => step(marks)), lost) },
+  }
+}
+const fillNamedPlace: AppFunction = (parts) => changeDocument(parts, (seen) => asAgreed(parts, otherPlaces(seen, parts)))
 /** The block or the row that has a mark, for a paragraph that may stand in a cell. */
 export function holderOf(seen: Pick<Seen, 'doc'>, paragraph: Paragraph) {
   for (const tab of seen.doc.tabs) for (const part of partsIn(tab)) for (const block of part.blocks) {
@@ -190,3 +200,4 @@ export function holderOf(seen: Pick<Seen, 'doc'>, paragraph: Paragraph) {
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = { 'write-header': writeTo('header'), 'write-footer': writeTo('footer'), 'add-footnote': addFootnote, 'add-page-break': addPageBreak, 'name-a-place': nameAPlace, 'fill-named-place': fillNamedPlace }
+export const SHOW: Readonly<Record<string, Show>> = { 'other-places': showing((seen, parts) => otherPlaces(seen, parts).goes) }

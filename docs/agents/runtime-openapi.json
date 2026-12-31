@@ -13969,6 +13969,9 @@
                                               "null"
                                             ]
                                           },
+                                          "before": {
+                                            "type": "string"
+                                          },
                                           "files": {
                                             "type": "array",
                                             "items": {
@@ -206416,6 +206419,9 @@
                                       "null"
                                     ]
                                   },
+                                  "before": {
+                                    "type": "string"
+                                  },
                                   "files": {
                                     "type": "array",
                                     "items": {
@@ -210361,6 +210367,9 @@
                                           "null"
                                         ]
                                       },
+                                      "before": {
+                                        "type": "string"
+                                      },
                                       "files": {
                                         "type": "array",
                                         "items": {
@@ -213612,6 +213621,9 @@
                                           "null"
                                         ]
                                       },
+                                      "before": {
+                                        "type": "string"
+                                      },
                                       "files": {
                                         "type": "array",
                                         "items": {
@@ -216843,6 +216855,9 @@
                                           "string",
                                           "null"
                                         ]
+                                      },
+                                      "before": {
+                                        "type": "string"
                                       },
                                       "files": {
                                         "type": "array",

@@ -10,6 +10,7 @@ import { type Asks, each, instant, sent, timeIn } from '../asking.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteIn, momentAt, zoneIn } from '../clock.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
+import type { Show, ShownBefore } from '../shown.ts'
 import { listed } from './common.ts'
 
 interface List { id: string; title: string; updated?: string }
@@ -192,6 +193,22 @@ const moveTo = (isBack: boolean): AppFunction => async (parts) => {
   return { ...shown(value as unknown as Task, await titleOf(parts, to.id)), before }
 }
 
+/** The task and everything below it, because all of that goes with it. */
+const tasksThatGo: Show = async (parts): Promise<ShownBefore> => {
+  const at = placeOf(parts.input.task)
+  const { status, value } = await sent(parts, 'GET', TASK, { at: AT, values: at, how: { takes: [404] } })
+  const task = value as unknown as Task
+  if (parts.known !== null || status === 404 || task.deleted === true) return { parts: [] }
+  const [{ title }, { all }] = [await titleOf(parts, at.list), await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list: at.list }, query: EVERY })]
+  const below = (id: string): Task[] => all.filter(({ parent }) => parent === id).flatMap((one) => [one, ...below(one.id)])
+  const goes = [task, ...below(at.task)]
+  const linked = task.assignmentInfo?.linkToTask
+  return {
+    parts: goes.map((one) => ({ title: one.title ?? '', text: [one.due?.slice(0, 10), one.notes].filter(isText).join('\n') })),
+    records: goes.length,
+    facts: [{ kind: 'stands_in', value: title }, ...(isText(linked) ? [{ kind: 'belongs_to' as const, value: linked }] : [])],
+  }
+}
 const deleteTask: AppFunction = async (parts) => {
   const at = placeOf(parts.input.task)
   const { status } = await sent(parts, 'DELETE', TASK, { at: AT, values: at, how: { mayRepeat: true, takes: [404] } })
@@ -261,3 +278,4 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   'list-task-lists': listLists, 'find-tasks': findTasks, 'make-task': makeTask, 'change-task': changeTask, 'put-task-back': putTaskBack, 'finish-task': finished(true), 'open-task-again': finished(false),
   'move-task': moveTo(false), 'move-task-back': moveTo(true), 'delete-task': deleteTask, 'bring-task-back': bringBack, 'make-task-list': makeList, 'delete-task-list': deleteList, 'task-due': taskDue,
 }
+export const SHOW: Readonly<Record<string, Show>> = { 'tasks-that-go': tasksThatGo }
