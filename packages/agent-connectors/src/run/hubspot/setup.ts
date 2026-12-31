@@ -139,8 +139,9 @@ const changedField: AppFunction = async (parts) => {
 const deleteField: AppFunction = async (parts) => {
   const { object, there } = await fieldToChange(parts, parts.input)
   if (there.hubspotDefined === true) throw new BadInput(`"${there.label}" belongs to HubSpot itself. Nobody can delete it.`)
-  await parts.ask({ method: 'DELETE', path: `${FIELDS}/{object}/{field}` }, { object, field: there.name })
-  return { field: there.name }
+  const field = inAnswer(there.name, 'the name of the field')
+  await parts.ask({ method: 'DELETE', path: `${FIELDS}/{object}/{field}` }, { object, field })
+  return { field }
 }
 const deletedField: AppFunction = async (parts) => {
   const name = String(parts.input.field).trim()

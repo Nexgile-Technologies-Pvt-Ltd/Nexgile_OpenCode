@@ -10,7 +10,7 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, sent, textsIn } from '../asking.ts'
-import { inAnswer, isText, withId } from '../common.ts'
+import { asAsked, inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { listed, timeOf } from './common.ts'
 import { dayIn, middayOf } from './days.ts'
@@ -102,7 +102,7 @@ const findTasks: AppFunction = async (parts) => {
   return { tasks: all.map((task) => shown(task, { names, buckets })) }
 }
 
-const taskWith = async (parts: Asks, task: string): Promise<Task> => withId((await got(parts, '/planner/tasks/{task}', { values: { task } })) as unknown as Task, 'the number of the task')
+const taskWith = async (parts: Asks, task: string): Promise<Task> => asAsked((await got(parts, '/planner/tasks/{task}', { values: { task } })) as unknown as Task, task)
 const detailsWith = async (parts: Asks, task: string): Promise<Details> => (await got(parts, '/planner/tasks/{task}/details', { values: { task } })) as unknown as Details
 const versionIn = (one: { [VERSION]?: string }): string => {
   if (!isText(one[VERSION])) throw new TypeError('Planner does not say which version this is.')

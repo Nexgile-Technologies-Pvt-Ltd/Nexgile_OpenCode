@@ -26,6 +26,8 @@ export function withId<One extends { id?: unknown }>(one: One, what: string): On
   inAnswer(one.id, what)
   return one
 }
+/** A thing that was asked by its number: that is its number, also when the answer leaves it out. */
+export const asAsked = <One extends { id?: string }>(one: One, id: string): One => ({ ...one, id: one.id ?? id })
 /** For "is it this one?": a record without a number is never the one that is meant, also when nothing is meant. */
 export const NO_NUMBER = Symbol('no number')
 

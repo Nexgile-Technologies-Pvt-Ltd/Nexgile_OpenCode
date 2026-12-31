@@ -316,7 +316,7 @@ const newSubmissions: AppFunction = async (parts: FunctionParts) => {
     const { results, paging } = value as unknown as { results: Submission[]; paging?: { next?: { after?: string } } }
     const some = results.filter(({ submittedAt }) => submittedAt >= from)
     found.push(...some.map(({ conversionId, submittedAt, pageUrl, values = [] }) => ({
-      form, submission: conversionId ?? `${submittedAt}`, at: new Date(submittedAt).toISOString(), mail: values.find(({ name }) => name === 'email')?.value ?? null, page: pageUrl ?? null, values: values.map(({ name, value: said }) => ({ field: name, value: String(said) })),
+      form, submission: conversionId ?? `${submittedAt}`, at: new Date(submittedAt).toISOString(), mail: values.find(({ name }) => name === 'email')?.value ?? null, page: pageUrl ?? null, values: values.map(({ name, value: said }) => ({ field: name, value: textOrNull(said) })),
     })))
     after = paging?.next?.after
     const isOver = after === undefined || some.length < results.length

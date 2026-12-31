@@ -3,7 +3,7 @@
  * states of one of them, its labels. Only to read, and nothing of a record and nobody's name stands in it.
  */
 import { BadInput } from '../calls/fill.ts'
-import { inAnswer, isText } from './common.ts'
+import { inAnswer, isText, withId } from './common.ts'
 import type { Choice, ChoiceReader } from './index.ts'
 
 /** So many are read of one kind. Nobody looks through more of them, and the page has a search. */
@@ -56,7 +56,7 @@ export function meant<T extends { id: string | null; name: string }>(all: readon
   const byNumber = all.find(({ id }) => id === text) ?? all.find(({ id }) => id?.toLowerCase() === text.toLowerCase())
   const named = all.filter(({ name }) => isText(name))
   const found = byNumber ? [byNumber] : named.filter(({ name }) => folded(name) === folded(text))
-  if (found.length === 1) return found[0]!
+  if (found.length === 1) return withId(found[0]!, `the number of "${text.slice(0, 100)}"`)
   if (found.length > 1) throw new BadInput(`${system} has ${found.length} ${what} with the name "${text.slice(0, 100)}". Name one by its number.`)
   throw new BadInput(`There is no "${text.slice(0, 100)}" among the ${what}. There ${named.length === 0 ? 'are none' : `is ${named.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}`}.`)
 }

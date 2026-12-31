@@ -489,7 +489,7 @@ export const RUN: AppFunctions[string] = {
     if (isOfPosts && (isText(input.since) || isText(input.until))) throw new BadInput('The numbers of a post are those since it is there. "since" and "until" are for the whole account.')
     const own = await me()
     if (isOfPosts) {
-      const posts = named.length > 0 ? await each(named, (one) => postNumber(parts, one), 2) : (await listed<Media>((after, count) => got(parts, '/{of}/media', { values: { of: own }, query: { fields: 'id', limit: count, ...after } }), Number(last), { size: Math.min(100, Number(last)) })).all.map(({ id }) => id)
+      const posts = named.length > 0 ? await each(named, (one) => postNumber(parts, one), 2) : (await listed<Media>((after, count) => got(parts, '/{of}/media', { values: { of: own }, query: { fields: 'id', limit: count, ...after } }), Number(last), { size: Math.min(100, Number(last)) })).all.map(({ id }) => inAnswer(id, 'the number of a post'))
       const wanted = [...new Set(posts)]
       return { found: await each(wanted.slice(0, limit), (post) => numbersOfPost(parts, post), 4), more: wanted.length > limit }
     }

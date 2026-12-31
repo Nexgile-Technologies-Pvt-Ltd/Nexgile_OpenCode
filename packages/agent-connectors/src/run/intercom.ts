@@ -291,7 +291,7 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
 const MOST_PARTS = 500
 const messagesOf = (parts: Part[]): JsonObject[] =>
   parts.filter(({ body }) => isText(body ?? undefined)).map((one) => ({
-    message: String(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text: asText(one.body!), at: new Date(one.created_at * 1000).toISOString().replace('.000Z', 'Z'),
+    message: textOrNull(one.id), from: one.author.name ?? null, isFromCustomer: ['user', 'lead', 'contact'].includes(one.author.type), isPublic: !isNote(one), text: asText(one.body!), at: new Date(one.created_at * 1000).toISOString().replace('.000Z', 'Z'),
     files: (Array.isArray(one.attachments) ? one.attachments : []).filter(isObject).map(({ name, content_type: type, filesize: bytes }) => ({ name: name ?? '', ...(isText(type) && { type }), ...(typeof bytes === 'number' && { bytes }) })),
   }))
 const readConversation: AppFunction = async ({ ask, note }) => {

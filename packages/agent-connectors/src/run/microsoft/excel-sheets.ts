@@ -86,7 +86,7 @@ const listNotes: AppFunction = async (parts) => {
   const of = async (path: string, values: JsonObject = {}): Promise<Comment[]> => (await listed<Comment>(book, below(book.place, `/workbook${path}`), limit + 1, { values: { ...book.place.values, ...values }, page: null })).all
   const comments = (await of('/comments')).slice(0, limit + 1)
   if (comments.length > 0) note('Excel does not say over the internet in which cell a comment stands, and not who wrote it.')
-  const replies = await each(comments, ({ id }) => of('/comments/{comment}/replies', { comment: id }), 4)
+  const replies = await each(comments, ({ id }) => of('/comments/{comment}/replies', { comment: inAnswer(id, 'the number of a comment') }), 4)
   return { notes: comments.map(({ content }, index) => ({ text: content ?? '', answers: replies[index]!.map((one) => one.content ?? '') })) }
 }
 

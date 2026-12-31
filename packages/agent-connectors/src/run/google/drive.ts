@@ -9,7 +9,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
 import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
-import { inAnswer, isText } from '../common.ts'
+import { asAsked, inAnswer, isText } from '../common.ts'
 import { listed } from './common.ts'
 
 const TYPE = 'application/vnd.google-apps.'
@@ -55,7 +55,7 @@ const shown = ({ id, name, mimeType, size, parents = [], driveId, webViewLink, m
 /** Null: it is not there, or this account may not see it. */
 export async function fileWith({ ask }: Asks, file: string, fields = FIELDS): Promise<DriveFile | null> {
   const { status, value } = await ask({ method: 'GET', at: 'drive', path: '/files/{file}', query: { ...EVERYWHERE, fields } }, { file }, { takes: [404] })
-  return status === 404 ? null : { ...(value as unknown as DriveFile), id: (value as unknown as DriveFile).id ?? file }
+  return status === 404 ? null : asAsked(value as unknown as DriveFile, file)
 }
 /** What a shortcut leads to, and else the file itself. */
 export async function realFile(parts: Asks, file: string, fields = FIELDS): Promise<DriveFile> {

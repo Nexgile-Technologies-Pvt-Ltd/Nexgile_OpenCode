@@ -12,7 +12,7 @@
 import { BadInput, ChangedThere, NotReady } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isText, NOTHING_BEGUN, stillComing, versionOf, withId } from '../common.ts'
+import { asAsked, asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isText, NOTHING_BEGUN, stillComing, versionOf, withId } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { amountFrom, quantityFrom } from '../money.ts'
 import type { Show, ShownBefore, ShownPart } from '../shown.ts'
@@ -164,7 +164,7 @@ const findEmails: AppFunction = async (parts) => {
   if (words.length > 0 && all.length > FIND_AT_MOST) parts.note(`Looked for in the ${FIND_AT_MOST} newest emails. There are more: say since when it was made.`)
   return { emails: all.filter(({ name = '', subject = '' }) => words.every((word) => `${name} ${subject}`.toLowerCase().includes(word))).map((one) => { const { texts: _, ...head } = emailFrom(one, now()); return head }) }
 }
-const emailOf = async ({ ask }: Asks, email: string): Promise<Email> => withId((await ask({ method: 'GET', path: `${EMAILS}/{email}` }, { email })).value as unknown as Email, 'the number of the email')
+const emailOf = async ({ ask }: Asks, email: string): Promise<Email> => asAsked((await ask({ method: 'GET', path: `${EMAILS}/{email}` }, { email })).value as unknown as Email, email)
 /** The other version of a test, or null. */
 async function otherOf({ ask }: Asks, { id, isAb, testing }: Email): Promise<Email | null> {
   if (isAb !== true && testing?.testId === undefined) return null
@@ -271,7 +271,7 @@ const makeTestVersion: AppFunction = async (parts) => {
   const other = before ?? ((await ask({ method: 'POST', path: `${EMAILS}/ab-test/create-variation`, body: { contentId: '${input.email}', variationName: '${input.name}' } }, { email: there.id, name: input.name! }, { prepares: true })).value as unknown as Email)
   const { share, hours, winsBy } = input
   if ([share, hours, winsBy].some((one) => one !== undefined)) await patch(parts, there.id, { testing: { ...(typeof share === 'number' && { abTestPercentage: share }), ...(typeof hours === 'number' && { hoursToWait: hours }), ...(isText(winsBy) && { abSuccessMetric: WINS_BY[winsBy]! }) } }, { prepares: true, mayRepeat: true })
-  const { value } = await patch(parts, other.id, emailValues({ ...(input.subject !== undefined && { subject: input.subject }), ...(input.texts !== undefined && { texts: input.texts }) }, { ...there, ...other, content: other.content ?? there.content! }), { mayRepeat: true })
+  const { value } = await patch(parts, inAnswer(other.id, 'the number of the second version'), emailValues({ ...(input.subject !== undefined && { subject: input.subject }), ...(input.texts !== undefined && { texts: input.texts }) }, { ...there, ...other, content: other.content ?? there.content! }), { mayRepeat: true })
   return emailFrom(value as unknown as Email, parts.now())
 }
 const madeTestVersion: AppFunction = async (parts) => {

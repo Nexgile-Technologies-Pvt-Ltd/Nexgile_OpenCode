@@ -10,7 +10,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, instant, sent, timeIn } from '../asking.ts'
-import { isText, squeezed, withId } from '../common.ts'
+import { asAsked, isText, squeezed, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { listed, timeOf } from './common.ts'
@@ -51,7 +51,7 @@ function stepsIn(rest: string): { steps: string[]; least: number } {
 /** A site by its address or its number. The address of a page in it, a list or a library works too. */
 export async function siteAt(parts: Asks, address: Json | undefined): Promise<Site> {
   const text = String(address).trim()
-  if (NUMBER.test(text)) return withId((await got(parts, '/sites/{site}', { values: { site: text }, query: { $select: SHOWN } })) as unknown as Site, 'the number of the site')
+  if (NUMBER.test(text)) return asAsked((await got(parts, '/sites/{site}', { values: { site: text }, query: { $select: SHOWN } })) as unknown as Site, text)
   const [, host, rest = ''] = SERVER.exec(text) ?? []
   if (host === undefined) throw new BadInput('This is no address of a site. It is such as https://acme.sharepoint.com/sites/finance.')
   const { steps, least } = stepsIn(rest)

@@ -7,7 +7,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, jsonIn, sent, textsIn, timeIn } from '../asking.ts'
-import { inAnswer, isText, withId } from '../common.ts'
+import { asAsked, inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { boxOf, listed, quoted, timeOf } from './common.ts'
@@ -105,7 +105,7 @@ function nameIn(value: Json | undefined): string {
 }
 const folderAt = async (parts: Asks, box: Box, folder: string, takes: readonly number[] = []): Promise<Folder | null> => {
   const { status, value } = await parts.ask({ method: 'GET', path: `${box.path}/mailFolders/{folder}`, query: { $select: 'id,displayName,parentFolderId,childFolderCount,totalItemCount' } }, { ...box.values, folder }, { takes })
-  return status === 404 ? null : withId(value as unknown as Folder, 'the number of the folder')
+  return status === 404 ? null : asAsked(value as unknown as Folder, folder)
 }
 const shownFolder = ({ id, displayName, totalItemCount = 0 }: Folder): JsonObject => ({ folder: id, name: displayName, mails: totalItemCount })
 const topOf = async (parts: Asks, box: Box): Promise<string> => (await folderAt(parts, box, 'msgfolderroot'))!.id

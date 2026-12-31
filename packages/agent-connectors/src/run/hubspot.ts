@@ -147,7 +147,7 @@ const answerCustomer: AppFunction = async (parts) => {
   const { input, ask } = parts
   const [thread] = await threadsOf(parts)
   if (!thread) throw new BadInput('This ticket has no conversation with a customer in which somebody could answer.')
-  const last = (await messagesOf(parts, thread.id)).find(({ type, direction }) => type === 'MESSAGE' && direction === 'INCOMING')
+  const last = (await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'))).find(({ type, direction }) => type === 'MESSAGE' && direction === 'INCOMING')
   const to = last?.senders?.[0]
   if (!last || !to?.actorId || !to.deliveryIdentifier) throw new BadInput('The customer has not written in this conversation yet, so nobody knows where an answer would go.')
   const { user } = input
@@ -172,7 +172,7 @@ const answered: AppFunction = async (parts) => {
   const from = Date.parse(attemptAt(parts.run)) - CLOCKS_MS
   const text = squeezed(String(parts.input.text))
   const [thread] = await threadsOf(parts)
-  const messages = thread ? await messagesOf(parts, thread.id, 1) : []
+  const messages = thread ? await messagesOf(parts, inAnswer(thread.id, 'the number of the conversation'), 1) : []
   const [ours] = messages.filter(({ type, direction, createdAt, text: said = '' }) => type === 'MESSAGE' && direction === 'OUTGOING' && Date.parse(createdAt) >= from && squeezed(said) === text)
   return { found: ours ? [{ id: ours.id }] : [] }
 }

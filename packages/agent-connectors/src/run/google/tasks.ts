@@ -8,7 +8,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, each, instant, sent, timeIn } from '../asking.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteIn, momentAt, zoneIn } from '../clock.ts'
-import { inAnswer, isText, withId } from '../common.ts'
+import { asAsked, inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { listed } from './common.ts'
@@ -67,7 +67,7 @@ function shown(one: Task, list: Pick<List, 'id' | 'title'>): JsonObject {
 /** With those that somebody has done, and those that came out of a document or a chat. */
 const EVERY = { showCompleted: true, showHidden: true, showAssigned: true }
 const taskAt = async (parts: Asks, at: { list: string; task: string }): Promise<Task> => (await sent(parts, 'GET', TASK, { at: AT, values: at })).value as unknown as Task
-const titleOf = async (parts: Asks, list: string): Promise<List> => ({ ...((await sent(parts, 'GET', `${LISTS}/{list}`, { at: AT, values: { list } })).value as unknown as List), id: list })
+const titleOf = async (parts: Asks, list: string): Promise<List> => asAsked((await sent(parts, 'GET', `${LISTS}/{list}`, { at: AT, values: { list } })).value as unknown as List, list)
 
 const listLists: AppFunction = async (parts) => ({ lists: (await listsOf(parts)).slice(0, parts.limit + 1).map(({ id, title, updated }) => ({ list: id, title, changedAt: updated ?? null })) })
 
