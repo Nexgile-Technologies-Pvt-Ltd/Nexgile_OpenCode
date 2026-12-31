@@ -1024,7 +1024,8 @@ somebody took over is decided at its sentence (`threadId`), with the answers tha
 asked. One of a page that waits is [decided in the line](#decide-before-you-accept-a-page) (`does: waiting`).
 
 What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
-says what is **new since the last one**, and what was decided stays decided.
+says what is **new since the last one**, and what was decided stays decided. A promise of a document is the same one when the agent copied a little more or less of its words this
+time, whichever earlier run named it: a run in between that compared nothing makes no old promise new. One that the code did meanwhile, and does no more, is new.
 
 ### What else it says
 

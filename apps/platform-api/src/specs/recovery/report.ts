@@ -38,6 +38,7 @@ import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
 import { standing, stateOf, together } from './report-same.ts'
 import { whatModelsDid } from './run-models.ts'
+import { namedBefore } from './source-store.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures, readBeside, readFeatures } from './tree-store.ts'
@@ -105,7 +106,7 @@ function askedOf({ asked, point }: RunLine, row: ReportLineRow | undefined): Rep
   return point.ownerId !== point.createdBy ? { id: point.ownerId, at: new Date(point.updatedAt) } : null
 }
 
-/** Two runs copy the same words of a document, one a little more of them than the other. */
+/** Two runs copy the same words of a document, one a little more of them than the other; `namedBefore` finds those of the runs before the last one. */
 const wordsOf = (text: string) => ` ${text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
 function sameBefore(line: RunLine, before: readonly RunLine[]): RunLine | undefined {
   const exact = before.find((b) => b.same === line.same)
@@ -142,15 +143,18 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
   const { lines: found, closed, raisedEarlier } = await linesOfRun(tx, run, userId, pages, { areas, only })
   // what this run raised on the pages of that one was not known to it
   const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only, without: raisedEarlier })).lines : []
+  const paper = before ? await whole(() => namedBefore(tx, run, found.flatMap((l) => (l.id.startsWith('promise:') ? [l.id.slice('promise:'.length)] : [])))) : new Map<string, string[]>()
   const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
-    return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
+    const names = paper.get(line.id.slice('promise:'.length)) ?? []
+    const known = names.flatMap((same) => rows.get(same) ?? [])
+    return { line, last, isNew: before !== null && !last && names.length === 0, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) ?? known.find((r) => r.choice !== null) ?? known[0] }
   })
   // the open point that another line became is that line: a page that was taken over with a decision rests on it, and nobody has to say it again
   const became = new Set(all.flatMap(({ line, row }) => (row?.pointId && row.pointId !== line.point?.id ? [row.pointId] : [])))
   const seen = all.filter(({ line }) => !(line.id.startsWith('point:') && line.point && became.has(line.point.id)))
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
-  const each = seen.map(({ line, last, row }) => {
+  const each = seen.map(({ line, last, isNew, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
     const guess = guessedWeight(toWeigh(line))
     const decided = decisionOf(run, own, row, last)
@@ -160,7 +164,7 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
       weight: { score: row?.score ?? guess.score, costs: row?.weighedBy ? row.costs : guess.costs, reason: row?.reason ?? null },
       decided,
       asked: decided ? null : askedOf(own, row),
-      isNew: before !== null && !last,
+      isNew,
     }
   })
   const at = (l: ReportLine) => (l.decided ? (l.decided.at ?? '') : '')

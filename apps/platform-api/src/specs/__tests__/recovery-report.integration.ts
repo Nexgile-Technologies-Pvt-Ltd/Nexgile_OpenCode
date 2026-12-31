@@ -1275,6 +1275,37 @@ describe('the next run (WHL-5)', () => {
     // and in the first report nothing is new
     expect((await get(first)).lines.some((l) => l.isNew)).toBe(false)
   })
+
+  test('a promise that an earlier run named stays decided when the run in between did not name it, or in a little other words; one that was built meanwhile is new', async () => {
+    const first = await aRun({ promises: [HANDBOOK, FINGERS, GIFTS] })
+    ok(await decide(first, HANDBOOK.says, { choice: 'code', text: 'It is 30 days.' }))
+    const more = { ...HANDBOOK, quote: `Money. ${HANDBOOK.quote}` }
+    // (hours, so that the people of the tests below are signed in still)
+    const later = () => { w.clock.now += 3_600_000 }
+    later()
+    // it is in other words here, and the same in the run after this one: the decision is kept under the words of the first
+    const second = await aRun({ promises: [more, GIFTS] }, first)
+    expect(named(await get(second), HANDBOOK.says).state).toBe('decided')
+    await w.t.admin`update recovery_promises set found_at = now() where run_id = ${second.runId} and quote = ${GIFTS.quote}`
+    later()
+    const third = await get(await aRun({ promises: [more, FINGERS, GIFTS] }, first))
+    expect(third.before).toMatchObject({ runId: second.runId, fresh: 1 })
+    expect(named(third, HANDBOOK.says)).toMatchObject({ isNew: false, state: 'decided', decision: { choice: 'code', text: 'It is 30 days.', where: 'before' } })
+    expect(named(third, FINGERS.says)).toMatchObject({ isNew: false, state: 'open' })
+    // the code did it when the second one read it, and does it no more
+    expect(named(third, GIFTS.says)).toMatchObject({ isNew: true, state: 'open' })
+    later()
+    // nothing was compared, so nothing on paper was named
+    const fourth = await aRun({ differences: [{ kind: 'unclear', short: 'Who gets one', text: 'Nobody can tell who gets a voucher.' }] }, first)
+    expect((await get(fourth)).lines).toHaveLength(1)
+    later()
+    const fifth = await aRun({ promises: [HANDBOOK, { ...FINGERS, quote: `${FINGERS.quote} So it was said.` }] }, first)
+    const report = await get(fifth)
+    expect(report.lines.map((l) => [l.title, l.isNew, l.state]).toSorted()).toEqual([[FINGERS.says, false, 'open'], [HANDBOOK.says, false, 'decided']].toSorted())
+    // taken back here, it is open in the first report as well
+    ok(await decide(fifth, HANDBOOK.says, { choice: 'open' }))
+    expect(named(await get(first), HANDBOOK.says).state).toBe('open')
+  })
 })
 
 describe('who may what (WHL-5)', () => {
