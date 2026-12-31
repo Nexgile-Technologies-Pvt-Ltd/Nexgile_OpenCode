@@ -29,7 +29,7 @@ beforeAll(async () => {
   const program = await t.start({ fetch: undefined })
   await lampsIn(program, { files: withMoreMoney() })
   ada = await addPerson(program, 'Ada', { finance: ['administrator', 'operator'] })
-  id = await openLamps(program, ada, { perVisitor: 1_000, perNetwork: 100_000, dayUsd: '1000' })
+  id = await openLamps(program, ada, ENOUGH)
   await program.stop()
   const database = new URL(t.env.DB_URL!)
   line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
@@ -43,6 +43,8 @@ afterAll(async () => {
   await world.stop()
 })
 
+/** What an answer may cost at most is set aside while it is written, and with `withMoreMoney` that is 22 dollars. */
+const ENOUGH = { perVisitor: 1_000, perNetwork: 100_000, dayUsd: '1000' }
 /** Nobody knows what a call has cost whose program was killed, so the most that it can have cost is counted. The example has enough for one or two of them. */
 function withMoreMoney(): Map<string, Uint8Array> {
   const files = lampFiles()
@@ -69,8 +71,11 @@ const anyone = (): Program => {
 /** Asks as the window does: the same with the same key, until somebody answers. */
 async function untilSaid<T>(what: string, ask: () => Promise<{ status: number; body: any }>, isIt: (body: any) => T | null): Promise<T> {
   let got = 'nobody was there'
-  for (const last = Date.now() + 90_000; Date.now() < last; await Bun.sleep(60)) {
+  let pause = 60
+  for (const last = Date.now() + 90_000; Date.now() < last; await Bun.sleep(pause)) {
     const answer = await Promise.resolve().then(ask).catch(() => null)
+    // one network may ask 300 times in a minute, so whoever hears "later" waits as the window does
+    pause = answer && answer.status >= 429 ? 1_000 : 60
     if (!answer) continue
     got = `${answer.status} ${JSON.stringify(answer.body)}`
     if (answer.status >= 400 && answer.status < 500 && answer.body.error?.reason !== 'too_fast') break
@@ -148,7 +153,7 @@ test('one program closes the agent, and the other one lets nobody in', async () 
   await stream.text()
   expect(performance.now() - began).toBeLessThan(15_000)
   const { version } = (await call(at(here)(), ada, 'GET', '/api/v1/areas/finance/public-agents')).body.agents[0]
-  expect((await call(at(here)(), ada, 'PUT', `/api/v1/areas/finance/public-agents/${id}`, { ...TERMS, version, open: true, reason: 'For a test' })).status).toBe(200)
+  expect((await call(at(here)(), ada, 'PUT', `/api/v1/areas/finance/public-agents/${id}`, { ...TERMS, ...ENOUGH, version, open: true, reason: 'For a test' })).status).toBe(200)
   expect((await visitor.ask('GET')).status).toBe(200)
 })
 
