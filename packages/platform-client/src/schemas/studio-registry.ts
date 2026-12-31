@@ -157,8 +157,11 @@ export type StudioAgentStart = (typeof STUDIO_AGENT_STARTS)[number]
 /** `text`: its answer is one text and nothing else. `object`: several fields. `file`: it writes files too. */
 export const STUDIO_AGENT_ANSWERS = ['text', 'object', 'file'] as const
 export type StudioAgentAnswer = (typeof STUDIO_AGENT_ANSWERS)[number]
-/** `public`: people without an account talk with it, as a Runtime told. */
-export const STUDIO_AGENT_CAN = ['files', 'search', 'write_files', 'browser', 'code', 'memory', 'public'] as const
+/**
+ * `shell`: it types commands on a computer of its own, a workbench. `repositories`: copies of the company's code lie there. `public`: people without an
+ * account talk with it, as a Runtime told.
+ */
+export const STUDIO_AGENT_CAN = ['files', 'search', 'write_files', 'browser', 'code', 'shell', 'repositories', 'memory', 'public'] as const
 export type StudioAgentCan = (typeof STUDIO_AGENT_CAN)[number]
 
 export const StudioAgentFacts = z.strictObject({

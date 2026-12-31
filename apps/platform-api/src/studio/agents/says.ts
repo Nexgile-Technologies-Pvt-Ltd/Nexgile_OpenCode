@@ -6,6 +6,7 @@ import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import { languageOf } from '@nexgile/agent-spec/judges'
 import { STUDIO_AGENTS_LIMITS as L, type StudioAgentAnswer, type StudioAgentCan, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStart } from '@nexgile/platform-client'
 import type { Texts } from '../reading/tasks.ts'
+import { ofWorkbench } from './parts.ts'
 
 export interface AgentSays {
   title: string | null
@@ -71,7 +72,7 @@ function answerOf({ output, write_files: files }: Record<string, unknown>): Agen
 }
 
 const canOf = ({ input, write_files: files, calculate, workbench, memory }: Record<string, unknown>): AgentSays['can'] =>
-  [...(hasFile(input) ? ['files' as const] : []), ...(files ? ['write_files' as const] : []), ...(calculate || workbench ? ['code' as const] : []), ...(memory ? ['memory' as const] : [])]
+  [...(hasFile(input) ? ['files' as const] : []), ...(files ? ['write_files' as const] : []), ...(workbench ? ofWorkbench(workbench) : calculate ? ['code' as const] : []), ...(memory ? ['memory' as const] : [])]
 
 /** Null for a file that says nothing which could be an agent. */
 export function agentSays(value: unknown): AgentSays | null {

@@ -22,7 +22,7 @@ files" leaves the agents that read files and begin with a chat or at a set time.
 | What it may do | **Changes something**: its mode is `act`, and it or a helper that it asks has at least one action. **Only looks up**: it has tools, and none with which it can change something. **Only answers**: it has no tools, and works with what a step gives it |
 | Starts by | **By hand**, **schedule**, **event** and **program** are the starts of the workflows that use it, also through a workflow that begins another one. **Chat**: people write to it. **Chat program**: a Runtime told that people reach it there. **Other agent**: another agent asks it, in its package or from outside |
 | Answer | **Text**: one text and nothing else. **Object**: several fields, or one that is no free text. **File**: it writes files too |
-| Can | Reads files, searches, writes files, uses a browser, calculates with code, remembers, talks with people without an account. It is what the file of the agent, its tools and the steps with it allow |
+| Can | Reads files, searches, writes files, uses a browser, calculates with code, works at a shell, works in code repositories, remembers, talks with people without an account. It is what the file of the agent, its tools and the steps with it allow |
 | Version | **Newest**: every place with real work has the last release. **Older than the newest**: one place has an older one. Or exactly one version |
 | Last used | In the last 7 or 30 days, over 30 or 90 days ago, or never as far as a Runtime told |
 | Cost, 30 days | From and to, in US dollars |
