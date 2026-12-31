@@ -9,15 +9,17 @@
  *   DPH-1, DPH-2: while `specs.full_depth` is on, that form is a requirement in full depth, which a feature's page asks for:
  *   its criteria are numbered after its id and its story is no rule, so only the lines outside a requirement count.
  * - `suggest_spec_change`: such an id refuses the call and names the next free one. So does a text that leaves out the
- *   id of a rule that stays.
+ *   id of a rule that stays. DPH-7, while `specs.full_depth` is on: and one that puts a requirement outside the sections that hold rules,
+ *   as the first text of a new page easily does: the page would go on saying that it has none.
  *
  * While `specs.rule_evidence` is off, ids are text like any other.
  */
 import type { OrgTx } from '@nexgile/db'
-import { droppedRuleIds, idsOfPassage, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulesWithoutId, writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
+import { droppedRuleIds, idsOfPassage, misplacedRequirements, repeatedRuleIds, replaceRuleIds, ruleIdsOf, rulesWithoutId, writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { criterionIdFor } from '@nexgile/spec-model/requirement-ids'
 import type { AcceptedTextCheck } from '../../specs/suggestions.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
 import { claimOrRenumber, claimRuleIds, giveBackRuleIds, nextFreeRuleId, type ClaimedRuleIds } from '../../specs/rule-ids.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpToolContext, McpToolDeps } from './define.ts'
@@ -84,7 +86,7 @@ export interface SuggestedRuleIds {
 /** A refusal found where the marks are written; its words need the database (`refusedRuleIds`). */
 class RuleIdsRefused extends Error {
   constructor(
-    readonly why: 'repeated' | 'taken' | 'dropped',
+    readonly why: 'repeated' | 'taken' | 'dropped' | 'misplaced',
     readonly ids: readonly string[],
   ) {
     super('rule ids refused')
@@ -107,8 +109,11 @@ export async function suggestedRuleIds(deps: McpToolDeps, ctx: McpToolContext, o
           { userId: ctx.principal.userId, name: 'mcp.suggest_spec_change.rule_ids' },
         )
   const taken = new Set(claimed.taken)
+  const isDeep = fullDepthOn(deps.app.flags, orgId, ctx.principal.userId)
   return {
     check(before, after) {
+      const misplaced = isDeep ? misplacedRequirements(before, after) : []
+      if (misplaced.length > 0) throw new RuleIdsRefused('misplaced', misplaced)
       const had = new Set(ruleIdsOf(before))
       const twiceBefore = new Set(repeatedRuleIds(before))
       const repeated = repeatedRuleIds(after).filter((id) => !twiceBefore.has(id))
@@ -132,6 +137,9 @@ export async function refusingRuleIds<T>(deps: McpToolDeps, orgId: string, proje
     await ids?.giveBack()
     if (!(err instanceof RuleIdsRefused)) throw err
     const named = listed(err.ids)
+    if (err.why === 'misplaced') {
+      throw new McpToolFailure('invalid_input', `text: "${named}" would stand outside the section of the page that holds requirements, so it would be none of them: nothing would count it, test it or make work of it. Put it below the heading of that section (\`## Requirements\`, or its name in the project's template), and write that heading into the text when the page has none yet. Nothing was suggested.`)
+    }
     if (err.why === 'dropped') {
       throw new McpToolFailure('invalid_input', `text: leaves out the id of ${err.ids.length === 1 ? 'a rule that stays' : 'rules that stay'} (${named}). An id stays with its rule when its words change: quote the rule with its id and begin the new text with it. Nothing was suggested.`)
     }
