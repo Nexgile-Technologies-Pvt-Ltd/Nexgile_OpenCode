@@ -10,8 +10,14 @@ import type { PlatformConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { CHECK_JOB } from '../check.ts'
 import { DATA_FLAG, type DataEnv, dataEnv } from '../env.ts'
+import { dbAuthorizer, ResourceGrantRegistry } from '../../authz/authorize.ts'
+import type { RunnerPrincipal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import { workspaceGrantResolver } from '../../modules/runners/access.ts'
+import type { RunnerControl } from '../../modules/runners/control.ts'
 import { dataHandlers } from '../handlers.ts'
 import { DATA_DUE_JOB, registerDataJobs } from '../jobs.ts'
+import { dataRunnerHandlers } from '../runner-routes.ts'
 
 /** The world looks for it in every log, answer, job and audit row when it closes. */
 export const PASSWORD = guardedValue()
@@ -55,6 +61,20 @@ export async function openShop() {
 }
 let count = 0
 
+/** Runners sign in as `runner-session:<orgId>:<workspaceId>`. Their real credential is tried in the tests of the runner's routes. */
+const runnersAs = (control: RunnerControl): RunnerControl => new Proxy(control, {
+  get(target, key) {
+    if (key !== 'authenticator') return Reflect.get(target, key)
+    return {
+      async authenticate({ request }: { request: Request }) {
+        const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(request.headers.get('authorization') ?? '')
+        if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
+        return { kind: 'runner', runnerInstanceId: m[2]!, orgId: m[1]!, workspaceId: m[2]!, homeWorkspaceId: m[2]!, credentialId: `c-${m[2]}`, credential: 'session' } satisfies RunnerPrincipal
+      },
+    }
+  },
+})
+
 export async function dataWorld(config: Partial<PlatformConfig> = {}) {
   // the clock stands still: limits of a minute would count the whole file
   const w = await orgsWorld({ config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE }, ...config } })
@@ -68,12 +88,15 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}) {
   }
   await flag(true)
   const envs: DataEnv[] = []
+  const grants = new ResourceGrantRegistry()
+  grants.register(workspaceGrantResolver)
   /** Another copy of the service on the same database, with open connections of its own. */
   const makeApp = (over: Partial<DataEnv> = {}): { app: WorldApp; env: DataEnv } => {
     const { deps } = w.app({ deps: { flags: w.deps.flags }, handlers: {} })
     const env = Object.assign(dataEnv(deps), { seenEveryMs: 250 }, over)
     envs.push(env)
-    return { env, app: w.app({ deps: { ...deps, flags: w.deps.flags }, handlers: dataHandlers({ ...deps, flags: w.deps.flags }, env) }) }
+    const all = { ...deps, flags: w.deps.flags, runnerControl: runnersAs(deps.runnerControl), authorizer: dbAuthorizer(w.t.db, { grants }) }
+    return { env, app: w.app({ deps: all, handlers: { ...dataHandlers(all, env), ...dataRunnerHandlers(all, env) } }) }
   }
   const { app: api, env } = makeApp()
 
@@ -109,9 +132,22 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}) {
     const res = await call(who, 'POST', `${at(id)}/questions`, { title: 'A question', statement, ...more }, 200)
     return { ...res.question, answer: res.answer } as import('@nexgile/platform-client').DataQuestion & { answer: import('@nexgile/platform-client').DataRows | null }
   }
+  /** A workspace, of the editor when nothing else is said. */
+  async function workspace(owner: Person = P.editor, orgId = A): Promise<string> {
+    const id = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${id}, ${orgId}, ${`data-${++count}`}, ${owner.userId}, 'interactive', 'running', 'running', ${now}, 'fake', ${now})`
+    await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role) values (${id}, ${orgId}, ${owner.userId}, 'owner')`
+    return id
+  }
+  /** As the runner of a workspace. */
+  const runner = (workspaceId: string, { orgId = A, app = api, signal }: { orgId?: string; app?: WorldApp; signal?: AbortSignal } = {}) => (path: 'data' | 'data/ask', body: unknown) =>
+    app.request(`/internal/v1/runner/${path}`, { listener: 'internal', method: 'POST', headers: { authorization: `Bearer runner-session:${orgId}:${workspaceId}`, 'content-type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) })
   const audits = async (id: string) => ((await w.t.admin`select action, actor_type as actor, outcome, details from audit_events where target_id = ${id} and action like 'data.%' order by occurred_at, id`) as Array<{ action: string; actor: string; outcome: string; details: Record<string, unknown> }>).map((row) => ({ ...row }))
   return {
-    w, c, A, P, api, env, makeApp, flag, work, at, call, get, change, connected, ask, audits, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
+    w, c, A, P, api, env, makeApp, flag, work, at, call, get, change, connected, ask, audits, workspace, runner, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
     close: async () => {
       for (const { sessions } of envs) sessions.close()
       await w.close()

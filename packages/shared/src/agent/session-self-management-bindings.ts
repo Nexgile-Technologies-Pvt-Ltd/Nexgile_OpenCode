@@ -159,6 +159,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'databases', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.databasesFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'repositoryWiki', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.repositoryWikiFn;

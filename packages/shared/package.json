@@ -81,6 +81,8 @@
     "./code-history": "./src/code-history/index.ts",
     "./repository-wiki": "./src/repository-wiki/index.ts",
     "./repository-wiki/offered": "./src/repository-wiki/offered.ts",
+    "./databases": "./src/databases/index.ts",
+    "./databases/offered": "./src/databases/offered.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",
     "./dev-servers/exit-code": "./src/dev-servers/exit-code.ts",

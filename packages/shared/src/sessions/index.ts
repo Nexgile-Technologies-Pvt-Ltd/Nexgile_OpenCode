@@ -34,6 +34,7 @@ export {
   getSessionFilePath,
   getSessionAttachmentsPath,
   getSessionPlansPath,
+  getSessionDataPath,
   ensureAttachmentsDir,
   // ID generation
   generateSessionId,

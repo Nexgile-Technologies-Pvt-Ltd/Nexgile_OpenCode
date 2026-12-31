@@ -577,6 +577,7 @@ const [
   { startPersonGit },
   { createPersonSources },
   { createRepositoryWiki },
+  { createDatabases },
   { EnvironmentBuilds },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -627,6 +628,7 @@ const [
   import('./person-git/start.ts'),
   import('./person-sources/start.ts'),
   import('./repository-wiki.ts'),
+  import('./databases.ts'),
   import('./environment/channels.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
@@ -646,6 +648,10 @@ const personSources = platformApi && session && !building
 // WIS-3: the wikis of the workspace's repositories, for the start of a chat and for the agent's tool; a turn waits for this one too
 const repositoryWiki = platformApi && session
   ? createRepositoryWiki({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
+  : null
+// WIS-4: the databases of the organisation, for the agent's tools; a turn waits until it is known whether there is one
+const databases = platformApi && session && !building
+  ? createDatabases({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
   : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -1711,6 +1717,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
     if (personGit) sessionManager.setPersonGitHost(personGit)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
+    if (databases) sessionManager.setDatabasesHost(databases)
     if (personSources) {
       await personSources.begin()
       sessionManager.setOwnSignInsHost(personSources)
@@ -1816,6 +1823,7 @@ const shutdown = createShutdown({
         personSources?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
+        databases?.stop()
         await github?.stop()
         // CTL-1: what was measured and in no report is reported, and what this runner holds of the budgets goes back
         await spending?.stop()

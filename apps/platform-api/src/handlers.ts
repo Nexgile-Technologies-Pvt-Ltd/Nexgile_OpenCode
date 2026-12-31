@@ -169,6 +169,7 @@ import { opsHandlers } from './admin/ops-handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
+import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -241,6 +242,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
+    ...dataRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

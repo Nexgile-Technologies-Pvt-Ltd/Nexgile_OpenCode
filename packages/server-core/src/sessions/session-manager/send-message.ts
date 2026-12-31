@@ -1321,7 +1321,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await this.lookForRepositoryWiki(managed)
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }

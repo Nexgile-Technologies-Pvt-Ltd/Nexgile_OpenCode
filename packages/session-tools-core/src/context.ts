@@ -432,6 +432,12 @@ export interface SessionToolContext {
   repositoryWiki?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  databases?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */

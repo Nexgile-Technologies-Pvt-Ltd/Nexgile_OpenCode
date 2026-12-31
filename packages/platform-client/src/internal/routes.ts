@@ -105,6 +105,7 @@ import {
 import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
+import { DATA_ASK_ROUTE, DATA_LINES_TYPE, DATA_ROUTE, RunnerData, RunnerDataAsk, RunnerDataRequest } from './data.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -337,6 +338,27 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${REPOSITORY_WIKI_ROUTE}`,
     body: RunnerWikiRequest,
     response: RunnerWiki,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WIS-4: the organisation's databases, for the agents of a workspace (internal/data.ts).
+  'runner.data': defineRoute({
+    id: 'runner.data',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_ROUTE}`,
+    body: RunnerDataRequest,
+    response: RunnerData,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.dataAsk': defineRoute({
+    id: 'runner.dataAsk',
+    method: 'POST',
+    path: `/internal/v1/runner/${DATA_ASK_ROUTE}`,
+    body: RunnerDataAsk,
+    response: { kind: 'stream', contentTypes: [DATA_LINES_TYPE] },
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

@@ -2,6 +2,7 @@ export { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTime
 export type { SessionCompletionEvent, TurnUsage } from './SessionManager'
 export { watchIdleAgents } from './session-manager/idle-agents'
 export { keepTurnPersonsIn, turnPersonOf } from './session-manager/turn-persons'
+export type { DatabaseAsked, DatabaseQuestion, DatabasesHost, DatabasesLook, DatabasesSeen } from './session-manager/databases'
 export type { RepositoryWikiAnswer, RepositoryWikiHost, RepositoryWikiQuestion } from './session-manager/repository-wiki'
 export { setTurnBudgets } from './session-manager/budget-end'
 export { sessionModelNow } from './session-manager/mini-completion'

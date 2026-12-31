@@ -27,7 +27,7 @@ export async function connectionViews(tx: OrgTx, rows: readonly store.Connection
     // who asks sees that it was shown, and not what the server said about its address and its account
     proof: row.proof && (manages ? row.proof : { ...row.proof, version: null, warnings: [], steps: row.proof.steps.map((step) => ({ ...step, message: '' })) }),
     seen: row.seen, hidden: row.hidden, trustedViews: manages ? row.trustedViews : [], limits: row.limits, price: row.price, audience: row.audience, people: people.get(row.id) ?? [],
-    catalogue: row.catalogueAt && { at: row.catalogueAt.toISOString(), tables: row.tables, isCut: row.catalogueIsCut, toLookAt: manages ? row.toLookAt : 0 },
+    catalogue: row.catalogueAt && { at: row.catalogueAt.toISOString(), tables: manages ? row.tables : row.tablesSeen, isCut: row.catalogueIsCut, toLookAt: manages ? row.toLookAt : 0 },
     myDayBytes: today.get(row.id)?.bytes ?? 0, version: row.version, createdBy: row.createdBy, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), may: { manage: manages && isPerson, ask: isPerson },
   }))
 }

@@ -280,7 +280,8 @@ import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
-import { bytesInWords, PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
+import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
+import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
 import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
@@ -951,6 +952,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
   ['runner.repositoryWiki', 'WIS-3'],
+  ['runner.data', 'WIS-4'],
+  ['runner.dataAsk', 'WIS-4'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],

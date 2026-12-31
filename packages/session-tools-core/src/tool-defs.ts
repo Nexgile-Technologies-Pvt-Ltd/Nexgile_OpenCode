@@ -31,6 +31,7 @@ import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleCodeGraph } from './handlers/code-graph.ts';
 import { handleCodeHistory } from './handlers/code-history.ts';
 import { handleRepositoryWiki } from './handlers/repository-wiki.ts';
+import { handleDatabases } from './handlers/databases.ts';
 import { handleFetchLargeFile } from './handlers/large-files.ts';
 import { handleAskHelpers } from './handlers/helpers.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
@@ -304,6 +305,21 @@ export const RepositoryWikiSchema = z.object({
   page: z.string().nullable().optional().describe('The page to read, by its short name in the list of pages. null, without a query: the first page and the list.'),
   query: z.string().nullable().optional().describe('Words to look for in all pages.'),
   repository: z.string().nullable().optional().describe('The repository, as owner/name, when the workspace has several.'),
+});
+
+const databaseName = z.string().describe('The database, by its name in database_list.');
+export const DatabaseListSchema = z.object({});
+export const DatabaseDescribeSchema = z.object({
+  database: databaseName,
+  table: z.string().nullable().optional().describe('A table whose columns you need, as schema.name. null: the list of tables.'),
+  query: z.string().nullable().optional().describe('Words that have to stand in the name or the comment: of tables, or with `table` of its columns.'),
+});
+const databaseSql = z.string().describe('One statement that only reads, in the kind of SQL of this database. No semicolon with a second one.');
+export const DatabaseEstimateSchema = z.object({ database: databaseName, sql: databaseSql });
+export const DatabaseAskSchema = z.object({
+  database: databaseName,
+  title: z.string().describe('What it asks, in a few words that the person understands, for example "Paid orders of last week, by country" (at most 120 characters).'),
+  sql: databaseSql,
 });
 
 export const FetchLargeFileSchema = z.object({
@@ -1247,6 +1263,17 @@ Ask for the few lines of one rule, not a whole file. It says when nobody gave a 
 
 It is written from the code and compared with each push, but your files may be newer: open the lines it names before you change something. It never changes anything.`,
 
+  database_list: `List the databases of the organisation that the person you work for may ask: data warehouses with customers, orders, use, money and the like, each with what it is about, its kind of SQL, and what one question and one day may read. Call it first when a question is about the company's numbers and not about the code ("how many customers used this last week").
+
+You never get a password or an address, and there is no other way to them: do not look for one in files or the terminal.`,
+  database_describe: `See what is in a database: its schemas and tables with their comments, or with \`table\` the columns of one, with their types and which are hidden. Look at the columns of every table that you want to use before you write a statement; do not guess names. It reads what the platform keeps, so it costs nothing.`,
+  database_estimate: `Ask how much a statement would read, and whether it fits into the limits, without running it. Use it before a statement over big tables, and when database_ask said that a question is over a limit.`,
+  database_ask: `Ask a database one question in its own kind of SQL. The statement can only read: anything that writes, several statements at once, hidden columns, and tables that nobody chose are refused, with the reason. A question over the limit of bytes is not asked, and the answer says how much it would read.
+
+Ask for what you need and no more: name the columns, narrow by a date or a partition, and let the database count, add up and sort; do not fetch rows to count them yourself. The answer has the first 100 rows, and a file with all of them for a \`datatable\` or \`transform_data\`. Each question is kept with its statement and the person's name, and their administrators can read it.
+
+In your answer to the person, say the number, how it was counted, and when the data is from.`,
+
   fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
   ask_helpers: `Ask helpers to look into parts of your work at the same time. Give 1 to 4 tasks; each goes to a helper with a fresh memory that can only read: the project's documents, items, tests and knowledge files, and the code. The call ends when all of them have ended, and gives you what each one found, at most 2,000 words each.
@@ -1888,6 +1915,11 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
   // WIS-3: the wiki of the workspace's repository, offered where there is one (includeRepositoryWiki)
   { name: 'read_repository_wiki', description: TOOL_DESCRIPTIONS.read_repository_wiki, inputSchema: RepositoryWikiSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRepositoryWiki },
+  // WIS-4: the databases of the organisation, offered where the host reaches them and there is one to ask (includeDatabases)
+  { name: 'database_list', description: TOOL_DESCRIPTIONS.database_list, inputSchema: DatabaseListSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_list') },
+  { name: 'database_describe', description: TOOL_DESCRIPTIONS.database_describe, inputSchema: DatabaseDescribeSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_describe') },
+  { name: 'database_estimate', description: TOOL_DESCRIPTIONS.database_estimate, inputSchema: DatabaseEstimateSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_estimate') },
+  { name: 'database_ask', description: TOOL_DESCRIPTIONS.database_ask, inputSchema: DatabaseAskSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_ask') },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
   // LIV-3: offered to the Specs agent while its answer may have helpers (includeHelpers); they only read
@@ -2043,6 +2075,11 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   code_history: 'always',
   // Still behind includeRepositoryWiki
   read_repository_wiki: 'always',
+  // Still behind includeDatabases
+  database_list: 'always',
+  database_describe: 'always',
+  database_estimate: 'always',
+  database_ask: 'always',
   fetch_large_file: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
@@ -2190,6 +2227,8 @@ export interface SessionToolFilterOptions {
   includeCodeHistory?: boolean;
   /** Include `read_repository_wiki` (WIS-3). Defaults to FALSE: offered only where the host has a wiki to read (the cloud's runner). */
   includeRepositoryWiki?: boolean;
+  /** Include the tools `database_*` (WIS-4). Defaults to FALSE: offered only where the host reaches databases of an organisation (the cloud's runner). */
+  includeDatabases?: boolean;
   /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
   includeLargeFiles?: boolean;
   /** Include `ask_helpers` (LIV-3). Defaults to FALSE: offered only to the Specs agent, while its answer may have helpers. */
@@ -2249,6 +2288,9 @@ export interface SessionToolFilterOptions {
    */
   memory?: Pick<SessionMemoryPolicy, 'mode' | 'accountMemory'>;
 }
+
+/** The tools that ask the databases of the organisation (WIS-4). */
+export const DATABASE_TOOL_NAMES: ReadonlySet<string> = new Set(['database_list', 'database_describe', 'database_estimate', 'database_ask']);
 
 /** The tools that ask the repository's code graph. */
 export const CODE_GRAPH_TOOL_NAMES: ReadonlySet<string> = new Set(['nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact']);
@@ -2357,6 +2399,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeRepositoryWiki && def.name === 'read_repository_wiki') {
+      return false;
+    }
+    if (!options?.includeDatabases && DATABASE_TOOL_NAMES.has(def.name)) {
       return false;
     }
     if (!includeLargeFiles && def.name === 'fetch_large_file') {

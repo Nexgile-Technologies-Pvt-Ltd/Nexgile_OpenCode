@@ -24,6 +24,7 @@ export type RunnerLogEvent =
   | 'runner.jwks_fetch'
   | 'runner.shutdown_step'
   | 'runner.platform_call'
+  | 'runner.database_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
   | 'runner.credential'
