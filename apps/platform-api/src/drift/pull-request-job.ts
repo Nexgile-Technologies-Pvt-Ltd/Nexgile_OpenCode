@@ -88,6 +88,8 @@ export interface PullRequestData {
   /** `base.repo.private`, when GitHub said it. */
   private: boolean | null
   labels: string[]
+  /** PRQ-2: the account that opened it, when the host said it. */
+  author?: string | null
 }
 
 /** One linked item of the chosen project. */
@@ -155,6 +157,7 @@ export function pullRequestDataOf(raw: unknown): PullRequestData | null {
     // a deleted fork has no head repository: still a fork
     fork: head.repo === null || head.repo?.fork === true || (headRepoId !== undefined && baseRepoId !== undefined && headRepoId !== baseRepoId),
     private: typeof base.repo?.private === 'boolean' ? base.repo.private : null,
+    author: typeof p.user?.login === 'string' ? p.user.login : null,
     labels: (Array.isArray(p.labels) ? p.labels : []).map((l: any) => l?.name).filter((l: unknown): l is string => typeof l === 'string'),
   }
 }

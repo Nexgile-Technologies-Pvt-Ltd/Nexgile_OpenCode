@@ -48,7 +48,7 @@ const orgPath = (ctx: PathContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
 const guestsOf = (ctx: RenderContext, projectKey: string) => `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/guests`
 const reason = (ctx: RenderContext): Msg => ({
-  key: ctx.mandatory ? `${P}.layout.reason_mandatory` : ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`,
+  key: ctx.mandatory ? `${P}.layout.reason_mandatory` : ctx.fixed ? `${P}.layout.reason_fixed` : ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`,
   params: { orgName: ctx.orgName },
 })
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
@@ -61,6 +61,11 @@ const guestPath = (ctx: PathContext, documentId?: string) => `/shared/${enc(ctx.
 export function threadPath(ctx: PathContext, workspaceId: string, projectSlug: string | null, threadId: string | null = null): string {
   const page = `${orgPath(ctx)}/agents/w/${enc(workspaceId)}`
   return projectSlug ? `${page}?route=${enc(`projects/project/${projectSlug}`)}${threadId ? `&thread=${enc(threadId)}` : ''}` : page
+}
+
+/** The page of a scheduled task in its workspace (AUT-5). */
+export function taskPath(ctx: PathContext, data: { workspaceId: string; taskId: string }): string {
+  return `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}?route=${enc(`automations/automation/${data.taskId}`)}`
 }
 
 /**
@@ -625,6 +630,34 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.task_full': (data, ctx) => {
+    const key = `${P}.workspace.task_full`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${key}.limits.${data.by}` },
+        { key: `${key}.skipped`, params },
+        data.until ? { key: `${key}.until`, params: { when: longTime(data.until) } } : { key: `${key}.withoutEnd` },
+      ],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.task_off': (data, ctx) => {
+    const key = `${P}.workspace.task_off`
+    const params = { workspaceName: data.workspaceName, count: data.count }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject`, params: { title: data.title } } : { key: `${key}.subject_untitled`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.${data.why}`, params }, { key: `${key}.on` }],
+      action: { label: { key: `${P}.workspace.task_action` }, href: taskPath(ctx, data) },
+      reason: reason(ctx),
+    }
+  },
   'workspace.asked_for': (data, ctx) => {
     const who = data.byName ? { key: `${P}.workspace.asked_for.subject`, params: { name: data.byName } } : { key: `${P}.workspace.asked_for.subjectNoName` }
     const where = data.name ? { key: `${P}.workspace.asked_for.body`, params: { place: data.name } } : { key: `${P}.workspace.asked_for.bodyNoPlace` }
@@ -723,6 +756,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.look_again': (data, ctx) => openPointEmail(data.why, data, ctx, data.dueOn ? { dueOn: data.dueOn } : {}),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
+  'specs.pages.sent': pagesSentEmail,
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
   'specs.rule_samples.asked': ruleSamplesEmail,
@@ -846,6 +880,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.given.answered': givenAnsweredEmail,
   'studio.given.waits': givenWaitsEmail,
   'studio.all_runtimes.weekly': allRuntimesEmail,
+  'studio.finding.critical': (data, ctx) => studioFindingEmail('critical', data, ctx),
+  'studio.finding.back': (data, ctx) => studioFindingEmail('back', data, ctx),
+  'studio.finding.given': (data, ctx) => studioFindingGivenEmail(data, ctx),
+  'studio.findings.digest': studioFindingsEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1056,7 +1094,7 @@ function recoveryReportEmail(data: NotificationPayload<'specs.recovery_run.ended
     heading: subject,
     paragraphs: [
       { key: `${key}.${costUsd === null ? 'written' : 'writtenFor'}`, params: { count: pages, requirements: String(requirements), criteria: String(criteria), ...took } },
-      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
+      { key: `${key}.${things > 0 ? 'decide' : 'agrees'}${report.newProduct ? 'New' : ''}`, params: things > 0 ? { differs: String(differs), nobody: String(nobody) } : {} },
       { key: `${key}.${data.state === 'done' && data.failed === 0 ? 'counts' : 'missing'}` },
     ],
     action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery/report?run=${enc(data.runId)}` },
@@ -1154,6 +1192,18 @@ function expertInterviewEmail(kind: 'sent' | 'done', data: { projectKey: string;
 }
 
 /** RUL-3: rules that wait for the recipient, by their number. Never a rule's words. */
+function pagesSentEmail(data: NotificationPayload<'specs.pages.sent'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.pages.someone`)) }
+  const subject: Msg = { key: `${P}.specs.pages.sent.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.pages.sent.body`, params }],
+    action: { label: { key: `${P}.specs.pages.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/take-over?sent=1` },
+    reason: reason(ctx),
+  }
+}
+
 function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; count: number }, ctx: RenderContext, about: { actorName?: string }): EmailBody {
   const params = { count: data.count, projectKey: data.projectKey, ...about }
   const subject: Msg = { key: `${P}.specs.rule_checks.${kind}.subject`, params }
@@ -2039,6 +2089,54 @@ function allRuntimesEmail(data: NotificationPayload<'studio.all_runtimes.weekly'
   return {
     subject, heading: subject, paragraphs: [{ key: key('body'), params }], items,
     action: { label: { key: key('action') }, href: `${orgPath(ctx)}/studio/all-runtimes` }, reason: reason(ctx),
+  }
+}
+
+const findingPath = (ctx: PathContext, data: { projectId: string; findingId: string }) => `${orgPath(ctx)}/studio/findings/${enc(data.projectId)}/${enc(data.findingId)}`
+/** Of whom a finding is, and what it is. The agent has no name when several were at it. */
+function findingWords(data: Pick<NotificationPayload<'studio.finding.critical'>, 'name' | 'agent' | 'severity' | 'kind'>, ctx: RenderContext) {
+  return { name: data.name, agent: data.agent ?? String(ctx.t(`${P}.studio.finding.severalAgents`)), severity: String(ctx.t(`studio.judges.severity.${data.severity}`)), kind: String(ctx.t(`studio.findings.kind.${data.kind}`)) }
+}
+/** EVA-8: a finding of the work of an agent that is critical, or that came back. What, how often and where; its sentence comes out of cases, so it stands on its page alone. */
+function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload<'studio.finding.critical'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.finding.${name}`
+  const params = findingWords(data, ctx)
+  const subject: Msg = ctx.detail === 'full' ? { key: key(`${what}.subject`), params } : { key: key(`${what}.subjectMinimal`) }
+  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(what === 'critical' && data.isBack ? 'critical.bodyBack' : `${what}.body`), params }],
+    items: [
+      { key: key('kind'), params },
+      { key: key(data.runs === null ? 'cases' : 'casesOf'), params: { count: data.cases, cases: number(data.cases), ...(data.runs !== null && { runs: number(data.runs) }) } },
+      ...(data.more > 0 ? [{ key: key('more'), params: { count: data.more } }] : []),
+    ],
+    action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
+  }
+}
+/** EVA-8: somebody gave a finding to the recipient. Their note is read on its page. */
+function studioFindingGivenEmail(data: NotificationPayload<'studio.finding.given'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.finding.${name}`
+  const params = { ...findingWords(data, ctx), actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)), ...(data.until !== null && { until: longDate(data.until) }) }
+  const subject: Msg = ctx.detail === 'full' ? { key: key('given.subject'), params } : { key: key('given.subjectMinimal') }
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(data.until === null ? 'given.body' : 'given.bodyUntil'), params }], items: [{ key: key('kind'), params }, { key: key('severity'), params }],
+    action: { label: { key: key('action') }, href: findingPath(ctx, data) }, reason: reason(ctx),
+  }
+}
+/** EVA-8: everything about findings that the recipient should know, once a day or once a week: numbers and the names of agents and projects. */
+function studioFindingsEmail(data: NotificationPayload<'studio.findings.digest'>, ctx: RenderContext): EmailBody {
+  const key = (name: string) => `${P}.studio.findings.digest.${name}`
+  const open = data.agents.reduce((sum, one) => sum + one.open, 0) + data.moreOpen
+  const subject: Msg = { key: key(`subject.${data.every}`), params: { count: open } }
+  const facts = (['fresh', 'back', 'proposals', 'needs', 'late'] as const).flatMap((name): Msg[] => (data[name] > 0 ? [{ key: key(name), params: { count: data[name] } }] : []))
+  return {
+    subject, heading: subject, paragraphs: [{ key: key(data.ofAll ? 'bodyAll' : 'body') }],
+    items: [
+      ...facts,
+      ...(ctx.detail === 'full' ? data.agents.map((one): Msg => ({ key: key('agent'), params: { count: one.open, ...findingWords({ ...one, severity: one.worst, kind: 'other' }, ctx) } })) : []),
+      ...(ctx.detail === 'full' && data.moreAgents > 0 ? [{ key: key('moreAgents'), params: { count: data.moreAgents } }] : []),
+    ],
+    action: { label: { key: key('action') }, href: `${orgPath(ctx)}/studio/findings${data.ofAll ? '' : '?only=mine'}` }, reason: reason(ctx),
   }
 }
 

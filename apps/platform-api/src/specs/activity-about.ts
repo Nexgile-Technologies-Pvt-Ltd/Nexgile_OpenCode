@@ -136,6 +136,7 @@ export const UNNAMED: Readonly<Record<string, string>> = {
   value_change: 'the line says on which page a value changed',
   code_sort: 'there is one at a time, and it has no name',
   past_work: 'a project has one, and it has no name',
+  rule_reasons: 'a project has one comparison, and it has no name',
   recovery_run: 'there is one at a time, and it has no name',
   feature_recheck: 'there is one at a time, and it has no name',
   platform_upgrade: 'the line says what it is',

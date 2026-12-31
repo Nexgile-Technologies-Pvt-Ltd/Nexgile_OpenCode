@@ -1,13 +1,14 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
-import { type FactWords, findLawSet, isLawSetId, KNOWN_MEMORY_SERVICES, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
+import { type FactWords, findLawSet, isLawSetId, KNOWN_MEMORY_SERVICES, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
-import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatList, formatNumber, formatPercent } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatDollars, formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
+import { awayWord, findName, followWord, lawTitle, questionName, severityWord } from './severity-words'
 import { type Cloud, isCloud, isOwnKind, type MemoryChoice, type OneCheck, type OwnKind } from './rules'
 
 export const nameOr = (t: TFunction, person: Who | null): string => whoWords(t, person, t('studio.releases.somebody'))
@@ -94,6 +95,10 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && part === 'set_value') return t('studio.contentRules.difference.setsNumber')
   if (value === null && part === 'not_kept') return t('studio.contentRules.difference.kept')
   if (value === null && part.startsWith('set')) return t(part === 'set' ? 'studio.contentRules.sets.off' : part === 'set_lawyer' ? 'studio.contentRules.difference.noLawyer' : part === 'set_day' ? 'studio.contentRules.difference.noDay' : 'studio.contentRules.sets.noAnswer')
+  if (value === null && part === 'severity_then') return followWord(t, USUAL_FOLLOWS[what as Severity] ?? '')
+  if (value === null && part === 'severity_asks') return t('studio.contentRules.severity.nobody')
+  if (value === null && part === 'severity_of') return t('studio.contentRules.severity.usual')
+  if (value === null && (part === 'judged_question' || part === 'judged_places')) return t('studio.contentRules.judged.notAsked')
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
@@ -111,6 +116,14 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'only_topics_several': return fitWord(t, 'several', value)
     case 'only_topics_away': return fitWord(t, 'away', value)
     case 'sense_least': return chanceWord(t, value)
+    case 'severity_then': return followWord(t, value)
+    case 'severity_asks': return t(`studio.contentRules.harm.role.${value}`, { defaultValue: value })
+    case 'severity_of': case 'judged_own': return severityWord(t, value)
+    case 'judged_question': case 'judged_places': return t('studio.contentRules.judged.asked')
+    case 'judged_away': return awayWord(t, value)
+    case 'judged_usd': return formatDollars(Number(value))
+    case 'judged_seconds': return t('studio.contentRules.judged.seconds', { count: Number(value), number: formatNumber(Number(value)) })
+    case 'judged_model': return written(value)
     case 'topic': return t(`studio.contentRules.topics.then.${value}`, { defaultValue: value })
     case 'check': return t(`studio.contentRules.checks.away.${value}`, { defaultValue: value })
     case 'shown': return t('studio.contentRules.difference.shown')
@@ -144,6 +157,14 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'topic': return t('studio.contentRules.difference.topic', { name: written(what) })
     case 'only_topic': return t('studio.contentRules.difference.onlyTopic', { name: written(what) })
     case 'shown': return t('studio.contentRules.difference.shownKind', { kind: kindWord(t, what) })
+    case 'severity_then': return t('studio.contentRules.difference.severity', { severity: severityWord(t, what) })
+    case 'severity_of': return t('studio.contentRules.difference.severityOf', { name: findName(t, what) })
+    case 'judged_question': {
+      const [set = '', question = ''] = what.split('/')
+      return t('studio.contentRules.difference.question', { name: lawTitle(t, set), question: questionName(question) })
+    }
+    case 'judged_own': return t('studio.contentRules.difference.ruleInWords', { name: written(what) })
+    case 'judged_places': return t('studio.contentRules.difference.judgedPlaces', { place: where })
     case 'check': return t('studio.contentRules.difference.check', { name: checkName(t, what) })
     case 'model': return t('studio.contentRules.difference.model', { name: written(what) })
     case 'label': return t('studio.contentRules.difference.label', { name: written(what) })
@@ -225,6 +246,8 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('set_lawyer')) words.push(t('studio.contentRules.summary.setLawyer'))
   if (has('only_topics', 'only_topics_sure', 'only_topics_several', 'only_topics_away', 'only_topics_says')) words.push(t('studio.contentRules.summary.onlyTopics'))
   if (has('sense', 'sense_least', 'sense_says')) words.push(t('studio.contentRules.summary.sense'))
+  if (has('severity_then', 'severity_asks', 'severity_of')) words.push(t('studio.contentRules.summary.severity'))
+  if (changes.some(({ part }) => part.startsWith('judged_'))) words.push(t('studio.contentRules.summary.judged'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
@@ -250,7 +273,7 @@ export function reachWords(t: TFunction, { reach, lastSeenAt, problem }: StudioC
 }
 
 const WHYS = ['not_known', 'no_server', 'no_places', 'no_judge', 'no_part'] as const
-const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', memory: 'studio.contentRules.memory.title' }
+const PARTS: Readonly<Record<string, string>> = { 'content.topics': 'studio.contentRules.topics.title', 'content.sources': 'studio.contentRules.sources.title', 'content.onlyTopics': 'studio.contentRules.onlyTopics.title', 'content.sense': 'studio.contentRules.sense.title', 'content.severity': 'studio.contentRules.severity.title', 'content.judged': 'studio.contentRules.judged.title', memory: 'studio.contentRules.memory.title' }
 /** A part of the rules by the title of its card, and everything else by its own name. */
 export const partName = (t: TFunction, what: string): string => (PARTS[what] ? t(PARTS[what]) : written(what))
 export function notHeldWords(t: TFunction, { what, why }: StudioContentRulesRuntime['notHeld'][number]): string {

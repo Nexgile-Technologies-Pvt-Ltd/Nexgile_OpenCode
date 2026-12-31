@@ -16,13 +16,14 @@
 import { bitbucketDelivery, bitbucketServerDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
 import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
 import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
+import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
 
 export const FAKE_BITBUCKET_PORT = 4142
 
-const WRITES = ['repository:write', 'pullrequest:write']
+const WRITES = ['repository:write', 'pullrequest:write', 'pipeline']
 
 /** Made up: they open nothing but this server. */
 export const DEV_BITBUCKET = {
@@ -224,6 +225,10 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
         }
         return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
       },
+    },
+    pipeline: {
+      takes: '{ workspace, name, branch, steps: [{ name, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", reason?, log?, tests?: [{ name, message? }] }], custom? }: a pipeline of the head of a branch with these steps and their logs, and its build status',
+      run: i => ({ pipeline: repositoryOf(i).runPipeline(need(i.branch, 'branch'), madeUpJobs(i.steps), { custom: i.custom, keepsLogs: true }) }),
     },
     webhook: {
       takes: '{ workspace, url, secret?, remove? }: a webhook for every repository of a workspace, as its owner adds one: `commit` and `pull_request` then send their events there (to an address of this machine only)',

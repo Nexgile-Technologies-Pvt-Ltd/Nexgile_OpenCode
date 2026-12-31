@@ -25,6 +25,7 @@
  * - controls that went back (SCP-7, `specs.controls.went_back`): the gaps of their list, `/o/<slug>/specs/<KEY>/demands?list=<id>&view=gaps`, or
  *   the project's lists without a usable id;
  * - questions about sources (TRC-5, `specs.source_questions.*`): those that wait for the person, `/o/<slug>/specs/<KEY>/questions?mine=1`;
+ * - pages that somebody sent to the person (BIG-3, `specs.pages.sent`): `/o/<slug>/specs/<KEY>/take-over?sent=1`;
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - rules of a sample to grade (OLD-5, `specs.rule_samples.asked`): the step Experts of the old system, `/o/<slug>/specs/<KEY>/
  *   old-system?system=<id>&step=experts`, or of the project's first one without a usable id;
@@ -90,7 +91,7 @@
 import { PAGE_ALERT_KINDS, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, askPath, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, runReportPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
+import { alertHref, askPath, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, runReportPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, takeOverPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -188,6 +189,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const listId = payloadString(item, 'listId')
     return demandsPath(org.slug, key, listId && isDocumentId(listId) ? `?list=${listId.toLowerCase()}&view=gaps` : '')
   }
+  // BIG-3: pages of the agent that somebody sent to the recipient
+  if (item.type === 'specs.pages.sent') return takeOverPath(org.slug, key, { sent: true })
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
   // OLD-5: rules to grade, which chance picked

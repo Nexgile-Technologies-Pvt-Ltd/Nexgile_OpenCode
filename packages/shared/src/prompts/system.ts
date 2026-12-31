@@ -435,6 +435,15 @@ export function getDateTimeContext(): string {
   return `**USER'S DATE AND TIME: ${formatted}; ISO: ${now.toISOString()}** - Use this as the current “now” for relative-date reasoning. Do not override explicit dates in the user's message, source data, files, or tool results.`;
 }
 
+/**
+ * The day alone, for a session that works from its prompt (`setSessionPromptOnly`): such sessions run side by side and one after the other with
+ * the same long text, and a provider reads again for little only what stands behind the very same words. A minute in front of it would undo that.
+ */
+export function getDateContext(): string {
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return `**USER'S DATE: ${day}** - Use this as the current day for relative dates. Do not override explicit dates in the text below.`;
+}
+
 /** Debug mode configuration for system prompt */
 export interface DebugModeConfig {
   enabled: boolean;

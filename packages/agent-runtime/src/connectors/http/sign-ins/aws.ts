@@ -3,7 +3,6 @@ import { childrenOf, readXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import type { Json } from '../../../contracts/index.ts'
 import { encodedQuery, signedForAws, type AwsCredentials } from '../../../http/aws.ts'
 import type { Fetch } from '../../../http/index.ts'
-import { awsMachine } from '../../../secrets/index.ts'
 import { SecretUnreadable } from '../../../secrets/unreadable.ts'
 import { CallFailure, clockWords, networkFailure, SIGN_IN_NEEDED } from '../../failure.ts'
 import { textOf } from '../../json.ts'
@@ -60,6 +59,8 @@ export class AwsIdentities {
   }
 
   private async machine(region: string, system: string): Promise<AwsCredentials> {
+    // the library that knows a machine is only loaded for one: the server of Nexgile has it not (`../../sql/alone/`)
+    const { awsMachine } = await import('../../../secrets/aws.ts')
     let ask = this.machines.get(region)
     if (!ask) this.machines.set(region, (ask = awsMachine(region, this.fetch, 'access: machine')))
     try {

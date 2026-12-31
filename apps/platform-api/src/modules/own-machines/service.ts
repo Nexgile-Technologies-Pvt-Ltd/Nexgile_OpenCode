@@ -51,6 +51,7 @@ import {
   machineOf,
   machinesOf,
   openKeys,
+  pairingsSince,
   peopleOf,
   problemWith,
   setNotice,
@@ -118,6 +119,7 @@ export function machineJson(m: MachineRow, use: MachineUse, now: number): Machin
     system: m.system,
     systemVersion: m.systemVersion,
     state: stateOf(m, now),
+    isReady: m.image !== null,
     awaySince: iso(awaySince(m, now)),
     lastSeenAt: iso(m.lastSeenAt),
     facts: 'processors' in m.facts ? (m.facts as MachineFacts) : null,
@@ -184,7 +186,7 @@ export class OwnMachines {
     const now = this.deps.now()
     const machines = await machinesOf(tx)
     const use = await useOf(tx, machines.map((m) => m.id))
-    return { items: machines.map((m) => machineJson(m, use.get(m.id)!, now)), keys: (await openKeys(tx, new Date(now))).map(keyJson), newestVersion: this.deps.newestVersion() }
+    return { items: machines.map((m) => machineJson(m, use.get(m.id)!, now)), keys: (await openKeys(tx, new Date(now))).map(keyJson), pairings: await pairingsSince(tx, new Date(now - MACHINE_LIMITS.keyMinutes * 60_000)), newestVersion: this.deps.newestVersion() }
   }
 
   private async one(tx: OrgTx, machineId: string): Promise<Machine> {

@@ -11,7 +11,7 @@ const run: ShownRow['run'] = {
 const row: ShownRow = {
   id: 'run-1', caseId: 'case-1', run, conversation: null, runs: 1, of: 1, errors: 0, firstAt: at, lastAt: at,
   numbers: { worked: 1_500, waited: 0, first_word: null, tokens: 1_200, tokens_in: 1_000, tokens_cached: 10, tokens_out: 200, tokens_thinking: null, tool_calls: 2 },
-  costUsd: '0.0125', savedUsd: '-0.5', score: 11 / 3, marks: { good: 1, bad: 2 }, untold: ['tokens_thinking'], packages: [{ id: 'refunds', title: 'Refunds, all of them' }], workflows: [{ package: 'refunds', id: 'refund', title: 'Book "a" refund' }],
+  costUsd: '0.0125', savedUsd: '-0.5', score: 11 / 3, severity: 'high', marks: { good: 1, bad: 2 }, untold: ['tokens_thinking'], packages: [{ id: 'refunds', title: 'Refunds, all of them' }], workflows: [{ package: 'refunds', id: 'refund', title: 'Book "a" refund' }],
   versions: [{ package: 'refunds', version: '1.2.0' }], agents: [{ package: 'refunds', id: 'clerk', title: null }], tools: [{ package: 'refunds', id: 'pay', title: 'Pay', tookMs: 900 }, { package: 'refunds', id: 'read', title: 'Read', tookMs: 40 }], models: ['own/large'], errorCodes: [],
   startedBy: [{ kind: 'person', id: 'ada', name: 'Ada' }, { kind: 'schedule', id: 'daily', name: null }], people: [{ id: 'bo', name: null }], tags: ['late', 'a, b'], costCentres: [{ id: '10.12', title: null }], channels: ['slack'], languages: ['de'], files: 3,
 }

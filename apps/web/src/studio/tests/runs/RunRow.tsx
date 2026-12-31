@@ -2,7 +2,7 @@
  * One real run in the table of its set (EVA-6): what went in, how it ended, and whether that was right. A press on Right or Wrong, or the keys J and N, says it at once. Somebody
  * who has 300 of them goes on to the next one without waiting for the answer to the last.
  */
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Lock } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -42,6 +42,7 @@ export interface RunRowProps {
 
 /** Rows whose keys do something of their own. */
 const OWN_KEYS = 'input, textarea, select, [role="radiogroup"]'
+const INTERACTIVE = 'a, button, input, textarea, select, label, [role="radiogroup"]'
 const MOST_SHOWN = 280
 const cut = (text: string): string => (text.length > MOST_SHOWN ? `${text.slice(0, MOST_SHOWN).toWellFormed().trimEnd()}…` : text)
 
@@ -136,12 +137,17 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
     }
   }
 
+  /** A click beside the buttons: the keys are for this run from now on. Whoever marks a text to copy it goes on with that. */
+  const toKeys = (event: MouseEvent<HTMLLIElement>) => {
+    if (!isWriting && !(event.target as Element).closest(INTERACTIVE) && window.getSelection()?.isCollapsed !== false) name.current?.focus({ preventScroll: true })
+  }
+
   const text = main && placesIn(one.input).find(([at]) => at === main.id)?.[1]
   const others = placesIn(one.input).filter(([at, value]) => at !== main?.id && value !== '' && value !== null).slice(0, main ? 3 : 6)
   const titleOf = (at: string) => choices?.input.find((field) => field.id === at)
   const right = mark === 'wrong' && one.right ? otherLines(t, came, one.right, choices) : []
   return (
-    <li className="grid min-w-0 gap-x-4 gap-y-2 border-t border-border py-3 md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(10.5rem,1.2fr)]" onKeyDown={keys} data-run={one.id} data-run-mark={mark} data-run-locked={one.locked || undefined}>
+    <li className="grid min-w-0 gap-x-4 gap-y-2 border-t border-border py-3 md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_minmax(10.5rem,1.2fr)]" onKeyDown={keys} onClick={toKeys} data-run={one.id} data-run-mark={mark} data-run-locked={one.locked || undefined}>
       <div className="flex min-w-0 flex-col items-start gap-1">
         <button
           ref={name} type="button" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen} aria-controls={isOpen ? `${id}-all` : undefined} data-run-name="" aria-keyshortcuts={mayChange ? 'J N ArrowUp ArrowDown' : 'ArrowUp ArrowDown'}

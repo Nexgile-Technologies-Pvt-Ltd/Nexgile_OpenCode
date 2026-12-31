@@ -278,7 +278,7 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
   documents?: ReleaseIndex
-  /** The tables in the CSV and Excel files that people add to a conversation. Without it, no question goes over one of them. */
+  /** The tables in the CSV, Excel and JSON files that people add to a conversation. Without it, no question goes over one of them. */
   caseFiles?: ReadsGivenTables
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators

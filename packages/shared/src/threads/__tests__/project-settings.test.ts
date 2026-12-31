@@ -39,6 +39,7 @@ describe('projectThreadSettings (THR-21)', () => {
       approvals: {},
       notifications: DEFAULT_PROJECT_NOTIFICATIONS,
       issueThreads: { on: false },
+      previewInPullRequest: false,
       baseBranch: null,
     })
     expect(threadsRunInAutoMode(settings.approvals)).toBe(true)

@@ -226,6 +226,8 @@ describe('what people correct', () => {
     const without = await corrected(s, { change: 'take_out', items: [seen(share), seen(titled(await items(s), 'Prices'))] })
     expect(without).toMatchObject({ items: { all: 2, takenOut: 2, pull_request: 1, commits: 0 }, works: { all: 6, told: 3, takenOut: 2, leftOut: 1 } })
     expect(without.phases.map((p) => [p.name, p.items])).toEqual([['Foundation', 1], ['Growth', 1]])
+    // a phase ends when its last item was finished, not when that one began: the basket took two days
+    expect(without.phases[0]).toMatchObject({ from: '2022-02-01T12:00:00.000Z', to: '2022-02-03T12:00:00.000Z' })
     expect((await items(s)).map((i) => i.title)).not.toContain('Share a basket')
     const out = await items(s, 'state=taken_out')
     expect(out.map((i) => [i.title, i.takenOut])).toEqual([['Share a basket', true], ['Prices with tax', true]])
@@ -464,8 +466,21 @@ describe('taken over', () => {
     await takenOver(s)
     const { key } = titled(await items(s), 'Prices').workItem!
     const item = await workItem(key)
+    expect(item).toMatchObject({ startDate: '2023-03-01', dueDate: '2023-03-01' })
     ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${key}`, { version: item.version, status: 'in_progress' }))
     expect((await workItem(key)).fromPast).toBeUndefined()
+    // its days said when it was built: as days of a plan it would be overdue from this moment (PAS-3)
+    expect(await workItem(key)).toMatchObject({ startDate: null, dueDate: null })
+    // a day that somebody set stays, set before it is opened again or together with it
+    const keep = await workItem(titled(await items(s), 'Keep').workItem!.key)
+    const planned = ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${keep.key}`, { version: keep.version, dueDate: '2031-05-01' })) as Json
+    ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${keep.key}`, { version: planned.version, status: 'ready' }))
+    expect(await workItem(keep.key)).toMatchObject({ startDate: null, dueDate: '2031-05-01' })
+    const search = await workItem(titled(await items(s), 'Search').workItem!.key)
+    ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${search.key}`, { version: search.version, status: 'in_progress', startDate: '2031-04-01', dueDate: '2031-04-20' }))
+    expect(await workItem(search.key)).toMatchObject({ startDate: '2031-04-01', dueDate: '2031-04-20' })
+    // the page of the past still says when it was
+    expect(titled(await items(s), 'Prices')).toMatchObject({ from: expect.stringContaining('2023-03-01') })
     const done = await workItem(key)
     ok(await app.call(P.editor, 'PATCH', `${org()}/work-items/${key}`, { version: done.version, status: 'done' }))
     expect((await workItem(key)).fromPast).toBeUndefined()
@@ -493,9 +508,12 @@ describe('taken over', () => {
     expect((await takenOver(s)).items).toBe(1)
   })
 
-  test('the limit of work items of a project: nothing is made, and the sentence names it', async () => {
+  test('the limit of work items of a project: nothing is made, and the sentence names it; the past has room of its own (PAS-3)', async () => {
     const s = await small()
-    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, 100000 + i, 'x', ${P.owner.userId} from generate_series(1, 19997) i`
+    const [today, before] = [100_000, 200_000]
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, ${today}::int + i, 'x', ${P.owner.userId} from generate_series(1, 19997) i`
+    // what was taken over before is counted, and work of today is not: with it alone there is room
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status, from_past, created_by) select gen_random_uuid(), ${A}, ${s.projectId}, ${before}::int + i, 'x', 'done', true, ${P.owner.userId} from generate_series(1, 19997) i`
     const res = await takeOver(s)
     expect(res.body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'work_items_per_project' } })
     expect(res.status).toBe(422)
@@ -503,6 +521,9 @@ describe('taken over', () => {
     expect((await get(s)).items.takenOver).toBe(0)
     await corrected(s, { change: 'take_out', items: [seen(titled(await items(s), 'Search'))] })
     expect((await takenOver(s)).items).toBe(3)
+    // and the other way round: twenty thousand from the past take no room from the work of today, which has 19,997 of its 20,000
+    const made = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/work-items`, { title: 'Work of today' })
+    expect([made.status, made.body.title ?? made.body]).toEqual([201, 'Work of today'])
   })
 
   test('thousands at once, and the page of them stays quick', async () => {
@@ -646,8 +667,9 @@ describe('what an agent is told', () => {
 
 describe('what is left to build', () => {
   test('criteria without code become work items, once', async () => {
-    const s = await small()
-    const [basket, prices, ideas] = [await feature(s, 'Basket'), await feature(s, 'Prices'), await feature(s, 'Ideas')]
+    const empty = await project()
+    const [basket, prices, ideas] = [await feature(empty, 'Basket'), await feature(empty, 'Prices'), await feature(empty, 'Ideas')]
+    const s = await past(empty, SMALL.map((i) => (i.phase === 'Prices' ? { ...i, feature: { id: prices, name: 'Prices' } } : i)))
     const kept = await requirement(s, basket, 'REQ-BSK-001', 'A basket is kept', [{ text: 'It is there after a month', code: ['basket/a.ts'] }, { text: 'It is there on the phone' }, { text: 'It is there after a new sign-in' }])
     await requirement(s, basket, 'REQ-BSK-002', 'A basket can be shared', [{ text: 'It has an address', code: ['basket/share.ts'] }])
     const tax = await requirement(s, prices, 'REQ-PRC-001', 'Prices have tax', [{ text: 'It is rounded', code: ['price/a.ts'] }, { text: 'It is named on the invoice' }])
@@ -662,6 +684,12 @@ describe('what is left to build', () => {
         { id: tax, name: 'REQ-PRC-001', text: 'Prices have tax', feature: { id: prices, name: 'Prices' }, criteria: 2, without: 1 },
       ],
     })
+    // finished work of the past is no plan for what is missing: neither the item that names the requirement, nor the one that is called like it
+    await takenOver(s)
+    await w.t.admin`update work_items set requirement_ids = array['REQ-BSK-001'] where project_id = ${s.projectId} and title = 'Keep a basket'`
+    await w.t.admin`update work_items set title = 'Prices have tax' where project_id = ${s.projectId} and title = 'Prices with tax'`
+    expect(await count(w.t.admin`select count(*)::int as n from work_items i join work_item_context_links l on l.item_id = i.id and l.document_id = ${prices} where i.project_id = ${s.projectId} and i.title = 'Prices have tax' and i.from_past`)).toBe(1)
+    expect(PastWorkLeft.parse(ok(await app.call(P.viewer, 'GET', `${s.url}/left-to-build`)))).toEqual(left)
     const press = (ids: string[], who = P.editor) => app.call(who, 'POST', `${s.url}/left-to-build`, { requirements: ids })
     const both = await Promise.all([press([kept, tax]), press([kept, tax], P.second)])
     expect(both.map((r) => r.body.items.length).sort()).toEqual([0, 2])
@@ -679,6 +707,55 @@ describe('what is left to build', () => {
 })
 
 // ---- who may ----
+
+describe('the features by year (PAS-3)', () => {
+  const years = async (s: Scene, query = '', who = P.viewer) => (ok(await app.call(who, 'GET', `${s.url}/years${query}`)) as { years: Array<{ year: number; features: number }> }).years.map((y) => [y.year, y.features])
+
+  test('each feature once, in the year of its first item, by its page or by its name; what has none, and what somebody took out, is not among them', async () => {
+    const s = await small()
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+    // the item without a feature begins one; another writing of a name is the same one
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Search'))], feature: { name: 'Finding things' } })
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Prices'))], feature: { name: ' BASKET ' } })
+    expect(await years(s)).toEqual([[2022, 1], [2024, 1]])
+    // a page of the project with another name: the item from 2023 is of that one now
+    const prices = await feature(s, 'Prices with tax')
+    await corrected(s, { change: 'feature', items: [seen(titled(await items(s), 'Prices'))], feature: { id: prices } })
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1], [2024, 1]])
+    await corrected(s, { change: 'take_out', items: [seen(titled(await items(s), 'Search'))] })
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+    // that they are work items now changes nothing: it is told from the history of the code
+    await takenOver(s)
+    expect(await years(s)).toEqual([[2022, 1], [2023, 1]])
+  })
+
+  test('the year is the one of the person who asks', async () => {
+    const s = await past(await project(), [{ title: 'New at midnight', phase: 'One', feature: { name: 'Fireworks' }, sources: [{ request: 1, title: 'New', day: '2023-01-01' }] }])
+    // half past ten in the evening of the last day in London: the new year in Tokyo, and still the old one in New York
+    await w.t.admin`update past_work_items set from_at = '2022-12-31T22:30:00Z' where id = any(${s.items}::uuid[])`
+    expect([await years(s), await years(s, '?tz=Asia/Tokyo'), await years(s, '?tz=America/New_York'), await years(s, '?tz=Europe/Berlin')]).toEqual([[[2022, 1]], [[2023, 1]], [[2022, 1]], [[2022, 1]]])
+    expect((await app.call(P.viewer, 'GET', `${s.url}/years?tz=Mars/Olympus`)).status).toBe(400)
+    expect((await app.call(P.viewer, 'GET', `${s.url}/years?year=2022`)).status).toBe(400)
+  })
+
+  test('nothing of a repository that the person may not open, nothing for another organisation, and 404 where nobody read the history', async () => {
+    const s = await past(await project([api, shop]), [
+      { title: 'Orders by phone', phase: 'One', feature: { name: 'Orders' }, sources: [{ request: 3, title: 'Orders', day: '2021-01-01', repository: 0 }] },
+      { title: 'A ticket alone', phase: 'One', feature: { name: 'Orders' }, sources: [{ ticket: 'SHP-1', title: 'A ticket', day: '2024-02-01' }] },
+    ])
+    expect(await years(s)).toEqual([[2021, 1]])
+    clearPersonAccessCache()
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now()) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      expect(await years(s)).toEqual([[2024, 1]])
+    } finally {
+      await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
+      clearPersonAccessCache()
+    }
+    for (const url of [s.url, s.url.replace(A, B)]) expect((await app.call(P.outsider, 'GET', `${url}/years`)).status).toBe(404)
+    expect((await app.call(P.viewer, 'GET', `${(await project()).url}/years`)).status).toBe(404)
+  })
+})
 
 describe('who may', () => {
   test('who may not make work items reads it and is told who may; another organisation finds nothing', async () => {

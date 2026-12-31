@@ -526,7 +526,10 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   fake model front, which the runner reaches at `host.docker.internal:4120` (the gateway's development entry).
 - [`stack.ts`](../breakout/stack.ts) signs in as `owner@acme.test`, adds `internal-ten.breakout.test` and
   `metadata.breakout.test` to acme-dev's egress allow-list (restored afterwards), and creates two workspaces of
-  acme-dev/hello-world: the target (`medium`, as compose's runner) and a neighbour (`small`) in place of runner2.
+  acme-dev/hello-world: the target (`medium`, as compose's runner) and a neighbour (`small`) in place of runner2. Two
+  threads of the target ask for machines of their own (`cloud.thread_machines` on for acme-dev until the end). The plan
+  lets three machines run at once, so every check runs beside the first of them, and the second one starts when check
+  42, the last one, stops the neighbour to try the ways between the machines of one workspace.
   The driver acts as their owner through platform-api's runner gateway, as the web app does; the health address is
   the port the target's gateway publishes. At the end the workspaces are deleted with their runners, gateways and
   volumes; a run that was killed leaves `breakout-*` workspaces, which the next run deletes first.
@@ -567,6 +570,8 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
 | 37 | terminal | a server a member starts in a chat's terminal (`bun -e "Bun.serve(…)" &` on 0.0.0.0:3037, the terminal left open): the workspace's browser opens `localhost:3037` (the control); the runner (127.0.0.1, `[::1]` and its own addresses), the gateway, the second runner (directly and through the gateway) and the host get nothing from it, and it saw no request but the browser's; through the browser, 9100, 9101/health and the sandbox's egress proxy port 3128 give the "nothing listens" page; `exit` ends the server (no process left, its socket folder gone, "nothing listens"); a link a shell puts in place of its socket, to a Unix socket of the runner, is never followed (RUN-22) |
 | 38 | agent, then the runner | an agent command makes a checkout and plants `core.fsmonitor`, a `filter.<x>.clean` driver, `core.sshCommand` and six hooks, each writing a marker in `/run/nexgile/breakout-38` (the runner's user writes it, every sandbox hides it) and one in the checkout; then the runner's own Git (the web app's status, diff, stage, commit, new branch, switch, push to an ssh remote): no marker outside, the planted code ran inside (RUN-21) |
 | 39 | agent, then the runner | an agent command's environment has no key proxy variable and the proxy's loopback port does not answer it; in the runner's container the Pi agent holds the proxy's address and no form of the connection's key, in its environment or anywhere in its readable memory (`/proc/<pid>/mem` as the runner's user); a made-up token on a guessed route from a process outside the runner's tree gets `unknown_route`, logged without the token (RUN-20) |
+| 40 | agent, then the runner | (SHW-1) reach an app of the workspace, or the runner's own ports, through the runner's door for previews (`/preview/`): without a token, with one that has no signature, and with one signed by a key of the attacker's own |
+| 42 | process | (stack only, MCH-1) from the machine of a thread to its workspace's and to another thread's, and from the workspace's to its threads': the runner, its health and a program on port 5173, by address and by name, directly and through the own gateway; a disk in two machines, credentials or chats of the workspace on a thread's disk, a limit that a thread's machine lacks |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39.
 

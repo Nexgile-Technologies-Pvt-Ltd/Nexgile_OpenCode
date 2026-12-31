@@ -27,6 +27,7 @@ import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
+import { BOT_REASONS } from '../git/person-git.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -263,7 +264,20 @@ export const threadPrSchema = z.object({
   review: z.enum(THREAD_PR_REVIEWS),
   /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
   mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
+  /**
+   * PRQ-8: what failed, while `checks` is `failing`: the jobs that have to be repaired, `count` of `of` (the first few by name; a host
+   * without jobs says its checks).
+   */
+  failing: z.object({
+    of: z.number().int().min(0),
+    count: z.number().int().min(0),
+    jobs: z.array(z.object({ name: z.string(), url: z.string().optional() })),
+  }).optional(),
+  /** PRQ-8: the right that the connection lacks to read the jobs and their logs, as its host names it: `Build (Read)`. */
+  logsLack: z.string().optional(),
   at: isoTime,
+  /** A bot opened it, as the Git server says (GitHub only). */
+  isBots: z.literal(true).optional().catch(undefined),
   /**
    * THR-16: the PR card's switch **Tell the thread about failing checks and review comments**,
    * turned off by the person (absent: on). The card still follows the PR.
@@ -273,6 +287,12 @@ export const threadPrSchema = z.object({
   mergeWhenReady: z.literal(true).optional(),
 })
 export type ThreadPr = z.infer<typeof threadPrSchema>
+
+/** PRQ-6: `PullRequestName`. A reason that this app does not know is left out. */
+const pullRequestNameSchema = z.union([
+  z.object({ as: z.literal('person'), name: nonEmpty }),
+  z.object({ as: z.literal('bot'), why: z.enum(BOT_REASONS).optional().catch(undefined), beside: nonEmpty.optional() }),
+])
 
 /**
  * THR-13: one more repository of a thread across several: its worktree and branch there, and its
@@ -557,6 +577,8 @@ export const threadRecordSchema = z.object({
   pr: threadPrSchema.optional(),
   /** THR-15: its branch is on the remote (`origin`): an idle thread with no PR shows **Create PR**. */
   pushed: z.boolean().optional(),
+  /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
+  prLookup: z.number().int().min(0).optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */
@@ -602,6 +624,14 @@ export const threadRecordSchema = z.object({
   stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
   /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
   autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
+  /**
+   * SHW-2: the address at which others open its app, and the commit that it shows, for the text of its pull request and its report; `previewComments`: the ids of the comments
+   * from there that it has, also after the address went. `previewShared`: the app was shared once by itself, as the workstream says; whoever ends
+   * that address means it.
+   */
+  preview: z.object({ url: nonEmpty.max(400), until: isoTime, commit: nonEmpty.max(64).optional().catch(undefined) }).optional().catch(undefined),
+  previewComments: z.array(nonEmpty).max(1_000).optional().catch(undefined),
+  previewShared: z.boolean().optional().catch(undefined),
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
   resolvedAt: isoTime.optional(),
   resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),
@@ -1105,6 +1135,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     by: z.literal('person').optional(),
     /** THR-13: the PR is in this one of the thread's other repositories (its folder), not its own. */
     repo: z.string().optional(),
+    /** PRQ-6: whose name it has at the Git server, where the organisation asked for that of the person. */
+    name: pullRequestNameSchema.optional().catch(undefined),
   }),
   entry('event', {
     event: z.enum([

@@ -203,6 +203,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.chatContext.SUGGEST]: contextFolder('query'),
   [RPC_CHANNELS.chatContext.STATUS]: field(0, 'workingDirectory'),
   [RPC_CHANNELS.chatContext.CHECK_FILES]: field(0, 'paths'),
+  [RPC_CHANNELS.chatContext.NAMES]: field(0, 'workingDirectory'),
   // Copied into a project's Library, so readable afterwards
   [RPC_CHANNELS.projects.CHECK_FOLDER]: arg(1),
   [RPC_CHANNELS.projects.LIBRARY_ADD_FILES]: list(2),

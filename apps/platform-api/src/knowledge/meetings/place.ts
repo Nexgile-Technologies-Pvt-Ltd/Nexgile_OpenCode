@@ -4,6 +4,9 @@
  *
  * Whatever a place answers is read field by field: a name is one short line, a time a real one, and an address of another host is not called
  * (`mayCall` in ../connections/kinds.ts). What went wrong is a `ConnectionProblem`; no name of a meeting or a person is in one.
+ *
+ * SWI-3 (#2273): whatever a place refuses it says in words of its own, which each of the three reads: a right that is missing, a rule of the
+ * company, an account without a calendar. What is about one meeting only is a `RefusedThere`, and keeps no other meeting back (look.ts).
  */
 import { createHash } from 'node:crypto'
 import type { SpokenLine } from '@nexgile/file-readers/transcript-text'
@@ -40,6 +43,8 @@ export interface MeetingThere {
   startedAt: Date
   /** As it was planned, where the place says no more. */
   endedAt: Date
+  /** Its person marked it as private there. */
+  isPrivate: boolean
 }
 
 /** One stretch of what was said: a meeting has several when somebody turned the transcript off and on, or everybody left and came back. */
@@ -62,6 +67,8 @@ export interface MeetingsOfPerson {
   /** Null: the place does not say. */
   participants(meeting: Pick<MeetingThere, 'externalId' | 'ref' | 'startedAt' | 'endedAt'>): Promise<Participant[] | null>
   transcript(meeting: Pick<MeetingThere, 'externalId' | 'ref' | 'startedAt' | 'endedAt'>): Promise<TranscriptThere>
+  /** Whether it still stands at its time. One that was moved is another meeting there. */
+  isAtItsTime(meeting: Pick<MeetingThere, 'externalId' | 'ref' | 'startedAt' | 'endedAt'>): Promise<boolean>
 }
 
 export const DAY_MS = 86_400_000
@@ -129,14 +136,20 @@ export function jsonOf(res: SafeResponse): Json {
   throw new ConnectionProblem('unreachable', 'The answer cannot be read.')
 }
 
-export const refusedWith = (res: SafeResponse): ConnectionProblem => new ConnectionProblem('unreachable', `The place of the meetings answered with an error (${res.status}).`)
+/** An answer that nothing more is known about than its status. */
+export class RefusedThere extends ConnectionProblem {
+  constructor(readonly status: number) {
+    super('unreachable', `The place of the meetings answered with an error (${status}).`)
+  }
+}
+export const refusedWith = (res: SafeResponse): ConnectionProblem => new RefusedThere(res.status)
 
-/** Every page of a list. `next`: the address or path of the page after this one; null: it was the last. */
-export async function pagesOf(session: ConnectionSession, path: string, init: SessionRequest, next: (page: Json) => string | null): Promise<Json[]> {
+/** Every page of a list. `next`: the address or path of the page after this one; null: it was the last. `refused`: what the place means with another answer than 200. */
+export async function pagesOf(session: ConnectionSession, path: string, init: SessionRequest, next: (page: Json) => string | null, refused: (res: SafeResponse) => ConnectionProblem = refusedWith): Promise<Json[]> {
   const pages: Json[] = []
   for (let at: string | null = path; at !== null && pages.length < PAGES; ) {
     const res = await session.request(at, init)
-    if (res.status !== 200) throw refusedWith(res)
+    if (res.status !== 200) throw refused(res)
     const page = jsonOf(res)
     pages.push(page)
     const after = next(page)

@@ -16,8 +16,8 @@ export async function storeAgentDays(tx: OrgTx, runtimeId: string, days: readonl
   await alone(tx, runtimeId)
   const written = await tx.named('studio.runtimes.agent_numbers')`
     with told as (
-      select * from jsonb_to_recordset(${JSON.stringify(lines.map((line, nth) => ({ ...line, nth })))}::text::jsonb)
-        as n(nth int, day date, area text, package text, agent text, runs int, failed int, "costUsd" numeric)
+      select * from jsonb_to_recordset(${JSON.stringify(lines.map(({ quality, ...line }, nth) => ({ ...line, judged: quality?.judged, scoreSum: quality?.sum, nth })))}::text::jsonb)
+        as n(nth int, day date, area text, package text, agent text, runs int, failed int, "costUsd" numeric, judged int, "scoreSum" numeric)
     ), had as (
       select day, area, package, agent from studio_runtime_agent_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day in (select day from told)
     ), full_by as (
@@ -26,10 +26,11 @@ export async function storeAgentDays(tx: OrgTx, runtimeId: string, days: readonl
       select t.*, h.day is not null as again, coalesce(f.lines, 0) + row_number() over (partition by t.day, h.day is not null order by t.nth) as place
       from told t left join had h using (day, area, package, agent) left join full_by f on f.day = t.day
     )
-    insert into studio_runtime_agent_numbers (org_id, runtime_id, day, area, package, agent, runs, failed, cost_usd, told_at)
-    select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.agent, n.runs, n.failed, n."costUsd", ${at}
+    insert into studio_runtime_agent_numbers (org_id, runtime_id, day, area, package, agent, runs, failed, cost_usd, judged, score_sum, told_at)
+    select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.agent, n.runs, n.failed, n."costUsd", n.judged, n."scoreSum", ${at}
     from placed n where n.again or n.place <= ${L.agentLinesOfDay}
-    on conflict (org_id, runtime_id, day, area, package, agent) do update set runs = excluded.runs, failed = excluded.failed, cost_usd = excluded.cost_usd, told_at = excluded.told_at
+    on conflict (org_id, runtime_id, day, area, package, agent) do update set runs = excluded.runs, failed = excluded.failed, cost_usd = excluded.cost_usd, judged = excluded.judged,
+      score_sum = excluded.score_sum, told_at = excluded.told_at
     returning 1`
   return lines.length - written.length
 }

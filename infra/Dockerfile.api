@@ -84,6 +84,8 @@ RUN set -eu; cd node_modules; \
       @cedar-policy/cedar-wasm/esm @cedar-policy/cedar-wasm/web; \
     test -f @cedar-policy/cedar-wasm/nodejs/cedar_wasm_bg.wasm; \
     test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
+# WIS-4: the driver of SQL Server brings a library that signs people in on a page, for browsers alone (infra/agent-runtime/trim-packages.ts).
+RUN rm -r node_modules/@azure/msal-browser
 # SGN-3.1: the font packages hold every weight, 170 MB of them; only the files apps/platform-api/src/doc-files/fonts.ts names stay.
 COPY apps/platform-api/src/doc-files/fonts.ts /tmp/fonts.ts
 RUN set -eu; cd node_modules; \
@@ -195,6 +197,17 @@ COPY packages/agent-connectors/scripts packages/agent-connectors/scripts
 COPY packages/agent-runtime/src/clock packages/agent-runtime/src/clock
 COPY packages/agent-runtime/src/content-checks packages/agent-runtime/src/content-checks
 COPY packages/agent-runtime/src/contracts packages/agent-runtime/src/contracts
+# WIS-4: the databases that a chat can ask, with what they need of the Runtime (docs/cloud/data-connections.md).
+# packages/agent-runtime/src/connectors/sql/alone/__tests__/imports.test.ts says when something is missing.
+COPY packages/agent-runtime/src/connectors packages/agent-runtime/src/connectors
+COPY packages/agent-runtime/src/files packages/agent-runtime/src/files
+COPY packages/agent-runtime/src/http packages/agent-runtime/src/http
+COPY packages/agent-runtime/src/ledger packages/agent-runtime/src/ledger
+COPY packages/agent-runtime/src/models packages/agent-runtime/src/models
+COPY packages/agent-runtime/src/own-process packages/agent-runtime/src/own-process
+COPY packages/agent-runtime/src/record packages/agent-runtime/src/record
+COPY packages/agent-runtime/src/secrets packages/agent-runtime/src/secrets
+COPY packages/agent-runtime/src/store packages/agent-runtime/src/store
 RUN test -e node_modules/@nexgile/agent-runtime || ln -s ../../packages/agent-runtime node_modules/@nexgile/agent-runtime
 COPY packages/agent-ontology/src packages/agent-ontology/src
 COPY packages/agent-ontology/bench packages/agent-ontology/bench
@@ -226,7 +239,7 @@ COPY packages/tunnel/src packages/tunnel/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/scores.md docs/agents/plans.md docs/agents/computer.md docs/agents/workbench.md docs/agents/xml.md docs/agents/other-packages.md docs/agents/fairness-tests.md docs/agents/knowledge-bases.md docs/agents/written-files.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)

@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next'
 import { rightInFile } from '@nexgile/agent-ontology/columns'
 import { idFrom, type Command } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
-import { columnTypeOf, tableId } from '@nexgile/agent-spec/own-tables'
+import { columnTypeOf, isJsonName, tableId } from '@nexgile/agent-spec/own-tables'
 import {
   filePath, MOST_PARTS, nameOfPart, PACKAGE_LIMITS, sameWord, type Agent, type BusinessObject, type ColumnType, type Json, type ObjectField,
 } from '@nexgile/agent-spec/schema'
@@ -15,7 +15,7 @@ import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { ownerOf } from '../edit/new-things'
 import { toolsOf } from '../documents/shelf'
 import { allowAsking, askingRead, freeRead, has, readsOn, runAll } from './asking'
-import type { HowMeant, SeenColumn, SeenTable } from './table-file'
+import type { HowMeant, SeenColumn, SeenTable, Within } from './table-file'
 
 type Fields = { [name: string]: Json }
 
@@ -27,6 +27,8 @@ export interface SheetToTake {
   at: number
   /** Null: the file has no sheets. */
   sheet: string | null
+  /** The table around it, for a list inside of the rows of another one. */
+  within?: Within
   table: Pick<SeenTable, 'columns' | 'count' | 'key'>
   /** What somebody chose, by the letter of the column. */
   uses: Readonly<Record<string, ColumnUse>>
@@ -34,8 +36,10 @@ export interface SheetToTake {
   before: BusinessObject | null
 }
 
-const placeOf = (sheet: string): string => `sheet "${sheet}"`
-const stemOf = (name: string): string => name.replace(/\.(?:csv|tsv|txt|xlsx|xlsm)$/i, '')
+const placeOf = (name: string, sheet: string): string => `${isJsonName(name) ? 'list' : 'sheet'} "${sheet}"`
+const stemOf = (name: string): string => name.replace(/\.(?:csv|tsv|txt|xlsx|xlsm|json|jsonl|ndjson)$/i, '')
+/** What a list in a file of JSON is called: `returns, lines`. */
+export const listName = (name: string, list: string | null): string => (list === null ? stemOf(name) : `${stemOf(name)}, ${list}`)
 const cut = (text: string, most: number): string => [...withoutStrange(text).replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ')].slice(0, most).join('').trim()
 
 const connectionOf = ({ connections }: PackageModel): string | undefined => Object.entries(connections?.connections ?? {}).find(([, { kind }]) => kind === 'tables')?.[0]
@@ -64,6 +68,8 @@ export interface FileOfTables {
   name: string
   /** 0: the file has none, it is one table. */
   sheets: number
+  /** JSON has lists in place of sheets, and the file itself can be one of them. */
+  lists: number
   rows: number
   /** The ids of its objects. */
   objects: string[]
@@ -79,8 +85,9 @@ export function filesOfTables(model: PackageModel): FileOfTables[] {
   for (const object of tablesFromFiles(model)) {
     const from = fileOf(object)
     const name = from?.name ?? object.title
-    const one = files.get(name) ?? { name, sheets: 0, rows: 0, objects: [] }
-    files.set(name, { name, sheets: one.sheets + (from?.place != null ? 1 : 0), rows: one.rows + (rowsOf.get(object.table!) ?? 0), objects: [...one.objects, object.id] })
+    const one = files.get(name) ?? { name, sheets: 0, lists: 0, rows: 0, objects: [] }
+    const isList = isJsonName(name)
+    files.set(name, { name, sheets: one.sheets + (from?.place != null && !isList ? 1 : 0), lists: one.lists + (isList ? 1 : 0), rows: one.rows + (rowsOf.get(object.table!) ?? 0), objects: [...one.objects, object.id] })
   }
   return [...files.values()].sort((one, other) => one.name.localeCompare(other.name, undefined, { numeric: true }))
 }
@@ -88,7 +95,7 @@ export function filesOfTables(model: PackageModel): FileOfTables[] {
 export function tableBefore(model: PackageModel, name: string, sheet: string | null): BusinessObject | null {
   const own = cut(name, PACKAGE_LIMITS.value)
   const same = tablesFromFiles(model).filter((object) => fileOf(object)?.name === own)
-  const place = sheet === null ? null : cut(placeOf(sheet), PACKAGE_LIMITS.value)
+  const place = sheet === null ? null : cut(placeOf(name, sheet), PACKAGE_LIMITS.value)
   // a file with one sheet stays the same table when the sheet gets another name
   return same.find((object) => fileOf(object)!.place === place) ?? null
 }
@@ -128,7 +135,7 @@ const SHAPES: Readonly<Record<ColumnType, Fields>> = {
   text: { type: 'string' }, whole: { type: 'integer' }, decimal: { type: 'string', format: 'decimal' }, date: { type: 'string', format: 'date' }, time: { type: 'string', format: 'date-time' }, boolean: { type: 'boolean' },
 }
 
-/** One column as a field of a new object. `title`: no other one of the table has it. */
+/** One column as a field of a new object. `isKey`: it names a row, of this table or of another one. `title`: no other one of the table has it. */
 function fieldFrom(t: TFunction, column: SeenColumn, use: ColumnUse, isKey: boolean, title: string): Fields {
   const { type, hasGaps, unit, examples, heading, name } = column
   const currency = type === 'whole' || type === 'decimal' ? currencyOf(column) : null
@@ -209,11 +216,11 @@ export function takeIn(t: TFunction, { files: before, model }: { files: PackageF
   const taken = new Set([...Object.keys(model.objects), ...Object.keys(model.tables).map((id) => id.replace(/\.\d+$/, ''))])
   const titled = Object.values(model.objects).filter(({ questions }) => questions !== undefined).map(({ title }) => title)
   const news = sheets.filter((one) => one.before === null)
-  const titles = titlesOf(news.map(({ sheet }) => (sheet === null || (sheets.length === 1 && news.length === 1) ? stemOf(name) : `${stemOf(name)}: ${sheet}`)), titled)
+  const titles = titlesOf(news.map(({ sheet }) => (sheet === null || (sheets.length === 1 && news.length === 1) ? stemOf(name) : isJsonName(name) ? listName(name, sheet) : `${stemOf(name)}: ${sheet}`)), titled)
   const tables: Taken['tables'] = []
   const objects: string[] = []
   for (const one of sheets) {
-    const { at, sheet, table: { columns, key }, uses } = one
+    const { at, sheet, within, table: { columns, key }, uses } = one
     const chosenUse = (column: SeenColumn): ColumnUse => uses[column.letter] ?? proposedUse(column)
     if (one.before) {
       const { id, table, fields } = one.before
@@ -245,16 +252,18 @@ export function takeIn(t: TFunction, { files: before, model }: { files: PackageF
       do: 'addThing', part: 'objects', id,
       value: {
         title,
-        description: sheet === null ? t('studio.ownTables.made.about', { file: ref }) : t('studio.ownTables.made.aboutSheet', { file: ref, sheet: cut(sheet, PACKAGE_LIMITS.title) }),
+        description: sheet === null ? t('studio.ownTables.made.about', { file: ref }) : t(isJsonName(name) ? 'studio.ownTables.made.aboutList' : 'studio.ownTables.made.aboutSheet', { file: ref, sheet: cut(sheet, PACKAGE_LIMITS.title) }),
         table: id, key: [...key],
-        fields: Object.fromEntries(columns.map((column, index) => [column.name, fieldFrom(t, column, chosenUse(column), key.includes(column.name), own[index]!)])),
+        fields: Object.fromEntries(columns.map((column, index) => [column.name, fieldFrom(t, column, chosenUse(column), key.includes(column.name) || column.name === within?.column, own[index]!)])),
         questions: { connection, rows: roles.slice(0, PACKAGE_LIMITS.roleRows).map((who) => ({ who, all: true })) },
-        ...asDraft(sheet === null ? undefined : cut(placeOf(sheet), PACKAGE_LIMITS.value)),
+        ...asDraft(sheet === null ? undefined : cut(placeOf(name, sheet), PACKAGE_LIMITS.value)),
       },
     })
     tables.push({ at, id, names: columns.map((column) => column.name) })
     objects.push(id)
   }
+
+  commands.push(...linksOf(t, model, sheets, objects, asDraft))
 
   const reads = readsOf(model)
   const asking = agents.flatMap((id) => (Object.hasOwn(model.agents, id) ? [model.agents[id]!] : []))
@@ -284,6 +293,26 @@ export function takeIn(t: TFunction, { files: before, model }: { files: PackageF
   const open = allowAsking(done.files, allowed, added.length === 0 ? [] : roles)
   if (!open.ok) return { ok: false, code: 'refused', message: open.problem.message }
   return { ok: true, files: open.files, tables, objects }
+}
+
+/** A list inside of the rows of another table belongs to them, so a question can go over both. `objects`: the ids, in the order of the sheets. */
+function linksOf(t: TFunction, model: PackageModel, sheets: readonly SheetToTake[], objects: readonly string[], asDraft: () => Fields): Command[] {
+  const taken = new Set(Object.keys(model.links))
+  return sheets.flatMap(({ within, before, table }, index): Command[] => {
+    const at = within ? sheets.findIndex((one) => one.at === within.at) : -1
+    if (at < 0) return []
+    const [own, above] = [objects[index]!, objects[at]!]
+    if (Object.values(model.links).some(({ from, to }) => from.object === own && to.object === above)) return []
+    // a table that was there before calls its columns as somebody wrote them
+    const fieldOf = (object: BusinessObject | null, columns: readonly SeenColumn[], name: string): string => (object ? fieldsIn(object, columns).byLetter.get(columns.find((column) => column.name === name)!.letter) : undefined) ?? name
+    const id = idFrom(`${own}-${above}`, 'link', taken)
+    taken.add(id)
+    const other = sheets[at]!
+    return [{
+      do: 'addThing', part: 'links', id,
+      value: { title: t('studio.ownTables.made.link'), from: { object: own, fields: [fieldOf(before, table.columns, within!.column)] }, to: { object: above, fields: [fieldOf(other.before, other.table.columns, within!.of)] }, many: 'from', ...asDraft() },
+    }]
+  })
 }
 
 /** The files with the rows of one table, and those of its rows from before that nobody needs any more. */

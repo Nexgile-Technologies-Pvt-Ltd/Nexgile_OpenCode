@@ -350,6 +350,13 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const moved = textOf(one(certainty({ evidence: { pieces: 3, unchecked: 1, changed: 2, earlierWording: 0 } })))
     expect(moved).toContain('The code of 2 places changed since it was read.')
     expect(moved).toContain('1 place in the code is not compared with its file yet.')
+    // DPH-4: a rule that a file says is not one that nobody asked for; and that no source was named is said in the reader's language
+    const told = certainty({ state: 'without_evidence', evidence: { ...NONE, told: 2 } })
+    expect(textOf(one(told))).toContain('◆ A source says it. No code is named for it')
+    expect(ruleMarksOf({ ...reworded, items: [{ ...reworded.items[0]!, certainty: told }] }, t).map((m) => [m.text, m.label])).toEqual([['source named', 'A source says it. No code is named for it. Show the rule']])
+    const unnamed = textOf(one(certainty({ state: 'concluded', reason: 'Der Agent hat keine Quelle dafür genannt.', evidence: NONE })))
+    expect(unnamed).toContain('The agent named no source for it.')
+    expect(unnamed).not.toContain('Why:')
     // DBR-7: read in a test alone, in a test beside the code, and a test that somebody switched off since
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')

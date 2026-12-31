@@ -4,13 +4,15 @@ import { checkMap } from '@nexgile/agent-ontology/checks'
 import { EMPTY_MAP } from '@nexgile/agent-ontology/entry'
 import { changesFor, databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
 import { draftFromDatabase, placeDrafts, shapeOf, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { ObjectId, type Document } from 'mongodb'
+import { Binary, ObjectId, type Document } from 'mongodb'
 import { openMongoShop, exact, type MongoShop } from '../../connectors/sql/__tests__/mongo-world.ts'
 import { callOf, rows as rowsOf } from '../../connectors/sql/__tests__/world.ts'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { startMongo, type TestMongo } from '../../testing/mongo.ts'
+import { askedDocumentsTests } from './asked-documents.ts'
+import { meaningsOfDocuments } from './meanings-documents.ts'
 
 const TODAY = '2027-03-31'
 let server: TestMongo
@@ -76,9 +78,9 @@ describe('the reader', () => {
     await expect((async () => openDatabase({ url: addressOf(shop.reader, shop.secret, '?tls=false'), name: 'shop' }))()).rejects.toThrow('Nobody knows "tls"')
   })
 
-  test('lists the collections with their documents, and to an account for one of them only this one', async () => {
+  test('lists the collections with their documents and the lists inside of them, and to an account for one of them only this one', async () => {
     expect(await opened.reader.list()).toMatchObject([
-      { ...at('customers'), kind: 'table', readable: true, rows: { count: 120, how: 'statistics' } }, { ...at('orders'), rows: { count: 300 } }, { ...at('secrets') }, { ...at('tickets'), rows: { count: 60 } }, { ...at('visits'), rows: { count: 2 } },
+      { ...at('customers'), kind: 'table', readable: true, rows: { count: 120, how: 'statistics' } }, { ...at('orders'), rows: { count: 300 } }, { ...at('orders.lines[]'), kind: 'table', readable: true, rows: { count: 300, how: 'statistics' } }, { ...at('secrets') }, { ...at('tickets'), rows: { count: 60 } }, { ...at('visits'), rows: { count: 2 } },
     ])
     const one = await shop.login('one', [await shop.role('sees', [{ resource: { db: schema, collection: 'tickets' }, actions: ['find'] }])])
     const its = openDatabase({ url: addressOf(one.user, one.password), name: 'shop' })!
@@ -100,6 +102,9 @@ describe('the reader', () => {
     // in no document yet, and the rule knows it
     expect(column('remark')).toMatchObject({ kind: 'text', maxLength: 40, nullable: true })
     expect(column('ship_to.city')).toMatchObject({ kind: 'text' })
+    const [lines] = await described('orders.lines[]')
+    expect(lines).toMatchObject({ list: { of: 'orders', path: 'lines[]', keys: [['_id']] }, primaryKey: null })
+    expect(kinds(lines!)).toMatchObject({ _id: 'text', customer_no: 'text', 'lines[].sku': 'text', 'lines[].count': 'integer' })
     expect(await opened.reader.describe([at('never')])).toEqual({ tables: [], notRead: [{ table: at('never'), why: 'gone', message: expect.stringContaining('never') }] })
   })
 
@@ -141,6 +146,22 @@ describe('the reader', () => {
     await shop.db.collection('large').drop()
     await shop.db.collection('heavy').drop()
   }, 30_000)
+
+  test('counts each document once, whether the newest ones are among the first ones or not, and also those whose id is a file', async () => {
+    const mixed = (n: number) => ({ total: n % 50 === 3 ? '3.50' : exact('3.50'), ...(n % 7 > 0 && { rare: 1 }), lines: [{ sku: 'a' }] })
+    const put = (name: string, many: number, idOf: (n: number) => unknown) => shop.db.collection<Document>(name).insertMany(Array.from({ length: many }, (_, n) => ({ _id: idOf(n), ...mixed(n) })) as Document[])
+    await put('few', 700, (n) => n)
+    await put('files', 700, (n) => new Binary(new Uint8Array([n & 255, n >> 8, 1])))
+    // the order in which they came says nothing about the order of these ids
+    await put('shuffled', 1_100, (n) => (n * 7_919) % 1_100)
+    const { tables: [few, files, list, shuffled] } = await opened.reader.describe([at('few'), at('files'), at('few.lines[]'), at('shuffled')])
+    const seen = (table: TableDescription | undefined, name: string) => table!.columns.find((column) => column.name === name)!.seen
+    for (const table of [few, files]) expect([table!.looked, seen(table, 'total'), seen(table, 'rare')]).toEqual([700, { documents: 700, missing: 0, others: [{ kind: 'text', count: 14 }], mostly: 'decimal' }, { documents: 700, missing: 100, others: [] }])
+    expect([list!.looked, list!.rows.count]).toEqual([700, 700])
+    expect(shuffled!.looked).toBeGreaterThan(600)
+    expect(shuffled!.looked).toBeLessThan(1_000)
+    for (const name of ['few', 'files', 'shuffled']) await shop.db.collection(name).drop()
+  })
 })
 
 describe('drafts, checks and the watch', () => {
@@ -190,3 +211,6 @@ describe('drafts, checks and the watch', () => {
     expect(changesFor(before.facts, await look())).toMatchObject([{ effect: 'broken', code: 'gone', place: `${schema}.tickets`, isWhole: true }])
   }, 30_000)
 })
+
+askedDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })
+meaningsOfDocuments()

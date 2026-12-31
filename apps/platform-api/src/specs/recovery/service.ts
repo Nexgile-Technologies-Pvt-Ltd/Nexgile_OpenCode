@@ -57,18 +57,17 @@ import { branchesJson, dropLostLinks, dropUnfinished } from './branch-pages.ts'
 import { isBranchSpent, type BranchesAtOnce } from './course.ts'
 import { estimateOf, timeLeftOf, withChecks, withPages } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
-import { newProducts } from './new-product.ts'
-import { designIdsOf } from './page-docs.ts'
+import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
-import { costsOfWords, pageCosts, ruleRange, treeRunEstimate } from './run-estimate.ts'
+import { COSTS_WITHOUT_WORDS, costsOfWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
 import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
 import { readReadingHeads, type ReadingRow } from './reading-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
-import { countAreas, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readPageCosts, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
+import { countAreas, countDesignsToCome, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readPageCosts, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
@@ -116,16 +115,19 @@ const personJson = (p: { id: string; name: string | null } | null) => (p ? { id:
 
 type Counts = Awaited<ReturnType<typeof countAreas>>
 
-/** DGN-2: the pages of the design by state; before their rows are made, as many wait as the map says until now. Undefined: it writes none. */
-function pagesOfRun(run: RunRow, counts: Counts): RecoveryRunSummary['pages'] {
+/** The pages of the design that have no row yet: those of the map (DGN-2), and the designs of the features (`designs`: countDesignsToCome). */
+const pagesToCome = (run: RunRow, designs: number): number => (run.endedAt ? 0 : (run.hasPages ? 0 : run.pagesToWrite) + designs)
+
+/** DGN-2: the pages of the design by state; those that have no row yet wait. Undefined: it writes none. */
+function pagesOfRun(run: RunRow, counts: Counts, designs: number): RecoveryRunSummary['pages'] {
   const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state)?.pages ?? 0
-  const pages = { waiting: of('waiting') + (run.hasPages || run.endedAt ? 0 : run.pagesToWrite), running: of('running'), done: of('done'), failed: of('failed'), left_out: of('left_out') }
+  const pages = { waiting: of('waiting') + pagesToCome(run, designs), running: of('running'), done: of('done'), failed: of('failed'), left_out: of('left_out') }
   return Object.values(pages).some((n) => n > 0) ? pages : undefined
 }
 
-function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>, rules: RuleVerdictCounts | undefined, isDeep: boolean): RecoveryRunSummary {
+function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>, rules: RuleVerdictCounts | undefined, designs: number | null): RecoveryRunSummary {
   const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state) ?? { areas: 0, files: 0 }
-  const pages = isDeep ? pagesOfRun(run, counts) : undefined
+  const pages = designs === null ? undefined : pagesOfRun(run, counts, designs)
   return {
     id: run.id,
     ...(run.kind === 'write' ? {} : { kind: run.kind }),
@@ -154,8 +156,12 @@ export async function runList(tx: OrgTx, runs: readonly RunRow[]): Promise<Recov
   const names = await peopleOf(tx, runs.flatMap((r) => [r.createdBy, r.startedBy]))
   const counts = await countAreas(tx, runs.map((r) => r.id))
   const rules = await countVerdicts(tx, runs.map((r) => r.id))
-  return runs.map((r) => summaryOf(r, counts, names, rules.get(r.id), fullDepthOf(tx.orgId)))
+  const designs = fullDepthOf(tx.orgId) ? await designsToCome(tx, runs) : null
+  return runs.map((r) => summaryOf(r, counts, names, rules.get(r.id), designs && (designs.get(r.id) ?? 0)))
 }
+
+/** DGN-3: of the runs that write pages and are not over (countDesignsToCome). */
+const designsToCome = (tx: OrgTx, runs: readonly RunRow[]) => countDesignsToCome(tx, runs.flatMap((r) => (r.endedAt === null && r.kind === 'write' ? [r.id] : [])))
 
 /** What the organisation's long runs may cost in a day (`limitUsd`), what of it is left today, and what one area may (work.ts). */
 export interface DayLimit {
@@ -181,7 +187,7 @@ async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, left
   return timeLeftOf({
     now: at.getTime(),
     areas,
-    pagesToCome: isDeep && !run.hasPages ? run.pagesToWrite : 0,
+    pagesToCome: isDeep ? pagesToCome(run, (await designsToCome(tx, [run])).get(run.id) ?? 0) : 0,
     ...(atOnce === undefined ? {} : { atOnce }),
     money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) },
   })
@@ -198,23 +204,28 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const pagesLeft = pages ? pages.waiting + pages.running : 0
   const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
   const estimateOfAreas = async () => estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } })
+  /** DGN-3: designs of features without a row. Of an area without a branch, what it costs is thought with them until one has ended. */
+  const designs = pagesLeft > 0 ? ((await designsToCome(tx, [run])).get(run.id) ?? 0) : 0
+  const pagesMore = (estimate: RecoveryEstimate) => pagesLeft - (estimate.basis === 'assumed' ? designs : 0)
   /** TIM-3: what the run costs with the models of each word. */
-  const estimateByWord = async (): Promise<(word: ModelWord) => RecoveryEstimate> => {
-    const costs = await costsOfWords(tx, run)
+  const estimateByWord = async (costs: WordCosts): Promise<(word: ModelWord) => RecoveryEstimate> => {
     const design = pagesLeft > 0 ? await readPageCosts(tx, run.id) : []
     const written = run.treeVersion > 0 ? await treeRunEstimate(tx, run, checks.open, at, costs) : null
     const ofAreas = written ? null : await estimateOfAreas()
     return (word) => {
       const estimate = written ? written(word) : withChecks(ofAreas!, run.spentUsd, { ...checks, each: ruleRange(costs, checks.ended.words, word) })
-      return pagesLeft > 0 ? withPages(estimate, { left: pagesLeft, ...pageCosts(costs, design, word) }) : estimate
+      const more = written ? pagesLeft : pagesMore(estimate)
+      return more > 0 ? withPages(estimate, { left: more, ...pageCosts(costs, design, word) }) : estimate
     }
   }
   const estimateBefore = async (): Promise<RecoveryEstimate> => {
+    if (run.treeVersion > 0) return (await estimateByWord(COSTS_WITHOUT_WORDS))('strong')
     const estimate = withChecks(await estimateOfAreas(), run.spentUsd, checks)
-    return pagesLeft > 0 ? withPages(estimate, { left: pagesLeft, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate
+    const more = pagesMore(estimate)
+    return more > 0 ? withPages(estimate, { left: more, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate
   }
   const hasWord = viewer.hasWords === true && run.modelWord !== null
-  const byWord = going && hasWord ? await estimateByWord() : null
+  const byWord = going && hasWord ? await estimateByWord(await costsOfWords(tx, run)) : null
   const estimate = !going ? null : byWord ? byWord(run.modelWord!) : await estimateBefore()
   const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
@@ -286,12 +297,12 @@ export async function areasJson(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' 
   const chats = await readAreaChats(tx, run.id)
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, run.id)
-  const documents = await designIdsOf(tx, run.id, areas.flatMap((a) => (a.page ? [a.page.name] : [])))
+  const documents = await designIdsOf(tx, run.id, areas.flatMap((a) => (a.page && isOfSystem(a.page) ? [a.page.name] : [])))
   const models = fullDepthOf(tx.orgId) ? await modelsOfAreas(tx, run.id) : new Map<string, RecoveryWorkModel[]>()
   const branches = await branchesJson(tx, run, areas, at)
   return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, branch: _branch, maxCostUsd: _own, page, suggested, ...rest }) => ({
     ...rest,
-    ...(page ? { page: { kind: page.kind, name: page.name, documentId: documents.get(page.name) ?? null, suggested } } : {}),
+    ...(page ? { page: { kind: page.kind, name: page.name, documentId: (isOfSystem(page) && documents.get(page.name)) || null, suggested } } : {}),
     repository: { id: repositoryId, fullName: repositoryName },
     created: created.get(rest.id) ?? 0,
     chatId: chats.get(rest.id)?.chatId ?? null,
@@ -375,7 +386,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
   const makesTree = !checks && viewer.treeOn
   // WHL-7: without one the tree is made of what people wrote for the product, and the plan says when that is nothing
-  if (connected.length === 0 && !(makesTree && newProducts.isOn)) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
+  if (connected.length === 0 && !makesTree) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
   if (makesTree) await ready?.()
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
@@ -460,7 +471,7 @@ export async function areasToWorkOn(tx: OrgTx, run: RunRow, { isLast = false }: 
   const counts = await countAreas(tx, [run.id])
   const waiting = counts.filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
   const { open } = await openVerdicts(tx, run.id)
-  const pages = fullDepthOf(tx.orgId) ? pagesOfRun(run, counts) : undefined
+  const pages = fullDepthOf(tx.orgId) ? pagesOfRun(run, counts, (await designsToCome(tx, [run])).get(run.id) ?? 0) : undefined
   const hasPages = (pages?.waiting ?? 0) > 0 && !(run.treeVersion > 0 && (await hasOpenFeatures(tx, run.id)))
   if (waiting === 0 && open === 0 && !hasPages && !isLast) throw refused('recovery_no_areas', run.kind === 'check' ? 'No rule waits to be checked.' : 'No area waits to be worked on.')
   return waiting

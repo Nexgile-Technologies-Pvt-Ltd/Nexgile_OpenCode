@@ -24,6 +24,7 @@
  *   runner removes it from its environment before any agent command starts, the gateway reads it from its own
  *   (docker-egress.ts `gatewayEnv`), and neither logs it. Whether a person's question may search is decided here, by
  *   platform-api, before the runner is called (the organisation's setting and `specs.agent_web_search`).
+ * - `NEXGILE_EGRESS_ONLY_LISTED` (SCN-2): in a `search_agent` workspace that list is all that the gateway lets through (search-workspace.ts).
  * - `NEXGILE_RUNNER_COPY_OF` (MCH-1): the workspace whose disk the disk of a thread's machine is a copy of.
  *
  * `NEXGILE_RUNNER_ALLOWED_ORIGINS` stays unset (the gateway connects without an `Origin`); `NEXGILE_CONFIG_DIR`, `HOME`
@@ -129,7 +130,10 @@ export interface RunnerEnvContext {
   diskStart?: DiskStart | null
 }
 
-/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. */
+/** A runner that reaches the hosts of its workspace and nothing else (search-workspace.ts). */
+const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent'
+
+/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone. */
 export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>): string[] {
   const out: string[] = []
   const seen = new Set<string>()
@@ -139,8 +143,7 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
     seen.add(h)
     out.push(h)
   }
-  for (const h of STARTING_EGRESS_HOSTS) add(h)
-  for (const h of ctx.orgEgressHosts) add(h)
+  if (!reachesOnlyItsOwn(ctx.workspace.kind)) for (const h of [...STARTING_EGRESS_HOSTS, ...ctx.orgEgressHosts]) add(h)
   // A thread's machine reaches what its workspace reaches.
   for (const hosts of kindHosts.get(ctx.workspace.kind === 'thread' ? 'interactive' : ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
   for (const h of ctx.workspaceEgressHosts) add(h)
@@ -180,6 +183,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
+  if (reachesOnlyItsOwn(ctx.workspace.kind)) env.NEXGILE_EGRESS_ONLY_LISTED = '1'
   if (ctx.workspace.threadOf) env.NEXGILE_RUNNER_COPY_OF = ctx.workspace.threadOf
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (ctx.diskStart) env.NEXGILE_RUNNER_VOLUME_FROM = `${ctx.diskStart.buildId}/${ctx.diskStart.builderId}`

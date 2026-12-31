@@ -22,6 +22,7 @@ const REFUSAL_KEYS = {
   report_line_gone: 'specs.recovery.report.refused.gone',
   report_line_elsewhere: 'specs.recovery.report.refused.elsewhere',
   report_line_closed: 'specs.recovery.report.refused.closed',
+  report_line_alone: 'specs.recovery.report.refused.changed',
   report_weighed: 'specs.recovery.report.refused.weighed',
   report_nothing_to_change: 'specs.recovery.report.refused.nothingToChange',
   report_changing: 'specs.recovery.report.refused.changing',
@@ -183,8 +184,13 @@ export interface LinesOfGroup {
   asked: RecoveryReportLine[]
   decided: RecoveryReportLine[]
 }
+/** Without those that ask the same as another one: they are shown there. */
+export const standing = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => lines.filter((l) => l.sameAs === null)
+/** The others that ask the same as this one. */
+export const othersOf = (lines: readonly RecoveryReportLine[], line: RecoveryReportLine): RecoveryReportLine[] => lines.filter((l) => l.sameAs === line.id)
+
 export function linesOf(lines: readonly RecoveryReportLine[], group: RecoveryReportGroup): LinesOfGroup {
-  const own = lines.filter((l) => l.group === group)
+  const own = standing(lines).filter((l) => l.group === group)
   return { open: own.filter((l) => l.state === 'open'), asked: own.filter((l) => l.state === 'asked'), decided: own.filter((l) => l.state === 'decided') }
 }
 
@@ -205,9 +211,10 @@ export function aboutOf(lines: readonly RecoveryReportLine[]): string[] {
 
 /** The next line that waits for a decision, in the order of the page; the first one again after the last. */
 export function nextOpen(report: RecoveryReport, id: string): RecoveryReportLine | null {
-  const waits = (l: RecoveryReportLine) => l.id !== id && l.state === 'open' && l.does === 'decide'
-  const inOrder = (['differs', 'nobody'] as const).flatMap((g) => report.lines.filter((l) => l.group === g))
-  const from = Math.max(0, inOrder.findIndex((l) => l.id === id))
+  const own = lineOf(report, id)?.sameAs ?? id
+  const waits = (l: RecoveryReportLine) => l.id !== own && l.state === 'open' && l.does === 'decide'
+  const inOrder = (['differs', 'nobody'] as const).flatMap((g) => standing(report.lines).filter((l) => l.group === g))
+  const from = Math.max(0, inOrder.findIndex((l) => l.id === own))
   return inOrder.slice(from).find(waits) ?? inOrder.find(waits) ?? null
 }
 
@@ -267,7 +274,7 @@ export function moved(open: readonly RecoveryReportLine[], line: RecoveryReportL
 }
 
 /** Those that can be asked, each with whom: who may know it, or whom the person chose. */
-export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => lines.filter((l) => l.group === 'nobody' && l.state === 'open' && l.does === 'decide')
+export const askable = (lines: readonly RecoveryReportLine[]): RecoveryReportLine[] => standing(lines).filter((l) => l.group === 'nobody' && l.state === 'open' && l.does === 'decide')
 
 // ---- words ----
 

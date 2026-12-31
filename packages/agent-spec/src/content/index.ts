@@ -11,6 +11,8 @@ export {
   SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES,
 } from '../content-rules/words.ts'
 export * from './harm-choices.ts'
+/** The ready rules in words by name, without what a model reads of them: that is long, and stands in `content-rules`. */
+export { isQuestionId, nameOfQuestion, type QuestionId } from '../content-rules/judged/names.ts'
 
 /** The kinds that are personal data, in the order in which people ask for them. A key or a token is none. */
 export const PERSONAL_SHAPES = [

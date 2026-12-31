@@ -41,6 +41,7 @@ import {
   closeVerdict,
   ERROR_AFTER_CLOSES,
   LIMITED_AFTER_CLOSES,
+  MACHINE_AWAY_RETRY_MS,
   STABLE_AFTER_MS,
   START_AT_MOST_EVERY_MS,
   WAKING_RETRY_AFTER_MS,
@@ -131,6 +132,7 @@ export class ConnectionWatch {
   private wakingSince: number | null = null
   private wakingTimer: unknown = null
   private stableTimer: unknown = null
+  private comeBackTimer: unknown = null
   private lastStartAt: number | null = null
   private reported = false
   private asking = false
@@ -169,6 +171,7 @@ export class ConnectionWatch {
     if (this.disposed) return
     const previous = this.previous
     this.previous = state
+    if (state.status === 'connecting' || state.status === 'connected') this.cancelComeBack()
     if (state.status === 'connected') {
       if (previous?.status !== 'connected') {
         const reconnect = this.connectedOnce
@@ -200,6 +203,19 @@ export class ConnectionWatch {
   private cancelStable(): void {
     if (this.stableTimer !== null) this.clearTimer(this.stableTimer)
     this.stableTimer = null
+  }
+
+  private cancelComeBack(): void {
+    if (this.comeBackTimer !== null) this.clearTimer(this.comeBackTimer)
+    this.comeBackTimer = null
+  }
+
+  private comeBackSoon(): void {
+    this.cancelComeBack()
+    this.comeBackTimer = this.setTimer(() => {
+      this.comeBackTimer = null
+      if (!this.disposed && !this.held) this.deps.client.reconnectNow()
+    }, MACHINE_AWAY_RETRY_MS)
   }
 
   private count(kind: 'limited' | 'error'): number {
@@ -428,7 +444,7 @@ export class ConnectionWatch {
       if (why === 'refused' && this.count('error') >= ERROR_AFTER_CLOSES) {
         this.holdOn('error')
         next = 'stop'
-      }
+      } else if (why === 'unavailable' && ws.runsOn) this.comeBackSoon()
     } finally {
       this.asking = false
       // The question's own hold ends; a screen's hold (`holdOn`) stays until Retry
@@ -498,6 +514,7 @@ export class ConnectionWatch {
     this.unsubscribe()
     this.stopWaking()
     this.cancelStable()
+    this.cancelComeBack()
     this.listeners.clear()
   }
 }

@@ -14,7 +14,7 @@ import { STUDIO_ROUTE_IDS } from '../../../flags/registry.ts'
 import { createHandlers } from '../../../handlers.ts'
 import { accessWorld, type AccessWorld } from './access-world.ts'
 import { askEveryRoute, errorOf, routeOf } from './ask-every-route.ts'
-import { BELOW, FINDS, FOR_MORE, OF_THE_ORGANISATION } from './routes-by-right.ts'
+import { BELOW, FINDS, FOR_MORE, OF_THE_ORGANISATION, refusalOf } from './routes-by-right.ts'
 
 setDefaultTimeout(900_000)
 
@@ -90,8 +90,7 @@ test('no route of the whole organisation tells of a project that is shut to whoe
 describe('each right on the project, for an Admin', () => {
   for (const right of STUDIO_PROJECT_RIGHTS) {
     test(`${right}: what it holds works, and everything else answers 403 project_right`, async () => {
-      const has = STUDIO_PROJECT_RIGHTS.indexOf(right)
-      expect(await askAll(outsider, () => shutAll(outsider, right), ({ id, needs }) => (STUDIO_PROJECT_RIGHTS.indexOf(FOR_MORE[id]?.right ?? needs) <= has ? null : 'project_right'))).toEqual([])
+      expect(await askAll(outsider, () => shutAll(outsider, right), ({ id, needs }) => refusalOf(id, needs, right))).toEqual([])
     })
   }
 })

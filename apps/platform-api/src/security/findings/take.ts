@@ -9,7 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CODE_FINDING_LIMITS, type CodeFindingSeverity, type CodeFindingSourceKind, type CodeFindingState } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
-import { type CleanFinding, cleanFinding } from './clean.ts'
+import { type CleanFinding, cleanFinding, withoutSecrets } from './clean.ts'
 import { joinDoubles, type Known, type Look, matchFindings } from './match.ts'
 import { isOpen, isQuiet, stateAfter } from './states.ts'
 import type { ScannedRepository } from './code.ts'
@@ -218,7 +218,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   const now = new Date(env.now())
   const seenAt = take.seenAt > now ? now : take.seenAt
   const seen = seenAt.toISOString()
-  const source = { kind: take.source.kind, name: take.source.name || take.source.kind, ref: take.source.ref ?? null }
+  const source = { kind: take.source.kind, name: withoutSecrets(take.source.name) || take.source.kind, ref: take.source.ref ? withoutSecrets(take.source.ref) : null }
   const told = sourceKey(source)
   const isMain = take.branch === repository.defaultBranch
   const folders = take.whole?.paths?.map((path) => path.replace(/^\/+|\/+$/g, ''))
@@ -229,7 +229,9 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
     ...row, description: null, proposal: null, print: row.printExact === null ? null : { exact: row.printExact, anchor: row.printAnchor, context: row.printContext },
   }))
   const rows = known as unknown as Array<KnownFinding & Pick<KnownRow, 'hasDescription' | 'hasProposal'>>
-  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) }
+  const only = take.whole?.only ? new Set(take.whole.only) : null
+  const onlyAt = only && new Set(known.filter((k) => only.has(k.id)).flatMap((k) => k.places.map((p) => p.path)))
+  const look: Look = { ...source, branch: take.branch, covers: (path, area) => take.whole !== null && take.whole.areas.includes(area) && isIn(path, folders) && (onlyAt === null || onlyAt.has(path)), stands: new Set(take.stands) }
   const matches = matchFindings(
     known.map((k) => ({ ...k, seenBy: k.places.map((p) => ({ kind: p.kind, name: p.name, branch: p.branch, key: p.key, rule: p.rule, path: p.path, isGone: p.goneAt !== null })) })),
     joined.map(({ finding }) => finding),
@@ -284,7 +286,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   if (take.whole) {
     const found = new Set(matches.filter((k) => k !== null))
     rows.forEach((was, index) => {
-      if (found.has(index)) return
+      if (found.has(index) || (only && !only.has(was.id))) return
       const here = was.places.find((p) => isHere(p) && p.goneAt === null)
       if (!here || !look.covers(here.path, was.area) || new Date(here.lastSeenAt) > seenAt) return
       goneIds.push(was.id)

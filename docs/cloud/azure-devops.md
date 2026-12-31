@@ -121,8 +121,9 @@ Only when your company does not let you register an application. The token belon
 this person's name, it may do what this person may, and it stops when the person leaves.
 
 In Azure DevOps, open **User settings**, **Personal access tokens**, **New Token**. Choose the one organisation, the day it
-ends, and the scope **Code (Read)**, or **Code (Read & write)** when Nexgile is to push. Copy it and enter it in Nexgile
-with the same day.
+ends, and the scope **Code (Read)**, or **Code (Read & write)** when Nexgile is to push. With **Build (Read)** and **Test
+Management (Read)** Nexgile also says why a check of a pull request failed. Copy the token and enter it in Nexgile with the same
+day.
 
 Azure DevOps tells Nexgile what the person may do, not which scope their token has. So the connection says "Can read, and
 push if the token has the scope Code (Read & write)" when the person may push.
@@ -170,6 +171,12 @@ policy that blocks, also when this person could pass by it: a pull request is th
   request with its state, its checks and its reviews. It opens one, and completes it when a person selects **Merge it**. Branch
   policies always count: Nexgile never overrides one, and says which one is not met. Git works over HTTPS there, not over SSH;
   submodules whose address is one for SSH are read as well, when their repository is in this connection too.
+- **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `pull_request_template.md` in `.azuredevops`, `.vsts`, `docs` or the root of the repository, or the one for the
+  target branch in `pull_request_template/branches`.
+- **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
+  each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
+  of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are
+  hidden. Without the permission the card names it, and the rest works as before.
 - A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with
   the [service hooks](#5-let-azure-devops-tell-nexgile-what-happens), and within 15 minutes without them, then only for the
   default branch.
@@ -188,6 +195,7 @@ repository as organisation, project and repository, with a slash between them.
 | --- | --- |
 | Links to code, the path search, coverage, imports | **Read** (Readers have it) |
 | Exports, and workspaces that push and open pull requests | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
+| Why a job of a build failed | **View builds** (Readers have it); a personal access token also needs the scopes **Build (Read)** and **Test Management (Read)** |
 | Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
 
 When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
@@ -200,7 +208,8 @@ When a connection is made, when its credential is replaced, and once a day, Nexg
 - signs in at Microsoft with the certificate, the secret or the token,
 - asks Azure DevOps who it is in the organisation, and which access level it has,
 - reads the list of the repositories that it may see,
-- asks for each of them whether it may push there. Nothing is written to find that out.
+- asks for each of them whether it may push there, and in the first project whether it may see the builds. Nothing is written to find
+  that out.
 
 It says the first thing that is missing:
 

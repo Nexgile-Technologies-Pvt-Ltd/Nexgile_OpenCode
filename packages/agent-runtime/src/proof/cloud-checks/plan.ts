@@ -89,7 +89,7 @@ export function textPlan({ door, own = [], close }: TextProof): ProofPlan {
       const from = found.indexOf(rule.value)
       // what it does not cover is not hidden
       const isCovered = seen.values.some(({ start, end }) => start <= from && end >= from + rule.value.length)
-      if (!isCovered) looking.apart('value', language, `the place ${from} to ${from + rule.value.length}`, seen.values.map(({ start, end }) => `${start} to ${end}`).join(', '))
+      if (!isCovered) looking.apart('value', language, `the place ${from} to ${from + rule.value.length}`, seen.values.map(({ start, end }) => `${start} to ${end}`).join(', ') || 'nothing')
     }
     if (missed.length === LANGUAGES.length && !door.always.has(rule.name)) return { why: 'not_set' }
     for (const language of missed) looking.apart('not_found', language, 'found', 'nothing')

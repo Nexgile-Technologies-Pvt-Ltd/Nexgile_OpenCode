@@ -15,7 +15,7 @@ export interface ModelConnected {
 }
 
 const TITLES: Record<ConnectionSettings['kind'], string> = {
-  'openai-compatible': 'OpenAI and compatible services', anthropic: 'Anthropic', 'azure-openai': 'Azure OpenAI', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex AI', 'on-this-machine': 'On this machine',
+  'openai-compatible': 'OpenAI and compatible services', 'google-gemini': 'Google Gemini', anthropic: 'Anthropic', 'azure-openai': 'Azure OpenAI', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex AI', 'on-this-machine': 'On this machine',
 }
 
 export async function modelDoor({ connection, chosen, fetch, askWith, today }: ModelConnected): Promise<ModelDoor> {

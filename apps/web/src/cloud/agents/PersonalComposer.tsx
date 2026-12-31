@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Bot, FileText, GitBranch, History, LoaderCircle, MessagesSquare } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { platform } from '../../shell/platform'
 import { whenWorkspaceActive } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
@@ -13,6 +14,7 @@ import { sendFirstMessage } from './first-message'
 import { leaveLineQuietly, MessageInLine } from './MessageInLine'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isUnused } from './unused-workspace'
+import { putText, WebPromptHint } from './WebPromptHint'
 import './home-chat.css'
 
 interface ComposerProps {
@@ -34,6 +36,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
   const [error, setError] = useState<AgentsProblem | null>(null)
   const busy = phase !== null
   const starting = useRef<AbortController | null>(null)
+  const form = useRef<HTMLFormElement>(null)
   const canRun = workspace.cowork?.canRun
   const noModel = useMissingModel(orgId, isUnused(workspace))
   const [line, setLine] = useState<ChatInLine | null>(null)
@@ -58,7 +61,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
     }
     try {
       const href = await sendFirstMessage({
-        client: platform, workspaceId: workspace.id, orgId, slug, userId, text, signal: controller.signal, onLine,
+        client: platform, workspaceId: workspace.id, orgId, slug, userId, text: withoutEmptyFormLines(text), signal: controller.signal, onLine,
         onRunner: () => setPhase('sending'),
       })
       // Finishing a send while another product is visible must not take it over.
@@ -117,7 +120,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
           </div>
         )}
       </div>
-      <form className="mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6" onSubmit={event => { event.preventDefault(); void submit() }}>
+      <form ref={form} className="mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6" onSubmit={event => { event.preventDefault(); void submit() }}>
         {canRun && noModel && (
           <div className="mb-3">
             <NoModelNote orgSlug={slug} mayConnect={mayConnectModel} {...noModel}>{busy ? t('cloud.start.noModel.waits') : undefined}</NoModelNote>
@@ -163,6 +166,12 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
             <ArrowUp className="size-5" aria-hidden="true" />
           </button>
         </div>
+        <WebPromptHint orgId={orgId} text={text} isWanted={!busy && !!canRun} box={form} className="px-2"
+          onInsert={(value, caret) => {
+            draft.text = value
+            putText(draft.input, caret, () => setText(value))
+          }}
+          onFocusBox={() => draft.input?.focus()} />
         <div className="flex min-h-9 items-center text-label-sm text-secondary">
           {canAddRepository && !busy ? (
             <a href={newWorkspacePath(slug)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-fill-hover hover:text-foreground">

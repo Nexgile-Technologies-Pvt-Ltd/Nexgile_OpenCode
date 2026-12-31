@@ -1,6 +1,8 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { CHAT_STEP } from '../chats/index.ts'
+import { nameOfQuestion } from '../content-rules/judged/names.ts'
+import { questionsAt } from '../content-rules/judged/questions.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
 import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
@@ -168,6 +170,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   // An amount whose currency stands in another field of the same group
   if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
   switch (here.part) {
+    // the ready questions of a law that are not in its list yet (GRD-4)
+    case 'manifest': return questionsAt(path)?.filter(({ id }) => !listAt(file, path.slice(0, -1)).includes(id)).map(({ id, rule }) => ({ name: id, title: nameOfQuestion(id, 'en'), about: rule })) ?? null
     case 'agents':
       if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
@@ -195,6 +199,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
       if (/(?:^|\.)steps\.\*\.(?:browser|workbench\.network)\.connection$/.test(where)) return connections(here, 'web')
       if (/(?:^|\.)steps\.\*\.workbench\.repositories\.\*\.connection$/.test(where)) return connections(here, 'git')
+      // a list or a picture that a block of a document names
+      if (/(?:^|\.)steps\.\*\.blocks\.\*\.(?:table|picture)$/.test(where)) return Object.keys(fieldsAt(file, [...path.slice(0, -3), 'with'])).map((name) => ({ name }))
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
@@ -320,12 +326,21 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
   const last = path.at(-1)
   switch (here.part) {
     case 'manifest': return SAID_TO_PEOPLE.has(where) ? [{ name: 'en', title: 'English' }, { name: 'de', title: 'German' }, { name: 'any', title: 'Every other language' }] : null
-    case 'agents': return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
+    case 'agents':
+      // what a program fills of a file, out of the fields of its shape
+      if (where === 'write_files.data.*.with') return fieldsOf(at(file, [...path.slice(0, -1), 'shape']))
+      return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
     case 'workflows': {
       if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))
       if (where === 'triggers.*.with') {
         const start = startIn(here, path.slice(0, -1))?.start
         return start ? fieldsOf(start.input) : null
+      }
+      // what a file of JSON has to hold, at every depth of its shape
+      const valueAt = path.lastIndexOf('value')
+      if (valueAt >= 2 && typeof path[valueAt - 1] === 'number' && fieldsAt(file, path.slice(0, valueAt)).kind === 'write-file') {
+        const inside = path.slice(valueAt + 1).reduce<unknown>((shape, name) => at(shape, typeof name === 'number' ? ['items'] : ['properties', name]), at(file, [...path.slice(0, valueAt), 'shape']))
+        return fieldsOf(inside)
       }
       if (last !== 'with') return null
       const step = fieldsAt(file, path.slice(0, -1))

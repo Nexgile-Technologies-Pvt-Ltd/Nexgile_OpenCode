@@ -69,6 +69,7 @@ export function topicCheck({ models, labelsOf, timeoutMs = 60_000 }: TopicCheckO
     places: new Set(CONTENT_PLACES),
     timeoutMs,
     isOwn: true,
+    isBeside: true,
     isFor: (_areaId, place, { topics }) => topics.some(({ places }) => places.includes(place)),
     onlyMarks: (_areaId, place, { topics, outsideCheckFails }) => outsideCheckFails !== 'refuse' && !topics.some(({ places, then }) => places.includes(place) && then === 'refuse'),
     async check({ areaId, place, policy, texts, modelLabels, signal }): Promise<OutsideCheckAnswer> {

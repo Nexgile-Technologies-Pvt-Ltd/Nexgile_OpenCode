@@ -4,6 +4,7 @@ import { bytes, good, text } from '../../check/__tests__/helpers.ts'
 import { checkPackage } from '../../check/index.ts'
 import { readPackage, type PackageFiles } from '../../files/index.ts'
 import { filePath, PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, type PartName } from '../../schema/index.ts'
+import { readTemplate } from '../../file-templates/index.ts'
 import { newFile, whyNoNewFile } from '../index.ts'
 
 const DAY = '2026-12-25'
@@ -23,6 +24,13 @@ describe('a new file', () => {
       expect(PACKAGE_PARTS[part].format === 'file' ? text(files.get(path)) === '' : text(files.get(path)).endsWith('\n')).toBe(true)
     })
   }
+  test.each(['html', 'xml'])('a template in %s begins as a small file that can be filled, and the check has nothing to say about the file itself', (kind) => {
+    const files = withNew(good('product-pages'), 'templates', `brand-new.${kind}`)
+    expect(readPackage(files).problems).toEqual([])
+    const path = `templates/brand-new.${kind}`
+    expect(checkPackage(files, { cedar: null }).findings.filter(({ file }) => file === path).map(({ code }) => code)).toEqual(['TEMPLATE_UNUSED'])
+    expect(readTemplate(kind as 'html', files.get(path)!, `brand-new.${kind}`)).toMatchObject({ problems: [], places: [] })
+  })
   test('all kinds together, in a package that has nothing yet', () => {
     let files: PackageFiles = new Map()
     for (const part of ['manifest', 'models', 'connections', 'objects', 'reads', 'rules', 'actions', 'agents', 'workflows', 'policies', 'skills', 'tests'] as const) files = withNew(files, part, `new-${part}`)

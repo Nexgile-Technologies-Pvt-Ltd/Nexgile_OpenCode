@@ -124,8 +124,9 @@ export type ShownBefore = {
   /** In whose name everybody sees it. */
   as?: { name: string; handle?: string }
   /** One for each letter, post or record. `files`: of the case. `raw`: what goes out beside it, such as the text with its layout. The yes holds for it too.
-   *  `described`: what each picture shows, for people who cannot see it, and null where nobody has written that. */
-  parts: Array<{ to?: string; title?: string; text?: string; files?: string[]; described?: Array<string | null>; raw?: JsonObject }>
+   *  `before`: the words that stand there now, when `text` takes their place. `described`: what each picture shows, for people who cannot see it, and null
+   *  where nobody has written that. */
+  parts: Array<{ to?: string; title?: string; text?: string; before?: string; files?: string[]; described?: Array<string | null>; raw?: JsonObject }>
   /** To how many people it goes, or how many records it changes. */
   people?: number
   records?: number
@@ -301,6 +302,8 @@ export interface ReadUse {
   readBytes: number | null
   /** From the question to its last row. */
   ms: number
+  /** So many documents were looked at, from a database that keeps documents and says it. */
+  documents?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */

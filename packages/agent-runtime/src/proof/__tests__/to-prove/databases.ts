@@ -83,7 +83,8 @@ const OPENED: Record<SystemName, () => Promise<DatabaseToProve>> = {
     }
   },
 }
-export const openDatabaseToProve = (system: SystemName): Promise<DatabaseToProve> => OPENED[system]()
+/** `shop`: a copy of a warehouse that a test has opened itself, to let something happen to it. */
+export const openDatabaseToProve = async (system: SystemName, shop?: Shop): Promise<DatabaseToProve> => (shop ? overCopy(shop) : OPENED[system]())
 
 async function overPostgres(): Promise<DatabaseToProve> {
   const { default: pg } = await import('pg')

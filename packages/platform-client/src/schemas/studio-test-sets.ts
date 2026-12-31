@@ -8,7 +8,7 @@
  * A set is saved as a table for spreadsheets or with one JSON object in each line, and taken in again from both.
  */
 import { z } from 'zod'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { StudioPerson } from './studio-projects.ts'
 
 const MiB = 1024 * 1024
@@ -162,7 +162,7 @@ export const StudioSavedKeep = z.strictObject({
   ...SavedFile,
   seen: z.string().min(1).max(100),
   /** Of a new set. */
-  title: z.string().trim().min(1).max(200).optional(),
+  title: z.string().trim().min(1).max(200).refine((title) => !/[\p{Cc}\u2028\u2029]/u.test(title), 'must be one line').refine(noBidiControls, BIDI_CONTROLS_MESSAGE).optional(),
   ownerId: Id.optional(),
 })
 export type StudioSavedKeep = z.infer<typeof StudioSavedKeep>

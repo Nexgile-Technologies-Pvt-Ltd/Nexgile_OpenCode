@@ -166,6 +166,24 @@ areas:
 
 The kind decides, and not the text. An entry that nobody has given a kind is for everybody, so name words for a kind that needs protection, and look through the entries without a kind.
 
+### Kinds for entries from before
+
+An entry that was written before the area had the part `memory`, or before a kind or its words stood in the settings, has no kind. As long as there are such entries, the page **Memory** says how many. An operator gives them one with **Give them a kind**. That happens once, in the background, and the page can be closed.
+
+1. **First the words** that the settings name for a kind. That costs nothing.
+2. **Then a model** reads the entries that are left, 20 in one call, and says for each which kind fits or that none does. It sees the text of an entry and nothing about whose it is. It is the model of the role `search-draft`, and without it `main`.
+
+**What it costs stands there before it begins**: the most that all of these calls can cost with the prices in the settings. The person writes how much it may cost, and it never costs more. With 0 only the words say it. In an area without a model, or with one of which nobody knows the price, the page says so, and there too only the words say it.
+
+While it is under way the page shows how many are looked at, how many a word and how many the model has said, and what it has cost. When the model does not answer, it says when the Runtime asks again. **End it** ends it, and what was said stays. It waits for a person, who presses **Go on**, when the money is used up, when the model has not answered four times in a row (the Runtime asks again after 1, 4 and 16 minutes), or when the settings name no model or no price any more.
+
+- **What a person or a writer has said stays.** Only entries of which nobody has said anything get a kind.
+- **Each entry is looked at once.** When no kind fits, it stays without one and is not asked about again, until somebody writes another text there. New entries of this sort can be there at any time, for example when an agent names no kind. The page then shows the number again.
+- **The rights of a kind hold at once.** When only some may have [entries of a kind](#who-may-have-entries-of-a-kind), the others do not get the entry from this moment on. A person can say something else for each entry.
+- **Nothing gets lost** when a program stops in the middle: another one goes on, and at the most the calls that were under way are paid twice. The money that was set aside for them counts as spent.
+
+As an API: `GET` and `POST /api/v1/areas/{area}/memory-old-kinds`.
+
 ## What programs know
 
 A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
@@ -258,6 +276,59 @@ In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-a
 An entry is used when an agent gets it from `recall`. The Runtime counts this from the update on that brought the page. For what was there before, the year begins with that update.
 
 What people delete together is gone for everybody at once. The rows go after that, part by part, also when a program was stopped in the middle.
+
+### What is wrong in the memory
+
+Every night the Runtime looks at everything that is remembered in the area and writes down what is wrong in it. It changes nothing by itself. The card **To repair** below the entries has the numbers, and the page **To repair** has the entries. An operator repairs each with one press, and an auditor reads the list.
+
+| What was found | When | What an operator can do |
+| --- | --- | --- |
+| **Say the same** | Two entries about the same one say the same. One of them is enough | **Join**: one stays, the person says which, and the other one is deleted. What people have said about its kind and its weight, and who had read it, stays with it |
+| **Contradict** | Two entries about the same one cannot both be true | **This one is right**: the other one is deleted |
+| **Old, never read** | No agent has ever read the entry, and nobody has written it for 180 days | **Delete** |
+| **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
+| **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
+
+**Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night.
+
+**Who says that two are the same.** The Runtime is sure by itself when the words are the same, when one entry denies the other one, and when only an amount is another one: "Pays within 30 days" and "Pays within 45 days". Of the others it knows which ones are alike: by the vectors of the [model of the area](#found-by-its-meaning), or by their words where there is none. A model then says for each of these pairs whether the two say the same or contradict each other. That costs money, so it happens only when the area says how much a night may cost:
+
+```yaml
+areas:
+  finance:
+    features: [memory]
+    memory:
+      health:
+        at: "02:00"     # in the time zone of the area
+        days: 180       # an entry that no agent has read is old after so many days
+        usd: 0.50       # what a model may cost in one night. Usually 0: none is asked
+```
+
+The model is the one of the role `search-draft`, and without it `main`. It gets 20 pairs in one call, and each pair once: it is asked again only when one of the two entries has changed. When the money of a night is used up, the next night goes on. When the model does not answer, the Runtime asks again after 1, 4 and 16 minutes, and then in the next night. The page says how many pairs nobody has looked at, and why. `health: false` switches the look off.
+
+Two agents that each remember the same sentence are no mistake, because each of them reads only its own memory. Whoever may not have [entries of a kind](#who-may-have-entries-of-a-kind) does not see what was found about them, not even their number. When a program stops in the middle of a look, another one goes on where it was, and no pair is paid twice except those the model was looking at in that moment.
+
+### What was done lately
+
+With `features: [memory]` the Runtime writes down each time an agent, a program or a person does something with the memory of the area, and what it deletes by itself. An operator or an auditor sees it on the page **Memory** under **Activity**, in numbers, for the last 24 hours by the hour and for the last 7 or 30 days by the day, all together and for each agent, and as a list of the **Last calls**. A press on a number shows it in the chart, and **In numbers** has the same as a table.
+
+| What | Counts |
+| --- | --- |
+| Kept | New entries: by an agent, by a program, or after the yes of a person |
+| Read | Looks of an agent or a program, also those that have found nothing. One look counts once, however many entries it has given |
+| Changed | Entries that have got another text, another kind, or another importance or fading |
+| Deleted | Entries that a person or a program has deleted, whose time was over, or that belonged to a case whose data was deleted |
+| Refused | Entries that somebody wanted to keep and that were not kept, with the reason, such as a value that the area hides, or a full memory |
+
+Each line of the list has the time, who did it, the run and its case, and up to 20 entries as they stood there then. An entry that is deleted by now has no text there any more. An entry of a [kind that the roles of a person do not see](#who-may-have-entries-of-a-kind) has none for this person. The list also says when an agent wanted to keep something that stood there already, and when something began to wait for a yes. Tries of a package are not on it. When a step of a run is done again, it stays one line.
+
+The Runtime keeps the lines for 35 days. A line has no text, and not what an agent has asked. When the data of a case is deleted, nothing leads from its lines to its run any more. As an API: `GET /api/v1/areas/{area}/memory-activity?period=day`, `week` or `month`, and `GET /api/v1/areas/{area}/memory-calls`.
+
+### Trying what an agent gets
+
+An operator or an auditor can ask the memory as an agent does, with the card **Try it** below the entries or on the page of the same name. They choose the agent, say whose memory it is, such as the number of a customer, and write a sentence. They see what the agent would get at this moment, in the same order, with the score of each entry: how well it fits the sentence, times its [weight](#what-an-entry-is-and-how-much-it-weighs), times its age. Below stands how many entries the agent does not get, because it may not have entries of their kind. What they have typed stands in no address, because it can be the number of a customer.
+
+It is the same way that a run takes, so a run that asks the same a second later gets the same. With the key of a case, what programs have written about this case comes to it. Nothing is kept by a try: no line is written, and no entry counts as read. Where the area compares meanings, the sentence goes to the model of the area, as in a run. As an API: `POST /api/v1/areas/{area}/memory-try`.
 
 ### What is kept about me
 
@@ -437,7 +508,7 @@ What was [found after the answer](#what-is-worth-keeping-proposed-after-a-case) 
 
 What programs do is in the record of the area: `memory.program_wrote` says with which key, from which `sources`, how many entries were kept, changed, known already, refused or wait, and which ones. `memory.program_deleted` names the entry. An agent that read entries of programs has them in `memory.used` under `programs`.
 
-What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.deleted_together` for many entries (`what` is `unused`, `subject` or `own`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, and none has a text of an entry. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
+What people do is in the record of the area: `memory.proposal_kept` and `memory.proposal_refused` for an answer, `memory.corrected`, `memory.entry_set` for another kind, importance or fading, `memory.entry_deleted`, `memory.deleted` for one memory, `memory.kinds_begun` and `memory.kinds_changed` when somebody lets [entries from before](#kinds-for-entries-from-before) get a kind, goes on with it or ends it, `memory.finding_kept` when somebody leaves what the [nightly look](#what-is-wrong-in-the-memory) has found as it is, `memory.deleted_together` for many entries (`what` is `unused`, `subject`, `own` or `found`, with their number), `hold.put` and `hold.ended`. Each names the person and the reason, where one was asked for, and none has a text of an entry. When the entries from before have been looked at, the Runtime writes `memory.kinds_given` with their numbers and what it has cost. An entry that was deleted because of the nightly look has `found`, such as `same`, in the place of a reason, and `stays` names the entry that is left. What somebody does with the entries about themselves needs no reason, and neither do `memory.objected` and `memory.objection_ended`, when they want that nothing is remembered about them and when they take that back.
 
 Of a [memory service of another company](#a-memory-service-of-another-company) the record of the area has the change of the setting `memoryServices.<service>` with its reason, and `memory.service_key_stored`, `memory.service_key_removed`, `memory.moved` (all entries are there, with their number, and `from` when they stood in another service before), `memory.sent_again`, `memory.deleted_there`, `memory.moved_back` (nothing is left there) `conversation.deleted_there` (copies of conversations, with their number) and `memory.service_given_up`. None has the key or a text.
 
@@ -449,7 +520,11 @@ What is proposed: `src/agent-step/propose-step.ts` asks the model, `src/agent-me
 
 What programs send: `src/agent-memory/programs.ts` (`ProgramMemories`) holds its rules, `owners.ts` says which field of an input means the same as which owner, and `src/store/program-memory.ts` has the queries. A memory of programs is a row of `agent_memories` without a package and an agent, and its `field` is `@customer`. `agent_memory_sent` of `migrations/0210_program_memory.sql` has the keys of the programs as digests, so that the same thing sent twice is one entry. The routes are in `apps/agent-runtime/src/routes/memory-entries.ts`.
 
-What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over.
+What an entry is and how much it weighs: `src/agent-memory/kinds.ts` has the kinds and the rights by kind, `weight.ts` the weight and the score. `kind`, `kind_by`, `importance` and `fades` stand in `agent_memory_state` (`migrations/0222_memory_kinds.sql`), because an entry itself is never written over. `old-kinds.ts` gives entries from before a kind: `KindDesk` is what people do, and `KindSorter` does the work. The table is `agent_memory_kind_jobs` of `migrations/0231_kinds_for_old_entries.sql`, and the queries are in `src/store/memory-kinds.ts`. `src/agent-memory/__tests__/kinds-set.ts` has 200 entries in four languages with the kind that is right for each. How well a model of a vendor says it, and how well it judges the pairs of the [nightly look](#what-is-wrong-in-the-memory), says `bun packages/agent-runtime/src/agent-memory/__tests__/real-models.ts models.yaml`. That is about 20 calls, and the head of the file says what stands in `models.yaml`.
+
+What is wrong in it: `src/agent-memory/alike.ts` finds the pairs and has the words for the model, `health.ts` (`MemoryHealth`) goes through an area at night, and `repairs.ts` (`MemoryRepairs`) does what a person has decided. The tables are `agent_memory_looks`, how far the look of an area is, and `agent_memory_findings`, of `migrations/0226_memory_health.sql`, and the queries are in `src/store/memory-health.ts`. `src/agent-memory/__tests__/alike-set.ts` has 180 entries with 20 pairs, by which a change of the rules is measured. In the program, it is `apps/agent-runtime/src/memory-health-part.ts`.
+
+What was done lately: whoever reads or writes notes it in the same transaction with `noteCalls` of `src/agent-memory/calls.ts`, and `MemoryCalls` there has the numbers and the list. The table is `agent_memory_calls` of `migrations/0228_memory_calls.sql`, its queries are in `src/store/memory-calls.ts`. A try is `tryOut` of `StoredAgentMemory`, which looks as `recall` does and notes nothing. The routes of both are in `apps/agent-runtime/src/routes/memory-activity.ts`.
 
 What finds entries: `src/agent-memory/search.ts` asks (`MemorySearch`, in one memory for an agent and in all of them for people), `choose.ts` puts the entries of one memory into their order, and `reader.ts` (`MemoryReader`) writes the words and vectors that are missing. Its table is `agent_memory_search` of `migrations/0129_memory_by_meaning.sql`, its queries are in `src/store/memory-search.ts`. Several programs share the work. In the program, all of it is `apps/agent-runtime/src/search-part.ts`.
 

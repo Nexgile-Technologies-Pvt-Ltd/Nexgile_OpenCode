@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, GitPullRequest, Laptop, SquareTerminal, UserRound, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type ProjectModelWords, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
+import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
 import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { formatList } from '../../format'
@@ -28,8 +28,8 @@ import { PersonInput } from '../components/PersonPicker'
 import { copyText } from '../components/copy-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
-import { ModelWordSelect } from '../model-words/ModelWordSelect'
-import { useModelWords } from '../model-words/use-model-words'
+import { ModelWordPicker } from '../model-words/ModelWordPicker'
+import { useModelWords, type ModelWordsHere } from '../model-words/use-model-words'
 import { ArchivedRepositories } from '../items/ArchivedRepositories'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
@@ -148,7 +148,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
   /** What the stories wait for and nobody builds. */
   alone?: readonly Pick<WorkPlanItem, 'key'>[]
   /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice. */
-  modelWords?: ProjectModelWords | null
+  modelWords?: ModelWordsHere | null
   busy: boolean
   onChange(next: Partial<CloudChoice>): void
   onRetry(): void
@@ -223,10 +223,11 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
           />
           {mayChooseModel(modelWords) && (
             <div className="build-field" data-build-field="model">
-              <ModelWordSelect
+              <ModelWordPicker
                 id={`${id}-model`}
                 value={choice.model ?? null}
                 words={modelWords}
+                work="build"
                 unset={{ label: t('specs.plan.build.modelOfTasks'), hint: t('specs.plan.build.modelOfTasksHint') }}
                 disabled={busy}
                 labelClass=""

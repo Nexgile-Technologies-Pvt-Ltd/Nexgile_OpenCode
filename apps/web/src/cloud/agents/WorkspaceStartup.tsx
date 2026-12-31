@@ -28,6 +28,7 @@ import type { AgentsProblem } from './agents-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
+import { RunsOn } from './RunsOn'
 import { allCheckedOut, allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
 import { REPOSITORY_STATE_KEYS, repositoryProblemKeys, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
@@ -320,6 +321,8 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   const ws = snap.workspace
   const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason, ws.owner) : null
   const isOwner = ws?.myAccess === 'owner'
+  // MCH-9: its disk was on a machine that the organisation removed. Nothing starts it again
+  const isMachineGone = ws?.runsOn?.state === 'removed'
   const step = snap.platform !== 'running' ? 1 : snap.repositories === null || snap.repositories.some(r => r.state !== 'ready') ? 2 : 3
   const steps = [
     { label: t('cloud.workspace.startup.step.platform'), icon: Power },
@@ -351,9 +354,12 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
         <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl border border-accent/15 bg-accent-tint text-accent">
           <FolderGit2 className="size-5" strokeWidth={1.75} />
         </span>
-        <h2 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
-          {ws ? <span {...nameProps(ws.name)} /> : t('cloud.workspace.startup.title')}
-        </h2>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-2xl">
+            {ws ? <span {...nameProps(ws.name)} /> : t('cloud.workspace.startup.title')}
+          </h2>
+          {ws && <RunsOn ws={ws} />}
+        </div>
       </header>
       {/* Two of the three steps are about repositories: Cowork's own workspace has none */}
       {!personal && (
@@ -407,7 +413,7 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
         <div className="flex flex-col items-start gap-3">
           <Notice>{t(workspaceErrorKey(ws.stateReason))}</Notice>
           <div className="flex flex-wrap gap-2">
-            <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>
+            {!isMachineGone && <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>}
             {managesWorkspace(ws, orgRole) && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
           </div>
         </div>
@@ -417,7 +423,12 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
         <div className="flex flex-col items-start gap-3">
           <p className="text-label-sm">{t('cloud.workspace.startup.stopped')}</p>
           {stoppedReason && <p className="text-label-sm">{t(stoppedReason)}.</p>}
-          {ws.owner.left
+          {isMachineGone ? (
+            <>
+              <Notice>{t('cloud.workspace.error.machine_removed')}</Notice>
+              {managesWorkspace(ws, orgRole) && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
+            </>
+          ) : ws.owner.left
             ? <p className="text-label-sm">{t('cloud.workspace.startup.ownerLeft')}</p>
             : <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.agents.action.start')}</PrimaryButton>}
         </div>

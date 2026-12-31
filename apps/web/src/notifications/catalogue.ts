@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -36,14 +36,16 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.ac
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
+/** Off in the app until somebody turns it on (EVA-8). */
+const ON_IF_CHOSEN: ReadonlySet<string> = new Set(['studio.findings.digest'])
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
-export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boolean {
-  return !info.defaults.inApp
+export function isEmailOnly({ type, defaults }: Pick<NotificationTypeInfo, 'type' | 'defaults'>): boolean {
+  return !defaults.inApp && !ON_IF_CHOSEN.has(type)
 }
 
 /** SPC-11: how many more things one notice is about than the one that it names; 0 for nearly all. */
@@ -174,6 +176,11 @@ export interface NotificationDetail {
 }
 
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** EVA-8: whose finding it is. Its sentence stands on its page alone. */
+const findingDetail = (payload: Record<string, unknown>): NotificationDetail | null => {
+  const [agent, name] = [textOf(payload, 'agent'), textOf(payload, 'name')]
+  return name ? { key: agent ? 'web.notifications.inbox.finding.news' : 'web.notifications.inbox.finding.newsOfSeveral', values: { name, agent: agent ?? '' } } : null
+}
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
 /** A moment in the reader's own time zone. */
@@ -490,6 +497,8 @@ const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, l
   return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
 }
 
+/** AUT-5: the limit that a task reached. */
+const TASK_FULL_KEYS = new Map<unknown, string>(TASK_FULL_BY.map((by) => [by, `web.notifications.inbox.taskFull.${by}`]))
 /** CTL-1: how much of a budget in money is used, and when the next one begins. */
 const budgetDetail = ({ mark, percent, amountUsd, resetsAt, timeZone }: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   if (typeof percent !== 'number' || typeof amountUsd !== 'number' || typeof resetsAt !== 'string') return null
@@ -505,6 +514,15 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
     return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
   },
+  // AUT-5: the task is the item's subject
+  'workspace.task_full': ({ by, count, until }, { locale }) => {
+    const key = TASK_FULL_KEYS.get(by)
+    if (!key || typeof count !== 'number') return null
+    const when = typeof until === 'string' && (by === 'hour' || by === 'day' || by === 'month') ? formatDateTime(until, { locale }) : null
+    const values: NotificationDetail['values'] = when ? { count, when } : { count }
+    return { key: `${key}.${when ? 'until' : 'plain'}`, values }
+  },
+  'workspace.task_off': ({ why, count }) => (typeof count === 'number' && (why === 'skipped' || why === 'failed') ? { key: `web.notifications.inbox.taskOff.${why}`, values: { count } } : null),
   'budget.organization': budgetDetail,
   'budget.person': budgetDetail,
   'git.token_expiring': ({ expiresAt }, { locale }) => {
@@ -660,6 +678,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const name = textOf(payload, 'name')
     return name ? { key: 'web.notifications.inbox.given.answered', values: { name } } : null
   },
+  'studio.finding.critical': (payload) => findingDetail(payload),
+  'studio.finding.back': (payload) => findingDetail(payload),
+  'studio.finding.given': (payload, { locale, somebody }) => {
+    const [name, until] = [textOf(payload, 'name'), day(payload.until, locale)]
+    const values = { name: name ?? '', actorName: personName(payload.actorName, somebody), until }
+    return name ? { key: until ? 'web.notifications.inbox.finding.givenUntil' : 'web.notifications.email.studio.finding.given.subject', values } : null
+  },
+  'studio.findings.digest': ({ agents, moreOpen, every }) => {
+    if (!Array.isArray(agents) || typeof moreOpen !== 'number') return null
+    const count = (agents as Array<{ open?: unknown }>).reduce((sum, { open }) => sum + (typeof open === 'number' ? open : 0), moreOpen)
+    return { key: every === 'week' ? 'web.notifications.email.studio.findings.digest.subject.week' : 'web.notifications.email.studio.findings.digest.subject.day', values: { count } }
+  },
   'studio.all_runtimes.weekly': ({ from, to }, { locale }) => {
     const [first, last] = [day(from, locale), day(to, locale)]
     return first && last ? { key: 'web.notifications.inbox.weekOfAllRuntimes', values: { from: first, to: last } } : null
@@ -682,6 +712,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.question_set.sent': counting('web.notifications.email.specs.question_set.sent.subject'),
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
   'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
+  'specs.pages.sent': counting('web.notifications.email.specs.pages.sent.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
   'specs.rule_samples.asked': inProject('web.notifications.email.specs.rule_samples.asked.subject'),

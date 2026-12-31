@@ -46,8 +46,8 @@
   flex: none;
   align-items: center;
   gap: .75rem;
-  /* "55 requirements, 500 criteria" and "12 minutes ago" stay on one line, also where the letters are wide: a second line makes the row higher */
-  --counts: max(11.5rem, 24ch);
+  /* "960 requirements, 3,840 criteria" and "12 minutes ago" stay on one line, also where the letters are wide: a second line makes the row higher */
+  --counts: max(13.25rem, 28ch);
   grid-template-columns: var(--counts) 4.5rem 4.25rem 7.75rem;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

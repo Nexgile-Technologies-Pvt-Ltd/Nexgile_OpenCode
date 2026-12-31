@@ -11,19 +11,20 @@ function fixture() {
     getAutoCapitalisation: () => new Promise(resolve => { finish = resolve }),
     getSpellCheck: async () => false,
     getSendMessageKey: async () => 'enter',
+    getPromptHints: async () => true,
     onInputSettingsChanged: callback => { push = callback; return () => { unsubscribed = true } },
   }, value => values.push(value))
   return { values, stop, push: (value: InputSettings) => push(value), finish: () => finish(false), unsubscribed: () => unsubscribed }
 }
 
-const changed: InputSettings = { autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter' }
+const changed: InputSettings = { autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter', promptHints: false }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('live input preferences', () => {
   it('loads preferences then applies changes without remounting', async () => {
     const f = fixture()
     f.finish(); await settle()
-    expect(f.values).toEqual([{ autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter' }])
+    expect(f.values).toEqual([{ autoCapitalisation: false, spellCheck: false, sendMessageKey: 'enter', promptHints: true }])
     f.push(changed)
     expect(f.values.at(-1)).toEqual(changed)
     f.stop()

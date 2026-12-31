@@ -145,6 +145,14 @@ describe.skipIf(!HAS_PROGRAMS)('an agent on the workspace\'s screen', () => {
     }
   }, 20_000)
 
+  it('names a program as it names itself: long, with other letters and with <b>', async () => {
+    const { screen, open } = workspace()
+    await screen.setOn(true)
+    const name = `Käße <b>10 €</b> 🧾 قهوة ${'Kassenbuch'.repeat(18)}`
+    open(name, 'white', 'sleep 60', '40x10+10+10')
+    expect(await until(() => screen.state().programs[0], 'its window')).toBe(name)
+  })
+
   it('gives the program that started the screen the keyboard, before anybody clicks in it', async () => {
     const { screen, folder, open } = workspace({ slow: true })
     await screen.setOn(true)

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { RecoveryReport, RecoveryReportCost, RecoveryReportKind, RecoveryReportLine } from '@nexgile/platform-client'
-import { decidedWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
@@ -18,7 +18,7 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
 import { TREE_CARD } from './ProductTreeCards'
-import { aboutOf, elsewhereHref, linesOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
+import { aboutOf, elsewhereHref, linesOf, othersOf, SHOWN_AT_FIRST, SHOWN_MORE } from './run-report'
 
 /** What is decided somewhere else, and the way there. */
 type Elsewhere = Exclude<RecoveryReportLine['does'], 'decide'>
@@ -113,6 +113,7 @@ function LineRow({ line, ...props }: LinesProps & { line: RecoveryReportLine }) 
   const costWords = useCostWords()
   const stateWords = useStateWords()
   const [why, state] = [line.state === 'open' ? costWords(line) : null, stateWords(line)]
+  const elsewhere = [...new Set(othersOf(props.report.lines, line).flatMap((l) => (l.page && l.page.title !== line.page?.title ? [l.page.title] : [])))]
   return (
     <li className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 py-3 @lg:grid-cols-[8.5rem_minmax(0,1fr)_auto] @lg:items-center" data-report-line={line.id} data-report-kind={line.kind} data-report-state={line.state}>
       <div className="flex flex-wrap items-center gap-1.5"><LineChip kind={line.kind} />{line.isNew && line.state === 'open' && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-report-new="">{t('specs.recovery.report.isNew')}</span>}</div>
@@ -123,6 +124,7 @@ function LineRow({ line, ...props }: LinesProps & { line: RecoveryReportLine }) 
             {line.sides.map((side, i) => <span key={i}>{i > 0 && ' '}<bdi>{sideWords(side, { t: (key, values) => t(key, values) })}</bdi>: <bdi>{side.says ?? t('specs.recovery.report.saysNothing')}</bdi>{/[.!?…]$/.test(side.says ?? '') ? '' : '.'}</span>)}
           </p>
         )}
+        {elsewhere.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-report-also={elsewhere.length}>{t('specs.recovery.report.same.pages', { pages: formatList(elsewhere) })}</p>}
         {why && <p className="text-foreground/70 wrap-anywhere" data-report-why=""><bdi>{why}</bdi></p>}
         {state && <p className="font-medium wrap-anywhere" data-report-said=""><bdi>{state}</bdi></p>}
         {line.change && <ChangeState line={line} />}
@@ -206,7 +208,7 @@ function Group({ group, beside, children, ...props }: LinesProps & { group: 'dif
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col" data-report-group={group} data-open={n.open} data-all={all}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-2">
-        <h3 id={id} className="text-label-lg font-semibold">{all === 0 ? t(`specs.recovery.report.group.${group}None`) : words(`group.${group}`, n.open)}</h3>
+        <h3 id={id} className="text-label-lg font-semibold">{groupWords(group, { newProduct: props.report.newProduct, all, count: n.open }, { t: (key, values) => t(key, values), number: formatNumber })}</h3>
         {open.length > 1 && beside}
       </div>
       {all > 0 && n.open === 0 && <p className="py-2.5 text-label-sm text-foreground/70" data-report-all-done="">{t('specs.recovery.report.group.allDone')}</p>}

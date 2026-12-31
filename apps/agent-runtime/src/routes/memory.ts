@@ -9,7 +9,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FromProgram, fromProgram, HELD, Memory, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
+import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FoundBy, FromProgram, fromProgram, HELD, Memory, OnlyWords, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
 import { Proposal, proposalOf } from './memory-proposals.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -26,7 +26,7 @@ const entryParams = params.extend({ number: z.string().regex(/^[1-9]\d{0,8}$/, '
 const KindName = z.string().trim().min(1).max(60)
 /** The version that the person had before them. */
 const version = z.number().int().min(1).max(1_000_000_000)
-const Reason = reason('says nothing: write why, for the record')
+export const Reason = reason('says nothing: write why, for the record')
 
 function assertDone(deed: MemoryDeed): void {
   if (deed === 'gone') throw new HttpError('not_found', 'This is not remembered any more.')
@@ -36,7 +36,7 @@ function assertDone(deed: MemoryDeed): void {
 
 /** What began to be deleted. Whoever pressed the button waits a moment, so that a short deletion is over when the page is read again. */
 const WAIT_MS = 1_500
-async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
+export async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
   const until = performance.now() + WAIT_MS
   // where a service of another company has it too, it deletes it at once
   runtime.memoryServices.ring(area)
@@ -49,7 +49,7 @@ async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): P
   })
   return { entries, held, proposals, left }
 }
-const Begun = z.object({
+export const Begun = z.object({
   /** How many entries are deleted. From now on no agent and no page has them. */
   entries: z.number(),
   /** How many have to stay for a legal case. */
@@ -61,7 +61,7 @@ const Begun = z.object({
 })
 
 /** An entry in a list of several memories. */
-const Listed = {
+export const Listed = {
   memory: z.string(),
   package: z.string(),
   agent: z.string(),
@@ -86,7 +86,7 @@ const Listed = {
   /** It has to stay for a legal case. */
   isHeld: z.boolean(),
 }
-const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, kind, kindBy, isHeld, ...origin }: ShownListed, names: ReadonlyMap<string, string>) =>
+export const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, kind, kindBy, isHeld, ...origin }: ShownListed, names: ReadonlyMap<string, string>) =>
   ({ memory: id, package: name, agent, about: aboutOf(about), number, version: of, text, at, until, run: runId, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null }, kind, kindBy, weight: weightNow(origin), program: fromProgram(origin, at), isHeld })
 
 /** Which entries of the area somebody asks for. */
@@ -205,7 +205,7 @@ export const memoryRoutes = [
     answer: z.object({
       entries: z.array(z.object({
         ...Listed,
-        found: z.enum(['words', 'meaning', 'both']),
+        found: FoundBy,
         /** How much it says the same as the question, up to 1. Null: only its words were found. */
         likeness: z.number().nullable(),
       })),
@@ -216,7 +216,7 @@ export const memoryRoutes = [
        * did not answer, or not in time. `kept`: the rules of the area keep the question from it. `service_away`: the area keeps its memory in a service of another company, which did not answer in time. `no_vector`: it has nothing for this question.
        * `only_codes`: the question has only numbers and signs. `too_many`: the database has no index for that many entries. Null: the meaning was compared, too.
        */
-      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
+      without: OnlyWords.nullable(),
       /** The memories whose subject has these words in its name, such as the number of a customer. The first ten. */
       about: z.array(z.object({ ...Memory, entries: z.number(), changedAt: Time })),
       moreAbout: z.boolean(),
@@ -442,7 +442,7 @@ export const memoryRoutes = [
       /** Entries that nobody has read or written for a year. */
       idle: z.number(),
       /** What people are deleting together at this moment. */
-      deletions: z.array(z.object({ id: z.string(), what: z.enum(['unused', 'subject', 'own']), entries: z.number(), left: z.number(), at: Time })),
+      deletions: z.array(z.object({ id: z.string(), what: z.enum(['unused', 'subject', 'own', 'found']), entries: z.number(), left: z.number(), at: Time })),
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),

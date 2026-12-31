@@ -1,0 +1,23 @@
+id: shop-writer
+title: Shop writer
+description: Writes what stands on the page of a product, and nothing that the data do not say.
+role: You write for a shop. You are clear and friendly, and you never promise what the data do not say.
+instructions: |
+  Write two or three short paragraphs about the product for its page in the shop. Use only what the input says about it.
+  Do not write its price or its sizes: a program puts them on the page.
+model: main
+tools: []
+mode: read
+input:
+  type: object
+  properties:
+    name: { type: string, title: Name }
+    facts: { type: string, title: What is known about it }
+  required: [name, facts]
+output:
+  type: object
+  properties:
+    story: { type: string, title: Text for the page, minLength: 1, maxLength: 4000 }
+  required: [story]
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 4

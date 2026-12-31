@@ -11,7 +11,7 @@ import { CARD, FIELD, LINK } from '../looks'
 import type { Read } from '../use-answer'
 import { NotRead } from './parts'
 import { markedOf, pathTo, treeOf, type TreePage } from './shape'
-import { shortName } from './words'
+import { shortName } from '../repositories'
 
 /** More pages than this are folded: only the ones on the way to the open page show what is below them. */
 const ALL_OPEN = 40

@@ -13,7 +13,7 @@ import { ApiError } from '../../http/errors.ts'
 export class WorkspaceUnavailableError extends Error {
   readonly code = 'workspace_unavailable'
   constructor(
-    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine',
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'capacity' | 'timeout' | 'no_provider' | 'owner_left' | 'feature_disabled' | 'suspended' | 'machine' | 'machine_away',
     message = `workspace_unavailable: ${reason}`,
     /** `cause`: the refusal as a route answers it, where there is one. */
     options?: { cause?: unknown },

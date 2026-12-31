@@ -10,6 +10,10 @@
  * POST /projects/:projectId/improve/findings/:findingId/state  studio.findings.state  studio.package.edit  somebody has seen it, is at it, has repaired it, or it does not matter
  * GET  /projects/:projectId/improve/watches            studio.watches.list    studio.project.view  the agents of the project, and how often each is looked at
  * PUT  /projects/:projectId/improve/watches            studio.watches.set     studio.package.edit  how often one of them is, and how much that may cost
+ * POST /projects/:projectId/improve/findings/:findingId/give   studio.findings.give   studio.package.edit  who looks after it, until when, and a note (EVA-8)
+ * GET  /projects/:projectId/improve/people             studio.findings.people studio.package.edit  to whom it can be given
+ *
+ * The page of all agents, the messages and the report are in `studio-findings-of-all.ts`.
  *
  * The change for a finding is one of `STUDIO_IMPROVE_ROUTES`. The first words here are those of `@nexgile/agent-spec/improve`.
  */
@@ -18,8 +22,9 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_IMPROVE_STATES, STUDIO_IMPROVE_VERDICTS, STUDIO_MISSING_KINDS, STUDIO_WRONG_CAUSES, STUDIO_WRONG_SIGNS } from './studio-improve.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
+import { StudioOwnerKey } from './studio-registry.ts'
 import { StudioSeverity } from './studio-releases.ts'
-import { studioRead, studioWrite } from './studio-rights.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_FINDING_LIMITS = {
   /** On one page of the list. */
@@ -80,6 +85,10 @@ export const StudioAgentFinding = z.strictObject({
   needs: z.strictObject({ kind: z.enum(STUDIO_MISSING_KINDS), what: z.string(), at: z.string().nullable(), goesTo: Whose }).nullable(),
   /** The version of the project that has the repair. Null while it is not repaired, or when it was repaired elsewhere. */
   repairedIn: ProjectVersion.nullable(),
+  /** Who looks after it. Null: nobody has it yet, so it is for whoever answers for the agent. */
+  givenTo: StudioPerson.nullable(),
+  /** The day by which it should be done. */
+  until: Day.nullable(),
   /** The newest change that was tried for it (`studio.improve.get`). */
   change: z.strictObject({ id: Id, state: z.enum(STUDIO_IMPROVE_STATES), verdict: z.enum(STUDIO_IMPROVE_VERDICTS).nullable(), decision: z.enum(['taken', 'refused']).nullable() }).nullable(),
   /** Whoever says something about it names the one they saw. */
@@ -89,9 +98,9 @@ export type StudioAgentFinding = z.infer<typeof StudioAgentFinding>
 
 /**
  * One line of the history. `opened`, `severity`, `back` and `joined` come from a look; `state` from a person; `proposal`, `nothing_helped` and `needs` from
- * a change that was tried; `taken` and `refused` from the person who decided about it.
+ * a change that was tried; `taken` and `refused` from the person who decided about it; `given` and `note` from a person (EVA-8).
  */
-export const STUDIO_FINDING_EVENTS = ['opened', 'severity', 'back', 'joined', 'state', 'proposal', 'nothing_helped', 'needs', 'taken', 'refused'] as const
+export const STUDIO_FINDING_EVENTS = ['opened', 'severity', 'back', 'joined', 'state', 'proposal', 'nothing_helped', 'needs', 'taken', 'refused', 'given', 'note'] as const
 export const StudioFindingEvent = z.strictObject({
   id: Id,
   at: Timestamp,
@@ -112,6 +121,10 @@ export const StudioFindingEvent = z.strictObject({
   changeId: Id.optional(),
   /** Of the project. */
   version: ProjectVersion.optional(),
+  /** `given`: to whom, null for nobody any more, and left out when the person is gone. */
+  to: StudioPerson.nullable().optional(),
+  /** `given`: the day by which it should be done. */
+  until: Day.nullable().optional(),
 })
 export type StudioFindingEvent = z.infer<typeof StudioFindingEvent>
 
@@ -133,6 +146,18 @@ const rhythm = {
   /** The one by whose clock a day begins. A daily look is at six in the morning. */
   timeZone: z.string().min(1).max(100),
 }
+export const StudioWatchRhythm = z.strictObject(rhythm)
+/** One limit of money for the looks of several agents together (EVA-8). */
+export const StudioSharedLimit = z.strictObject({
+  id: Id,
+  monthUsd: Usd,
+  /** What all of its agents have used of it in this month, also those that the reader does not see. */
+  spentUsd: Usd,
+  /** That the reader sees. */
+  agents: Count,
+  version: Count,
+})
+export type StudioSharedLimit = z.infer<typeof StudioSharedLimit>
 export const StudioWatch = z.strictObject({
   runtime: z.strictObject({ id: Id, name: z.string() }),
   area: z.string(),
@@ -150,12 +175,18 @@ export const StudioWatch = z.strictObject({
   isLooking: z.boolean(),
   problem: z.enum(STUDIO_WATCH_PROBLEMS).nullable(),
   setBy: StudioPerson.nullable(),
+  /** Its looks and proposals are paid out of this one, and `monthUsd` counts for nothing as long as they are. Null: it has only its own. */
+  shared: StudioSharedLimit.nullable(),
 })
 export type StudioWatch = z.infer<typeof StudioWatch>
 export const StudioWatchList = z.strictObject({ watches: z.array(StudioWatch) })
 export type StudioWatchList = z.infer<typeof StudioWatchList>
 export const StudioWatchSet = z
-  .strictObject({ runtimeId: Id, area: Area, agent: Area, ...rhythm, timeZone: rhythm.timeZone.default('UTC'), version: Count })
+  .strictObject({
+    runtimeId: Id, area: Area, agent: Area, ...rhythm, timeZone: rhythm.timeZone.default('UTC'), version: Count,
+    /** `true`: it stays with the limit that it shares with others, and `monthUsd` is not looked at. Left out: `monthUsd` holds for it alone from now on. */
+    staysShared: z.literal(true).optional(),
+  })
   .refine(({ every, afterLow }) => every !== null || afterLow !== null, { path: ['every'], message: 'Say how often, or after how many low marks' })
 export type StudioWatchSet = z.infer<typeof StudioWatchSet>
 
@@ -187,8 +218,20 @@ export const StudioFindingQuery = z.strictObject({
   state: several([...STUDIO_FINDING_STATES]).optional(),
   severity: several(['critical', 'high', 'medium', 'low']).optional(),
   kind: several([...STUDIO_FINDING_KINDS]).optional(),
+  /** Of the projects of this unit, and of those below it. */
+  unitId: Id.optional(),
+  /** Of agents for which this one answers. `nobody`: for which nobody does. */
+  owner: StudioOwnerKey.optional(),
   /** `yes`: only those that a text cannot repair, because something is missing. */
   needs: z.literal('yes').optional(),
+  /** `yes`: only those that the reader looks after: given to them, or of an agent for which they answer and given to nobody. */
+  mine: z.literal('yes').optional(),
+  /** `yes`: only those with a proposal that waits for a yes or a no. */
+  proposal: z.literal('yes').optional(),
+  /** `yes`: only those whose day is over. */
+  late: z.literal('yes').optional(),
+  /** Where the reader is, so that a day is over when it is over there. */
+  timeZone: z.string().min(1).max(100).default('UTC'),
   /** A part of the sentence. */
   q: z.string().trim().max(200).optional(),
   /** The last one of the page before. */
@@ -219,6 +262,23 @@ export const StudioFindingSay = z
   .refine(({ state, repairedIn }) => state === 'repaired' || repairedIn === undefined, { path: ['repairedIn'], message: 'Only something that is repaired has a version with the repair' })
 export type StudioFindingSay = z.infer<typeof StudioFindingSay>
 
+/** What is left out stays as it is. */
+export const StudioFindingGive = z
+  .strictObject({
+    /** Whoever sees the project. Null: nobody any more. */
+    to: Id.nullable().optional(),
+    /** Today or later. Null: no day. */
+    until: Day.nullable().optional(),
+    note: z.string().trim().min(1).max(L.why).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).optional(),
+    /** In which `until` is today or later. */
+    timeZone: z.string().min(1).max(100).default('UTC'),
+    version: z.number().int().min(1),
+  })
+  .refine(({ to, until, note }) => to !== undefined || until !== undefined || note !== undefined, { path: ['to'], message: 'Say who, until when, or a note' })
+export type StudioFindingGive = z.infer<typeof StudioFindingGive>
+export const StudioFindingPeople = z.strictObject({ people: z.array(z.strictObject({ id: Id, name: z.string() })).max(50) })
+export type StudioFindingPeople = z.infer<typeof StudioFindingPeople>
+
 const STUDIO = '/api/v1/orgs/:orgId/studio'
 const ofOrg = z.strictObject({ orgId: Id })
 const ofProject = ofOrg.extend({ projectId: Id })
@@ -228,6 +288,10 @@ export const STUDIO_FINDING_ROUTES = {
   'studio.findings.list': defineRoute({ ...studioRead, id: 'studio.findings.list', method: 'GET', path: `${STUDIO}/findings`, params: ofOrg, query: StudioFindingQuery, response: StudioFindingList }),
   'studio.findings.get': defineRoute({ ...studioRead, id: 'studio.findings.get', method: 'GET', path: `${IMPROVE}/findings/:findingId`, params: ofFinding, response: StudioFindingLook }),
   'studio.findings.state': defineRoute({ ...studioWrite, id: 'studio.findings.state', method: 'POST', path: `${IMPROVE}/findings/:findingId/state`, params: ofFinding, body: StudioFindingSay, response: StudioAgentFinding }),
+  'studio.findings.give': defineRoute({ ...studioWrite, id: 'studio.findings.give', method: 'POST', path: `${IMPROVE}/findings/:findingId/give`, params: ofFinding, body: StudioFindingGive, response: StudioAgentFinding }),
+  'studio.findings.people': defineRoute({
+    ...studioPeople('members'), id: 'studio.findings.people', method: 'GET', path: `${IMPROVE}/people`, params: ofProject, query: z.strictObject({ q: z.string().trim().max(200).default('') }), response: StudioFindingPeople,
+  }),
   'studio.watches.list': defineRoute({ ...studioRead, id: 'studio.watches.list', method: 'GET', path: `${IMPROVE}/watches`, params: ofProject, response: StudioWatchList }),
   'studio.watches.set': defineRoute({ ...studioWrite, id: 'studio.watches.set', method: 'PUT', path: `${IMPROVE}/watches`, params: ofProject, body: StudioWatchSet, response: StudioWatch }),
 } as const

@@ -12,6 +12,7 @@ import {
   addConversation,
   addDecision,
   addMemoryEntry,
+  noteMemoryCalls,
   addMemoryProposal,
   addNotices,
   addAskedRound,
@@ -288,6 +289,7 @@ async function fullRun(): Promise<RunScope> {
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
+    await noteMemoryCalls(tx, [{ by: 'agent', package: 'refunds', agent: 'reader', run: { id: runId, requestKey: 'remember/1' }, memory: memory!.id, did: 'kept', count: 1, entries: [{ memory: memory!.id, number: 1, version: 1 }] }], at)
     // and what a model has found in the case waits for a yes
     await addMemoryProposal(tx, memory!.id, { id: `proposal-${runId}`, runId, requestKey: 'propose/1', caseId, kind: 'wishes', text: `${ADA} wants mails`, sentence: `Please write mails to ${ADA}.`, place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: until })
     // a workflow keeps one value for the next run, and which letters it has seen
@@ -341,6 +343,7 @@ const TABLES: Record<string, string> = {
   schedule_starts: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
+  agent_memory_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
@@ -370,6 +373,7 @@ const TABLES: Record<string, string> = {
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
   read_pages: 'x.run_id = $run',
+  page_pieces: 'x.run_id = $run',
   outside_people: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
   recovery_questions: 'x.question_id in (select id from questions where run_id = $run)',
@@ -449,6 +453,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'source_answers.answered_by': 'who did something',
   'schedule_starts.*': 'what became of a time of a schedule, in words of ours',
   'run_series.*': 'when a run is tried again, and why no more, in words of ours',
+  'agent_memory_calls.*': 'names of the package and of memories, and words of ours: no text of an entry and nothing that was asked',
   'run_tries.*': 'the runs, how each ended in a word of ours, and the names of the step and of the connection',
   'cases.*': 'names of the package and of runs; the key is replaced and the data key is gone',
   'case_signs.*': 'letters and numbers by which values were replaced',
@@ -599,6 +604,9 @@ describe('the personal data of a case', () => {
     expect(rows.file_links).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.agent_memory_proposals).toEqual([])
+    // that something was kept still counts, and what went with the case, and nothing says which run it was
+    expect(rows.agent_memory_calls).toEqual([])
+    expect((await w.sql`select did, why, count from agent_memory_calls where run_id is null order by did`).map((row: object) => ({ ...row }))).toEqual([{ did: 'deleted', why: 'case', count: 1 }, { did: 'kept', why: '', count: 1 }])
     // the history of a kept value no longer says what this run did. What the next run needs is still there
     expect(rows.kept_changes).toEqual([])
     expect(rows.kept_entries).toHaveLength(1)
@@ -655,7 +663,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -798,6 +806,7 @@ describe('the personal data of a case', () => {
     await end(second)
     // what a program has read from the scans that came with a message
     for (const { runId } of [first, second, other]) await w.sql`insert into read_pages (area_id, file_id, page, run_id, state, content, read_at) values ('finance', ${`file of ${runId}`}, 1, ${runId}, 'read', '\\x01', now())`
+    for (const { runId } of [first, second, other]) await w.sql`insert into page_pieces (area_id, file_id, page, run_id, state, content, read_at) values ('finance', ${`file of ${runId}`}, 1, ${runId}, 'read', '\\x01', now())`
     await keep()
     const [left, ofOthers] = [await rowsOf(second), await rowsOf(other)]
     const kept = await w.sql`select number, digest, sha256(private) as private from run_events where run_id = ${first.runId} order by number`
@@ -808,7 +817,7 @@ describe('the personal data of a case', () => {
     // a memory and a value that a workflow keeps have an end of their own
     const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries', 'kept_changes']
     for (const table of Object.keys(TABLES).filter((name) => !holds.includes(name))) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
-    expect([rows.conversation_turns, rows.conversation_sheets, rows.run_tags, rows.read_pages, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], [], 'gone', false])
+    expect([rows.conversation_turns, rows.conversation_sheets, rows.run_tags, rows.read_pages, rows.page_pieces, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], [], [], 'gone', false])
     // the row of the case and the summaries of the conversation belong to both, and they have an end of their own
     const alone = Object.keys(TABLES).filter((table) => !['cases', 'case_signs', 'hidden_values', 'conversations'].includes(table))
     const after = await rowsOf(second)
@@ -936,7 +945,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

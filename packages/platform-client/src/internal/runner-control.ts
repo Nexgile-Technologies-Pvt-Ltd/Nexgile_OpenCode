@@ -169,7 +169,16 @@ export const RunnerHeartbeat = z.strictObject({
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
-export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits'] as const
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
+
+/** What the organisation lets Docker in its workspaces do (MCH-5). */
+export const RunnerContainers = z.object({
+  isOn: z.boolean(),
+  /** At most, of the workspace's memory and disk. */
+  memoryMb: z.number().int().min(1),
+  diskGb: z.number().int().min(1),
+})
+export type RunnerContainers = z.infer<typeof RunnerContainers>
 
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
@@ -185,6 +194,10 @@ export const RunnerHeartbeatResponse = z.object({
   spend: RunnerSpendState.optional(),
   /** MCH-12: of the systems in the company's network (systems.ts); the runner fetches the list again when it differs. Absent: there are none. */
   systemsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
+  personSourcesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
+  containers: RunnerContainers.optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

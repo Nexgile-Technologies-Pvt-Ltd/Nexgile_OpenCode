@@ -1,0 +1,25 @@
+/** Budgets in money (CTL-1): the switch for one organisation, and made-up use of models through platform-api's script `seed-spend.ts`. */
+import type { SpendWork } from '@nexgile/platform-client'
+import { platformScript, setFlag } from './admin.ts'
+
+export const BUDGETS_FLAG = 'cloud.person_budgets'
+
+export const budgetsOn = (org: { slug: string }): Promise<string> => setFlag(BUDGETS_FLAG, '--enabled', 'true', '--allow-org', org.slug)
+
+export interface MadeUpUse {
+  usd: number
+  userId?: string | null
+  work?: SpendWork
+  model?: string
+  priced?: boolean
+  minutesAgo?: number
+}
+
+export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[]): Promise<void> {
+  await platformScript(['scripts/seed-spend.ts', '--org', org.id, '--uses', JSON.stringify(uses)])
+}
+
+/** Made-up members of the organisation (platform-api's script `seed-people.ts`), each with a budget of their own of `dayBudget` US dollars and more. */
+export async function seedPeople(org: { id: string }, people: number, dayBudget?: number): Promise<void> {
+  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)])])
+}

@@ -35,6 +35,8 @@ export const KEYS = {
 
   // Voice input: microphone, spoken language and transcribing connection ({ deviceId, language, engine })
   voiceInput: 'voice-input',
+  // Dictation in the person's language: { language, way, model, deviceId }
+  dictation: 'dictation',
 
   // Theme
   theme: 'theme',

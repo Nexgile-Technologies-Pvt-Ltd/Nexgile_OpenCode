@@ -3,13 +3,14 @@
  * or opened in Nexgile, so that its conversation on the host and the summary say the same.
  *
  * It always shows what the row says when it runs, one at a time for each review: a job that comes late or twice changes nothing. A review that failed
- * says so in the summary too, because there people look for its comments.
+ * says so in the summary too, because there people look for its comments; so does one that a limit left out.
  */
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { RetryJobAt } from '../jobs/registry.ts'
 import type { ReviewEnv } from './env.ts'
 import { HostTrouble } from './host.ts'
 import { hostOf, pullRequestUrl } from './hosts.ts'
+import { isLimitReason } from './reasons.ts'
 import { newestReview, readReview, reviewRepository, SHOW_JOB, SHOW_MAX_ATTEMPTS, summaryIdOf } from './store.ts'
 import { summaryOf } from './summary.ts'
 import { checkState } from './texts.ts'
@@ -37,12 +38,12 @@ export async function showReview(env: ReviewEnv, orgId: string, reviewId: string
         const comment = (await host.ownComments(row.prNumber)).get(finding.id)
         if (comment) await host.setConversation(row.prNumber, comment, finding.status === 'closed')
       }
-      if (isOver && isNewest && (row.status === 'failed' || (finding && row.status === 'completed' && summaryId !== null))) {
+      if (isOver && isNewest && (row.status === 'failed' || (row.status === 'skipped' && isLimitReason(row.reason)) || (finding && row.status === 'completed' && summaryId !== null))) {
         const commentId = await host.writeSummary(row.prNumber, summaryId, text)
         await tx.named('review.summary_written')`update pull_request_reviews set comment_id = ${commentId} where org_id = ${tx.orgId} and id = ${row.id}`
       }
       const url = pullRequestUrl(repository, row.prNumber, summaryId === null ? null : { comment: summaryId }) ?? env.publicUrl
-      const checkId = await host.showCheck(row.headSha, row.checkRunId, checkState({ ...row, counts: row.counts && counts }, text), { externalId: row.id, url })
+      const checkId = await host.showCheck(row.headSha, row.checkRunId, checkState({ ...row, counts: row.counts && counts }, text, repository.holdsMerge), { externalId: row.id, url })
       if (checkId !== row.checkRunId) await tx.named('review.check_shown')`update pull_request_reviews set check_run_id = ${checkId} where org_id = ${tx.orgId} and id = ${row.id}`
     },
     { name: 'review.show', silentMs: SILENCE_MS },

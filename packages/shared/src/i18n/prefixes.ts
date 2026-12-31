@@ -57,6 +57,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   deliverables: 'shared',
   designArtifact: 'shared',
   dialog: 'shared',
+  // The microphone and the bar with the words, in the chat and in every long field.
+  dictation: 'shared',
   diff: 'shared',
   editPopover: 'shared',
   editor: 'shared',
@@ -447,6 +449,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // RUL-9: all old specs of a folder or a source, compared with today's documents.
   oldSpecs: 'specs',
   pastWork: 'specs',
+  ruleReasons: 'specs',
   // OLD-1: an old system in seven steps, from its code to rules that experts trust.
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.
@@ -465,6 +468,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   depth: 'specs',
   // DPH-5: a second agent looks whether a page is complete.
   depthCheck: 'specs',
+  // DPH-8: what the agent took from a picture or from notes, before it writes.
+  taken: 'specs',
   // SOU-3: a value, a name or a rule that changed, and every other place that still has the old one.
   valueChange: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -493,6 +498,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
+  // EAS-3: the steps through a list, one thing after the other.
+  walk: 'specs',
 }
 
 /**
@@ -534,6 +541,12 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
+  // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
+  'web.settings.audit.kind.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.target.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.look.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.seal.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
+  'web.settings.audit.overview.*': 'apps/web/src/settings/pages/audit-overview/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -636,6 +649,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
   // Why an automation of a Specs project paused itself.
   'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskFull.*': 'apps/web/src/notifications/catalogue.ts',
+  'web.notifications.inbox.taskOff.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
@@ -810,6 +825,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.what.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.sheet.*': 'apps/web/src/studio/try/chat/sheet-words.ts',
+  'studio.try.table.way.*': 'apps/web/src/studio/try/TableOfTool.tsx',
   'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
@@ -936,6 +952,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
   'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
+  'studio.findings.audit.csv.*': 'apps/platform-api/src/studio/improve/all/audit-view.ts',
+  'studio.findings.report.csv.*': 'apps/platform-api/src/studio/improve/all/report.ts',
+  // The message that a press on "Send a test" sends to Teams, Slack or an own address.
+  'studio.findings.chatTest.*': 'apps/platform-api/src/studio/improve/all/chat-words.ts',
   'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
   'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
   'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',

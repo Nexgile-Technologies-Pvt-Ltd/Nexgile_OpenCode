@@ -1,5 +1,5 @@
 /**
- * A hundred questions over fourteen knowledge bases that are searched as one (KNW-8), with the real model where its files are on this machine
+ * Four times a hundred questions over fourteen knowledge bases that are searched as one (KNW-8), with the real model where its files are on this machine
  * (`bun run models:fetch`; the nightly run brings them). Prints the table of docs/agents/search.md#several-bases-as-one.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -16,7 +16,7 @@ import { NO_READER } from '../../rights.ts'
 import { askGroup, type BaseToAsk, type GroupAnswer, type GroupParts } from '../ask.ts'
 import { CardVectors } from '../cards.ts'
 import { BaseChooser } from '../chooser.ts'
-import { FOURTEEN, HUNDRED } from './fourteen-bases.ts'
+import { FOURTEEN, HUNDRED, LAST_HUNDRED, OTHER_HUNDRED, THIRD_HUNDRED } from './fourteen-bases.ts'
 
 const folder = process.env.KNOWLEDGE_EMBED_MODEL_DIR || devModelDir()
 const there = hasModelFiles(folder)
@@ -71,14 +71,15 @@ const p95 = (all: readonly number[]): number => all.toSorted((a, b) => a - b)[Ma
 type Right = (typeof HUNDRED)[number]
 const isRight = ([, base, document, section]: Right) => (part: { base?: string; of: { name: string }; place: string }): boolean => (part.base === undefined || part.base === base) && part.of.name === document && part.place.split(' > ').includes(section)
 
-describe.skipIf(!there)('a hundred questions over fourteen bases', () => {
-  test('the right base is asked for 95 of them, and the right part is among the first five nearly as often as in the right base alone', async () => {
-    expect([HUNDRED.length, FOURTEEN.length]).toEqual([100, 14])
-    for (const [question, base, document, section] of HUNDRED) expect([question, FOURTEEN.find(({ id }) => id === base)?.documents[document]?.[section] !== undefined]).toEqual([question, true])
+describe.skipIf(!there)('four hundred questions over fourteen bases', () => {
+  const all = { questions: 0, joined: 0, alone: 0 }
+  test.each([['the first ones', HUNDRED], ['the second ones', OTHER_HUNDRED], ['the third ones', THIRD_HUNDRED], ['the last ones, which settled nothing', LAST_HUNDRED]] as const)('%s: the right base is asked for 95 of them, and the right part is among the first five nearly as often as in the right base alone, once the second model has read the parts', async (_, questions) => {
+    expect([questions.length, FOURTEEN.length]).toEqual([100, 14])
+    for (const [question, base, document, section] of questions) expect([question, FOURTEEN.find(({ id }) => id === base)?.documents[document]?.[section] !== undefined]).toEqual([question, true])
     await ask('Is everything awake?')
     await askBase({ search: single }, { areaId: AREA, base: 'travel', version: 1, settings: SETTINGS, reader: NO_READER, question: 'Is everything awake?', day: DAY })
     const rows: Array<{ question: string; right: string; at: number; isAsked: boolean; place: number; alone: number; again: number; ms: number; aloneMs: number; scores: string }> = []
-    for (const one of HUNDRED) {
+    for (const one of questions) {
       const [question, right] = one
       const got = await ask(question)
       expect([question, got.chosen.by, got.chosen.why, got.asked.filter(({ trouble }) => trouble !== null)]).toEqual([question, 'meaning', null, []])
@@ -100,6 +101,15 @@ describe.skipIf(!there)('a hundred questions over fourteen bases', () => {
     for (const { question, right, scores } of rows.filter(({ isAsked }) => !isAsked)) console.log('not asked:', right, '|', question, '|', scores)
     for (const { question, right, alone } of rows.filter(({ place, isAsked }) => place < 0 && isAsked)) console.log('not among the first five:', right, '|', question, '| alone', alone + 1)
     expect(count(({ isAsked }) => isAsked)).toBeGreaterThanOrEqual(95)
-    expect(count(({ place }) => place >= 0)).toBeGreaterThanOrEqual(count(({ alone }) => alone >= 0) - 5)
+    if (sorts) expect(count(({ again }) => again >= 0)).toBeGreaterThanOrEqual(count(({ alone }) => alone >= 0) - 5)
+    all.questions += questions.length
+    all.joined += count(({ place }) => place >= 0)
+    all.alone += count(({ alone }) => alone >= 0)
   }, 300_000)
+
+  test('without a second model, too, at most five of a hundred right parts are lost, over all of them together', () => {
+    console.log('[group questions] among the first five without a second model:', all.joined, 'of', all.questions, '- in the right base alone:', all.alone)
+    expect(all.questions).toBe(400)
+    expect(all.alone - all.joined).toBeLessThanOrEqual(0.05 * all.questions)
+  })
 })

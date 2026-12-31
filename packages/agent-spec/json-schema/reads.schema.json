@@ -702,7 +702,7 @@
             "given_tables": {
               "type": "boolean",
               "const": true,
-              "description": "The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind \"tables\"."
+              "description": "The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind \"tables\"."
             },
             "person": {
               "type": "string",

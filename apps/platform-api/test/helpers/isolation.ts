@@ -112,6 +112,9 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'rv3' || row_to_json(t)::text from recovery_readings t where org_id = ${a}
       union all select 'dc1' || row_to_json(t)::text from depth_checks t where org_id = ${a}
       union all select 'dc2' || row_to_json(t)::text from depth_check_requirements t where org_id = ${a}
+      union all select 'pt1' || row_to_json(t)::text from page_takes t where org_id = ${a}
+      union all select 'pt2' || row_to_json(t)::text from page_take_pages t where org_id = ${a}
+      union all select 'pt3' || row_to_json(t)::text from page_sends t where org_id = ${a}
       union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
       union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
       union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
@@ -144,6 +147,12 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pw4' || row_to_json(t)::text from past_work_items t where org_id = ${a}
       union all select 'pw5' || row_to_json(t)::text from past_work_phases t where org_id = ${a}
       union all select 'pw6' || row_to_json(t)::text from past_work_jobs t where org_id = ${a}
+      union all select 'rr1' || row_to_json(t)::text from rule_reason_checks t where org_id = ${a}
+      union all select 'rr2' || row_to_json(t)::text from rule_reason_repositories t where org_id = ${a}
+      union all select 'rr3' || row_to_json(t)::text from rule_wishes t where org_id = ${a}
+      union all select 'rr4' || row_to_json(t)::text from rule_reason_rules t where org_id = ${a}
+      union all select 'rr5' || row_to_json(t)::text from rule_reason_pairs t where org_id = ${a}
+      union all select 'rr6' || row_to_json(t)::text from rule_reason_jobs t where org_id = ${a}
       union all select 'cs1' || row_to_json(t)::text from code_sorts t where org_id = ${a}
       union all select 'cs2' || row_to_json(t)::text from code_sort_repositories t where org_id = ${a}
       union all select 'cs3' || row_to_json(t)::text from code_sort_files t where org_id = ${a}

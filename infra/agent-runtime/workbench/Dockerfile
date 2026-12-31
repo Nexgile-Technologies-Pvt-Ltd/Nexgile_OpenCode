@@ -58,6 +58,9 @@ COPY infra/agent-runtime/box/inside.py infra/agent-runtime/workbench/bench.py in
 COPY LICENSE NOTICE TRADEMARK.md /usr/share/doc/nexgile/
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     set -eu; \
+    # a name for the number below: without one some programs do not start, such as a PostgreSQL that the tests of a repository bring with them
+    echo 'agent:x:65531:' >> /etc/group; \
+    echo 'agent:x:65531:65531:Agent:/work/.home:/bin/bash' >> /etc/passwd; \
     # no program that takes the rights of another user
     find / -xdev -perm /6000 -type f -exec chmod a-s {} +; \
     { \

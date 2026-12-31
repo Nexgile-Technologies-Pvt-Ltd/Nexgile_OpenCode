@@ -46,7 +46,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type MouseEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, AtSign, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
-import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, externalUrlHost, isKnowledgeImageType, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -120,7 +120,12 @@ import { canShareChat } from './share'
 import { writtenOf } from './written-documents'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
-import { ModelPicker } from './ModelPicker'
+import { ChatModelChoice, type ChatModelPick, type ModelOffer } from './ChatModelChoice'
+import { ModelDetails } from './ModelDetails'
+import { MODEL_WORD_NAMES } from '../../model-words/model-words'
+import { useModelWordsRead } from '../../model-words/use-model-words'
+import { workOfQuestion } from '@nexgile/spec-model/question-work'
+import { BlindModel, blindModel } from '../../taken/BlindModel'
 import { NothingWritten } from './NothingWritten'
 import { WorkEnd } from './WorkCard'
 import { LookLine } from '../../depth-check/LookLine'
@@ -136,6 +141,8 @@ export interface AskAgentViewProps {
   state: ChatState
   /** SGN-7: the person asks about a part of the project, without its code. */
   part?: boolean
+  /** DPH-8: the person may add files to the project's Knowledge. */
+  mayKeep?: boolean
   place: ChatPlace | null
   locale: string
   /** The chat's id waiting for the person to confirm Delete chat. */
@@ -224,7 +231,7 @@ export interface AskAgentViewProps {
   tabs?: ReactNode
   /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
   models?: ModelOffer | null
-  onChooseModel?(choice: AgentChatModelChoice | null): void
+  onChooseModel?(pick: ChatModelPick): void
   /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
   code?: CodeRepositoriesState
   /** HLP-4: what the person can do about the reading. */
@@ -247,16 +254,6 @@ export interface AskAgentViewProps {
 }
 
 /** AGT-7: what the Model picker needs. */
-export interface ModelOffer {
-  state: ModelsState
-  /** The open chat's model (or the one a new chat starts with) as shown, a change on its way included. */
-  value: AgentChatModelChoice | null
-  /** A change of model is on its way. */
-  changing: boolean
-  /** Reads the list again (after a minute, or at once with `force`). */
-  load(opts?: { force?: boolean }): void
-}
-
 /** AGT-4.3: a file's chip in the box: its name, size and state (with its progress while it uploads), and ×. */
 function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string; onRemove?(key: string): void }) {
   const { t } = useTranslation()
@@ -1036,17 +1033,18 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           )}
         </p>
       )}
-      {!streaming && message.modelFallback && (
+      {!streaming && !props.withText && message.modelFallback && (
         <p className="text-label-sm text-foreground/70" data-answer-model-fallback="">
           {t('specs.agent.chat.model.fallback')}
         </p>
       )}
-      {!streaming && message.model && (
+      {!streaming && !props.withText && message.model && (
         <p className="text-label-sm text-foreground/65" data-answer-model="">
           {t('specs.agent.chat.model.answeredWith', { model: message.model })}
         </p>
       )}
       {props.progress && <AnswerCost message={message} locale={props.locale} />}
+      {!streaming && props.withText && <ModelDetails of={message.id} model={message.model ?? null} by={message.answerModel} isFallback={message.modelFallback === true} />}
       {!streaming && message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-skills="">
           {t('specs.agent.chat.skills.used', { count: message.skills.length, titles: skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ') })}
@@ -1078,10 +1076,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       ))}
       {createAll}
       {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
-      {message.questions && message.questions.length > 0 && !streaming && (
+      {((message.questions?.length ?? 0) > 0 || message.taken) && !streaming && (
         <QuestionsCard
           message={message}
-          questions={message.questions}
+          questions={message.questions ?? []}
+          {...(message.taken ? { taken: { lists: message.taken, orgId: props.orgId ?? null, chatId: message.chatId, mayKeep: props.mayKeep === true } } : {})}
           standing={cardStanding(props.state.messages, message)}
           busy={props.state.busy}
           locale={props.locale}
@@ -1161,6 +1160,9 @@ export function liveWords(messages: readonly AgentChatMessage[], t: (key: string
   if (problem) return t(problem)
   // GRN-2: an answer that asked says how many questions wait
   const asked = last.status === 'done' && messages.at(-1)?.id === last.id ? (last.questions?.length ?? 0) : 0
+  // DPH-8: and one that showed what it took says so first
+  const took = last.status === 'done' && messages.at(-1)?.id === last.id ? (last.taken ?? []).reduce((sum, list) => sum + list.lines.length, 0) : 0
+  if (took > 0) return `${t('specs.taken.card.asked', { count: took })}${asked > 0 ? ` ${t('specs.agent.chat.questions.asked', { count: asked })}` : ''}`
   if (asked > 0) return t('specs.agent.chat.questions.asked', { count: asked })
   return last.status === 'done' ? t('specs.agent.chat.answered') : t('specs.agent.chat.canceled')
 }
@@ -1354,6 +1356,10 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
     if (skill) document.getElementById(questionId)?.focus()
   }
   const suggestions = isDocked && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onSuggested} />
+  // DPH-8: a picture that the model cannot look at
+  const work = state.skill ? 'build' : workOfQuestion(state.draft)
+  const holdsPicture = state.files.some((f) => isKnowledgeImageType(f.contentType) && f.status !== 'failed' && f.status !== 'refused')
+  const blind = props.withText && props.onChooseModel && holdsPicture ? blindModel(props.models ?? null, work) : null
   return (
     <>
       {props.setup}
@@ -1488,6 +1494,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {t('specs.agent.chat.questionLabel')}
           </label>
           <BoxChips state={state} locale={props.locale} {...(props.onRemoveReference ? { onRemoveReference: props.onRemoveReference } : {})} {...(props.onRemoveFile ? { onRemoveFile: props.onRemoveFile } : {})} />
+          {blind && <BlindModel blind={blind} disabled={state.busy || state.opening || props.models?.changing === true} onChoose={(model) => props.onChooseModel?.({ model })} />}
           <QuestionBox
             id={questionId}
             hintId={hintId}
@@ -1601,12 +1608,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             )}
             {props.models && props.onChooseModel && (
               <div className="ml-auto min-w-0 max-w-full" data-chat-model-wrap="">
-                <ModelPicker
-                  state={props.models.state}
-                  value={props.models.value}
+                <ChatModelChoice
+                  offer={props.models}
+                  work={work}
                   disabled={state.busy || state.opening || props.models.changing}
-                  onChange={props.onChooseModel}
-                  onFocus={() => props.models?.load()}
+                  onChoose={props.onChooseModel}
                 />
               </div>
             )}
@@ -1627,6 +1633,8 @@ export interface AskAgentProps {
   store: ChatStore
   /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
   part?: boolean
+  /** DPH-8: the person may add files to the project's Knowledge: a picture that criteria rest on is kept there. */
+  mayKeep?: boolean
   /** DOC-7: a new chat offers to write, order or update the specification (`SpecStarters.tsx`). */
   starters?: AskAgentViewProps['starters']
   place: ChatPlace | null
@@ -1777,7 +1785,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false, starters = false }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false, mayKeep = false, starters = false }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -1877,22 +1885,37 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   }, [skillGone, loadSkills])
   // AGT-7: the Model picker: the open chat's model (or the next new chat's), a change on its way shown at once
   const modelsList = useModelsList(models)
-  const [modelChange, setModelChange] = useState<{ chatId: string | null; choice: AgentChatModelChoice | null } | null>(null)
+  const [modelChange, setModelChange] = useState<{ chatId: string | null; choice: ChatModelPick } | null>(null)
   const openChat = state.chatId === null ? null : ((state.current?.id === state.chatId ? state.current : null) ?? state.chats?.find((c) => c.id === state.chatId) ?? null)
   const chatModel = state.chatId === null ? (state.model ?? null) : (openChat?.model ?? null)
   const modelChanging = modelChange !== null && modelChange.chatId === state.chatId
-  const modelOffer: ModelOffer | null = modelsList ? { state: modelsList.state, value: modelChanging ? modelChange.choice : chatModel, changing: modelChanging, load: modelsList.load } : null
+  // TIM-2: or its word, which a chat has in place of a name
+  const modelWords = useModelWordsRead(modelsList ? models?.client : undefined, models?.orgId ?? null, models?.projectId ?? null, 'agent')
+  const wordsOn = useFlag('specs.model_words', models?.orgId ?? null) && withText
+  const chatWord = state.chatId === null ? (state.modelWord ?? null) : (openChat?.modelWord ?? null)
+  const chosenNow = modelChanging ? modelChange.choice : null
+  const modelOffer: ModelOffer | null = modelsList
+    ? {
+        state: modelsList.state,
+        value: chosenNow ? ('model' in chosenNow ? chosenNow.model : null) : chatModel,
+        words: wordsOn ? modelWords : null,
+        word: chosenNow ? ('word' in chosenNow ? chosenNow.word : null) : chatWord,
+        changing: modelChanging,
+        load: modelsList.load,
+      }
+    : null
   const loadModels = modelsList?.load
   const onChooseModel = useCallback(
-    (choice: AgentChatModelChoice | null) => {
+    (choice: ChatModelPick) => {
       clearActionProblem()
       setSaid('')
       const chatId = store.snapshot().chatId
       setModelChange({ chatId, choice })
-      void store.chooseModel(choice).then((out) => {
+      void ('word' in choice ? store.chooseWord(choice.word) : store.chooseModel(choice.model)).then((out) => {
         setModelChange((now) => (now?.chatId === chatId && now.choice === choice ? null : now))
         if (out.ok) {
-          setSaid(choice ? t('specs.agent.chat.model.said', { model: choice.model }) : t('specs.agent.chat.model.saidDefault'))
+          const name = 'word' in choice ? t(MODEL_WORD_NAMES[choice.word]) : choice.model?.model
+          setSaid(name ? t('specs.agent.chat.model.said', { model: name }) : t('specs.agent.chat.model.saidDefault'))
           return
         }
         if (out.problem) showActionProblem({ ...out.problem, at: 'question' })
@@ -2064,6 +2087,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       <AskAgentView
         state={shown}
         part={part}
+        mayKeep={mayKeep}
         place={place}
         locale={i18n.language}
         confirmingDelete={confirmingDelete}

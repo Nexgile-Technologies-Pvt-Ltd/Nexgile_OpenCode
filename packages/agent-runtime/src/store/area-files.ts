@@ -9,6 +9,7 @@ import type { FileGiver, FileState } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { LegalHold } from './memory-seen.ts'
 import { OUTSIDE } from './outside.ts'
+import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
@@ -243,6 +244,7 @@ export async function dropFilesOfCase(tx: AreaTx, caseId: string, ids: readonly 
   const gone = [...files, ...answers].sort((a, b) => (a.runId === b.runId ? (a.id < b.id ? -1 : 1) : a.runId < b.runId ? -1 : 1))
   if (gone.length === 0) return []
   await sql`delete from read_pages where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
+  await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   await sql`delete from file_links where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
   // what went to a worker and came back from it stays there for an hour
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId}))`

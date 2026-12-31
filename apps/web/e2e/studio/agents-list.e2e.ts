@@ -23,7 +23,7 @@ import { closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, 
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-  await openStudio(page.request, org)
+  await openStudio(page.request, org, { without: ['lib'] })
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 

@@ -376,6 +376,7 @@ export interface FoundKey {
   /** Only for a program that comes with a token of the sign-in service. */
   clientId: string | null
   createdBy: string
+  createdAt: Date
   lastUsedAt: Date | null
 }
 
@@ -383,10 +384,17 @@ export interface FoundKey {
 export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
   const row = one(
     await sqlOf(tx)<Omit<FoundKey, 'worker' | 'agent' | 'memory' | 'guard'> & { worker: string | null; agent: string | null; memory: string | null; guard: string | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.agent::text as agent, k.memory::text as memory, k.guard::text as guard, k.client_id as "clientId", k.created_by as "createdBy", k.created_at as "createdAt", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), guard: row.guard === null ? null : (JSON.parse(row.guard) as GuardGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant), memory: row.memory === null ? null : (JSON.parse(row.memory) as KeyMemory) }
+}
+
+/** By their hashes, the keys of an area with this name that hold now. A name can stand there twice. */
+export async function keysNamed(tx: AdminTx, area: string, name: string, now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ hash: string }>`
+    select key_hash as hash from access_keys where area_id = ${area} and name = ${name} and revoked_at is null and ends_at > ${now} order by created_at limit 2`
+  return rows.map(({ hash }) => hash)
 }
 
 /** Which of these keys still hold. */
@@ -397,8 +405,11 @@ export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: D
   return rows.map(({ id }) => id)
 }
 
-export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
-  await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
+/** `before`: the use that was known. False: another call has written its own since then. */
+export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date, before?: Date | null): Promise<boolean> {
+  const part = partOf(tx)
+  const rows = await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId} ${before === undefined ? part`` : part`and last_used_at is not distinct from ${before}::timestamptz`} returning id`
+  return rows.length > 0
 }
 
 /** Stops the whole Runtime: every area sees it. */
@@ -698,13 +709,16 @@ export interface StudioAgentDay {
   failed: number
   /** With at most six digits after the point. */
   costUsd: string
+  /** Its runs of the sample of this day that judges have scored, and the sum of their scores from 1 to 5. */
+  judged: number
+  scoreSum: string
   version: number
 }
 
 /** The days of agents that changed since Studio heard of them, the oldest first. Without a line that an older program wrote as `facts/librarian`: Studio refuses the whole message for it. */
 export async function listUntoldAgentDays(tx: AdminTx, limit: number): Promise<StudioAgentDay[]> {
   return all(await sqlOf(tx)<StudioAgentDay>`
-    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, agent, runs, failed, trim_scale(round(cost_usd, 6))::text as "costUsd", judged, trim_scale(round(score_sum, 6))::text as "scoreSum", version
     from studio_agent_days where told < version and strpos(agent, '/') = 0 order by studio_agent_days.day, area_id, package, agent limit ${limit}`)
 }
 

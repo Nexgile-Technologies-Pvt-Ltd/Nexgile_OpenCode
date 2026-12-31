@@ -16,6 +16,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useMenuPlace } from '../components/project-frame-context'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -119,13 +120,14 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const params = { orgId: org.orgId, projectId: project.id }
   // the words for a product that nobody built yet
   const isNew = shown ? runs.find((r) => r.id === shown)?.isNew === true : product !== null || (data === null && query.plan === 'new')
+  useMenuPlace(isNew ? 'specs' : null)
   // WHL-2: a page that asks one question begins with it
   const asksTree = treeOn && runs.some((r) => r.id === shown && asksForTree(r))
   // WHL-4: while it writes the page is about that
   const isWriting = treeOn && !asksTree && runs.some((r) => r.id === shown && isBeingWritten(r))
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={isNew ? 'specs' : 'design'} title={isWriting ? t('specs.recovery.work.title', { project: project.name }) : t(isNew ? 'specs.recovery.newProduct.page' : 'specs.menu.tool.recovery')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current={isNew ? 'specs' : 'design'} agentWaits title={isWriting ? t('specs.recovery.work.title', { project: project.name }) : t(isNew ? 'specs.recovery.newProduct.page' : 'specs.menu.tool.recovery')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={isNew ? requirementsPath(org.slug, project.key) : designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t(isNew ? 'specs.recovery.newProduct.back' : 'specs.recovery.back')}</ShellLink>
       </nav>
@@ -133,7 +135,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t(isNew ? 'specs.recovery.newProduct.intro' : treeOn ? 'specs.recovery.introTree' : 'specs.recovery.intro')}</p>
         {mayPlan && (
           <div className="flex min-w-0 flex-wrap gap-2">
-            {checksOn && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
+            {checksOn && !isNew && <SecondaryButton className="gap-2" onClick={() => setPlanning('check')} data-recovery-check=""><ListChecks aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.check.button')}</SecondaryButton>}
             {runs.length > 0 && <SecondaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.another')}</SecondaryButton>}
           </div>
         )}

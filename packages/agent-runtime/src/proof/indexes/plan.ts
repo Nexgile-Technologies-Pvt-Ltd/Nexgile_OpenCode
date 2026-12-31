@@ -323,7 +323,7 @@ export function indexPlan({ door, size: wanted, onlyReads = false, makes, isGone
     }
     const written = Math.round(performance.now() - begun)
     const facts = { parts: count, written_ms: written }
-    if (!(await until(asking, async () => (await near(asking, { vector: vectors.part(count - 1) }))[0] === keyOf(count - 1)))) return { facts, ...late(asking, null, 'the last part', 'another one') }
+    if (!(await until(asking, async () => (await near(asking, { vector: vectors.part(count - 1) }))[0] === keyOf(count - 1)))) return { facts, ...late(asking, null, 'the last part', 'another answer') }
     let found = 0
     const took: number[] = []
     for (let n = 0; n < QUESTIONS; n++) {

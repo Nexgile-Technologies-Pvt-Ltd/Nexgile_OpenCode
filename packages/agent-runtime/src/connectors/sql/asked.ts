@@ -4,11 +4,11 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
+import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type QuestionTable } from '@nexgile/agent-ontology/questions'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
-import type { Question, RawAnswer } from './driver.ts'
-import { noQueries, SqlFailure } from './failure.ts'
+import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
+import { onlyFixedReads, SqlFailure } from './failure.ts'
 import type { AskedOperation, AskedTable } from './operation.ts'
 import { isOfDocuments, MOST_MEGABYTES, type SqlSettings } from './settings.ts'
 import type { Allowed } from './stated.ts'
@@ -27,8 +27,8 @@ export class KnownTables {
     this.now = now
   }
 
-  /** Rejects with a `SqlFailure`. `isKept`: nobody was asked for one of them just now, so it can have changed since. */
-  async of(tables: readonly AskedTable[], reader: () => DatabaseReader): Promise<{ tables: Map<string, TableDescription>; isKept: boolean }> {
+  /** Rejects with a `SqlFailure`. `isKept`: nobody was asked for one of them just now, so it can have changed since. `unseen`: columns that none of the documents has that were looked at. */
+  async of(tables: readonly AskedTable[], reader: () => DatabaseReader): Promise<{ tables: Map<string, TableDescription>; unseen: Map<string, string[]>; isKept: boolean }> {
     const now = this.now().getTime()
     const missing = tables.filter((table) => { const known = this.known.get(keyOf(table)); return !known || now - known.at >= KNOWN_MS })
     if (missing.length > 0) {
@@ -39,7 +39,8 @@ export class KnownTables {
     const found = await Promise.all(tables.map(async (table) => {
       try {
         const at = await this.known.get(keyOf(table))!.table
-        if (at.table !== null) return [table.id, at.table] as const
+        if (at.table !== null) return { id: table.id, table: at.table, columns: [] }
+        if (at.unseen) return { id: table.id, ...at.unseen }
         throw new SqlFailure('refused', 'map_outdated', `The table of "${table.id}" is not as the business map describes it, so nobody can ask about it now. ${at.result.note ?? ''}`.trim())
       } catch (error) {
         // the next question looks again
@@ -47,7 +48,7 @@ export class KnownTables {
         throw notDescribed(error)
       }
     }))
-    return { tables: new Map(found), isKept: missing.length < tables.length }
+    return { tables: new Map(found.map(({ id, table }) => [id, table])), unseen: new Map(found.map(({ id, columns }) => [id, columns])), isKept: missing.length < tables.length }
   }
 
   forget(tables: readonly AskedTable[]): void {
@@ -61,32 +62,64 @@ function notDescribed(error: unknown): unknown {
   return error instanceof SqlFailed ? new SqlFailure('refused', error.code === 'no_login' || error.code === 'too_many_rights' ? error.code : 'not_described', `The database could not say what its tables are like (code ${error.code}).`) : error
 }
 
-export interface MadeQuestion {
-  question: Extract<Question, { kind: 'query' }>
-  allowed: Allowed | null
+/**
+ * What a question says when it names a field that no document had: a rare one, or one with another name by now. The database takes both for "nothing there" and does not
+ * say so. A field that only a rule about rows names is not told.
+ */
+export function unseenIn({ asks, tables }: AskedOperation, unseen: ReadonlyMap<string, readonly string[]>): string[] {
+  const named = new Set([...asks.keys.flatMap((key) => ('field' in key ? [key.field] : [])), ...referencesIn(asks)].map((name) => {
+    const [as, ...field] = name.split('.')
+    return `${asks.tables.find((one) => one.as === as)?.id}.${field.join('.')}`
+  }))
+  return tables.flatMap(({ id, fields }) => {
+    const missing = Object.entries(fields).filter(([name, { column = name }]) => named.has(`${id}.${name}`) && unseen.get(id)?.includes(column)).map(([name]) => `"${name}"`)
+    return missing.length === 0 ? [] : [`No document of "${id}" that was looked at has ${missing.join(' or ')}. Either few have it, or it has another name by now.`]
+  })
+}
+const referencesIn = (part: unknown): string[] => {
+  if (typeof part !== 'object' || part === null) return []
+  const { root, path } = part as { root?: unknown; path?: readonly string[] }
+  return root === 'row' && Array.isArray(path) ? [path.join('.')] : Object.values(part).flatMap(referencesIn)
+}
+
+/** Of a question to documents a database has no text, so it goes there in a form of its own. */
+type Made = { question: Extract<Question, { kind: 'query' }>; pipeline?: never; allowed: Allowed | null } | { question?: never; pipeline: PipelineQuestion; allowed: { mostBytes: number } }
+export type MadeQuestion = Made & {
   /** For the record. */
   asked: AskedDatabase
-  read: WrittenQuestion['read']
+  /** The lines of the answer out of what the database gave. */
+  lines(rows: ReadonlyArray<ReadonlyArray<string | null>>): Array<Array<string | null>>
   /** How many lines the answer has at the most. */
   limit: number
 }
 
-export function madeFor({ asks, tables, asker }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
-  if (isOfDocuments(settings)) throw noQueries('This database')
-  const sql = QUESTION_SQL[settings.system]
+export function madeFor({ asks, tables, asker, limit: usual }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings): MadeQuestion {
+  if (settings.system === 'dynamodb') throw onlyFixedReads('DynamoDB')
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
   const byAlias = new Map(asks.tables.map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone, seen } = tables.find((one) => one.id === id)!
     return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: settings.time_zone ?? 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
   }))
   const mostBytes = mostBytesOf(settings)
+  const asking = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }
   try {
-    const { parts, values, read } = writeQuestion(sql, { ...asks, limit }, byAlias, { today: asks.today, person: asker })
+    if (isOfDocuments(settings)) {
+      const { collection, stages, first, others, names, values, read, nothing, brief, way } = writePipeline({ ...asks, limit }, byAlias, asking)
+      return {
+        pipeline: { collection, stages, first, others, names },
+        asked: { system: settings.system, sql: pipelineText(collection, stages), values, mostBytes, brief, way },
+        allowed: { mostBytes: mostBytes! },
+        lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
+        limit,
+      }
+    }
+    const sql = QUESTION_SQL[settings.system]
+    const { parts, values, read } = writeQuestion(sql, { ...asks, limit }, byAlias, asking)
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
       asked: { system: settings.system, sql: parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
-      read,
+      lines: (rows) => rows.map((cells) => read(cells)),
       limit,
     }
   } catch (error) {
@@ -97,6 +130,6 @@ export function madeFor({ asks, tables, asker }: AskedOperation, described: Read
 
 /** Only a system that says before a question what it would read has such a limit. */
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
-const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery'])
+const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb'])
 
-export const answerOf = ({ asks }: AskedOperation, { read }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject => questionAnswer(asks, rows.map((cells) => read(cells)), more)
+export const answerOf = ({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject => questionAnswer(asks, lines(rows), more)

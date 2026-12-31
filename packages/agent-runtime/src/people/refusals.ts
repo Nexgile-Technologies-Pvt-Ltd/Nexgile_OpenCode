@@ -1,7 +1,8 @@
 /** What a person hears when an approval or a question does not take what they sent. */
 import { wordsForHarms } from '../content-checks/harm/held.ts'
+import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import type { ContentNote } from '../content-checks/note.ts'
-import type { Problem } from '../contracts/index.ts'
+import type { Json, Problem } from '../contracts/index.ts'
 import { isSaveable } from '../store/index.ts'
 import type { MayNot } from './who.ts'
 
@@ -32,27 +33,33 @@ export const MAY_NOT: Record<MayNot, string> = {
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 
 /** `words`: what the area says to whoever wrote a text that can hurt somebody. Nothing of the text is kept. */
-export const contentRefused = (note: ContentNote, words: string | null): Refused => ({
-  kind: 'refused', problem: { code: 'content_refused', message: ['This was not kept.', whyNotTaken(note), ...(words === null ? [] : [words])].join(' '), details: { ...sayOf(note, words) } },
+export const contentRefused = (note: ContentNote, words: string | null, said?: Json): Refused => ({
+  kind: 'refused', problem: { code: 'content_refused', message: ['This was not kept.', whyNotTaken(note), ...(words === null ? [] : [words])].join(' '), details: { ...sayOf(note, words, said) } },
 })
 
-/** What the company itself says to whoever wrote it, in its own language: the words of the area, or the reason that a check of the company gave. */
-export const sayOf = ({ refusedBy }: ContentNote, words: string | null): { say?: string } => {
-  const say = words ?? (refusedBy?.forPeople ? refusedBy.reason : null)
+/** What whoever wrote it reads, in their language: the words of the area, the reason that a check of the company gave, or the rule and the sentence of theirs that is against it. `said`: what they wrote. */
+export const sayOf = (note: ContentNote, words: string | null, said?: Json): { say?: string } => {
+  const say = words ?? (note.refusedBy?.forPeople ? note.refusedBy.reason : said === undefined || note.refusedBy ? null : saysToWriter(note, typeof said === 'string' ? said : JSON.stringify(said)))
   return say === null ? {} : { say }
 }
 
 /** Why the content checks do not let something in, for the person who wrote it. */
-export const whyNotTaken = ({ refusedBy, harms = [] }: ContentNote): string => {
+export const whyNotTaken = (note: ContentNote): string => {
+  const { refusedBy, harms = [] } = note
   if (refusedBy) return `The check "${refusedBy.name}" does not let it in: ${refusedBy.reason}`
   const harmful = harms.filter(({ rule }) => rule === 'refuse')
+  const broken = saysBroken(note)
+  if (harmful.length === 0 && broken !== null) return broken
   return harmful.length > 0 ? `The rules of this area do not take it, because it has ${wordsForHarms(harmful)}.` : 'The rules of this area do not take something that it holds, such as the number of a card.'
 }
 
-/** Where somebody answers who is not on the page of the inbox: the word of the chat program, and what they have before them, word for word. */
+/**
+ * Where somebody answers who is not on the page of the inbox: the word of the chat program, or `grpc:` and the name of the access key of the program that they use.
+ * `saw`: what they have before them, word for word. Without it, nobody here knows what their program shows, and the record has what the program was given to show.
+ */
 export interface AnsweredHere {
   channel: string
-  saw: string
+  saw?: string
 }
 /** A text of a page or a card, as the database takes it. */
 export const saveable = (text: string): string => text.replaceAll('\u0000', '\ufffd').toWellFormed()

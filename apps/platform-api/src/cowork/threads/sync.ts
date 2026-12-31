@@ -18,7 +18,7 @@ import { isWorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { z } from 'zod'
 import { registerRunnerEventSink } from '../../modules/runners/event-sinks.ts'
-import { changeThread, configuredThreadsEnv, enqueueStop, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
+import { changeThread, configuredThreadsEnv, enqueueStop, enqueueTrusted, loseAccess, mayWork, type CoworkThreadsEnv } from './service.ts'
 import { hasEnded, isUuid, readThreadRow, waitingMessages, type ThreadPatch, type ThreadRow } from './store.ts'
 
 export type OutsideChange = z.infer<typeof OutsideThreadChangedData>
@@ -126,9 +126,12 @@ async function tellAgain(env: CoworkThreadsEnv, tx: OrgTx, row: ThreadRow, chang
   await enqueueStop(env, tx, row.id)
 }
 
-/** The sink of `outside_thread.changed` (main.ts, once per process). Without a configured environment events are only stored. */
+/** The sinks of `outside_thread.changed` and `repository.trusted` (main.ts, once per process). Without a configured environment events are only stored. */
 export function registerCoworkThreadsEventSink(): () => void {
-  return registerRunnerEventSink(['outside_thread.changed'], async (event, ctx) => {
+  const trusted = registerRunnerEventSink(['repository.trusted'], async (event, ctx) => {
+    if (configuredThreadsEnv()) await enqueueTrusted(ctx.tx, ctx.workspaceId, String(event.data.repository), event.id)
+  })
+  const changed = registerRunnerEventSink(['outside_thread.changed'], async (event, ctx) => {
     const env = configuredThreadsEnv()
     if (!env) return
     const change = event.data as unknown as OutsideChange
@@ -137,4 +140,8 @@ export function registerCoworkThreadsEventSink(): () => void {
     if (result === 'applied') return
     env.logger.info('An event of a thread from outside changed nothing', { event: 'cowork_threads.event_ignored', reason: result, event_id: event.id, org_id: ctx.orgId, workspace_id: ctx.workspaceId, thread_id: isUuid(change.outsideId) ? change.outsideId : null })
   })
+  return () => {
+    trusted()
+    changed()
+  }
 }

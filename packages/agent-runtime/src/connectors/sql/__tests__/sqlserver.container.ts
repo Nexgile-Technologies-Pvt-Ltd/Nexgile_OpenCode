@@ -8,14 +8,16 @@ import { connectorTests } from '../../../testing/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
 import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
 import { randomFrom } from '../../../testing/random.ts'
-import { createSqlConnector, type DatabaseLook } from '../index.ts'
+import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
 import { askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
+import { contentsTests } from './contents-tests.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
+import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
 import { expectSameTables, expectToldBefore, TEXTS } from './told-before.ts'
 import { BY_ID, callOf, rows } from './world.ts'
@@ -42,6 +44,13 @@ askedReadTests('sqlserver', async () => {
     system: 'sqlserver', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`),
     rename: (table, name) => `exec sp_rename '${table}', '${name}'`, close: () => shop.close(),
   }
+})
+
+contentsTests('sqlserver', async () => {
+  const shop = await openSqlServerShop(server)
+  const q = (name: string) => `[${name}]`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  return { connect: { settings: shop.settings, password: shop.secret }, run: (statement) => shop.run(statement), t, q, grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), text: '^varchar\\(100\\)$', database: null, saysViews: false, close: () => shop.close() }
 })
 
 describe('the tests of every connector, with a proxy before the server', () => {
@@ -734,6 +743,44 @@ describe('SQL Server', () => {
       }
     })
   })
+
+  test('a line that somebody else opens is used, and what they say when there is none is said', async () => {
+    const settings = SqlSettingsSchema.parse(shop.settings)
+    await expectOwnLine(settings, { password: shop.secret }, { host: settings.host!, port: settings.port! })
+  }, 20_000)
+
+  test('how much a query would read is said before it runs, with the right to see plans and without it', async () => {
+    await shop.run("create table shop.big (n int primary key, filler char(1000)); insert into shop.big select top (20000) row_number() over (order by (select null)), 'x' from sys.all_columns a cross join sys.all_columns b")
+    await shop.run('create view shop.big_view as select n from shop.big')
+    const { user } = await shop.login('planner')
+    await shop.run(`grant showplan to ${user}`)
+    for (const name of [shop.reader, user]) await shop.run(`grant select on shop.big to ${name}; grant select on shop.big_view to ${name}; grant select on shop.countries to ${name}`)
+    const [size] = await shop.run("select cast(sum(used_page_count) * 8192 as float) as bytes from sys.dm_db_partition_stats where object_id = object_id('shop.big')")
+    const whole = Number(size!.bytes)
+    expect(whole).toBeGreaterThan(20_000_000)
+    const big = [['shop', 'big']]
+    const settings = SqlSettingsSchema.parse(shop.settings)
+    for (const [name, seesPlans] of [[shop.reader, false], [user, true]] as const) {
+      await withSession({ ...settings, user: name } as typeof settings, { password: shop.secret }, {}, async (session) => {
+        const bytes = await estimateOf(session, 'select count(*) as n from shop.big', big)
+        expect(Math.abs(Number(bytes) - whole)).toBeLessThan(whole / 50)
+        // this one fails as soon as it runs
+        expect(await estimateOf(session, 'select sum(1 / (n - n)) as n from shop.big', big)).toBe(bytes)
+        const one = Number(await estimateOf(session, 'select filler from shop.big where n = 7', big))
+        if (seesPlans) expect(one).toBeLessThan(100_000)
+        else expect(one).toBe(bytes as number)
+        // what stands behind a view is only in the plan
+        const ofView = await estimateOf(session, 'select count(*) as n from shop.big_view', [['shop', 'big_view']])
+        if (seesPlans) expect(ofView).toBe(bytes)
+        else expect(ofView).toBeNull()
+        expect(await estimateOf(session, 'select 1 as one')).toBe(0)
+        expect(await estimateOf(session, 'select nn from shop.big', big)).toBe('refused no_column')
+        expect(await estimateOf(session, 'select 1 as one from shop.bigger', [['shop', 'bigger']])).toBe('refused no_table')
+        // and then it reads as before, and no plan comes in place of rows
+        expect((await session.read({ question: { kind: 'query', parts: ['select code from shop.countries'], values: new Map(), isRead: true }, person: null, limit: 5, timeoutMs: 5_000 }, AbortSignal.any([]))).rows).toEqual([['DE']])
+      })
+    }
+  }, 30_000)
 
   describe('a database that is not as it was', () => {
     test('a table that was renamed, and a column that the account may not read', async () => {

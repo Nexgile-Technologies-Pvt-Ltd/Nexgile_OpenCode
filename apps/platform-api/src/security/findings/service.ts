@@ -8,6 +8,7 @@ import { CODE_FINDING_LIMITS, type CodeFindingSaidState, type CodeFindingSetting
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { OpenRepositories } from './access.ts'
+import { withoutSecrets } from './clean.ts'
 import { leaveRepair } from './repair.ts'
 import { openFindings } from './rows.ts'
 import { endOfDay, isOpen, isQuiet } from './states.ts'
@@ -69,7 +70,11 @@ function endOf(until: string, timeZone: string, now: Date): Date {
   return ends
 }
 
+/** What a person wrote as the reason: whoever quotes the code may quote a key of it. */
+const reasonOf = (reason: string | undefined): string | null => (reason === undefined ? null : withoutSecrets(reason))
+
 export async function sayState(tx: OrgTx, env: FindingsEnv, actor: FindingActor, open: OpenRepositories, said: Said, mayManage: boolean): Promise<string[]> {
+  const reason = reasonOf(said.reason)
   const now = new Date(env.now())
   const ids = [...new Set(said.findings.map(({ id }) => id))]
   if (ids.length !== said.findings.length) throw wrong('findings', 'names one finding twice')
@@ -80,12 +85,12 @@ export async function sayState(tx: OrgTx, env: FindingsEnv, actor: FindingActor,
   }
   for (const { id, version } of said.findings) {
     const row = rows.get(id)!
-    const isSaid = row.state === said.state && (!isQuiet(said.state) || (row.stateReason === (said.reason ?? null) && row.acceptedUntil === (said.until ?? null)))
+    const isSaid = row.state === said.state && (!isQuiet(said.state) || (row.stateReason === reason && row.acceptedUntil === (said.until ?? null)))
     if (isSaid) continue
     if (row.version !== version) throw changed(id, row.version)
     if (row.state === 'in_repair' && isOpen(said.state)) await leaveRepair(tx, now, id)
     await tx.named('security.say')`
-      update security_findings set state = ${said.state}, open_state = ${said.state === 'new' || said.state === 'confirmed' ? said.state : row.openState}, state_reason = ${said.reason ?? null},
+      update security_findings set state = ${said.state}, open_state = ${said.state === 'new' || said.state === 'confirmed' ? said.state : row.openState}, state_reason = ${reason},
         state_by = ${actor.userId}, state_at = ${now}, accepted_until = ${ends ? said.until! : null}::date, accepted_ends_at = ${ends}, closed_at = ${said.state === 'repaired' ? now : null},
         opened_at = ${row.state === 'repaired' && isOpen(said.state) ? tx.fragment`${now}` : tx.fragment`opened_at`}, version = version + 1, changed_at = ${now}
       where org_id = ${tx.orgId} and id = ${id}`
@@ -94,7 +99,7 @@ export async function sayState(tx: OrgTx, env: FindingsEnv, actor: FindingActor,
     else if (row.state === 'repaired' && isOpen(said.state)) {
       await tx.named('security.say_there')`update security_finding_places set gone_at = null, gone_why = null where org_id = ${tx.orgId} and finding_id = ${id} and gone_why = 'taken_out'`
     }
-    await writeEvents(tx, [newEvent(id, now, 'state', { ...(said.until && ends ? { until: said.until } : {}) }, { from: row.state, to: said.state, by: actor.userId, reason: said.reason ?? null })])
+    await writeEvents(tx, [newEvent(id, now, 'state', { ...(said.until && ends ? { until: said.until } : {}) }, { from: row.state, to: said.state, by: actor.userId, reason })])
     await record(tx, env, actor, 'security.finding_state_changed', id, { repositoryId: row.repositoryId, from: row.state, to: said.state, ...(ends ? { until: said.until! } : {}) })
   }
   return ids
@@ -131,7 +136,7 @@ export async function saySeverity(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   if (row.version !== said.version) throw changed(id, row.version)
   const now = new Date(env.now())
   await tx.named('security.severity')`update security_findings set severity = ${said.severity}, is_severity_set = true, version = version + 1, changed_at = ${now} where org_id = ${tx.orgId} and id = ${id}`
-  await writeEvents(tx, [newEvent(id, now, 'severity', {}, { from: row.severity, to: said.severity, by: actor.userId, reason: said.reason ?? null })])
+  await writeEvents(tx, [newEvent(id, now, 'severity', {}, { from: row.severity, to: said.severity, by: actor.userId, reason: reasonOf(said.reason) })])
   await record(tx, env, actor, 'security.finding_severity_changed', id, { repositoryId: row.repositoryId, from: row.severity, to: said.severity })
 }
 

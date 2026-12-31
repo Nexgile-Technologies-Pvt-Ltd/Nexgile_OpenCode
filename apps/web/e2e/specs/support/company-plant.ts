@@ -23,8 +23,10 @@ export interface Started {
   certificate: string
 }
 interface PlantOptions<At extends Started> {
-  /** The file of the system in `SYSTEMS`. */
+  /** The file of the system in `SYSTEMS`, or its whole path. */
   system: string
+  /** What it is started with, after the tokens. */
+  args?: readonly string[]
   /** What the relay signs in with, by the name of its file: in the relay's folder and nowhere else, and what the system is started with. */
   tokens: readonly string[]
   /** The part of the relay's file that names the system. */
@@ -51,7 +53,7 @@ export class Plant<At extends Started, Ask extends { do: string }> {
 
   async open(): Promise<void> {
     const started = new Promise<unknown>((done) => this.waiting.set(0, done))
-    const system = (this.system = fork(join(SYSTEMS, this.options.system), Object.values(this.tokens), { execPath: BUN, execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'], cwd: this.folder }))
+    const system = (this.system = fork(resolve(SYSTEMS, this.options.system), [...Object.values(this.tokens), ...(this.options.args ?? [])], { execPath: BUN, execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'], cwd: this.folder }))
     system.on('message', ({ id, answer }: { id: number; answer: unknown }) => this.waiting.get(id)?.(answer))
     this.at = (await started) as At
     for (const [name, token] of Object.entries(this.tokens)) writeFileSync(join(this.folder, name), `${token}\n`)
@@ -90,6 +92,10 @@ export class Plant<At extends Started, Ask extends { do: string }> {
     const { connection } = await client.call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'relay', name } }, { idempotencyKey: randomUUID() })
     const { code } = await client.call('specs.knowledgeConnections.pairingCode', { params: { orgId: team.orgId, connectionId: connection.id } })
     expect(await this.run('pair', code), this.said).toBe(0)
+  }
+  /** The relay's program ends as it does when its service is stopped. */
+  stopRelay(): void {
+    for (const program of this.programs) program.kill('SIGTERM')
   }
   close(): void {
     for (const program of this.programs) program.kill('SIGKILL')

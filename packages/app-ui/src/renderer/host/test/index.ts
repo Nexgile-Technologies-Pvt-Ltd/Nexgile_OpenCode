@@ -160,6 +160,7 @@ export const TEST_HOST_ANSWERS: Record<string, TestAnswer> = {
   [RPC_CHANNELS.caching.GET_ENABLE_1M_CONTEXT]: false,
   [RPC_CHANNELS.input.GET_AUTO_CAPITALISATION]: false,
   [RPC_CHANNELS.input.GET_SPELL_CHECK]: false,
+  [RPC_CHANNELS.input.GET_PROMPT_HINTS]: false,
   [RPC_CHANNELS.input.GET_SEND_MESSAGE_KEY]: 'enter',
   [RPC_CHANNELS.preferences.READ]: { content: '', exists: false, path: `${TEST_CONFIG_DIR}/preferences.json` },
   [RPC_CHANNELS.hooks.GET_TRUST]: { projectRoot: TEST_WORKSPACE_ROOT, folderTrusted: true, never: false, hooks: [] },

@@ -6,7 +6,7 @@ says which clock they follow, what happens while the runner is stopped, and what
 is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
 platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
 
-A task can be started by a message from another program too, with what that message says: [start a task from outside](start-a-task.md).
+A task can be started by a message from another program too, with what that message says: [start a task from outside](start-a-task.md). What one task may use, and when it switches itself off: [limits of a scheduled task](task-limits.md).
 
 ## Who can do what
 
@@ -17,8 +17,9 @@ one when the owner asks for it, and tells anybody else to ask the owner. An **ed
 **viewer** reads the tasks, their next run and their history.
 
 In the history a run that made a chat of its own stands as failed, with the reason, when the chat ended in an error, for
-example because the AI connection's key was revoked during the night. A task that fails stays switched on: its next run is
-at the next scheduled time.
+example because the AI connection's key was revoked during the night. A task that fails stays switched on, and its next run is
+at the next scheduled time, until it failed as often in a row as [its limits](task-limits.md) allow: 20 times when nobody chose another number.
+Then it switches itself off and tells its owner.
 
 ## What a run may do
 

@@ -417,7 +417,7 @@ describe('the flags of its pages (SOU-2)', () => {
       ['flag', 'differs', DAYS.question!],
       ['flag', 'missing', ASKS.says],
       ['promise', 'only_on_paper', GIFTS.says],
-      ['tree', 'unclear', 'Who gets a voucher'],
+      ['tree', 'unclear', 'Nobody can tell which customers get a voucher.'],
     ])
     expect(report.counts).toEqual({ differs: { open: 3, asked: 0, decided: 0 }, nobody: { open: 2, asked: 0, decided: 0 } })
     const [first] = await threadsOf(ids, 'Returns')
@@ -728,6 +728,187 @@ describe('the order (WHL-5)', () => {
     } finally {
       await setDefaultAiConnection(w, P.owner, A, ai.slug)
     }
+  })
+})
+
+/** Lines of two pages, of the tree and of the documents that ask the same: the agent says which, and the report has the question once. */
+describe('lines that ask the same (WHL-5)', () => {
+  const PIECES: Flagged = { question: 'How many pieces may one order have?', says: 'The handbook says 20 pieces.', wrote: '100, as the code has it.', line: 'the shop SHALL refuse another one', quote: 'At most 20 pieces in one order.' }
+  const TREE = { kind: 'differs' as const, short: 'Pieces of an order', text: 'The team wiki allows 20 pieces, the code 100.' }
+  const LAW = { kind: 'unclear' as const, short: 'Vouchers', text: 'Nobody can tell which customers get a voucher.' }
+  const pages: Page[] = [
+    { title: 'Basket', markdown: `## Overview\n\nKeeps.\n\n${CRITERIA}`, taken: true, flags: [PIECES] },
+    { title: 'Checkout', markdown: `## Overview\n\nPays.\n\n${CRITERIA}`, taken: true, flags: [{ ...PIECES, question: 'Is it 20 pieces or 100?', quote: 'Not more than 20 pieces fit one parcel.' }] },
+  ]
+  /** The agent: which line, by what it says, asks the same as which other one. */
+  const same = (pairs: Array<[string, string]>, points = (_: string) => 50) => (prompt: string) => {
+    const numbered = (from: string, re: RegExp) => [...prompt.slice(Math.max(0, prompt.indexOf(from))).matchAll(re)].map(([, no, text]) => ({ no: no!, text: text! }))
+    const before = prompt.includes('<untrusted_lines_before>') ? numbered('<untrusted_lines_before>', /^(b\d+)\. (.*)$/gm) : []
+    const lines = numbered('<untrusted_lines ', /^(\d+)\. (.*)$/gm)
+    const other = (text: string) => {
+      const to = pairs.find(([from]) => text.includes(from))?.[1]
+      return to ? [...lines, ...before].find((l) => l.text.includes(to))?.no : undefined
+    }
+    return `\`\`\`json\n${JSON.stringify({ lines: lines.map(({ no, text }) => ({ line: Number(no), points: points(text), costs: [], why: 'So so.', same: other(text) })) })}\n\`\`\``
+  }
+  const weigh = async (ids: Ids) => {
+    await weighReport({ ...weighEnv(agent.deps), isOn: () => isOn }, A, ids.runId)
+    await agent.settle()
+  }
+  const settle = (id: string) => w.t.admin`update spec_comment_threads set status = 'resolved', resolved_by = ${P.second.userId}, resolved_at = now() where id = ${id}`
+  const threadOf = async (ids: Made, title: string) => ((await w.t.admin`select id from spec_comment_threads where document_id = ${ids.documents[title]!}`) as [{ id: string }])[0].id
+  const list = (report: RecoveryReport) => report.lines.filter((l) => l.sameAs === null)
+  const othersOf = (report: RecoveryReport, title: string) => report.lines.filter((l) => l.sameAs === named(report, title).id).map((l) => l.title)
+
+  test('two pages and the tree are one question with all their sources, counted once; nothing is lost', async () => {
+    const ids = await aRun({ pages, differences: [TREE, LAW] })
+    expect((await get(ids)).counts).toEqual({ differs: { open: 3, asked: 0, decided: 0 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']], (l) => (l.includes('wiki') ? 80 : 50))
+    await weigh(ids)
+    const report = await get(ids)
+    expect(report.order.state).toBe('weighed')
+    expect(report.lines).toHaveLength(4)
+    expect(list(report)).toHaveLength(2)
+    expect(report.counts).toEqual({ differs: { open: 1, asked: 0, decided: 0 }, nobody: { open: 1, asked: 0, decided: 0 } })
+    // it is decided at a sentence, so one of the two flags stands for all; the others follow it at once
+    const main = list(report)[0]!
+    expect(main).toMatchObject({ does: 'flag', threadId: expect.any(String) })
+    expect(report.lines.slice(1, 3).map((l) => l.sameAs)).toEqual([main.id, main.id])
+    expect(report.lines.flatMap((l) => l.sides.map((s) => s.name)).filter((x) => x === 'handbook.md')).toHaveLength(2)
+    // everybody has the same
+    expect(list(await get(ids, P.viewer)).map((l) => l.id)).toEqual(list(report).map((l) => l.id))
+  })
+
+  test('a sentence of each page has to be looked at: the line waits until the last of them is settled, and the tree follows', async () => {
+    const ids = await aRun({ pages, differences: [TREE] })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'Is it 20']])
+    await weigh(ids)
+    await settle(await threadOf(ids, 'Basket'))
+    const half = await get(ids)
+    expect(list(half)).toHaveLength(1)
+    expect(list(half)[0]).toMatchObject({ title: 'Is it 20 pieces or 100?', state: 'open', page: { title: 'Checkout' } })
+    expect(half.counts.differs).toEqual({ open: 1, asked: 0, decided: 0 })
+    // the tree is not decided on its own any more
+    const tree = named(half, TREE.text)
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { line: tree.id, seen: tree.seen, choice: 'open' }))).toEqual([409, 'report_line_elsewhere'])
+    await settle(await threadOf(ids, 'Checkout'))
+    const report = await get(ids)
+    expect(report.counts.differs).toEqual({ open: 0, asked: 0, decided: 1 })
+    expect(report.lines.map((l) => l.state)).toEqual(['decided', 'decided', 'decided'])
+  })
+
+  test('one decision in the report settles all that are decided there, and taking it back opens all of them', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    agent.script = same([['The code knows no', GIFTS.says]])
+    await weigh(ids)
+    const [before] = [await get(ids)]
+    const [main] = list(before).filter((l) => l.title.includes('gift'))
+    const other = before.lines.find((l) => l.sameAs === main!.id)!
+    const decided = ok(await call(P.editor, 'specs.recovery.report.decide', ids, { line: main!.id, seen: main!.seen, choice: 'other', text: 'Not before next year' }))
+    expect(decided.counts.differs).toEqual({ open: 1, asked: 0, decided: 1 })
+    for (const id of [main!.id, other.id]) expect(decided.lines.find((l) => l.id === id)).toMatchObject({ state: 'decided', decision: { text: 'Not before next year', by: { id: P.editor.userId } } })
+    // one open point, not two
+    expect(await pointsIn(ids)).toBe(1)
+    const follower = decided.lines.find((l) => l.id === other.id)!
+    expect(follower.sameAs).toBe(main!.id)
+    expect(reasonOf(await call(P.editor, 'specs.recovery.report.decide', ids, { line: follower.id, seen: follower.seen, choice: 'open' }))).toEqual([409, 'report_line_elsewhere'])
+    const now = decided.lines.find((l) => l.id === main!.id)!
+    const back = ok(await call(P.second, 'specs.recovery.report.decide', ids, { line: now.id, seen: now.seen, choice: 'open' }))
+    expect(back.lines.every((l) => l.state === 'open')).toBe(true)
+    expect(back.counts.differs).toEqual({ open: 2, asked: 0, decided: 0 })
+  })
+
+  test('who is asked about one is asked about all of them, once', async () => {
+    const ids = await aRun({ promises: [GIFTS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    agent.script = same([['The code knows no', GIFTS.says]])
+    await weigh(ids)
+    const [main] = list(await get(ids))
+    const report = ok(await call(P.editor, 'specs.recovery.report.ask', ids, { asks: [{ line: main!.id, seen: main!.seen, personId: P.second.userId }] }))
+    expect(report.lines.map((l) => [l.state, l.asked?.person.id])).toEqual([['asked', P.second.userId], ['asked', P.second.userId]])
+    expect(report.counts.differs).toEqual({ open: 0, asked: 1, decided: 0 })
+    expect(await pointsIn(ids)).toBe(1)
+  })
+
+  test('a person takes one out again; the others stay together, an old tab is told, and the agent never joins it again', async () => {
+    const ids = await aRun({ pages, differences: [TREE, LAW] })
+    const script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']])
+    agent.script = script
+    await weigh(ids)
+    const report = await get(ids)
+    const tree = named(report, TREE.text)
+    const order = (line: RecoveryReportLine, who = P.editor, body: object = { apart: true }) => call(who, 'specs.recovery.report.order', ids, { line: line.id, version: line.version, ...body })
+    expect((await order(tree, P.viewer)).status).toBe(403)
+    const apart = ok(await order(tree))
+    expect(list(apart).map((l) => l.title)).toContain(TREE.text)
+    expect(apart.counts.differs.open).toBe(2)
+    expect(named(apart, TREE.text)).toMatchObject({ sameAs: null, weighedBy: 'agent', reason: 'So so.', version: tree.version + 1 })
+    // the two pages are one still
+    expect(othersOf(apart, list(apart).find((l) => l.does === 'flag')!.title)).toHaveLength(1)
+    expect(reasonOf(await order(tree, P.second))).toEqual([409, 'version_conflict'])
+    expect(reasonOf(await order(named(apart, TREE.text)))).toEqual([409, 'report_line_alone'])
+    expect(reasonOf(await order(named(apart, LAW.text)))).toEqual([409, 'report_line_alone'])
+    expect((await order(named(apart, TREE.text), P.editor, { apart: false })).status).toBe(400)
+    // the first of two goes out as well
+    const main = list(apart).find((l) => l.does === 'flag')!
+    const all = ok(await order(main))
+    expect(list(all)).toHaveLength(4)
+    expect(all.counts.differs.open).toBe(3)
+    // even when it is weighed anew
+    await w.t.admin`update recovery_report_lines set weighed_by = null where project_id = ${ids.projectId}`
+    await weigh(ids)
+    expect(agent.requests).toHaveLength(2)
+    expect(list(await get(ids))).toHaveLength(4)
+  })
+
+  test('what a person decided answers nothing else because the agent says so, not even when it was decided while the agent thought', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS], differences: [{ kind: 'contradicts', short: 'Gift cards', text: 'The code knows no gift card at all.' }] })
+    ok(await decide(ids, GIFTS.says, { choice: 'paper' }))
+    // decided before: the agent does not hear of it. Decided meanwhile: it said so, and it does not count
+    agent.script = async (prompt: string) => {
+      expect(prompt).not.toContain(GIFTS.says)
+      ok(await decide(ids, FINGERS.says, { choice: 'paper' }, P.second))
+      return same([['The code knows no', FINGERS.says]])(prompt)
+    }
+    await weigh(ids)
+    const report = await get(ids)
+    expect(report.lines.map((l) => [l.state, l.sameAs])).toEqual([['open', null], ['decided', null], ['decided', null]])
+    expect(report.lines[0]).toMatchObject({ title: 'The code knows no gift card at all.', reason: 'So so.' })
+  })
+
+  test('a line of a later answer finds the one of an earlier answer', async () => {
+    const many = REPORT_ORDER_LIMITS.lines + 3
+    const ids = await aRun({ promises: Array.from({ length: many }, (_, i) => ({ says: `Promise ${i}.`, quote: `The handbook promises number ${i} of many.` })) })
+    agent.script = same([])
+    await weigh(ids)
+    const second = (await get(ids)).lines.filter((l) => l.weighedBy === null).map((l) => l.title)
+    expect(second).toHaveLength(3)
+    const earlier = (await get(ids)).lines.find((l) => l.weighedBy !== null)!.title
+    agent.script = same([[second[0]!, earlier]])
+    await weigh(ids)
+    expect(agent.requests[1]!.prompt).toContain('<untrusted_lines_before>')
+    const report = await get(ids)
+    expect(report.order.state).toBe('weighed')
+    expect(list(report)).toHaveLength(many - 1)
+    expect([...othersOf(report, earlier), ...othersOf(report, second[0]!)]).toHaveLength(1)
+  })
+
+  test('for somebody who may not open the file of one of them, the other is a line of its own, and nothing says that there is more', async () => {
+    const ids = await aRun({ promises: [GIFTS, FINGERS] })
+    const secret = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: ids.projectId, name: 'board.md', createdBy: P.editor.userId, chunks: [{ path: [], text: 'x' }] })
+    await readByOnly(w.t.admin, { orgId: A, projectId: ids.projectId, fileId: secret, people: [P.editor.userId, P.owner.userId] })
+    const quote = 'Gift cards end in March.'
+    await w.t.admin`insert into recovery_promises (id, org_id, run_id, area_id, message_id, says, file_id, file_version, label, heading_path, quote, quote_key, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${ids.runId}, ${ids.areaId}, ${ids.messageId}, 'No voucher after March', ${secret}, 1, 'board.md', '{}', ${quote}, ${quoteKeyOf({ fileId: secret, fileVersion: 1 }, quote)}, now())`
+    agent.script = same([['No voucher', GIFTS.says]], (l) => (l.includes('No voucher') ? 99 : 5))
+    await weigh(ids)
+    expect(list(await get(ids))).toHaveLength(2)
+    // the secret one is decided: that is no decision for whoever may not know of it
+    const main = list(await get(ids)).find((l) => l.title.includes('No voucher'))!
+    ok(await call(P.editor, 'specs.recovery.report.decide', ids, { line: main.id, seen: main.seen, choice: 'other', text: 'It ends in March, said the board' }))
+    expect(named(await get(ids), GIFTS.says)).toMatchObject({ state: 'decided', sameAs: main.id })
+    const answer = await call(P.second, 'specs.recovery.report.get', ids)
+    expect(named(ok(answer), GIFTS.says)).toMatchObject({ state: 'open', sameAs: null, decision: null })
+    for (const word of ['No voucher', 'board', secret, 'March']) expect(answer.text).not.toContain(word)
   })
 })
 

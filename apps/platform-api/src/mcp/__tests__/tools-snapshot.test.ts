@@ -66,8 +66,8 @@ const learningRun = (learning?: 'reading' | 'proposing', tools: Record<string, '
 const AFTER_RUN: Partial<AgentTurnRef> = { afterRun: { automationId: 'a', runId: 'r' } }
 
 /** SOU-1: an answer that works on a long recovery run, which reads what people wrote or not. */
-const recoveryRun = (kind: 'area' | 'sources' | 'merge', withSources: boolean, branch: { features: string[] } | null = null): Partial<AgentTurnRef> => ({
-  recovery: { runId: 'r', runState: 'running', kind, area: kind === 'area' ? { id: 'a', name: 'src/refunds/', words: [], branch } : null, withSources } as unknown as NonNullable<AgentTurnRef['recovery']>,
+const recoveryRun = (kind: 'area' | 'sources' | 'merge', withSources: boolean, branch: { features: string[] } | null = null, page: string | null = null): Partial<AgentTurnRef> => ({
+  recovery: { runId: 'r', runState: 'running', kind, area: kind === 'area' ? { id: 'a', name: 'src/refunds/', words: [], branch, page: page && { kind: page, key: 'k', name: 'n' } } : null, withSources } as unknown as NonNullable<AgentTurnRef['recovery']>,
 })
 
 describe('the tools clients see', () => {
@@ -244,6 +244,27 @@ describe('the tools clients see', () => {
     const area = await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true))
     expect(await lists(true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true, { features: ['f'] }))).toEqual([...area, 'read_run_page'].sort())
     for (const [turn, client, over] of [[true, SPECS_AGENT_CLIENT_ID, {}], [false, SPECS_AGENT_CLIENT_ID, {}], [true, undefined, recoveryRun('area', true, { features: ['f'] })], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('area', true)], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('sources', true)], [true, SPECS_AGENT_CLIENT_ID, recoveryRun('merge', false)], [true, SPECS_AGENT_CLIENT_ID, AFTER_RUN]] as const) expect(await lists(turn, client, over)).not.toContain('read_run_page')
+  })
+
+  test('DGN-2, DGN-3: an answer that writes a page of the design, or the designs of features, lists read_run_page too, and reads code and suggests instead of noting', async () => {
+    const lists = async (over: Partial<AgentTurnRef>) => (await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, over)).map((t) => t.name).sort()
+    const own = ['ask_questions', 'list_skills', 'open_repository', 'propose_document', 'read_run_page', 'read_skill', 'report_security_finding', 'search_code_all', 'suggest_spec_change']
+    for (const page of ['overview', 'part', 'shared', 'features']) {
+      expect(await lists(recoveryRun('area', false, null, page))).toEqual(own)
+      const told = await lists(recoveryRun('area', true, null, page))
+      expect([told.includes('read_run_page'), told.includes('search_knowledge'), told.includes('note_only_on_paper')]).toEqual([true, true, false])
+    }
+  })
+
+  test('DGN-3: `open` of propose_document is listed for the answer that writes the designs of features alone', async () => {
+    const has = async (over: Partial<AgentTurnRef>) => {
+      const tool = (await listedTools(true, SPECS_AGENT_CLIENT_ID, false, false, false, over)).find((t) => t.name === 'propose_document')!
+      const names = Object.keys((tool.inputSchema as { properties: Record<string, unknown> }).properties)
+      expect(names).toEqual(expect.arrayContaining(['type', 'title', 'markdown', 'flags']))
+      return names.includes('open')
+    }
+    expect(await has(recoveryRun('area', true, null, 'features'))).toBe(true)
+    for (const over of [{}, recoveryRun('area', true), recoveryRun('area', true, { features: ['f'] }), recoveryRun('area', true, null, 'part'), recoveryRun('area', true, null, 'overview'), AFTER_RUN]) expect(await has(over)).toBe(false)
   })
 
   test('LRN-4: the three tools of Improve our skills are listed for its runs alone, each for the answer it belongs to', async () => {

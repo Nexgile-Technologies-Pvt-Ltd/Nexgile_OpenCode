@@ -7,7 +7,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
-import { ANY_MODEL, ENDED, type Filter, type HAS, isMore, isNot, LAST, MARKS, NEGATABLE, type Negatable, NONE, PROOFS, STATES, valuesOf, withFields, withPart, withTime } from '../filter.ts'
+import { ANY_MODEL, ENDED, type Filter, FOUND_SEVERITIES, type HAS, isMore, isNot, LAST, MARKS, NEGATABLE, type Negatable, NONE, PROOFS, STATES, valuesOf, withFields, withPart, withTime } from '../filter.ts'
 import { centreWords, type Choices, errorWords, fieldsOf, isAsked, numberIn, type Part, partName, partWords, STATE_CHOICES, timeWords, valueWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 import { Days, type Group, Ids, Numbers, NUMBERS, type OfNumbers, Several, With } from './FilterForms.tsx'
@@ -15,10 +15,10 @@ import { Days, type Group, Ids, Numbers, NUMBERS, type OfNumbers, Several, With 
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
 const MORE = [
-  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'has', 'channel', 'language', 'mark', 'score', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
+  'tokens', 'firstWordOverMs', 'dearerThanUsd', 'moreThinkingThan', 'conversation', 'case', 'has', 'channel', 'language', 'mark', 'score', 'severity', 'rule', 'workflow', 'package', 'release', 'who', 'startedBy', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours',
 ] as const satisfies readonly Part[]
 /** Whoever has only a role of a package sees none of it, so nothing is found by it either. */
-const HIDDEN: ReadonlySet<Part> = new Set(['mark', 'score', 'costCentre', 'tag'])
+const HIDDEN: ReadonlySet<Part> = new Set(['mark', 'score', 'severity', 'rule', 'costCentre', 'tag'])
 /** Numbers that people ask for often: everything over one of them, and under it for a score. */
 const USUAL = {
   longerThanMs: ['1000', '5000', '10000', '30000', '60000', '300000', '3600000'], dearerThanUsd: ['0.01', '0.05', '0.1', '0.5', '1', '10'], tokens: ['1000', '4000', '10000', '50000', '200000'], moreThinkingThan: ['500', '2000', '10000'],
@@ -222,6 +222,8 @@ function optionsOf(texts: ReturnType<typeof useTexts>, part: Part, choices: Choi
     case 'costCentre': return flat((choices?.costCentres ?? []).map((one) => ({ value: one.id, words: centreWords(texts, one) })))
     case 'tag': return each(choices?.tags ?? [])
     case 'mark': return each(MARKS)
+    case 'severity': return each(FOUND_SEVERITIES)
+    case 'rule': return each(choices?.rules ?? [])
     case 'channel': return each([...(choices?.channels ?? []), NONE])
     case 'language': return each([...(choices?.languages ?? []), NONE])
     // nobody finds one by its number in a long list

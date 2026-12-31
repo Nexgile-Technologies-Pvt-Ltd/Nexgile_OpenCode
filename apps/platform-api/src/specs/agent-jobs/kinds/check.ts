@@ -28,6 +28,7 @@ import { readingSplit } from '../project-repositories.ts'
 import { invalid, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
 import type { AgentJobRow } from '../store.ts'
 import { refuseOtherFields, saveReport } from './report.ts'
+import { ofToday } from '../../past-work/today.ts'
 
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
@@ -141,7 +142,7 @@ export const checkKind: AgentJobKind = {
       const open = await openItemsOf(tx, spec.id)
       if (open.length > AGENT_JOB_LIMITS.checkItemsMax) {
         const [{ n }] = (await tx.named('specs.agent_jobs.check_open_count')<{ n: number }>`
-          select count(*)::int as n from work_items where org_id = ${tx.orgId} and spec_id = ${spec.id} and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])`) as [{ n: number }]
+          select count(*)::int as n from work_items where org_id = ${tx.orgId} and spec_id = ${spec.id} and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[]) and ${ofToday(tx, 'work_items')}`) as [{ n: number }]
         throw tooMany(n)
       }
       if (open.length === 0) throw invalidTarget('no_open_items', 'This spec has no open work items to check.')

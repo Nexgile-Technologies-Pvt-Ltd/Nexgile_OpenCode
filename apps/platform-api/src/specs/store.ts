@@ -738,6 +738,8 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const nowMs = ctx.now()
   if (!spec.deletedAt) throw new ApiError('conflict', 'The spec is not deleted.', { details: { reason: 'not_deleted' } })
   if (spec.deletedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
+  const [joined] = await tx.named('specs.spec.joined')`select 1 from feature_joins where org_id = ${tx.orgId} and spec_id = ${specId} and state = 'joined'`
+  if (joined) throw new ApiError('conflict', 'The spec was joined with its feature. Take that back instead.', { details: { reason: 'joined' } })
   const taken = await liveSlugs(tx, spec.projectId)
   if (taken.has(spec.slug)) throw new ApiError('conflict', 'A newer spec of the project has this name.', { details: { reason: 'slug_taken', slug: spec.slug } })
   const [counts] = (await tx.named('specs.spec.restore_counts')<{ specs: number; documents: number; own: number }>`

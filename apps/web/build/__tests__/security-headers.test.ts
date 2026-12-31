@@ -4,6 +4,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ASSET_CACHE_CONTROL,
+  devHeadersForPath,
+  DICTATION_ENGINE_HEADERS,
+  DICTATION_ENGINE_PAGE,
   headerPatternMatches,
   headersForPath,
   HSTS,
@@ -41,7 +44,8 @@ describe('webContentSecurityPolicy (production)', () => {
     expect(csp.get('connect-src')).toEqual(["'self'", 'https://frames.example.com/kit/'])
     expect(csp.get('media-src')).toEqual(["'self'", 'data:', 'blob:'])
     expect(csp.get('worker-src')).toEqual(["'self'", 'blob:'])
-    expect(csp.get('frame-src')).toEqual(['https://frames.example.com'])
+    // 'self' is the page of the speech model; every other page of ours refuses to be framed (EVR-3)
+    expect(csp.get('frame-src')).toEqual(['https://frames.example.com', "'self'"])
     expect(csp.get('object-src')).toEqual(["'none'"])
     expect(csp.get('base-uri')).toEqual(["'none'"])
     expect(csp.get('form-action')).toEqual(["'self'"])
@@ -83,7 +87,7 @@ describe('webContentSecurityPolicy (production)', () => {
       expect(() => webContentSecurityPolicy({ ...base, framesOrigin })).toThrow('framesOrigin')
     }
     expect(() => webContentSecurityPolicy({ ...base, sentryOrigin: 'https://o1.ingest.sentry.io/api/2' })).toThrow('sentryOrigin')
-    expect(webContentSecurityPolicy({ ...base, framesOrigin: 'https://frames.example.com/' })).toContain('frame-src https://frames.example.com;')
+    expect(webContentSecurityPolicy({ ...base, framesOrigin: 'https://frames.example.com/' })).toContain("frame-src https://frames.example.com 'self';")
   })
 })
 
@@ -144,7 +148,7 @@ describe('_headers.json and how a path reads it', () => {
   const table = webHeadersTable(base)
 
   test('/* has the document headers, /assets/* replaces Cache-Control', () => {
-    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*'])
+    expect(Object.keys(table)).toEqual(['/*', '/assets/*', '/button/*', '/dictation-engine.html', '/assets/speech-model.worker-*', '/assets/ort-wasm-simd-threaded.asyncify-*'])
     // all that the CDNs of Azure and Google Cloud can match, which refuse to be set up with anything else
     for (const pattern of Object.keys(table)) expect(pattern.replace(/\*$/, ''), pattern).not.toContain('*')
     expect(table['/assets/*']).toEqual({ 'Cache-Control': ASSET_CACHE_CONTROL })
@@ -172,6 +176,26 @@ describe('_headers.json and how a path reads it', () => {
       expect(headersForPath(table, path)['Access-Control-Allow-Origin'], path).toBeUndefined()
       expect(headersForPath(table, path)['Cross-Origin-Resource-Policy'], path).toBe('same-origin')
     }
+  })
+
+  test('the page of the speech model and its scripts are isolated from other sites; only this page can be framed, only by us, and it reaches nobody else (EVR-3)', () => {
+    const page = headersForPath(table, DICTATION_ENGINE_PAGE)
+    expect(page).toMatchObject({ 'Document-Isolation-Policy': 'isolate-and-require-corp', 'X-Frame-Options': 'SAMEORIGIN', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' })
+    const csp = directives(page['Content-Security-Policy']!)
+    expect(csp.get('default-src')).toEqual(["'none'"])
+    expect(csp.get('connect-src')).toEqual(["'self'"])
+    expect(csp.get('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"])
+    expect(csp.get('frame-ancestors')).toEqual(["'self'"])
+    for (const script of ['/assets/speech-model.worker-Ab1.js', '/assets/ort-wasm-simd-threaded.asyncify-Ab1.mjs']) {
+      expect(headersForPath(table, script), script).toMatchObject({ 'Document-Isolation-Policy': 'isolate-and-require-corp', 'Cache-Control': ASSET_CACHE_CONTROL })
+    }
+    for (const path of ['/', '/index.html', '/sign-in', '/assets/index-abc123.js', '/dictation-engine.html/x']) {
+      expect(headersForPath(table, path)['Document-Isolation-Policy'], path).toBeUndefined()
+      expect(headersForPath(table, path)['X-Frame-Options'], path).toBe('DENY')
+    }
+    expect(devHeadersForPath(DICTATION_ENGINE_PAGE)).toEqual({ ...DICTATION_ENGINE_HEADERS })
+    expect(devHeadersForPath('/@fs/app/speech-model.worker.ts')).toEqual({ 'Document-Isolation-Policy': 'isolate-and-require-corp' })
+    expect(devHeadersForPath('/src/main.tsx')).toEqual({})
   })
 
   test('patterns: * matches any run of characters, the rest is literal, the whole path must match', () => {

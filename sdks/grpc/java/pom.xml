@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>test.acme</groupId>
+  <artifactId>erp</artifactId>
+  <version>1</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <grpc.version>1.86.0</grpc.version>
+    <protobuf.version>4.37.1</protobuf.version>
+    <!-- Where the .proto files are: the folder that has "nexgile" in it -->
+    <nexgile.proto>${project.basedir}/../../proto</nexgile.proto>
+  </properties>
+  <dependencies>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-netty-shaded</artifactId><version>${grpc.version}</version><scope>runtime</scope></dependency>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-protobuf</artifactId><version>${grpc.version}</version></dependency>
+    <dependency><groupId>io.grpc</groupId><artifactId>grpc-stub</artifactId><version>${grpc.version}</version></dependency>
+    <dependency><groupId>com.google.protobuf</groupId><artifactId>protobuf-java</artifactId><version>${protobuf.version}</version></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <version>5.1.14</version>
+        <configuration>
+          <protoc kind="binary-maven"><version>${protobuf.version}</version></protoc>
+          <plugins>
+            <plugin kind="binary-maven"><groupId>io.grpc</groupId><artifactId>protoc-gen-grpc-java</artifactId><version>${grpc.version}</version></plugin>
+          </plugins>
+          <sourceDirectories><sourceDirectory>${nexgile.proto}</sourceDirectory></sourceDirectories>
+        </configuration>
+        <executions><execution><goals><goal>generate</goal></goals></execution></executions>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.6.4</version>
+        <configuration><mainClass>test.acme.erp.Erp</mainClass></configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

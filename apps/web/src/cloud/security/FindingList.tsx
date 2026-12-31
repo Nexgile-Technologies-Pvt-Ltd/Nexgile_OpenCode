@@ -23,7 +23,7 @@ const ROW_HEIGHT = 72
 const AHEAD = 60
 const PAGE_OF_ROWS = 10
 
-export const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,11rem)_4.75rem] md:gap-x-4'
+export const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,11rem)_4.75rem] xl:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,13rem)_4.75rem] md:gap-x-4'
 
 /** Where a key takes the focus from row `at` of `count`; null when the list does not move with it. */
 export function nextRow(key: string, at: number, count: number): number | null {

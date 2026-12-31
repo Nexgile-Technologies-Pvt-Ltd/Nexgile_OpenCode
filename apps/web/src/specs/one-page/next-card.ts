@@ -11,19 +11,21 @@ export interface NextRights {
   edits: boolean
   /** `workItem.write` */
   makesItems: boolean
+  /** With `edits`: they see the whole project, which joining two pages needs. */
+  seesAll: boolean
   /** The agent may suggest changes here (`useAgentDrafts`). */
   agentDrafts: boolean
 }
 
 export type NextCard =
-  /** The requirements stand on a page of the same name. */
-  | { kind: 'pair'; pair: NonNullable<FeatureNext['pair']> }
+  /** The requirements stand on a page of the same name. `joins`: this person can make one page of the two, as long as nothing of it is built. */
+  | { kind: 'pair'; pair: NonNullable<FeatureNext['pair']>; joins: boolean }
   /** Requirements, and no work item yet. `asks`: the agent makes them; else a person writes the first one. `designFirst`: nobody wrote how it works inside. */
   | { kind: 'items'; asks: boolean; designFirst: boolean; hasDesign: boolean }
   | { kind: 'build'; item: FeatureNext['items'][number] }
 
 export function nextCard(next: FeatureNext, design: Pick<FeatureDesign, 'state'> | null, rights: NextRights): NextCard | null {
-  if (next.pair) return { kind: 'pair', pair: next.pair }
+  if (next.pair) return { kind: 'pair', pair: next.pair, joins: next.isDraft && rights.edits && rights.seesAll }
   if (next.isDraft && next.requirements > 0 && next.counts.items === 0 && next.work === 'not_built' && rights.makesItems) {
     const isWaiting = design?.state === 'running' || design?.state === 'suggested'
     // what the agent writes of the design now, or what waits in it, comes first

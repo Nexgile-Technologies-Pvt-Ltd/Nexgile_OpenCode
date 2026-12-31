@@ -1,13 +1,15 @@
 /** The boxes, arrows and words of a map (MAP-2), as SVG: the same on the page, on paper and in a file. */
-import { Fragment, memo, type KeyboardEvent, type MouseEvent } from 'react'
+import { Fragment, memo, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { Sparkles, SquareKanban } from 'lucide-react'
 import { navigateShell } from '../../shell/router'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { headOf, pathOf } from './map-layout'
-import { CALLED, LINE, LINE_HEIGHT, MARK, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
+import { isRightToLeft } from './map-text'
+import { CALLED, CHIP, CHIPS, LINE, LINE_HEIGHT, MARK, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox, type SceneChip } from './map-scene'
 
 /** In the style, which a sheet on paper leaves alone. */
 const STATE_STYLE = { fontSize: STATE.size, fontWeight: STATE.weight } as const
+const CHIP_STYLE = { fontSize: CHIP.size, fontWeight: CHIP.weight } as const
 
 /** From the top of a line of text to where its letters stand. */
 const base = (font: { size: number }, height: number): number => (height - font.size) / 2 + font.size * 0.86
@@ -74,10 +76,81 @@ export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
   )
 })
 
-export const ArrowDrawing = memo(function ArrowDrawing({ arrow, isNear = false }: { arrow: SceneArrow; isNear?: boolean }) {
+/** A feature on a box (DGN-4), or the number of those without room. One with something open has a dot before its words, so that it is told without colour. */
+function ChipDrawing({ chip }: { chip: SceneChip }) {
+  const { x, y, width, height, words, isOpen } = chip
+  const isRtl = isRightToLeft(words)
+  const dot = isOpen ? CHIPS.dot + CHIPS.afterDot : 0
+  return (
+    <>
+      <rect className="map-feature-ground" x={x} y={y} width={width} height={height} rx={6} />
+      {isOpen && <circle className="map-feature-dot" cx={isRtl ? x + width - CHIPS.pad - CHIPS.dot / 2 : x + CHIPS.pad + CHIPS.dot / 2} cy={y + height / 2} r={CHIPS.dot / 2} />}
+      <text className="map-feature-words" x={isRtl ? x + width - CHIPS.pad - dot : x + CHIPS.pad + dot} y={y + base(CHIP, height)} style={CHIP_STYLE} textAnchor={isRtl ? 'end' : undefined}>{words}</text>
+      {' '}
+    </>
+  )
+}
+const chipData = (chip: SceneChip) => ({ 'data-open': chip.isOpen ? '' : undefined, 'data-more': chip.id === null ? '' : undefined })
+
+export interface ChipButtonProps {
+  box: SceneBox
+  chip: SceneChip
+  /** What it says: the whole title, where it stands and what is open. */
+  label: string
+  /** Null for the number of the others, which only opens their list. */
+  isPressed: boolean | null
+  /** That somebody looks at a feature which does not live on its box. */
+  isBack: boolean
+  /** Null for the number of the others. */
+  onPress(feature: string | null, box: string, from: Element): void
+  /** A mouse takes hold of it, to put it on another box; null for somebody who may not. */
+  onGrab: ((event: PointerEvent<Element>, feature: string, box: string) => void) | null
+}
+/** A chip that can be pressed: a button of its own beside the box. */
+export const ChipButton = memo(function ChipButton({ box, chip, label, isPressed, isBack, onPress, onGrab }: ChipButtonProps) {
+  return (
+    <g
+      className="map-feature"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      aria-pressed={isPressed ?? undefined}
+      onClick={(event) => event.detail < 2 && onPress(chip.id, box.id, event.currentTarget)}
+      onKeyDown={(event) => {
+        if ((event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey || event.metaKey) return
+        event.preventDefault()
+        if (!event.repeat) onPress(chip.id, box.id, event.currentTarget)
+      }}
+      onPointerDown={(event) => {
+        if (chip.id !== null && event.button === 0 && event.pointerType !== 'touch') onGrab?.(event, chip.id, box.id)
+      }}
+      data-map-feature={chip.id ?? 'more'}
+      data-map-feature-of={box.id}
+      data-strong={isBack ? false : undefined}
+      {...chipData(chip)}
+    >
+      <title>{label}</title>
+      <g aria-hidden="true"><ChipDrawing chip={chip} /></g>
+    </g>
+  )
+})
+
+/** At a corner of a box: which steps of a request it takes part in. The words of the steps stand under the picture. */
+export function StepMark({ box, steps }: { box: SceneBox; steps: readonly number[] }) {
+  const words = steps.length > 3 ? `${steps.slice(0, 3).join(', ')} …` : steps.join(', ')
+  const width = Math.max(20, 12 + words.length * 6.5)
+  return (
+    <g className="map-step" aria-hidden="true" transform={`translate(${box.isRightToLeft ? box.x + box.width - width + 8 : box.x - 8} ${box.y - 10})`} data-map-step={steps.join(' ')}>
+      <rect width={width} height={20} rx={10} />
+      <text x={width / 2} y={base(CHIP, 20)} textAnchor="middle" style={CHIP_STYLE}>{words}</text>
+    </g>
+  )
+}
+
+export const ArrowDrawing = memo(function ArrowDrawing({ arrow, isNear = false, isStrong }: { arrow: SceneArrow; isNear?: boolean; isStrong?: boolean | undefined }) {
   const { words } = arrow
   return (
-    <g className="map-arrow" data-map-arrow={`${arrow.from}>${arrow.to}`} data-near={isNear ? '' : undefined}>
+    <g className="map-arrow" data-map-arrow={`${arrow.from}>${arrow.to}`} data-near={isNear ? '' : undefined} data-strong={isStrong}>
       <path className="map-arrow-line" d={pathOf(arrow.points)} />
       <path className="map-arrow-head" d={headOf(arrow.points)} />
       {words && <Lines className="map-word" lines={words.lines} x={words.x + 2} y={words.y} height={LINE_HEIGHT.word} font={WORD} />}
@@ -95,6 +168,7 @@ export const MapPaper = memo(function MapPaper({ scene, title }: { scene: Scene;
       {scene.boxes.map((box) => (
         <g key={box.id} className="map-box" transform={`translate(${box.x} ${box.y})`} {...dataOf(box)}>
           <BoxDrawing box={box} />
+          {box.chips.map((chip) => <g key={chip.id ?? 'more'} className="map-feature" {...chipData(chip)}><ChipDrawing chip={chip} /></g>)}
         </g>
       ))}
       {scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} />)}
@@ -148,13 +222,17 @@ export interface BoxButtonProps {
   label: string
   /** Of a part with pieces and of a group: whether they are shown. */
   isOpen: boolean | null
-  /** Its page is open beside the map. */
+  /** Its page is open beside the map, or what is known of it stands under the picture. */
   isCurrent: boolean
+  /** While the person looks at one feature: whether it lives here. */
+  isStrong?: boolean | undefined
   onPress(id: string, from: Element): void
   onNear(id: string | null): void
 }
 /** A box that can be pressed. */
-export const BoxButton = memo(function BoxButton({ box, label, isOpen, isCurrent, onPress, onNear }: BoxButtonProps) {
+export const BoxButton = memo(function BoxButton({ box, label, isOpen, isCurrent, isStrong, onPress, onNear }: BoxButtonProps) {
+  // a part that this person is told nothing of (DGN-4): there is nothing to press
+  if (box.state?.is === 'hidden') return <g className="map-box" transform={`translate(${box.x} ${box.y})`} role="img" aria-label={label} data-strong={isStrong} {...dataOf(box)}><g aria-hidden="true"><BoxDrawing box={box} /></g></g>
   const press = (event: MouseEvent<SVGGElement> | KeyboardEvent<SVGGElement>) => onPress(box.id, event.currentTarget)
   return (
     <g
@@ -177,6 +255,7 @@ export const BoxButton = memo(function BoxButton({ box, label, isOpen, isCurrent
       onFocus={() => onNear(box.id)}
       onBlur={() => onNear(null)}
       data-map-box={box.id}
+      data-strong={isStrong}
       {...dataOf(box)}
     >
       {/* the label says it all */}

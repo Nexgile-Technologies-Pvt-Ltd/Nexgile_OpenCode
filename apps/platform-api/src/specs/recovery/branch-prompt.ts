@@ -21,8 +21,8 @@ const TITLES_CHARS = 20_000
 /** Places of one feature that its lines name, the largest first. */
 const PLACES = 40
 
-/** What is left of the page of a feature, or of its design: all of it, the titles that were planned and not written, or nothing. */
-export type PageLeft = 'all' | 'nothing' | { missing: readonly string[] }
+/** What is left of the page of a feature, or of its design: all of it, the titles that were planned and not written, or nothing. `later`: another answer writes it (DGN-3). */
+export type PageLeft = 'all' | 'nothing' | 'later' | { missing: readonly string[] }
 /** What a branch has to know of the page of a feature of the tree. */
 export interface PromptPage {
   title: string
@@ -92,12 +92,12 @@ export const restOf = (missing: readonly string[]): string => `with goesOn, from
 function leftLine({ page, design }: Pick<BranchFeature, 'page' | 'design'>): string {
   if (page === 'all' && design === 'all') return 'its page and its design'
   const part = (what: string, left: PageLeft): string[] => {
-    if (left === 'nothing') return []
+    if (left === 'nothing' || left === 'later') return []
     if (left === 'all') return [`its ${what}`]
     return [`the rest of its ${what}, ${restOf(left.missing)}`]
   }
   const left = [...part('page', page), ...part('design', design)]
-  if (left.length === 0) return 'nothing: its page and its design are there. Propose neither of them again'
+  if (left.length === 0) return design === 'later' ? 'nothing: its page is there. Do not propose it again' : 'nothing: its page and its design are there. Propose neither of them again'
   const there = [...(page === 'nothing' ? ['its page is there already'] : []), ...(design === 'nothing' ? ['its design is there already'] : [])]
   return `${left.join(', and ')}${there.length > 0 ? ` (${there.join(', ')}: do not propose it again)` : ''}`
 }

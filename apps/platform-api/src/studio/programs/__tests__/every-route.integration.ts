@@ -32,7 +32,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove notes.people
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
     units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry
-    branches.rules`,
+    branches.rules findings.people`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock tests.accept tests.decline',
   marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
@@ -46,7 +46,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow`,
-  settings: 'registry.settings builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront',
+  settings: 'registry.settings builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
@@ -117,7 +117,7 @@ test('the list: each route of Studio has one right or a reason, and what only pe
   expect(Object.keys(PEOPLE).sort()).toEqual([...STUDIO_PEOPLE_ONLY].sort())
   const named = Object.entries(PEOPLE).flatMap(([why, ids]) => ids.trim().split(/\s+/).map((id) => [`studio.${id}`, why]))
   expect(FOR_PEOPLE.map((id) => [id, routeOf(id).peopleOnly!]).sort()).toEqual(named.sort())
-  expect(FOR_AUDIT).toEqual(['studio.contentRules.timeReport', 'studio.contentRules.timeFile'])
+  expect([...FOR_AUDIT].sort()).toEqual(['studio.contentRules.timeFile', 'studio.contentRules.timeReport', 'studio.findings.audit', 'studio.findings.auditFile'])
   expect(FOR_PROGRAMS.length + FOR_PEOPLE.length + FOR_AUDIT.length).toBe(STUDIO_ROUTE_IDS.length)
   expect(FOR_PROGRAMS.filter((id) => !(STUDIO_SCOPES as readonly string[]).includes(rightOf(id)) || routeOf(id).scopes!.length !== 1)).toEqual([])
   expect(FOR_PROGRAMS.filter((id) => rightOf(id) === 'studio:release')).toEqual(RELEASE)

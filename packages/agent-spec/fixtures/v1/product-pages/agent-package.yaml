@@ -1,0 +1,7 @@
+# Files for a shop and for programs: a page of HTML from a template, one from blocks, JSON in a shape, a line for each entry, and a feed in XML.
+format: nexgile.agents/v1
+name: product-pages
+version: "1.0.0"
+title: Products for the shop
+description: A product becomes a page for the shop, with its pictures in it, and the same data for the programs behind the shop. An agent writes the turnover of a month in the shape that the books expect.
+owner: role:shop-lead

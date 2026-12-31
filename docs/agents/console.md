@@ -501,6 +501,7 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
 - Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
 - **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
+- **Several bases as one** are a page of their own under the list (`TestAsOne.tsx`), and a choice in the field **Search in** of **Test a search**. What both show is said in `together.ts`. The address names the group, and never the question. `e2e/knowledge-base-together.e2e.ts` tries it.
 
 ## Memory
 
@@ -532,6 +533,8 @@ The page **Connections** (`areas/<area>/connections`) is there when the area has
 
 With `connections`, administrators, operators, builders and auditors see [every connection of the area](connections.md#the-page), those of the settings file included, with its kind, its state and who uses it. `connections/all/<name>` is one of them. Administrators and operators test it. Administrators also give and replace its secret, change it, copy it to another area, take it over from the settings file and remove it, with the part `settings` too. **Add a connection** (`connections/new-connection`) has a form for each kind; `connections/new-http` and `connections/new-database` lead to two of them.
 
+With the switch `questions`, the page of a database leads to **Questions in plain language** (`connections/all/<name>/questions`): what its tables mean and who sees which rows, a place to ask an agent about them, and, for administrators, a first description of what is in the database ([questions.md](questions.md#in-the-console)).
+
 **Ready connections** (`connections?list=ready`) are the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), found by their name or by a task such as "send a mail". For each of them stands what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back.
 
 With `a2a`, the same people see the agents of other platforms that agents of the area may ask (`connections?list=agents`), how ours sign in there, and how much of it may be used. With the part `settings` too, administrators add one (`connections/new-a2a`) and change it (`connections/a2a/<name>`): the page reads the card of the other agent and shows whether its signature is right ([other-agents.md](other-agents.md#add-an-agent-on-the-page)). Beside it, **They ask ours** shows which of our workflows and agents others may ask, who may, how often that happened and what was refused. Administrators switch them on and off there, and send the address of a card to the other side ([asked-by-others.md](asked-by-others.md#switch-one-on)).
@@ -541,6 +544,10 @@ With `mcp`, the same people see the MCP servers that agents of the area use (`co
 ## For programs
 
 The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
+
+### gRPC
+
+Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
 
 ### Guardrails as a service
 
@@ -570,6 +577,8 @@ The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has t
 The page **Changes** (`areas/<area>/changes`) is there when the area has the part [`settings`](area-settings.md). Administrators and auditors see each setting that a page can change, whether its value comes from the settings file, from here or from both, and every change with who, when and why, the newest first. A long list has a search by setting, person and words of the reason. `changes/<number>` is one change: what it made different, compared with what held before it or with what holds now.
 
 An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
+
+With the part `changes_overview` too, the page begins with the [overview](audit-overview.md#in-the-runtime): the changes of a time in numbers and charts, what is worth a look in the record of the area, and whether that record is whole. `changes?days=90&name=<setting>&result=refused` leads to the same numbers and the same list for everybody, and `changes/print` is the overview for paper.
 
 ## Evidence
 

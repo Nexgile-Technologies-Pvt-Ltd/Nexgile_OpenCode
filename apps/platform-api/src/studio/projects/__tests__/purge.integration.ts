@@ -141,6 +141,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_agent_watches (org_id, id, project_id, runtime_id, area, package, agent, is_on, every, month_usd, set_at)
     select ${org}, case when i = 1 then ${watch}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', 'refund', 'agent-' || i, false, 'day', 20, ${at} from generate_series(1, ${n('studio_agent_watches')}::int) i`
   await s`insert into studio_watch_months (org_id, watch_id, project_id, month, usd) select ${org}, ${watch}, ${id}, date '2000-01-01' + i * interval '1 month', 1 from generate_series(1, ${n('studio_watch_months')}::int) i`
+  await s`insert into studio_look_costs (org_id, project_id, month, usd) select ${org}, ${id}, date '2000-01-01' + i * interval '1 month', 1 from generate_series(1, ${n('studio_look_costs')}::int) i`
+  const told = Bun.randomUUIDv7()
+  await s`insert into studio_finding_chats (org_id, id, kind, name, host, address_encrypted, tells, at_hour, time_zone, set_at) values (${org}, ${told}, 'teams', 'Service', 'example.com', 'x', '{critical}', 8, 'UTC', ${at})`
+  await s`insert into studio_finding_sends (org_id, id, chat_id, project_id, what, dedupe_key, made_at) select ${org}, gen_random_uuid(), ${told}, ${id}, 'critical', i::text, ${at} from generate_series(1, ${n('studio_finding_sends')}::int) i`
   await s`insert into studio_findings (org_id, id, project_id, runtime_id, area, group_id, name_encrypted, kind, cause, severity, because, state, first_at, last_at, cases, is_money, versions, examples, opened_at, changed_at)
     select ${org}, case when i = 1 then ${finding}::uuid else gen_random_uuid() end, ${id}, ${runtime}, 'finance', gen_random_uuid(), 'x', 'value', 'rule', 'low', '{few}', 'new', ${at}, ${at}, 1, false, '[]', '[]', ${at}, ${at}
     from generate_series(1, ${n('studio_findings')}::int) i`
@@ -397,7 +401,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_finding_chats', 'studio_given_projects', 'studio_hosted', 'studio_judges', 'studio_mail_designs', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

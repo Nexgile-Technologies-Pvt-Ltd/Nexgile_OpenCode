@@ -223,7 +223,7 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       throw new ApiError('limit_reached', `${places.length} requirements are too many for one file: at most ${EVIDENCE_MAX_PARTS} are possible at once. Take one requirement of the page.`, { details: { limit: 'evidence_parts', count: places.length, max: EVIDENCE_MAX_PARTS } })
     }
 
-    const connected = (ref: string) => connectionsOf(env, { orgId: i.orgId, projectId: i.projectId, of: ref, depth: 3, offset: 0, who: i.who, ...(i.orgRole === undefined ? {} : { orgRole: i.orgRole }) }, env.log)
+    const connected = (ref: string) => connectionsOf(env, { orgId: i.orgId, projectId: i.projectId, of: ref, depth: 3, offset: 0, isProof: true, who: i.who, ...(i.orgRole === undefined ? {} : { orgRole: i.orgRole }) }, env.log)
     const refs = [of ? placeRef(page.id, of.id) : `document:${page.id}`, ...places.filter((p) => p !== of).map((p) => placeRef(page.id, p.id))]
     const answers = await eachOf(refs, AT_ONCE, connected)
     const unread = [...new Set(answers.flatMap((a) => a.missing))]

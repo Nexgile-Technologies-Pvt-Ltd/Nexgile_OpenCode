@@ -7,7 +7,7 @@ import { CONFIG_DIR } from '../../config/paths.ts';
 import { setSkillOverride } from '../../skills/override-store.ts';
 import { invalidateSkillsCache } from '../../skills/storage.ts';
 import { readSkillUsage } from '../../skills/usage.ts';
-import { setSessionForSpecsAgent } from '../session-scoped-tool-callback-registry.ts';
+import { setSessionForSpecsAgent, setSessionPromptOnly } from '../session-scoped-tool-callback-registry.ts';
 import { TestAgent, createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts';
 
 // The skill list (SKL-05) is added by BaseAgent.chat(), so both backends send it.
@@ -60,6 +60,18 @@ afterEach(() => {
 });
 
 describe('BaseAgent.chat skill list (SKL-05)', () => {
+  it('is not sent to a session that works from its prompt alone: it has no tool to read a skill with', async () => {
+    const sessionId = createMockSession().id;
+    setSessionPromptOnly(sessionId, true);
+    try {
+      const agent = makeAgent();
+      await drain(agent.chat('hello'));
+      expect(agent.chatCalls[0]!.message).toBe('hello');
+    } finally {
+      setSessionPromptOnly(sessionId, false);
+    }
+  });
+
   it('sends the list before the message: Name only without its description, Slash only not at all', async () => {
     setSkillOverride('workspace', 'beta', 'name-only', workspaceRoot);
     setSkillOverride('workspace', 'gamma', 'slash-only', workspaceRoot);

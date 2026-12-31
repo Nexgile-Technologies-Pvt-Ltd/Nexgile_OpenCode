@@ -14,10 +14,10 @@ import {
   AGENT_CHAT_STEER_NOTE,
   agentChatReferenceSummary,
   agentChatSkillSummary,
-  renderAgentChatQuestions,
   type AgentChatTurnMessage,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { keptAmong, keptNotes } from '../../knowledge/labels/kept.ts'
+import { askedText } from './asked.ts'
 import type { MessageContext } from './context.ts'
 import { referenceLabelsOf, type StoredReference } from './references.ts'
 import type { AgentChatEnv } from './service.ts'
@@ -80,7 +80,7 @@ export function conversationOf(all: readonly AgentChatMessageRow[], labels: Kept
       id: m.id,
       role: m.role,
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
-      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
+      text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : askedText(m, all),
       ...(notes.length > 0 ? { references: notes.join('\n') } : {}),
     }
   })

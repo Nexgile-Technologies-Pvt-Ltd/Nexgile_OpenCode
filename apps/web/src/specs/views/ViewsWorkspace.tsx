@@ -680,7 +680,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     }
     return [...layoutRoadmap(chart, { lanes: roadLanes, zoom, window: roadWindow, phases, specs: lookups.specs }).bars.map((b) => b.item), ...(unscheduled?.items ?? [])]
   }, [openKey, kind, baseRows, snap.sections, field, lookups, statusChoiceList, lanes, collapsed, chart, unscheduled, roadLanes, zoom, roadWindow, phases, asList, workList.lines])
-  const keys = useMemo(() => [...new Set(shownItems.map((i) => i.key))], [shownItems])
+  // An item can stand in two groups: it is gone through once
+  const inOrder = useMemo(() => [...new Map(shownItems.map((i) => [i.key, i] as const)).values()], [shownItems])
+  const keys = useMemo(() => inOrder.map((i) => i.key), [inOrder])
   const openRow = shownItems.find((i) => i.key === openKey) ?? null
   const openId = openRow?.id ?? null
   useEffect(() => {
@@ -1007,6 +1009,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         row={openRow}
         before={neighbours?.before ? itemSheet(neighbours.before) : null}
         after={neighbours?.after ? itemSheet(neighbours.after) : null}
+        inOrder={inOrder}
         stray={openRow ? stray : null}
         onRead={onReadBeside}
         onGone={() => {

@@ -81,8 +81,9 @@ const MEANING_LOOKS = 60
 const isBeingWritten = (state: ValueChange['state']): boolean => state === 'changing' || state === 'going_back'
 
 /**
- * SOU-3: presses "Change" for every value, name and rule that what was accepted changed: the places that mean the same get the new one.
- * What the agent is not sure of stays, as it does for a person who reads no further. Answers how many places changed.
+ * SOU-3: presses "Change" for every value, name and rule that what was accepted changed: the places that mean the same get the new one, and the
+ * sentences that still tell an old rule a suggestion, which is accepted too (SOU-4). What the agent is not sure of stays, as it does for a person who
+ * reads no further. Answers how many places changed.
  */
 export async function changeEverywhere(w: World, projectId: string): Promise<number> {
   const params = { orgId: w.orgId, projectId }
@@ -90,6 +91,7 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
   const pressed = new Map<string, Set<string>>()
   const looks = new Map<string, number>()
   let changed = 0
+  let reads = 0
   for (let quiet = 0; quiet < QUIET_LOOKS; quiet++) {
     if (w.isInterrupted()) return changed
     let changes
@@ -111,7 +113,7 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
         quiet = -1
         continue
       }
-      const same = change.places.filter((p) => p.state === 'open' && p.means === 'same' && p.way === 'change')
+      const same = change.places.filter((p) => p.state === 'open' && p.means === 'same' && (p.way === 'change' || p.way === 'suggest'))
       pressed.set(id, new Set(same.map((p) => p.id)))
       const what = change.now === null ? `"${change.was}" is gone` : `${change.was} is now ${change.now}`
       w.say(`${what}: ${same.length} other places change, ${change.places.filter((p) => p.means === 'other').length} mean something else, ${change.places.filter((p) => p.means === 'unsure' || p.means === 'waiting').length} are not sure`)
@@ -125,6 +127,10 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
         note(w, what, refusalOf(error))
       }
     }
+    // the sentences that tell an old rule are named only when an agent has read them: until then no list says that something comes
+    const { jobs } = await w.api.call('specs.agentJobs.list', { params, query: { kind: 'same_value', status: 'active', limit: 1 } })
+    if (jobs.length > 0 && reads++ < MEANING_LOOKS) quiet = -1
+    if ([...pressed.values()].some((p) => p.size > 0) && !changes.some((c) => isBeingWritten(c.state)) && (await acceptAll(w, projectId)) > 0) quiet = -1
     await w.sleep(LOOK_MS)
   }
   // a place that somebody wrote in meanwhile, or that would not take it, is no changed one
@@ -132,7 +138,7 @@ export async function changeEverywhere(w: World, projectId: string): Promise<num
     if (asked.size === 0) continue
     const { was, places } = await w.api.call('specs.valueChanges.get', { params: { ...params, changeId: id } })
     for (const p of places) {
-      if (!asked.has(p.id) || p.state === 'changed') continue
+      if (!asked.has(p.id) || p.state === 'changed' || p.state === 'suggested') continue
       changed--
       note(w, `${p.name}: ${was}`, { code: p.reason ?? 'not_changed', what: 'The place kept the old value' })
     }

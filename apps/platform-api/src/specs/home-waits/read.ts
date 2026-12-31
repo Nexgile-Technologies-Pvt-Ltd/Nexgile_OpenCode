@@ -34,6 +34,8 @@ import { alertsReader, findAlerts, type AlertsReader, type FoundAlert } from '..
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
+import { fullDepthOn } from '../full-depth.ts'
+import { waitingSends } from '../page-sends/store.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { ruleSamplesOn } from '../rule-samples/routes.ts'
@@ -48,6 +50,7 @@ import { rewordedIds, wordsAreSettled } from '../work-items/begun-with.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { inOrder, weighed, weighedAlert } from './order.ts'
 import { cut, firstLine } from './words.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const DAY_MS = 86_400_000
 
@@ -91,6 +94,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     blocked_item: true,
     automation_call: true,
     question_set: questionSetsOn(deps.flags, orgId, who.userId),
+    sent_page: may('spec.create') && fullDepthOn(deps.flags, at.orgId, at.userId),
     rule_check: may('document.suggest') && ruleChecksOn(deps, at),
     // graded on the page of the old system, which who has a part of the project does not see
     rule_sample: may('document.suggest') && !who.seesNoCode && ruleSamplesOn(deps, at),
@@ -272,7 +276,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         w.blocked_by is not null and w.blocked_by <> ${reader.userId}::uuid as "hasBy", (select left(p.display_name, 200) from users p where p.id = w.blocked_by) as by,
         coalesce(w.blocked_source, 'person') <> 'person' as "byAgent", (w.priority = 'urgent' or coalesce(w.due_date < ${reader.workDay}::date, false)) as "isUrgent", count(*) over ()::int as total
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${ofToday(tx)} and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
       order by "isUrgent" desc, w.updated_at, w.id
       limit ${q.limit}`
     return found(rows, (r) => ({
@@ -299,7 +303,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, w.due_date::text as "dueOn", k.since, k.of, array(${rewordedIds(tx)}) as criteria, count(*) over ()::int as total
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
       cross join lateral (select min(x.changed_at) as since, count(*)::int as of from work_item_requirement_words x where x.org_id = w.org_id and x.work_item_id = w.id and x.is_begun and x.changed_at is not null) k
-      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status in ('in_progress', 'in_review')
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status in ('in_progress', 'in_review') and ${ofToday(tx)}
         and w.id in (select y.work_item_id from work_item_requirement_words y where y.org_id = ${tx.orgId} and y.is_begun and y.changed_at is not null)
         and ${wordsAreSettled(tx, reader.now)} and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
       order by k.since, w.id
@@ -330,7 +334,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select count(*)::int as waiting, min(w.due_date)::text as first, min(sp.key) || '-' || min(w.number)::text as key, left(min(w.title), 300) as title
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
       where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.due_date < ${reader.workDay}::date and w.status = any(${`{${LATE_ITEM_STATUSES.join(',')}}`}::text[])
-        and ${ofLiveSpec(tx)}`
+        and ${ofToday(tx)} and ${ofLiveSpec(tx)}`
     if (!row?.first) return NOTHING
     const isOne = row.waiting === 1
     return foundAll(q, [
@@ -384,6 +388,15 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       fixId: r.id,
       key: r.key,
     }))
+  },
+
+  /** BIG-3: one entry for the pages that were sent to them: they stand on one page. */
+  async sent_page(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const sent = await waitingSends(tx, project.id, reader.userId)
+    if (!sent) return NOTHING
+    return foundAll(q, [{ id: `sent_page:${project.id}`, kind: 'sent_page', ...weighed('sent_page'), title: null, person: person(sent.sentByName), byAgent: false, since: iso(sent.since), dueOn: null, waiting: sent.waiting }])
   },
 
   /** One entry for the queue: its rules are answered one after the other on one page. */
@@ -675,20 +688,20 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   },
 
   /**
-   * A chat of the person's own whose last answer ended with questions to them, as `needsInput` of the chat says it (agent-chat/store.ts).
+   * A chat of the person's own whose last answer ended with questions to them, or with what it took from a picture (DPH-8), as `needsInput` of the chat says it (agent-chat/store.ts).
    * An answer that goes through this very list with them asks too (`read_what_waits`): what it asks about is here already.
    */
   async chat_question(q) {
     const { tx, project, reader } = q
     const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.chatQuestionDays * DAY_MS)
     const rows = await tx.named('specs.home.waits.chat_questions')<Counted & { id: string; title: string; waiting: number; since: Date }>`
-      select c.id, c.title, jsonb_array_length(m.questions) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
+      select c.id, c.title, greatest(coalesce(jsonb_array_length(m.questions), 0), 1) as waiting, coalesce(m.finished_at, m.created_at) as since, count(*) over ()::int as total
       from spec_agent_chats c
       cross join lateral (
         select l.* from spec_agent_chat_messages l
         where l.org_id = c.org_id and l.chat_id = c.id and l.status not in ('queued', 'steering') order by l.created_at desc, l.id desc limit 1) m
       where c.org_id = ${tx.orgId} and c.project_id = ${project.id} and c.user_id = ${reader.userId} and c.deleted_at is null and c.archived_at is null and c.updated_at >= ${from}
-        and m.role = 'agent' and m.status = 'done' and jsonb_array_length(m.questions) > 0
+        and m.role = 'agent' and m.status = 'done' and (jsonb_array_length(m.questions) > 0 or m.taken is not null)
         and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
         and not exists (select 1 from spec_agent_chat_steps t where t.org_id = c.org_id and t.message_id = m.id and t.tool = 'read_what_waits')
         and ${asked(q, tx.fragment`c.id`)}

@@ -61,7 +61,7 @@ describe('PERSONAL_SPACE_BLOCKED_ACTIONS (ADR 0014)', () => {
   })
 
   test('what needs a second person, hands the space over or ends it by itself is blocked; the rest is not', () => {
-    expect([...PERSONAL_SPACE_BLOCKED_ACTIONS]).toEqual(['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve', 'studio.unit.manage'])
+    expect([...PERSONAL_SPACE_BLOCKED_ACTIONS]).toEqual(['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'role.manage', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve', 'studio.unit.manage'])
     for (const action of ACTIONS) expect([action, personalSpaceAllows(action)]).toEqual([action, !PERSONAL_SPACE_BLOCKED_ACTIONS.includes(action)])
     // A deleted account's space is restored with it, and its one member stays (the last-owner rule, not this list)
     for (const allowed of ['org.read', 'org.update', 'org.restore', 'member.list', 'member.leave', 'workspace.create', 'billing.manage', 'secret.org.manage']) expect([allowed, personalSpaceAllows(allowed)]).toEqual([allowed, true])

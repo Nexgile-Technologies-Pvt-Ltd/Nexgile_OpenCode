@@ -96,6 +96,8 @@ export interface WorkItemContentProps {
   lookups: ItemLookups
   /** What the person began in it: it outlives this component where the item is drawn anew. */
   memory: ItemMemory
+  /** What was read of it beforehand: it is shown at once, and read again. */
+  first?: WorkItemDetail | null
   /** The item's row in the list beside it. */
   row?: WorkItemListItem | null
   /** The level of the item's title (WRK-2): 1 on its page, 3 in a sheet. */
@@ -119,11 +121,11 @@ export function withRow(item: WorkItemDetail, row: WorkItemListItem | null | und
 }
 
 /** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
-export function WorkItemContent({ org, project, itemKey, client, lookups, memory, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
+export function WorkItemContent({ org, project, itemKey, client, lookups, memory, first = null, row = null, heading, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
   const { t, i18n } = useTranslation()
   const copyLink = useCopyLinkEntry()
   const { session } = useSession()
-  const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
+  const [state, setState] = useState<ItemState>(first ? { status: 'ready', item: first, error: null } : { status: 'loading', item: null, error: null })
   const { turns } = memory
   const { isSaving: saving, problem, failed, told, sending } = useMemoryNow(memory)
   const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"], [data-item-field-open="title"], [data-item-add-field]')

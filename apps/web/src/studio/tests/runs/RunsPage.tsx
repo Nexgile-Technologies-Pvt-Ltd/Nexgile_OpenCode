@@ -82,7 +82,7 @@ export function RunsPage({ client, params, hrefOf, onMove, heading, set, list, s
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           {(total >= FEW || search !== '') && <CaseSearch search={search} onSearch={onSearch} found={search === '' ? null : (found?.[open] ?? null)} notSearched={mayDecide ? 0 : set.locked} />}
-          <CaseLists lists={lists} open={open} counts={counts} found={search === '' ? null : found} words="studio.tests.runs.list" hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />
+          <CaseLists lists={lists} open={open} counts={counts} found={search === '' ? null : found} words={(one) => `studio.tests.runs.list.${one}`} hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />
           <Rows
             key={open} client={client} params={params} set={set} list={open} search={search} onFound={setFound} mayDecide={mayDecide} version={version} onChanged={readLater} onSay={onSay} heading={heading}
             codeHref={(path) => studioProjectPath(slug, params.projectId, 'code', { file: path })}

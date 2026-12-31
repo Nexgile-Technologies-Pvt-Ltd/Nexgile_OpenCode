@@ -24,6 +24,8 @@ afterAll(() => rmSync(work, { recursive: true, force: true }))
 type Behaviour =
   /** Answers OK for these ports (then echoes `<name>:<data>`), ERR for the rest. */
   | { kind: 'serve'; ports: number[]; greeting?: string }
+  /** Answers `LIST` with this, and `PORT` as a bridge without that port. */
+  | { kind: 'says'; answer: string }
   /** Reads the line and never answers. */
   | { kind: 'silent' }
   /** Closes every connection at once (a bridge at its 64 connections). */
@@ -69,6 +71,10 @@ async function fakeBridge(name: string, behaviour: Behaviour): Promise<FakeBridg
       if (end === -1) return
       asked.push(line.slice(0, end))
       if (behaviour.kind === 'silent') return
+      if (behaviour.kind === 'says') {
+        socket.end(line === 'LIST\n' ? behaviour.answer : 'ERR\n')
+        return
+      }
       const port = Number(line.slice(5, end))
       const rest = line.slice(end + 1)
       if (!behaviour.ports.includes(port)) {
@@ -114,6 +120,42 @@ function read(stream: Duplex, until: string, ms = 2000): Promise<string> {
 // The router runs only on the cloud runner (Linux), and since RUN-22 it connects only to a path that lstat() reports
 // as a socket. On Windows the fake bridges' Unix sockets are not reported as one, so every socket reads as gone
 const posixSockets = process.platform !== 'win32'
+
+describe.skipIf(!posixSockets)('ports', () => {
+  it('names what every sandbox listens on with who started it, and the newest command where one owner has two', async () => {
+    const entries: InboundSocket[] = []
+    for (const [owner, terminalId, startedAt, answer] of [
+      ['session-a', 'a:1', 100, 'PORTS 3000 5432\n'],
+      ['session-a', 'a:2', 300, 'PORTS 3000\n'],
+      ['thread-app-thr_1', 't:1', 200, 'PORTS 3000 80 70000\n'],
+      ['session-b', 'b:1', 400, 'PORTS\n'],
+      // A command can put any program in the place of its bridge
+      ['session-c', 'c:1', 500, 'PORTS 1234 x\n'],
+      ['session-d', 'd:1', 600, `PORTS ${'9'.repeat(5000)}`],
+      // One from before this question closes without a word
+      ['session-e', 'e:1', 700, ''],
+    ] as const) entries.push({ owner, terminalId, startedAt, socket: (await fakeBridge(owner, { kind: 'says', answer })).path })
+    const found = await createPortRouter(source(entries)).ports()
+    expect(found.sort((a, b) => a.owner.localeCompare(b.owner) || a.port - b.port)).toEqual([
+      { owner: 'session-a', terminalId: 'a:2', port: 3000 },
+      { owner: 'session-a', terminalId: 'a:1', port: 5432 },
+      { owner: 'thread-app-thr_1', terminalId: 't:1', port: 3000 },
+    ])
+  })
+
+  it('waits a moment for a bridge that says nothing, and leaves it out with those that are gone', async () => {
+    const silent = await fakeBridge('silent', { kind: 'silent' })
+    const good = await fakeBridge('good', { kind: 'says', answer: 'PORTS 5173\n' })
+    const router = createPortRouter(source([
+      { owner: 'silent', terminalId: 's:1', socket: silent.path, startedAt: 1 },
+      { owner: 'gone', terminalId: 'g:1', socket: join(work, 'no-such.sock'), startedAt: 2 },
+      { owner: 'good', terminalId: 'x:1', socket: good.path, startedAt: 3 },
+    ]), { attemptMs: 150 })
+    const started = Date.now()
+    expect(await router.ports()).toEqual([{ owner: 'good', terminalId: 'x:1', port: 5173 }])
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})
 
 describe.skipIf(!posixSockets)('createPortRouter', () => {
   it('tries the preferred owner\'s sockets first, then the others from newest to oldest', async () => {

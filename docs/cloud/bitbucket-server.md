@@ -138,6 +138,10 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
 - A workspace opens these repositories: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   pull request and shows its state, its builds and its reviews. Merge it in Bitbucket.
+- **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `.bitbucket/pull_request_template.md` in the repository. The templates of Bitbucket's own settings are not
+  read, so put the same text into that file.
+- When a build failed, the pull request's card names it and links to it. The log stays in the program that ran the build, such as
+  Jenkins: Bitbucket keeps only the build's name, state and address, so Nexgile cannot show the lines that failed.
 - **Work items follow their pull requests.** A pull request that names a work item, such as `SHOP-12`, is linked to it, and the item
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile

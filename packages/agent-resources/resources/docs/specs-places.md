@@ -32,9 +32,9 @@ several projects together, **Projects** is in the menu too.
 
 Two kinds of people have fewer pages, and neither the settings nor **All tools**:
 
-- **Who works on a part of the project:** **Home**, **Requirements**, **Features**, **Work**, **Tests**, **Knowledge** and
-  **All conversations**.
-- **A guest with a role in the project:** the same, and also **Product**, **Designs** and **Open points**. The code is for members.
+- **Who works on a part of the project:** **Home**, **Requirements**, **Features**, **Designs** (the map of the system),
+  **Work**, **Tests**, **Knowledge** and **All conversations**.
+- **A guest with a role in the project:** the same, and also **Product** and **Open points**. The code is for members.
 
 The keys `G` and then `H`, `R`, `D`, `W`, `T`, `F`, `K`, `A` or `S` open these places. `?` shows all keys.
 
@@ -51,6 +51,7 @@ The tool you opened last stays in the menu too, until you open another one.
 | | **Sources to check** | Files that changed since a requirement used them | `/sources-to-check` |
 | | **Question sets** | Ask several people the same questions, with a last day. For Editors and above | `/question-sets` |
 | | **Topics** | What a product of this kind needs an answer to, and what is missing | `/topics` |
+| | **Why the rules are as they are** | Which ticket or change request asked for each rule | `/requirements/reasons` |
 | | **Rules to check** | Say of one rule at a time whether it is right in your work. For whoever may comment | `/checks` |
 | | **Progress of the checks** | How far the people are whom you asked to check rules. For Editors and above | `/checks/progress` |
 | | **What changed?** | Does the code still do what the rules of each feature say? | `/what-changed` |

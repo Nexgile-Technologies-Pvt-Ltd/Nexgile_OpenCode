@@ -137,10 +137,69 @@ RUN set -eu; \
     mv apps/electron/dist/resources /tmp/resources; \
     find apps/electron apps/cli apps/platform-api apps/web packages/app-ui packages/db \
       -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; \
-    rm -rf packages/agent-resources/resources packages/code-graph/vendor; \
+    rm -rf packages/agent-resources/resources packages/code-graph/vendor apps/cloud-runner/engine; \
     mkdir -p apps/electron/dist; \
     mv /tmp/resources apps/electron/dist/resources; \
     chmod -R go-w /app
+
+# ---------------------------------------------------------------------------------------------------------
+# containers (MCH-5, docs/cloud/docker-in-a-workspace.md): Docker's own programs, and the small machine that the engine
+# runs in, since nothing in a workspace may have the rights it asks for: Linux as an ordinary program (User-mode Linux) and
+# apps/cloud-runner/engine, which starts it and is its network. User-mode Linux exists for x86-64 only, so on arm64 the
+# folder stays empty and `docker` answers why (apps/cloud-runner/src/containers). infra/runner/README.md, "Docker", says how
+# to update each and where the SHA-256 values come from.
+FROM ${BUN_IMAGE} AS containers
+ARG LINUX_VERSION=7.3.11
+ARG LINUX_SHA256=8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+WORKDIR /build
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    mkdir -p /out/engine/bin /out/doc; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then exit 0; fi; \
+    if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates curl xz-utils gcc libc6-dev make flex bison bc patch perl e2fsprogs; \
+    curl -fsSL --retry 3 -o linux.tar.xz "https://cdn.kernel.org/pub/linux/kernel/v${LINUX_VERSION%%.*}.x/linux-${LINUX_VERSION}.tar.xz"; \
+    echo "${LINUX_SHA256}  linux.tar.xz" | sha256sum -c -; \
+    curl -fsSL --retry 3 -o go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz"; \
+    echo "${GO_SHA256}  go.tar.gz" | sha256sum -c -; \
+    mkdir linux; \
+    tar -xJf linux.tar.xz -C linux --strip-components=1 --no-same-owner; \
+    tar -xzf go.tar.gz --no-same-owner; \
+    rm linux.tar.xz go.tar.gz
+COPY infra/runner/engine/linux/ patches/
+# Its licence asks for the source of what is passed on: the changes, the settings and where the rest is, beside the program
+RUN set -eu; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then exit 0; fi; \
+    cd linux; \
+    for change in ../patches/*.patch; do patch -p1 --fuzz=0 < "$change"; done; \
+    cp ../patches/config .config; \
+    export KBUILD_BUILD_USER=nexgile KBUILD_BUILD_HOST=nexgile KBUILD_BUILD_TIMESTAMP="linux ${LINUX_VERSION}"; \
+    make ARCH=um olddefconfig > /dev/null; \
+    make ARCH=um -s -j"$(nproc)" linux; \
+    strip -o /out/engine/bin/linux linux; \
+    test "$(/out/engine/bin/linux --version)" = "${LINUX_VERSION}"; \
+    mkdir /out/doc/linux; \
+    cp ../patches/*.patch ../patches/config COPYING LICENSES/preferred/GPL-2.0 /out/doc/linux/; \
+    echo "https://cdn.kernel.org/pub/linux/kernel/v${LINUX_VERSION%%.*}.x/linux-${LINUX_VERSION}.tar.xz with the changes and the settings in this folder" > /out/doc/linux/SOURCE; \
+    cd ..; \
+    rm -rf linux
+COPY apps/cloud-runner/engine/ src/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    --mount=type=cache,id=nexgile-go,target=/root/go,sharing=locked \
+    set -eu; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then exit 0; fi; \
+    if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    export PATH="/build/go/bin:$PATH" CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly; \
+    cd src; \
+    go vet ./...; \
+    go test ./...; \
+    go build -trimpath -ldflags "-s -w" -o /out/engine/bin/nexgile-engine .; \
+    cp "$(go list -m -f '{{.Dir}}' gvisor.dev/gvisor)/LICENSE" /out/doc/gvisor-LICENSE; \
+    chmod 0644 /out/doc/gvisor-LICENSE; \
+    cp /build/go/LICENSE /out/doc/go-LICENSE
 
 # ---------------------------------------------------------------------------------------------------------
 # runtime
@@ -268,6 +327,48 @@ RUN set -eu; \
     blackbox -version > /dev/null; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
+# Docker (MCH-5): the engine and what it starts go into a folder that nobody has on PATH, since the engine runs in the small
+# machine alone; the programs for the commands stay out of PATH too, and `docker` is a link that leads to them while the
+# workspace has Docker (apps/cloud-runner/src/containers). Each package is Docker's own for Debian, checked against the
+# signed index of its archive (infra/runner/README.md, "Docker"). ctr, containerd-stress and docker-proxy are not used.
+ARG DOCKER_VERSION=29.10.2-1
+ARG DOCKER_SHA256=65d17c2375af8ad5279245b3aa47ffa353321d4de1c25eabe17f8b1e42519d4c
+ARG DOCKER_CLI_SHA256=30db99b3dd3b948e9c18749307fdcaf55724c26f5b7a6a7a029dc0eb1ec95f67
+ARG CONTAINERD_VERSION=2.4.3-1
+ARG CONTAINERD_SHA256=2980f0c5ed7b2f2166032c378a1f9b51ffe06a69cdfc8b4a7f3c7d4d3e2c6bed
+ARG BUILDX_VERSION=0.39.1-1
+ARG BUILDX_SHA256=23ce9f5e567db2c482c4d62d9e3816d6adc27776b1459905ecfef89bbee52008
+ARG COMPOSE_VERSION=5.8.1-1
+ARG COMPOSE_SHA256=94ba7becf78e18a02ce29f1d6d33a9baef0b71de040865130c5a37202387cf31
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    engine=/opt/nexgile/engine; \
+    mkdir -p "$engine/disk" "$engine/client/cli-plugins"; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then exit 0; fi; \
+    if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends e2fsprogs; \
+    mkdir -p /tmp/docker/root; \
+    cd /tmp/docker; \
+    unpack() { \
+      curl -fsSL --retry 3 -o package.deb "https://download.docker.com/linux/debian/dists/trixie/pool/stable/amd64/$1_$2~debian.13~trixie_amd64.deb"; \
+      echo "$3  package.deb" | sha256sum -c -; \
+      dpkg-deb -x package.deb root; \
+    }; \
+    unpack docker-ce "$DOCKER_VERSION" "$DOCKER_SHA256"; \
+    unpack docker-ce-cli "$DOCKER_VERSION" "$DOCKER_CLI_SHA256"; \
+    unpack containerd.io "$CONTAINERD_VERSION" "$CONTAINERD_SHA256"; \
+    unpack docker-buildx-plugin "$BUILDX_VERSION" "$BUILDX_SHA256"; \
+    unpack docker-compose-plugin "$COMPOSE_VERSION" "$COMPOSE_SHA256"; \
+    cd /tmp/docker/root/usr; \
+    install -D -m 0755 -t "$engine/bin" bin/dockerd bin/containerd bin/containerd-shim-runc-v2 bin/runc; \
+    install -D -m 0755 -t "$engine/libexec" libexec/docker/docker-init; \
+    install -D -m 0755 -t "$engine/client" bin/docker; \
+    install -D -m 0755 -t "$engine/client/cli-plugins" libexec/docker/cli-plugins/docker-buildx libexec/docker/cli-plugins/docker-compose; \
+    "$engine/client/docker" --version; \
+    cd /; \
+    rm -rf /tmp/docker /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
 # RUN-15: sans-serif, serif, monospace and system-ui draw in Liberation, not in WenQuanYi Zen Hei, which the fonts
 # above would otherwise give each of them (the file says why), so posters, PDFs and pictures draw Latin text as the
 # desktop does.
@@ -352,6 +453,18 @@ COPY --from=prod-deps /prod/ /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: Playwright's --with-deps above)
 COPY --from=notices /licenses/ /usr/share/doc/nexgile/
+# MCH-5: what the engine of the workspace's Docker starts in, and the notices of all its programs
+COPY --from=containers /out/engine/ /opt/nexgile/engine/
+COPY --from=containers /out/doc/ /usr/share/doc/nexgile/docker/
+COPY --chmod=0644 infra/notices/docker.txt /usr/share/doc/nexgile/docker/PROGRAMS
+# What the commands of a workspace find at the usual places: links into the folder that the runner makes at start. Without
+# Docker in the workspace they lead nowhere, and a shell finds no `docker`.
+RUN set -eu; \
+    for name in docker docker-compose; do ln -s "/tmp/.nexgile-docker/shared/bin/$name" "/usr/local/bin/$name"; done; \
+    ln -s /tmp/.nexgile-docker/shared/docker.sock /run/docker.sock; \
+    test "$(readlink -f /var/run)" = /run; \
+    mkdir -p /usr/local/lib/docker; \
+    ln -s /opt/nexgile/engine/client/cli-plugins /usr/local/lib/docker/cli-plugins
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
 # RUN-03: Git's credential helper and the gh wrapper (first on PATH, before /usr/bin/gh), and the system Git

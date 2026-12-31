@@ -29,7 +29,6 @@ let changes: number
 let events: RunnerEventEntry[]
 let meter: UsageMeter
 let spending: Spending
-let isUp: boolean
 
 function open(): Spending {
   const made = createSpending({
@@ -49,11 +48,11 @@ function open(): Spending {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'spending-'))
   platform = new FakePlatform(25_000_000)
-  payer = MIA; working = new Set(); stopped = []; changes = 0; events = []; isUp = true
+  payer = MIA; working = new Set(); stopped = []; changes = 0; events = []
   spending = open()
 })
 afterEach(async () => {
-  if (isUp) await spending.stop()
+  await spending.stop()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -195,6 +194,21 @@ describe('what a report counts', () => {
     expect(counted()).toEqual([expect.objectContaining({ priced: false, costUsd: 0 })])
   })
 
+  it('a request that the agent of the chat makes beside its turn counts what it costs itself, and the turn counts once', async () => {
+    on()
+    const beside = (model: string, output: number, costUsd: number) =>
+      meter.onSideUsage({ sessionId: 'chat-1', agent: 'chat-1', connectionSlug: 'org-models', model, connectionKind: 'byok', tokens: { input: 0, output, cacheRead: 0, cacheWrite: 0 }, costUsd })
+    await use(50_000)
+    await use(20, {}, 'small')
+    beside('small', 20, 0)
+    await use(300)
+    beside('m', 300, 0.003)
+    turn(50_000, 0.5)
+    expect(counted().map(({ model, costUsd, budgetUsd, priced }) => [model, costUsd, budgetUsd, priced])).toEqual([['small', 0, undefined, true], ['m', 0.003, undefined, true], ['m', 0.5, undefined, true]])
+    await spending.stop()
+    expect(platform.asked.at(-1)!.purses[0]).toMatchObject({ usedMicrousd: 503_000, measuredMicrousd: 0 })
+  })
+
   it('a title counts as a request of its own, for the person of its chat', async () => {
     on()
     await use(300, { sessionId: 'title-chat-2' })
@@ -224,5 +238,18 @@ describe('a runner that stops', () => {
     on()
     spending.settled()
     expect(counted()).toHaveLength(1)
+  })
+
+  it('one that was killed: the next one waits for the turns that were saved, which count what they used, before it reports the rest', async () => {
+    on()
+    await use(1_000)
+    const killed = spending
+    spending = open()
+    on()
+    expect(counted()).toEqual([])
+    turn(1_000, 0.01)
+    spending.settled()
+    expect(counted().map(({ costUsd }) => costUsd)).toEqual([0.01])
+    await killed.stop()
   })
 })

@@ -30,7 +30,8 @@ import { WikiSettingsDialog } from './WikiSettingsDialogs'
 import { isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
 import { partId, WikiPart } from './WikiText'
 import { WikiTree } from './WikiTree'
-import { dayBefore, holds, personName, shortName } from './words'
+import { shortName } from '../repositories'
+import { dayBefore, holds, personName } from './words'
 
 const REFRESH_MS = 60_000
 const WRITING_MS = 4_000
@@ -107,6 +108,11 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
   useLayoutEffect(() => goTo(false), [goTo, hash])
   useEffect(() => onLinkWithin(() => goTo(true)), [goTo])
 
+  /** The button that was pressed went with its form or its question: the focus goes to the page, not to nowhere. */
+  const keepFocus = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (document.activeElement === null || document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+  }))
+
   const hrefOf = (to: string, anchor: string | null = null) => wikiPath(slug, repositoryId, to, anchor)
   /** What the platform refused because it is old is read again, so that the next press is about what is there. */
   const freshOnOld = async <T,>(work: Promise<T>): Promise<T> => {
@@ -128,6 +134,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
     detail.put((await freshOnOld(client.call('wiki.page.decide', { params: { ...params, page: page.slug }, body: { expectedVersion: page.version, section, decision } }))).page)
     wikiAgain()
     setSaid(t(decision === 'right' ? 'web.wiki.look.doneRight' : 'web.wiki.look.doneTake'))
+    keepFocus()
   }
   const onStep = (what: SideStep) => {
     step.clear()
@@ -246,12 +253,13 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
         {!page && detail.error === null && !isPageGone && <div className={`${CARD} p-5`}><LoadingRows label={t('web.wiki.reading')} /></div>}
         {page && isEditing && (
           <WikiEdit
-            key={page.slug} page={page} place={`wiki.${repositoryId}.${page.slug}`} onOld={pageAgain} onCancel={() => setEditing(null)}
+            key={page.slug} page={page} place={`wiki.${repositoryId}.${page.slug}`} onOld={pageAgain} onCancel={() => { setEditing(null); keepFocus() }}
             onSave={async (text, version) => {
               detail.put((await client.call('wiki.page.put', { params: { ...params, page: page.slug }, body: { expectedVersion: version, text } })).page)
               wikiAgain()
               setEditing(null)
               setSaid(t('web.wiki.edit.saved'))
+              keepFocus()
             }}
           />
         )}

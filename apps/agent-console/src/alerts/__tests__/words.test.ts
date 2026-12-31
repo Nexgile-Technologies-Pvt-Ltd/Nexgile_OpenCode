@@ -1,7 +1,8 @@
 /** What the pages say about alerts, in both languages, and in the time zone of the area. */
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
+import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
+import { whyWords } from '../shared.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 /** Intl puts spaces into numbers and dates at which no line breaks. */
@@ -213,4 +214,36 @@ test('one kind of work alone (EVA-3): what it asks, what was found of a tool, an
   expect(placeOf(score({ work: 'call', tool: 'action:book-refund' }))).toEqual({ parts: ['quality', 'refunds', 'clerk'], query: 'kind=call&tool=action%3Abook-refund', text: 'alerts.to.quality' })
   expect(placeOf(score({}))).toEqual({ parts: ['quality', 'refunds', 'clerk'], text: 'alerts.to.quality' })
   expect(say(told({ kind: 'finding', from: 'low', work: 'talk' }, { work: 'talk', day: '2026-12-28' }, { findings: 1, low: 1, worst: [], more: 0 }))[0]).toBe('Conversations: Judges found 1 thing that is not good: 1 low')
+})
+
+test('what the rules for texts find: one rule or each of them, how often in which time, and where it stands', () => {
+  const when = { withinMinutes: 60, atLeast: 1 }
+  expect(both(rule({ kind: 'rule_found', from: 'high', ...when }))).toEqual([
+    'A rule finds something of high severity or worse in a text | within 1 hour', 'Eine Regel findet etwas von hoher Schwere oder Schlimmeres in einem Text | Zeitraum 1 Stunde',
+  ])
+  expect(both(rule({ kind: 'rule_found', from: 'low', withinMinutes: 1440, atLeast: 5, package: 'refunds' }))).toEqual([
+    'A rule finds something in a text | Package refunds · within 1 day · in at least 5 runs or texts', 'Eine Regel findet etwas in einem Text | Paket refunds · Zeitraum 1 Tag · in mindestens 5 Läufen oder Texten',
+  ])
+  expect(both(rule({ kind: 'rule_found', from: 'low', rule: 'promises-return', ...when }))).toEqual([
+    'The rule “Promises a return” finds something | within 1 hour', 'Die Regel „Verspricht einen Ertrag“ findet etwas | Zeitraum 1 Stunde',
+  ])
+  expect(both(rule({ kind: 'rule_found', from: 'critical', rule: 'Discounts', ...when }))).toEqual([
+    'The rule “Discounts” finds something | Only what is critical · within 1 hour', 'Die Regel „Discounts“ findet etwas | Nur, was kritisch ist · Zeitraum 1 Stunde',
+  ])
+  const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
+  const more = (one: Told): string[] => foundMore(en, one, VIENNA, NOW).map(({ name, text }) => `${en.t(name)}: ${plain(text)}`)
+  const found = told({ kind: 'rule_found', from: 'high' }, { what: 'rule', rule: 'promises-return' }, { name: 'Promises a gain', severity: 'high', follows: 'ask', runs: 2, notLetIn: 1, last: '2026-12-28T00:10:00Z', run: 'run-9' })
+  expect(say(found)).toEqual([
+    'The rule “Promises a return” (high) found something in 2 runs and in 1 text that was not let in', 'Die Regel „Verspricht einen Ertrag“ (hoch) hat etwas gefunden: in 2 Läufen und in 1 Text, der nicht eingelassen wurde',
+  ])
+  expect(more(found)).toEqual([
+    'What followed: A person decides', 'Found last: 28 Dec, 01:10',
+  ])
+  expect(placeOf(found)).toEqual({ parts: ['runs'], query: 'rule=rule%2Fpromises-return', text: 'alerts.to.runs.found' })
+  const own = told({ kind: 'rule_found', from: 'low', package: 'refunds' }, { package: 'refunds', what: 'own', rule: 'Discounts & more' }, { name: 'Discounts & more', severity: 'critical', follows: 'refuse', runs: 0, notLetIn: 3, last: '2026-12-28T00:10:00Z' })
+  expect(say(own)).toEqual([
+    'Package refunds: The rule “Discounts & more” (critical) found something in 3 texts that were not let in', 'Paket refunds: Die Regel „Discounts & more“ (kritisch) hat etwas gefunden: in 3 Texten, die nicht eingelassen wurden',
+  ])
+  // texts that were not let in made no run: the rules themselves are the place
+  expect(placeOf(own)).toEqual({ parts: ['problems', 'rules'], text: 'alerts.to.rules' })
 })

@@ -26,6 +26,7 @@ import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storag
 import { feedbackSenderGate } from '../feedback/sender-gate.ts'
 import { MCP_ROUTE_ID, mcpGate } from '../mcp/gate.ts'
 import { addPersonGit } from '../modules/git/person/proxy.ts'
+import { addPersonSourceCalls } from '../modules/person-sources/call.ts'
 import { addWorkspaceGit } from '../relay/workspace-git.ts'
 import { SPECS_MCP_PATH } from '@nexgile/platform-client/mcp-tools'
 
@@ -271,6 +272,8 @@ export function createInternalApp(deps: AppDeps, routes: RouteTable, handlers: R
     }
     return new Response(deps.metrics.registry.render(), { status: 200, headers: { 'Content-Type': PROMETHEUS_CONTENT_TYPE } })
   })
+  // CTL-7: calls to sources with a person's own sign-in, whose answers are the sources' own
+  addPersonSourceCalls(app, deps)
   const bound = bindRoutes(app, routes, handlers as never, { listener: 'internal', deps })
   const all: BoundRoute[] = [...bound, { id: metricsRoute.id, method: 'GET', path: '/metrics', pattern: /^\/metrics$/ }]
   app.notFound(notFound(all))

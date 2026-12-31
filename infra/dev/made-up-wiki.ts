@@ -85,7 +85,7 @@ export function madeUpWiki({ instructions, message }: WikiQuestion): string | nu
     const folder = files[0]?.slice(0, files[0].lastIndexOf('/')) ?? ''
     return JSON.stringify({ pages: folder === '' ? [] : [{ kind: 'area', title: headingOf(folder), about: `The files of ${folder}.`, files }] })
   }
-  if (instructions.startsWith('You check a text about code')) return JSON.stringify({ wrong: [] })
+  if (instructions.startsWith('You check a text about code')) return JSON.stringify({ statements: [...message.slice(message.lastIndexOf('\nStatements:')).matchAll(/^(\d+)\. /gm)].map(([, n]) => ({ n: Number(n), right: true })) })
   if (!instructions.startsWith('You write one page of the wiki')) return null
   const files = filesIn(message)
   const again = [...message.matchAll(/^- (?:"## ([^"\n]*)"|the text before the first heading)/gm)].map(([, heading]) => heading ?? '')

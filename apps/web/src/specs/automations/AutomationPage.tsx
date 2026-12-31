@@ -245,11 +245,11 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const { session } = useSession()
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
-  const modelWords = useModelWords(client, org.orgId, project.id)
   const isUnpriced = useWithoutPrice(project.id)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [form, setForm] = useState<AutomationFormState | null>(null)
   const draft = form?.draft ?? null
+  const modelWords = useModelWords(client, org.orgId, project.id, draft?.actionType === 'cloud_task' ? 'run' : 'agent')
   const [fields, setFields] = useState<FieldKey[]>([])
   // AUTO-3: where the focus goes once the form shows an added trigger, or lost a removed one
   const focusAfterEdit = useRef<string | null>(null)

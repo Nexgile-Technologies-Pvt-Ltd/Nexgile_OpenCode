@@ -151,7 +151,7 @@ test('both cards change one setting: what is chosen in one stays while the other
   await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
-  await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
+  await expect(rules.getByText('Undo your changes to see what holds now.').filter({ visible: true })).toBeVisible()
   await expect(one(rules, AZURE)).toBeChecked()
   await rules.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(one(rules, AZURE)).not.toBeChecked()

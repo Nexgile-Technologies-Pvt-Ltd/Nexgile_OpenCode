@@ -21,10 +21,15 @@ export interface SaidRow {
   at: Date
 }
 
-/** The live features of the project, or the one with this id. */
-export const liveFeatureIds = (tx: OrgTx, projectId: string, only: string | null = null): SqlFragment => tx.fragment`
-  select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
-    and (${only}::uuid is null or d.id = ${only}::uuid)`
+/** Whether the document `d` is a live feature of the project, or the one with this id. */
+const isLive = (tx: OrgTx, projectId: string, only: string | null): SqlFragment => tx.fragment`
+  d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null and (${only}::uuid is null or d.id = ${only}::uuid)`
+
+/**
+ * Their ids, for `= any(…)`: found once. As a table to join with, PostgreSQL goes through all of them again for each row while it knows no numbers about
+ * the project yet, for instance right after an import: a second instead of twenty milliseconds.
+ */
+const liveFeatureIds = (tx: OrgTx, projectId: string, only: string | null = null): SqlFragment => tx.fragment`array(select d.id from spec_documents d where ${isLive(tx, projectId, only)})`
 
 /**
  * The designs of each feature: its own (MAP-4), and those of the changes that are linked to it. Whether one is on the map, and with it whether it counts, is
@@ -51,22 +56,22 @@ export interface CodeOfFeature {
   routine: string | null
 }
 
-/** Rows with these columns; a place that turned out wrong, or is gone, is none. */
+/** Rows with these columns; a place that turned out wrong, or is gone, is none. `features`: an array of ids, `designs`: rows. */
 const codeSql = (tx: OrgTx, projectId: string, features: SqlFragment, designs: SqlFragment): SqlFragment => tx.fragment`
   select s.document_id as feature_id, x.repository_id::text as repository_id, x.repository, coalesce(x.now_path, x.path) as path,
     coalesce(x.now_line_from, x.line_from) as line_from, coalesce(x.now_line_to, x.line_to) as line_to, coalesce(x.now_commit_sha, x.commit_sha) as commit_sha, x.routine
   from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state not in ('wrong', 'gone')
-  where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id in (${features}) and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+  where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = any(${features}) and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
   union all
   select p.feature_id, ${linkFileRepositorySql(tx)}::text, l.link_repository, ${linkFilePathSql(tx)}, l.line_from, l.line_to, null, null
-  from (select f.id as feature_id, f.id as document_id from (${features}) f union select g.feature_id, g.document_id from (${designs}) g) p
+  from (select f.id as feature_id, f.id as document_id from unnest(${features}) f(id) union select g.feature_id, g.document_id from (${designs}) g) p
     join spec_document_links l on l.org_id = ${tx.orgId} and l.document_id = p.document_id and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id`
 
 /** The lines of these features, each once, in the order of their files. */
 export async function codeOfFeatures(tx: OrgTx, projectId: string, featureIds: readonly string[], designs: ReadonlyMap<string, readonly string[]>): Promise<CodeOfFeature[]> {
   if (featureIds.length === 0) return []
-  const ids = tx.fragment`select v::uuid as id from jsonb_array_elements_text((${{ v: [...featureIds] }}::jsonb) -> 'v') as v`
+  const ids = tx.fragment`array(select v::uuid from jsonb_array_elements_text((${{ v: [...featureIds] }}::jsonb) -> 'v') as v)`
   const pairs = featureIds.flatMap((feature) => (designs.get(feature) ?? []).map((design) => ({ feature, design })))
   const named = tx.fragment`select x.feature as feature_id, x.design as document_id from jsonb_to_recordset((${{ pairs }}::jsonb) -> 'pairs') as x(feature uuid, design uuid)`
   return tx.named('specs.map_features.lines')<CodeOfFeature>`
@@ -83,10 +88,10 @@ export async function readFeatureFacts(tx: OrgTx, projectId: string, onMap: Read
   const rows = await tx.named('specs.map_features.features')<{ id: string; parentId: string | null; lives: SaidBox[] | null; notHere: SaidBox[] | null; version: number | null; by: string | null; at: Date | null }>`
     select d.id, d.parent_id as "parentId", p.lives, p.not_here as "notHere", p.version, nullif(left(u.display_name, 200), '') as by, p.said_at as at
     from spec_documents d left join feature_map_places p on p.org_id = d.org_id and p.document_id = d.id left join users u on u.id = p.said_by
-    where d.org_id = ${tx.orgId} and d.id in (${live}) order by d.id`
+    where ${isLive(tx, projectId, only)} order by d.id`
   if (rows.length === 0) return []
   const designs = Map.groupBy(
-    (await tx.named('specs.map_features.designs')<{ feature: string; id: string }>`select g.feature_id as feature, g.document_id as id from (${designsOf(tx, projectId)}) g where g.feature_id in (${live}) order by g.document_id`).filter((d) => onMap.has(d.id)),
+    (await tx.named('specs.map_features.designs')<{ feature: string; id: string }>`select g.feature_id as feature, g.document_id as id from (${designsOf(tx, projectId)}) g where g.feature_id = any(${live}) order by g.document_id`).filter((d) => onMap.has(d.id)),
     (d) => d.feature,
   )
   const named = tx.fragment`select x.feature as feature_id, x.id as document_id from jsonb_to_recordset((${{ pairs: [...designs.values()].flat() }}::jsonb) -> 'pairs') as x(feature uuid, id uuid)`
@@ -94,11 +99,11 @@ export async function readFeatureFacts(tx: OrgTx, projectId: string, onMap: Read
     select distinct c.feature_id as "featureId", c.repository_id as "repositoryId", c.repository, c.path from (${codeSql(tx, projectId, live, named)}) c where c.path <> ''`
   const links = await tx.named('specs.map_features.links')<{ featureId: string; href: string; target: string | null }>`
     select distinct l.document_id as "featureId", l.href, l.target_document_id as target from spec_document_links l
-    where l.org_id = ${tx.orgId} and l.document_id in (${live}) and ((l.kind = 'document' and l.target_document_id is not null) or l.href like '%/design/components/%')`
+    where l.org_id = ${tx.orgId} and l.document_id = any(${live}) and ((l.kind = 'document' and l.target_document_id is not null) or l.href like '%/design/components/%')`
   // the newest run that has a page of the feature
   const read = await tx.named('specs.map_features.read')<{ featureId: string; places: Array<{ repositoryId: string | null; repository: string; path: string; files: number; alsoRead?: boolean }> }>`
     select distinct on (r.document_id) r.document_id as "featureId", r.places from recovery_features r
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.document_id in (${live}) order by r.document_id, r.created_at desc, r.id desc`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.document_id = any(${live}) order by r.document_id, r.created_at desc, r.id desc`
   const nameOf = await repositoryNames(tx, projectId)
   const place = (p: { repositoryId: string | null; repository: string | null; path: string }, count: number): PlaceOfFeature => ({ repository: nameOf(p.repositoryId) ?? p.repository, path: p.path.replace(/\/+$/, ''), files: count })
   const filesOf = Map.groupBy(files, (f) => f.featureId)

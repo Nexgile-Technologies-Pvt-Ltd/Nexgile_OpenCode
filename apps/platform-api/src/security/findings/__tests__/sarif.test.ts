@@ -27,7 +27,8 @@ describe('what is no file of ours', () => {
     expect(why({ runs: [] })).toContain('must be SARIF 2.1.0')
     expect(why({ version: '2.1.0', runs: [] })).toBeNull()
     // what no tool should write is read as nothing, and not as a broken file
-    expect(why({ version: '2.1.0', runs: [null, 3, {}, { results: 'x' }, { results: [null, 5, {}] }] })).toBeNull()
+    expect(why({ version: '2.1.0', runs: [null, 3, {}, { results: [null, 5, {}] }] })).toBeNull()
+    expect(why({ version: '2.1.0', runs: [{ results: [] }, { results: 'x' }] })).toBe('runs[1].results must be a list')
     expect(() => readSarif(new Uint8Array([0xff, 0xfe, 0x7b]))).toThrow()
   })
 })
@@ -123,6 +124,7 @@ describe('what is left out', () => {
 
   test('a tool that broke off says so, and when it ended', () => {
     const run = read({ tool: { driver: { name: ' T ' } }, invocations: [{ executionSuccessful: true, endTimeUtc: '2026-12-01T10:00:00Z' }, { executionSuccessful: false, endTimeUtc: '2026-12-01T11:00:00Z' }], versionControlProvenance: [{ repositoryUri: 'https://github.com/acme/shop', branch: 'refs/heads/feature/a', revisionId: 'abc1234' }] })
+    for (const [results, isBroken] of [[[], false], [undefined, true], [null, true], [[{}, null], true]] as const) expect([results, read({ results }).isBroken]).toEqual([results, isBroken])
     expect(run).toMatchObject({ source: 'T', isBroken: true, endedAt: new Date('2026-12-01T11:00:00Z'), branch: 'feature/a', commit: 'abc1234', repositories: ['https://github.com/acme/shop'] })
   })
 })

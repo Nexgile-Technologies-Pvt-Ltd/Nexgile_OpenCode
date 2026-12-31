@@ -220,7 +220,10 @@ test.describe('A run, with runner containers', () => {
     const drawnByRun = async () => {
       const { id } = await client.call('specs.recovery.create', { params: shop.at, body: { filesPerArea: 200, budgetUsd: 50 } })
       await approveTree(clientOf(team, eddie), { ...shop.at, runId: id })
-      await openShown(eddie, team, `${shop.home}?run=${id}`, runMap(eddie))
+      // while it works the page shows who writes what (WHL-4); the map of the run stands under the rest
+      const rest = eddie.locator('[data-work-rest] > summary')
+      await openShown(eddie, team, `${shop.home}?run=${id}`, rest)
+      await rest.click()
       await expect(runMap(eddie, 'drawn')).toBeVisible({ timeout: 300_000 })
       return id
     }

@@ -8,7 +8,7 @@ import { formatDateTime, formatNumber } from '../../../format'
 import { AreaList } from '../AreaList'
 import { WhatWasWritten } from '../RunReportCards'
 import { ModelFact, ModelsAway, ModelsDid, WorkModelField } from '../WorkModel'
-import { awayWords, estimateWords, type RunModel } from '../work-model'
+import { awayWords, estimateWords, pricesOfRun, type RunModel } from '../work-model'
 import { area, run } from './fixtures'
 import { report } from './report-fixtures'
 import { TWO_MODELS } from './tree-fixtures'
@@ -39,10 +39,10 @@ describe('what a run waits for', () => {
 })
 
 describe('the word', () => {
-  const fact = (m: RunModel, onChange: (() => void) | null = null) => render(createElement(ModelFact, { model: m, words: TWO_MODELS, onChange }))
-  test('says what it means, with the models in the tooltip, and has a button only for who can change it', () => {
+  const fact = (m: RunModel, onChange: (() => void) | null = null) => render(createElement(ModelFact, { model: m, onChange }))
+  test('says what it means, without the names of the models, and has a button only for who can change it', () => {
     expect(textOf(fact(model()))).toBe('Recommended decides by the work: a strong model writes and checks, a quick one reads and sorts. When its model does not answer, it waits.')
-    expect(fact(model())).toContain('title="Strong: large-model. Quick: small-model.')
+    expect(fact(model())).not.toMatch(/(?:large|middle|small)-model/)
     expect(textOf(fact(model({ word: 'quick', mayBeWeaker: true })))).toContain('a weaker one goes on')
     expect([fact(model()).includes('<button'), fact(model(), () => {}).includes('data-recovery-press="model"')]).toEqual([false, true])
     expect(textOf(fact(model({ word: null })))).toBe(en('specs.recovery.models.before'))
@@ -51,7 +51,8 @@ describe('the word', () => {
   test('is no choice where there is one model, and while the models are not known', () => {
     const field = (words: typeof TWO_MODELS | null) => render(createElement(WorkModelField, { words, value: { word: 'recommended', mayBeWeaker: false }, busy: false, onChange: () => {} }))
     expect([field(null), field({ ...TWO_MODELS, canChoose: false })]).toEqual(['', ''])
-    expect([...field(TWO_MODELS).matchAll(/data-tree-model="(\w+)"/g)].map((m) => m[1])).toEqual(['quick', 'recommended', 'strong'])
+    expect(/data-model-word-choice="(\w+)"/.exec(field(TWO_MODELS))?.[1]).toBe('recommended')
+    expect(textOf(field(TWO_MODELS))).toContain('Recommended decides by the work')
   })
 
   test('has its cost while the run can be changed', () => {
@@ -65,6 +66,9 @@ describe('the word', () => {
     }
     expect([said(7, 7), said(0, 0)]).toEqual(['The whole run then costs about $7. $6 of it is spent.', null])
     expect(estimateWords(model(), 'quick', 0)).toBeNull()
+    // TIM-2: beside each word in the picker, the middle of it
+    expect(pricesOfRun(model({ estimates }))).toEqual({ quick: 1.552, recommended: 11.8, strong: 15.5 })
+    expect(pricesOfRun(model())).toBeNull()
   })
 })
 

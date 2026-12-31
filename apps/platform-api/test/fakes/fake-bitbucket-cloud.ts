@@ -1,12 +1,16 @@
 /**
  * A made-up Bitbucket Cloud (RPO-4, #973), for the tests and the local stack. It answers as `serveSources`
- * (`source-server.ts`) sends requests to it, for two hosts:
+ * (`source-server.ts`) sends requests to it, for three hosts:
  *
  * - `api.bitbucket.org/2.0`: the repositories of a workspace (with `q=project.key="…"`, pages by an opaque address), one
  *   repository, commits by their id or its beginning, the last commit of a path, comparisons (`diffstat`, `diff`, `merge-base`), a commit
  *   from a form (`src`), branches, a repository made in a workspace or a project (BLD-8), pull requests with their comments, reviewers and merge checks, merging one at once or as a
  *   task, and build statuses;
- * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP.
+ *   PRQ-8: the pipelines of a commit, their steps, the log of a step (307 to an address of `STORE_HOST` that is signed and refuses a
+ *   token, or the log at once) and its report of tests; these need the scope `pipeline`
+ *   (https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pipelines/, read 2026-12-31);
+ * - `bitbucket.org/<workspace>/<repository>.git`: the repositories themselves over Git's smart HTTP;
+ * - `STORE_HOST`: the logs of steps. Its real name is not documented (#2294).
  *
  * Each repository is a real Git repository from the first file that is written into it. Who asks: an access token of a
  * repository, a project or a workspace, or a person's API token, as `Bearer`, or in Git also as the password of
@@ -31,10 +35,12 @@ import { basicOf } from './fake-git-http.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
+import { logBytes, stateOfRun, type MadeUpJob } from './pipelines.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 export const API_HOST = 'api.bitbucket.org'
 export const WEB_HOST = 'bitbucket.org'
+export const STORE_HOST = 'pipelines-logs.example.test'
 
 const guidOf = (text: string) => {
   const h = createHash('sha256').update(text).digest('hex')
@@ -147,6 +153,8 @@ export interface FakeBitbucketRepository {
   decline(id: number): void
   /** The build statuses of a commit. */
   statuses(commit: string): readonly FakeBuildStatus[]
+  /** PRQ-8: a pipeline of a branch's head with these steps, and its build status; its number. `keepsLogs`: a step's log comes from the API itself. */
+  runPipeline(branch: string, steps: readonly MadeUpJob[], options?: { custom?: string; keepsLogs?: boolean }): number
   /** What a webhook is sent for a push, or for a pull request as it is now (`bitbucket-webhook.ts` signs it). */
   event(about: { changes: readonly FakeRefChange[] } | { pullRequest: number }): Record<string, unknown>
 }
@@ -428,6 +436,77 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
   const diff = (request: SourceRequest, r: Repository, c: { from: string; to: string }): SourceAnswer => ({ status: 200, headers: { 'content-type': 'text/plain' }, body: r.git.diff(c.from, c.to, request.url.searchParams.getAll('path')) })
 
+  // ── Pipelines (PRQ-8) ────────────────────────────────────────────────────
+
+  interface Pipeline {
+    number: number
+    uuid: string
+    repository: Repository
+    commit: string
+    branch: string
+    custom: string | null
+    steps: MadeUpJob[]
+    keepsLogs: boolean
+  }
+  const pipelines: Pipeline[] = []
+  const ENDED = { failed: 'FAILED', passed: 'SUCCESSFUL', cancelled: 'STOPPED', skipped: 'NOT_RUN' } as const
+  const stepId = (p: Pipeline, i: number) => `{${guidOf(`${p.uuid}:${i}`)}}`
+
+  /** `parts`: after `pipelines`. */
+  function pipelinesOf(request: SourceRequest, r: Repository, parts: string[]): SourceAnswer {
+    const query = request.url.searchParams
+    const [uuid, , stepUuid, what, kind, caseUuid, last] = parts
+    const mine = pipelines.filter((p) => p.repository === r)
+    if (!uuid) {
+      const commit = query.get('target.commit.hash')
+      return listOf(request, mine.filter((p) => commit === null || p.commit === commit).reverse().map((p) => {
+        const state = stateOfRun(p.steps)
+        return {
+          type: 'pipeline', uuid: p.uuid, build_number: p.number, target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: p.branch, selector: p.custom ? { type: 'custom', pattern: p.custom } : { type: 'branches', pattern: '**' }, commit: { type: 'commit', hash: p.commit } },
+          state: state in ENDED ? { name: 'COMPLETED', type: 'pipeline_state_completed', result: { name: ENDED[state as keyof typeof ENDED] } } : { name: 'IN_PROGRESS', type: 'pipeline_state_in_progress', stage: { name: state === 'manual' ? 'PAUSED' : 'RUNNING' } },
+        }
+      }))
+    }
+    const p = mine.find((x) => x.uuid === uuid)
+    if (!p || parts[1] !== 'steps') return error(404, 'Not found')
+    const began = (j: MadeUpJob) => ['failed', 'passed', 'running', 'cancelled'].includes(j.state ?? 'passed')
+    if (!stepUuid) {
+      return listOf(request, p.steps.map((j, i) => {
+        const state = j.state ?? 'passed'
+        return {
+          type: 'pipeline_step', uuid: stepId(p, i), name: j.name, ...(began(j) ? { started_on: '2026-12-31T08:00:00Z' } : {}), ...(state === 'manual' ? { trigger: { type: 'pipeline_step_trigger_manual' } } : { trigger: { type: 'pipeline_step_trigger_automatic' } }),
+          state: state in ENDED
+            ? { name: 'COMPLETED', type: 'pipeline_step_state_completed', result: { name: ENDED[state as keyof typeof ENDED], type: 'pipeline_step_state_completed_result', ...(j.reason ? { error: { type: 'pipeline_step_error', key: 'plan-service', message: j.reason } } : {}) } }
+            : { name: state === 'running' ? 'IN_PROGRESS' : 'PENDING', type: `pipeline_step_state_${state === 'running' ? 'in_progress' : 'pending'}` },
+        }
+      }), 100, 10)
+    }
+    const at = p.steps.findIndex((_, i) => stepId(p, i) === stepUuid)
+    const step = p.steps[at]
+    if (!step) return error(404, 'Not found')
+    if (what === 'log') {
+      if (!began(step) || step.log === null) return error(404, 'Log not found')
+      if (p.keepsLogs) return { status: 200, headers: { 'content-type': 'application/octet-stream' }, body: logBytes(step.log ?? '') }
+      return { status: 307, headers: { location: `https://${STORE_HOST}/${p.uuid.slice(1, -1)}/${at}?X-Amz-Signature=${signatureOf(p, at)}` } }
+    }
+    if (what !== 'test_reports' || kind !== 'test_cases' || !step.tests) return error(404, 'Report not found')
+    const caseId = (i: number) => `{${guidOf(`${stepUuid}:case:${i}`)}}`
+    if (!caseUuid) return listOf(request, [{ type: 'pipeline_test_case', uuid: caseId(-1), name: 'one that passes', fully_qualified_name: 'one that passes', status: 'SUCCESSFUL' }, ...step.tests.map((t, i) => ({ type: 'pipeline_test_case', uuid: caseId(i), name: t.name, fully_qualified_name: t.name, status: 'FAILED' }))])
+    const test = step.tests.find((_, i) => caseId(i) === caseUuid)
+    return test && last === 'test_case_reasons' ? listOf(request, test.message ? [{ type: 'pipeline_test_case_reason', message: test.message, stack_trace: null }] : []) : error(404, 'Not found')
+  }
+  const signatureOf = (p: Pipeline, step: number) => createHash('sha256').update(`${p.uuid}:${step}:signed`).digest('hex')
+
+  /** The other maker's store: whoever has the signed address, and nobody with a token of Bitbucket's. */
+  function store(request: SourceRequest): SourceAnswer {
+    const [id, step] = request.url.pathname.split('/').filter(Boolean)
+    const p = pipelines.find((x) => x.uuid === `{${id}}`)
+    if (request.headers.authorization) return { status: 400, headers: { 'content-type': 'application/xml' }, body: '<Error><Code>InvalidArgument</Code><Message>Only one auth mechanism allowed</Message></Error>' }
+    if (!p || request.url.searchParams.get('X-Amz-Signature') !== signatureOf(p, Number(step))) return { status: 403, headers: { 'content-type': 'application/xml' }, body: '<Error><Code>AccessDenied</Code></Error>' }
+    const { log } = p.steps[Number(step)]!
+    return log === null ? { status: 404, body: '<Error><Code>NoSuchKey</Code></Error>' } : { status: 200, headers: { 'content-type': 'text/plain' }, body: logBytes(log ?? '') }
+  }
+
   function answer(request: SourceRequest, token: Held, parts: string[]): SourceAnswer {
     const { method, url } = request
     const query = url.searchParams
@@ -449,7 +528,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     const r = workspace?.repositories.find((x) => x.slug === parts[2]!.toLowerCase() || `{${x.id}}` === parts[2])
     if (!r || !sees(token, r)) return noRepository(`${parts[1]}/${parts[2]}`)
     const [area, id, sub, third, fourth] = parts.slice(3)
-    const needs = area === 'pullrequests' ? (method === 'GET' || sub === 'comments' ? 'pullrequest' : 'pullrequest:write') : area === 'commit' && sub === 'pullrequests' ? 'pullrequest' : method === 'GET' || sub === 'statuses' ? READ : 'repository:write'
+    const needs = area === 'pipelines' ? 'pipeline' : area === 'pullrequests' ? (method === 'GET' || sub === 'comments' ? 'pullrequest' : 'pullrequest:write') : area === 'commit' && sub === 'pullrequests' ? 'pullrequest' : method === 'GET' || sub === 'statuses' ? READ : 'repository:write'
     const refused = lacks(token, needs)
     if (refused) return refused
     const body = () => JSON.parse(Buffer.from(request.body).toString()) as Record<string, any>
@@ -485,6 +564,7 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         }
       }
     }
+    if (area === 'pipelines' && method === 'GET') return pipelinesOf(request, r, parts.slice(4))
     if (area === 'commits' && method === 'GET') {
       const from = query.get('include') ?? id ?? r.mainBranch ?? ''
       const sha = r.git.commitOf(`refs/heads/${from}`) ?? commitOf(r, from)
@@ -791,6 +871,20 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
             Object.assign(pr, { head: headOf(repo, pr), state: 'DECLINED', closedAt: now() })
           },
           statuses: (commit) => statusesOf(repo, commit),
+          runPipeline(branch, steps, o = {}) {
+            const commit = repo.git.head(branch)
+            if (!commit) throw new Error(`fake Bitbucket: no branch ${branch}`)
+            const number = pipelines.filter((p) => p.repository === repo).length + 1
+            const custom = o.custom ?? null
+            pipelines.push({ number, uuid: `{${guidOf(`pipeline:${repo.id}:${number}`)}}`, repository: repo, commit, branch, custom, steps: [...steps], keepsLogs: o.keepsLogs === true })
+            const state = stateOfRun(steps)
+            const status = { key: `${custom ?? 'default'}`, state: state in ENDED ? (state === 'failed' ? 'FAILED' : state === 'cancelled' ? 'STOPPED' : 'SUCCESSFUL') : 'INPROGRESS', name: `Pipeline #${number}${custom ? ` for ${custom}` : ''}`, url: `https://${WEB_HOST}/${repo.fullName}/pipelines/results/${number}`, description: '', refname: branch }
+            const kept = statusesOf(repo, commit)
+            const known = kept.find((s) => s.key === status.key)
+            if (known) Object.assign(known, status, { updates: known.updates + 1 })
+            else kept.push({ ...status, updates: 1 })
+            return number
+          },
           event: (about) => eventJson(repo, about),
         }
         w.projects.add(repo.project)
@@ -809,15 +903,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
   }
 
   return {
-    answersFor: (host) => host === API_HOST || host === WEB_HOST,
+    answersFor: (host) => host === API_HOST || host === WEB_HOST || host === STORE_HOST,
     async handle(request) {
       if (request.host === WEB_HOST) return gitOver(request)
+      if (request.host === STORE_HOST) return store(request)
       const [version, ...parts] = request.url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
       const token = heldBy(/^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1])
       if (!token) return { ...error(401, 'Token is invalid, expired, or not supported for this endpoint.'), headers: { 'www-authenticate': 'OAuth realm="Bitbucket.org HTTP"' } }
       const found = version === '2.0' ? answer(request, token, parts) : error(404, 'Resource not found')
       const fields = request.url.searchParams.get('fields')
-      const body = fields !== null && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
+      const body = fields !== null && found.status < 300 && found.body && typeof found.body === 'object' && !(found.body instanceof Uint8Array) && !(found.body instanceof ReadableStream) ? (selected(found.body, fields.split(',').map((f) => f.split('.'))) as object) : found.body
       return {
         ...found,
         ...(body === undefined ? {} : { body }),

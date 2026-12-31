@@ -8,6 +8,7 @@ import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
+import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { calculationRoutes } from './calculations.ts'
@@ -18,6 +19,7 @@ import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionCheckRoutes } from './connection-checks.ts'
 import { connectionProofRoutes } from './connection-proofs.ts'
+import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
@@ -49,6 +51,9 @@ import { keptValueRoutes } from './kept-values.ts'
 import { libraryRoutes } from './libraries.ts'
 import { memoryRoutes } from './memory.ts'
 import { memoryEntryRoutes } from './memory-entries.ts'
+import { memoryActivityRoutes } from './memory-activity.ts'
+import { memoryHealthRoutes } from './memory-health.ts'
+import { memoryOldKindsRoutes } from './memory-old-kinds.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
 import { modelConnectionRoutes } from './model-connections.ts'
@@ -70,6 +75,8 @@ import { secretRoutes } from './secrets.ts'
 import { repeatRunRoutes } from './repeat-runs.ts'
 import { triesRoutes } from './tries.ts'
 import { runQuestionRoutes } from './run-questions.ts'
+import { ruleFindRoutes } from './rule-finds.ts'
+import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
@@ -92,6 +99,7 @@ import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
 import { timeRoutes } from './times.ts'
 import { toursRoutes } from './tours.ts'
+import { grpcRoutes } from './grpc.ts'
 import { guardRoutes } from './guard.ts'
 import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
@@ -109,6 +117,7 @@ export const ROUTES: readonly Route[] = [
   ...connectionTryRoutes,
   ...connectionCheckRoutes,
   ...connectionProofRoutes,
+  ...connectionTableRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
   ...askedRoutes,
@@ -133,7 +142,7 @@ export const ROUTES: readonly Route[] = [
   ...caseTestRoutes,
   ...caseSetRoutes,
   ...releaseRoutes,
-  ...runTroubleRoutes,
+  ...ruleFindRoutes, ...ruleMeasureRoutes, ...runTroubleRoutes,
   ...runComputerRoutes,
   ...runWorkbenchRoutes,
   ...runPlanRoutes,
@@ -157,6 +166,9 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeFactRoutes,
   ...knowledgeSourceRoutes,
   ...memoryRoutes,
+  ...memoryActivityRoutes,
+  ...memoryHealthRoutes,
+  ...memoryOldKindsRoutes,
   ...memoryEntryRoutes,
   ...memoryProposalRoutes,
   ...memoryServiceRoutes,
@@ -164,6 +176,7 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...calculationRoutes,
   ...areaSettingRoutes,
+  ...changesOverviewRoutes,
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,
@@ -194,6 +207,7 @@ export const ROUTES: readonly Route[] = [
   ...mailDesignRoutes,
   ...programRoutes,
   ...libraryRoutes,
+  ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

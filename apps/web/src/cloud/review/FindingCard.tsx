@@ -6,8 +6,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { ReviewFinding } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Info_Badge, type BadgeColor } from '@/components/info/Info_Badge'
 import { Button } from '@/components/ui/button'
+import { apart } from '../../shell/display'
 import { isBeingFixed } from './review-store'
 import { CERTAINTY_KEYS, changeLines, fixKey, SEVERITY_KEYS, type ChangeLine, type ReviewProblem } from './review-words'
 import { Words } from './Words'
@@ -37,7 +39,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
   useEffect(() => {
     if (busy !== null || !pressed.current) return
     pressed.current = false
-    if (document.activeElement === null || document.activeElement === document.body) card.current?.focus()
+    if (isFocusLost()) card.current?.focus()
   }, [busy, finding])
   const run = async (what: 'status' | 'fix', work: () => Promise<ReviewProblem | null>) => {
     if (busy) return
@@ -71,6 +73,7 @@ export function FindingCard({ finding, host, isOpen, onStatus, onFix }: FindingC
         <>
           <p dir="auto" className="whitespace-pre-line wrap-anywhere text-foreground"><Words text={finding.reason} /></p>
           {finding.failure && <p dir="auto" className="whitespace-pre-line wrap-anywhere text-secondary"><Words text={finding.failure} /></p>}
+          {finding.rule && <p dir="auto" className="wrap-anywhere text-secondary" data-finding-rule="">{t('cloud.review.rules.breaks', { rule: apart(finding.rule.text), path: apart(finding.rule.path) })}</p>}
           <Lines lines={changeLines(finding)} label={t(finding.suggestion === null ? 'cloud.review.code' : 'cloud.review.change')} isChange={finding.suggestion !== null} />
         </>
       )}

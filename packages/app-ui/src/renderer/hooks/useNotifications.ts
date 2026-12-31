@@ -185,6 +185,11 @@ export function useNotifications({
         navigate(routes.view.projects(data.projectSlug))
         return
       }
+      // AUT-5: a task that is full, or that switched itself off, opens its own page
+      if (data.taskId) {
+        navigate(routes.view.automationsScheduled(data.taskId))
+        return
+      }
       onNavigateToSessionRef.current?.(data.sessionId)
     })
 

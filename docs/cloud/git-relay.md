@@ -19,6 +19,9 @@ and how it is paired. This page is only about Git.
   cannot change that, and neither can somebody who took over an account at Nexgile. For everything else the credential may do, such as
   reading variables, adding people or making tokens, there is no request that the relay would pass on.
 
+The same relay can also let commands in workspaces use a server for packages, an API or a database of your network:
+[Let workspaces use systems in your own network](/guides/inner-systems).
+
 ## What you need
 
 | What | Which one |

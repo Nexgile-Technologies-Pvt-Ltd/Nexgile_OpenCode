@@ -96,6 +96,7 @@ export const WORK_JOB = 'cowork_threads.work'
 export const STOP_JOB = 'cowork_threads.stop'
 export const WATCHDOG_JOB = 'cowork_threads.watchdog'
 export const RESYNC_JOB = 'cowork_threads.resync'
+export const TRUSTED_JOB = 'cowork_threads.trusted'
 /** Attempts of one start or message; after the last, a runner that cannot be reached ends it. */
 export const WORK_ATTEMPTS = 4
 /** A held thread is looked at this often, besides whenever something ends. */
@@ -412,7 +413,7 @@ export const actingFor = (row: Pick<ThreadRow, 'id' | 'actsFor'>, userId: string
 export const startDeadlineMs = (env: Pick<CoworkThreadsEnv, 'startTimeoutSeconds'>): number => env.startTimeoutSeconds * 1000 + CLONE_MS + START_GRACE_MS
 
 export async function enqueueWork(tx: OrgTx, threadId: string, why: string, runAt?: Date): Promise<void> {
-  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: `cowork-thread:${threadId}:${why}`, maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : {}) }, tx)
+  await IN_TX.enqueue({ kind: WORK_JOB, payload: { threadId }, dedupeKey: `cowork-thread:${threadId}:${why}`, maxAttempts: WORK_ATTEMPTS, ...(runAt ? { runAt } : { isSoon: true }) }, tx)
 }
 
 /** `after`: the job that looked too early and asks for the next look, which the key of the first must not swallow. */
@@ -422,7 +423,7 @@ export async function enqueueWatchdog(tx: OrgTx, threadId: string, deadline: num
 
 export async function enqueueStop(env: CoworkThreadsEnv, tx: OrgTx, threadId: string): Promise<void> {
   // one for each second at most, however often the runner says that the thread still works
-  await IN_TX.enqueue({ kind: STOP_JOB, payload: { threadId }, dedupeKey: `cowork-thread-stop:${threadId}:${Math.floor(env.now() / 1000)}`, maxAttempts: 5 }, tx)
+  await IN_TX.enqueue({ kind: STOP_JOB, payload: { threadId }, dedupeKey: `cowork-thread-stop:${threadId}:${Math.floor(env.now() / 1000)}`, maxAttempts: 5, isSoon: true }, tx)
 }
 
 /**
@@ -434,6 +435,11 @@ export async function enqueueResync(env: CoworkThreadsEnv, tx: OrgTx, row: Pick<
   const at = env.now() + every
   const n = Math.max(Math.floor(at / every), last?.every === every ? last.n + 1 : 0)
   await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { threadId: row.id, every, n }, dedupeKey: `cowork-thread-resync:${row.id}:${every}:${n}`, maxAttempts: 3, runAt: new Date(at) }, tx)
+}
+
+/** The owner of a workspace trusted a repository: what waits for that begins. `event`: the runner's event, or whatever else it was heard from. */
+export async function enqueueTrusted(tx: OrgTx, workspaceId: string, repository: string, event: string): Promise<void> {
+  await IN_TX.enqueue({ kind: TRUSTED_JOB, payload: { workspaceId, repository }, dedupeKey: `cowork-threads-trusted:${workspaceId}:${event}`, maxAttempts: 5, isSoon: true }, tx)
 }
 
 /** One look that does not ask when the thread said something last, also at one that ended here. */
@@ -490,7 +496,11 @@ async function checkPersonRate(env: CoworkThreadsEnv, tx: OrgTx, userId: string)
   const rate = personRateDecision(await personRunsLastHour(tx, userId, env.now()), env.now(), env.config.personRunsPerHour)
   if (rate.allowed) return
   refusedAt(env, tx.orgId, 'person_rate')
-  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
+  const limit = env.config.personRunsPerHour
+  throw new ApiError('rate_limited', `One person may start ${limit} threads and cloud runs in an hour. The next one can start in ${Math.ceil(rate.retryAfterSeconds / 60)} min.`, {
+    headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+    details: { limitKey: 'cowork_threads.person_hour', limit, retryAfterSeconds: rate.retryAfterSeconds, resetsAt: new Date(env.now() + rate.retryAfterSeconds * 1000).toISOString() },
+  })
 }
 
 // ── start ───────────────────────────────────────────────────────────────────

@@ -601,7 +601,7 @@ test('the keys: only where nobody writes, within a moment, and off when the pers
 
   await page.keyboard.press('?')
   await expect(keys).toBeVisible()
-  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'search', 'agent', 'keys'])
+  expect(await idsOf(keys.locator('[data-shortcut]'), 'data-shortcut')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'next', 'previous', 'search', 'agent', 'keys'])
   await expectNoSeriousViolations(page)
   // not over a dialog
   await page.keyboard.press('g')

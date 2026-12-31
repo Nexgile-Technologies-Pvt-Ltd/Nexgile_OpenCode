@@ -1,13 +1,11 @@
 /** The words for roles: what one is called, since when somebody has it and through what, and why it ended. */
 import type { Answer } from '../api/client.ts'
-import type { Texts, TextKey } from '../i18n/index.ts'
+import type { Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 
 export type RoleTime = Answer<'people.role_times'>['times'][number]
 
-const ROLE_NAMES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
-export const RUNTIME_ROLES = Object.keys(ROLE_NAMES)
-export const roleName = ({ t }: Pick<Texts, 't'>, role: string): string => (Object.hasOwn(ROLE_NAMES, role) ? t(ROLE_NAMES[role]!) : visible(role))
+export { RUNTIME_ROLES, roleName } from './roles.ts'
 
 const GROUP = 'group:'
 

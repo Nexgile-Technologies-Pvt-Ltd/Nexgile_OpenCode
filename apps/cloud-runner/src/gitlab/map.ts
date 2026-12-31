@@ -5,7 +5,7 @@
  *
  * - `state`: `opened` and `locked` (GitLab's short state during a merge) → open (draft when `draft`), `merged`,
  *   `closed` (GitLab's four documented states).
- * - checks, from `head_pipeline.status` as one check named "pipeline", and the review, from `detailed_merge_status` and the
+ * - checks, from `head_pipeline.status` as one check named "pipeline", or of a failed one its failed jobs (PRQ-8), and the review, from `detailed_merge_status` and the
  *   approvals: `@nexgile/shared/threads/host-checks`, which the platform's own reads use too.
  * - mergeable, from `detailed_merge_status`: `mergeable` → mergeable (GitHub's CLEAN), `conflict` (or `has_conflicts`)
  *   → conflicting (DIRTY), `need_rebase` → BEHIND, `draft_status` → DRAFT, `unchecked`, `checking`, `preparing`,
@@ -20,14 +20,16 @@
  */
 import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile/shared/protocol'
 import { gitlabChecks, gitlabReview, NO_APPROVALS } from '@nexgile/shared/threads/host-checks'
+import type { HostJob } from '@nexgile/shared/threads/failed-jobs'
+import { checksWithJobs } from '@nexgile/shared/threads/host-jobs'
 import { summarizePr, type PrCheck, type PrComment, type PrInlineComment, type PrReview, type PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { GitLabApprovals, GitLabMr, GitLabNote } from './client.ts'
 
 export { NO_APPROVALS }
 
-/** The head pipeline as one check (none without a pipeline). */
-export const pipelineChecks = (mr: Pick<GitLabMr, 'head_pipeline'>): PrCheck[] => gitlabChecks(mr.head_pipeline)
+/** The head pipeline as one check (none without a pipeline), or its failed `jobs`. */
+export const pipelineChecks = (mr: Pick<GitLabMr, 'head_pipeline'>, jobs: readonly HostJob[] = []): PrCheck[] => checksWithJobs(gitlabChecks(mr.head_pipeline), jobs)
 
 /** GitHub's `state` for a merge request. */
 export function prStateOf(mr: Pick<GitLabMr, 'state'>): 'OPEN' | 'MERGED' | 'CLOSED' {
@@ -71,7 +73,7 @@ function associationOf(note: GitLabNote, approvals: GitLabApprovals, people: MrP
 const isDiffNote = (n: GitLabNote) => !!n.position && !!(n.position.new_path ?? n.position.old_path)
 
 /** A merge request, its approvals and its discussion as `gh pr view --json` would give a pull request. */
-export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS, notes: readonly GitLabNote[] = [], people: MrPeople = {}): PrView {
+export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS, notes: readonly GitLabNote[] = [], people: MrPeople = {}, jobs: readonly HostJob[] = []): PrView {
   const comments: PrComment[] = liveNotes(notes).filter(n => !isDiffNote(n)).map(n => ({
     id: `note:${n.id}`,
     author: { login: n.author.username, ...(n.author.bot ? { is_bot: true } : {}) },
@@ -90,7 +92,7 @@ export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS
     mergeable: merge.mergeable,
     mergeStateStatus: merge.mergeStateStatus,
     reviewDecision: reviewDecisionOf(mr, approvals),
-    statusCheckRollup: pipelineChecks(mr),
+    statusCheckRollup: pipelineChecks(mr, jobs),
     comments,
     reviews,
     ...(mr.sha ? { headRefOid: mr.sha } : {}),
@@ -115,9 +117,9 @@ export function inlineCommentsOf(mr: Pick<GitLabMr, 'web_url'>, notes: readonly 
 }
 
 /** The card's record of a merge request: `repo` is the project's path (`group/sub/project`), `number` its `iid`. */
-export function threadPrOfMr(mr: GitLabMr, projectPath: string, at: string, approvals: GitLabApprovals = NO_APPROVALS): ThreadPr {
+export function threadPrOfMr(mr: GitLabMr, projectPath: string, at: string, approvals: GitLabApprovals = NO_APPROVALS, jobs: readonly HostJob[] = []): ThreadPr {
   const base: ThreadPr = { number: mr.iid, url: mr.web_url, repo: projectPath, title: mr.title, state: 'open', checks: 'none', review: 'none', at }
-  return summarizePr(prViewOf(mr, approvals), base, at)
+  return summarizePr(prViewOf(mr, approvals, [], {}, jobs), base, at)
 }
 
 /**

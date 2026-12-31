@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { CODE_FINDING_LIMITS as L, COWORK_THREAD_LIMITS, type CodeFinding, type CodeFindingSeverity, type CodeFindingState, type CodeFindingRepair, type CoworkThread } from '@nexgile/platform-client'
-import { onThreadChange, startThread, type DoorCaller } from '../../cowork/threads/service.ts'
+import { IN_TX, onThreadChange, startThread, type DoorCaller } from '../../cowork/threads/service.ts'
 import { hasEnded, linkOf, type ThreadRow } from '../../cowork/threads/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -30,6 +30,9 @@ import { byWhom, type FindingsEnv, holdRepository, newEvent, writeEvents } from 
 import type { Dependency, FindingActor } from './types.ts'
 
 const DOOR = 'security'
+export const REPAIR_OVER_JOB = 'security.repair_over'
+/** A thread says that it is done before the platform hears of its pull request: so long nothing is decided. */
+export const PULL_REQUEST_LATE_MS = 60_000
 const no = (reason: string, sentence: string, more: Record<string, unknown> = {}) => new ApiError('conflict', sentence, { details: { reason, ...more } })
 
 interface WeakRow {
@@ -274,6 +277,9 @@ async function follow(tx: OrgTx, now: Date, thread: ThreadRow): Promise<void> {
   if (repair.endedWhy === 'merged') return
   if (pr?.state === 'merged') return void (await end(tx, now, repair, 'merged'))
   const isLive = !hasEnded(thread) || pr?.state === 'open' || pr?.state === 'draft'
+  if (!isLive && repair.endedWhy === null && !pr && thread.state === 'finished') {
+    return void (await IN_TX.enqueue({ kind: REPAIR_OVER_JOB, payload: { repairId: repair.id }, dedupeKey: `security-repair-over:${repair.id}:${thread.version}`, maxAttempts: 5, runAt: new Date(now.getTime() + PULL_REQUEST_LATE_MS) }, tx))
+  }
   if (!isLive) return void (repair.endedWhy === null && (await end(tx, now, repair, pr ? 'closed' : 'no_change')))
   if (repair.endedWhy === null) return
   await tx.named('security.repair_again')`update security_repairs set ended_at = null, ended_why = null where org_id = ${tx.orgId} and id = ${repair.id}`
@@ -286,6 +292,15 @@ export function watchRepairs(now: () => number): () => void {
     if (!before || after.door !== DOOR || standing(before) === standing(after)) return
     await follow(tx, new Date(now()), after)
   })
+}
+
+/** The thread of this repair said some time ago that it is done: without a pull request the repair is over. Answers how many findings have another state now. */
+export async function endWithoutChange(tx: OrgTx, now: Date, repairId: string): Promise<number> {
+  const [known] = await tx.named('security.repair_repository_of')<{ repositoryId: string }>`select repository_id as "repositoryId" from security_repairs where org_id = ${tx.orgId} and id = ${repairId}`
+  if (!known) return 0
+  await holdRepository(tx, known.repositoryId)
+  const [repair] = await repairsWhere(tx, tx.fragment`s.id = ${repairId} and s.ended_at is null and s.pr_number is null and exists (select 1 from cowork_threads t where t.org_id = s.org_id and t.id = s.thread_id and t.state = 'finished')`)
+  return repair ? end(tx, now, repair, 'no_change') : 0
 }
 
 /** Repairs whose thread was deleted before it opened a pull request: nobody works on them any more. */
@@ -344,7 +359,7 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
   const mayOpen = threadId !== null && viewer.userId !== null && (await workspaceRoleFor(tx, workspaceId!, viewer.userId)) !== null
   return {
     id: row.id,
-    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
+    thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ state: row.threadState!, orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: row.prUrl! },
     branch: row.branch,
     askedBy: row.askedBy,

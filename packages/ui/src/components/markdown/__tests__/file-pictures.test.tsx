@@ -64,4 +64,18 @@ describe('null in a JSON tree', () => {
     expect(renderToStaticMarkup(<>{drawJsonNull({ className: 'w-rjv-value' }, { type: 'value' })}</>)).toContain('>null</span>')
     expect(drawJsonNull({}, { type: 'type' })).toBeNull()
   })
+
+  it('no picture is loaded where the view around it wants none: one of the web is a link to it', () => {
+    const text = '![Badge](https://example.test/badge.svg) ![](//example.test/b.png) ![Overview](images/overview.svg) ![x](data:image/png;base64,AAAA)\n\n`![1,2].length`'
+    const html = renderToStaticMarkup(
+      <PlatformProvider actions={{ onReadFileDataUrl: async () => 'data:image/png;base64,AAAA' }}>
+        <MarkdownLinkScope picturesAsLinks onUrlClick={() => {}}><Markdown rawHtml={false}>{text}</Markdown></MarkdownLinkScope>
+      </PlatformProvider>,
+    )
+    expect(html).not.toContain('<img')
+    expect(html).toMatch(/<button[^>]*title="https:\/\/example\.test\/badge\.svg"[^>]*>Badge<\/button>/)
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain('Overview')
+    expect(html).toContain('![1,2].length')
+  })
 })

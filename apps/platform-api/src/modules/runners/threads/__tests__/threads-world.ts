@@ -12,10 +12,11 @@ import { JobRegistry } from '../../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../../observability/logger.ts'
 import { createHttpMetrics } from '../../../../observability/metrics.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../../test/helpers/two-orgs.ts'
-import { RunnerCallError, type CallRunner, type RunnerCallFailure } from '../../call-runner.ts'
+import { RunnerCallError, type CallRunner, type RunnerCallFailure, type RunnerCallOptions } from '../../call-runner.ts'
 import { createRunnerServices, type RunnerServices } from '../../index.ts'
 import { registerRunnerJobs } from '../../jobs.ts'
 import { LINE_ADVANCE_JOB } from '../../line/store.ts'
+import { insertCredential, newRunnerToken } from '../../credentials.ts'
 import { FakeRunnerProvider } from '../../providers/fake.ts'
 import { settingsRunnerQuota } from '../../quota.ts'
 import { RECONCILE_JOB, VOLUME_DELETE_JOB } from '../../reconciler.ts'
@@ -47,6 +48,8 @@ export class RunnerStandIn {
   expiresNext = 0
   /** Done while the workspace stands still. */
   onHold: ((workspaceId: string) => void | Promise<void>) | null = null
+  /** What a workspace and the machine of its thread say to each other (MCH-2). */
+  onLine: ((workspaceId: string, channel: string, call: any, options: RunnerCallOptions) => unknown) | null = null
   load: MachineLoad = { cpus: 1, memoryBytes: 3_000_000_000, diskBytes: 6_000_000_000 }
   private readonly failures = new Map<string, { reason: RunnerCallFailure; times: number }>()
 
@@ -60,7 +63,7 @@ export class RunnerStandIn {
     return this.calls.filter((c) => c.channel === channel).length
   }
 
-  readonly call = (async (target, channel, args) => {
+  readonly call = (async (target, channel, args, options) => {
     this.calls.push({ workspaceId: target.workspaceId, channel, args: [...args] })
     const failure = this.failures.get(channel)
     if (failure && failure.times > 0) {
@@ -69,6 +72,7 @@ export class RunnerStandIn {
     }
     const { HOLD, RELEASE, LOAD } = RPC_CHANNELS.machine
     if (channel === LOAD) return this.load
+    if (this.onLine && (channel === RPC_CHANNELS.machine.THREAD || channel === RPC_CHANNELS.machine.HOME)) return this.onLine(target.workspaceId, channel, args[0], options)
     const { id } = args[0] as { id: string }
     if (channel === HOLD) {
       this.held.set(target.workspaceId, id)
@@ -107,6 +111,8 @@ export interface ThreadsWorld {
   workspace(o?: { running?: boolean; started?: boolean; resourceClass?: 'small' | 'medium' | 'large' }): Promise<string>
   call(who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Answer>
   path(workspaceId: string, tail?: string, orgId?: string): string
+  /** The runner that runs now for a workspace or for the machine of a thread asks the platform something, with a token of its own. */
+  asRunner(workspaceId: string, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Answer>
   start(workspaceId: string, threadId: string, body?: Record<string, unknown>): Promise<ThreadMachine>
   machine(workspaceId: string, id: string): Promise<ThreadMachine | null>
   /** Jobs and the clock, until `done`, or an error that says where everything stands. */
@@ -189,6 +195,17 @@ export async function threadsWorld(options: { provider?: FakeRunnerProvider; con
     w, ctx, provider, runner, metrics, log, flag, limits, main, instance,
     path: (workspaceId, tail = '', orgId = ctx.orgA.id) => `/api/v1/orgs/${orgId}/workspaces/${workspaceId}/thread-machines${tail}`,
     call: async (who, method, path, body, headers) => checked(path, await main.app.call(who, method, path, body, headers)),
+    async asRunner(workspaceId, method, route, body) {
+      const [instance] = (await w.t.admin`select id, org_id as "orgId" from runner_instances where workspace_id = ${workspaceId} order by created_at desc limit 1`) as Array<{ id: string; orgId: string }>
+      if (!instance) throw new Error(`no runner ran for ${workspaceId}`)
+      const token = newRunnerToken('session')
+      await w.t.db.withOrg(instance.orgId, (tx) => insertCredential(tx, { workspaceId, runnerInstanceId: instance.id, kind: 'session', token, at: new Date(now()) }), { name: 'test' })
+      const res = await main.app.request(`/internal/v1/runner/${route}`, {
+        listener: 'internal', method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+      const text = await res.text()
+      return { status: res.status, headers: res.headers, text, body: text ? JSON.parse(text) : {} } as Answer
+    },
     async workspace({ running = true, started = true, resourceClass = 'small' } = {}) {
       const id = Bun.randomUUIDv7()
       const owner = ctx.members.A.owner

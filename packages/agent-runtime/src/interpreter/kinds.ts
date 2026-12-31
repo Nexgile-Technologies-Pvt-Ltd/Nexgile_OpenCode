@@ -7,7 +7,7 @@ import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calc
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { isYes } from '@nexgile/agent-spec/mails'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, rulesOfPage, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
@@ -317,11 +317,17 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
   const { step, name: { key }, frame } = work
   const { scope, start, checked: { pkg, workflow: { time_zone: timeZone } }, services: { writtenFiles, content, record } } = run
   const name = run.text(step, frame, 'name')
-  const isRows = step.rows !== undefined
-  const data: Read<Json> = isRows ? run.expression(step, frame, 'rows') : run.input(work)
-  const input: Read<Json> = 'problem' in name ? name : 'problem' in data ? data : { value: { name: name.value, [isRows ? 'rows' : 'with']: data.value }, rests: together(name.rests, data.rests) }
+  const from = step.rows !== undefined ? 'rows' : step.value !== undefined ? 'value' : 'with'
+  const data: Read<Json> = from === 'rows' ? run.expression(step, frame, 'rows') : from === 'value' ? run.given(step, frame, 'value', step.shape) : run.input(work)
+  const input: Read<Json> = 'problem' in name ? name : 'problem' in data ? data : { value: { name: name.value, [from]: data.value }, rests: together(name.rests, data.rests) }
   /** It is in the record at once: a file stays when what comes after it fails. */
-  const written = async (result: FileWritten | NotWritten): Promise<FileRow> => {
+  const written = async (result: FileWritten | NotWritten, signal: AbortSignal): Promise<FileRow> => {
+    if (result.kind === 'refused' && result.unfit) {
+      const { file, name: called, misfits } = result.unfit
+      await record.append({ scope, eventKey: `file.not_written:${key}:${file}`, actor: run.actor, event: { type: 'file.not_written', v: 1, step: key, file, name: called, misfits } })
+      // the true values stand in what does not fit, and the message can name one of them
+      throw new StepProblem(result.code, String(await run.looked(work, 'from_outside', result.message, signal)))
+    }
     if (result.kind === 'refused') throw new StepProblem(result.code, result.message, result.again)
     const { id, name: called, type: mediaType, size, digest, lookedBy, version, template, madeFrom } = result.file
     await record.append({
@@ -337,14 +343,14 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     if (!writtenFiles) throw new StepProblem('files_not_here', 'Files cannot be written on this server.')
     const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value })
     if (unknown[0]) throw new StepProblem('content_refused', notPutBack(unknown[0].sign))
-    const type = isRows ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, 'with')?.type
+    const type = from === 'rows' ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, from)?.type
     const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
     const own = await writtenFiles.write(by, {
       name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null,
-      order: { source: sourceOf(step, pkg, title), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
+      order: { source: sourceOf(step, pkg, title, start.trial !== undefined), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
     }, signal)
-    let file = await written(own)
-    if (as === 'pdf') file = await written(await writtenFiles.print(by, { file, bytes: (own as Extract<typeof own, { bytes: Uint8Array }>).bytes, isTrial: start.trial !== undefined }, signal))
+    let file = await written(own, signal)
+    if (as === 'pdf') file = await written(await writtenFiles.print(by, { file, bytes: (own as Extract<typeof own, { bytes: Uint8Array }>).bytes, isTrial: start.trial !== undefined }, signal), signal)
     const output = { file: file.id, name: file.name, version: file.version!, ...(as === 'pdf' && { madeFrom: file.madeFrom! }) }
     return run.writeDone(work, output, together((name as Extract<typeof name, { value: string }>).rests, rests))
   }, triesOf(step.retry, ATTEMPT_MS))
@@ -354,15 +360,22 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
 /** Of which kind the file is that a PDF is made of. */
 const printedFrom = (step: WriteFileStep): TemplateKind => (step.template === undefined ? 'docx' : kindOfTemplate(step.template)!)
 
-function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string): FileSource {
+function sourceOf(step: WriteFileStep, pkg: AgentPackage, name: string, isTrial: boolean): FileSource {
   const as = kindToWrite(step)
+  const html = step.html && { html: rulesOfPage(step.html, isTrial) }
+  // whoever wrote the package wrote these words too
+  const text = { as: as === 'pdf' ? 'docx' : (as as 'docx' | 'pptx' | 'md' | 'txt' | 'html'), name, isOurs: true, ...html }
   switch (wayOfWriting(step)!) {
     case 'template':
-      return { way: 'template', kind: kindOfTemplate(step.template!)!, words: pkg.templates[step.template!]! }
+      return { way: 'template', kind: kindOfTemplate(step.template!)!, words: pkg.templates[step.template!]!, name, ...html }
     case 'content':
-      return { way: 'content', as: as === 'pdf' ? 'docx' : (as as 'docx' | 'pptx' | 'md' | 'txt'), text: step.content! }
+      return { way: 'content', text: step.content!, ...text }
+    case 'blocks':
+      return { way: 'blocks', blocks: step.blocks!, ...text }
     case 'rows':
-      return { way: 'rows', as: as as 'xlsx' | 'csv', name, ...(step.columns && { columns: step.columns }) }
+      return { way: 'rows', as: as as 'xlsx' | 'csv' | 'html', name, ...(step.columns && { columns: step.columns }) }
+    case 'value':
+      return { way: 'value', as: as as 'json' | 'jsonl', shape: step.shape!, how: { ...(step.amounts && { amounts: step.amounts }), ...(step.layout && { layout: step.layout }) } }
   }
 }
 

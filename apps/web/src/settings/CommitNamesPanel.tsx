@@ -5,7 +5,7 @@
  *
  * A choice is saved at once. One that takes something away asks first: with our bot every linked account is unlinked, and with the
  * person beside it our access to them is deleted. Under a choice with a name of people stands how they sign in at the servers that are
- * not GitHub (`GitSignInsPanel.tsx`).
+ * not GitHub (`GitSignInsPanel.tsx`), and the last commits with the name that each has (`LastCommitsPanel.tsx`).
  */
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, UserPen } from 'lucide-react'
@@ -23,6 +23,7 @@ import { SettingsCard } from './components/SettingsCard'
 import { SettingsLoading } from './components/SettingsLoading'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import { GitSignInsPanel } from './GitSignInsPanel'
+import { LastCommitsPanel } from './LastCommitsPanel'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -122,6 +123,7 @@ export function CommitNamesPanel({ canEdit, connections }: { canEdit: boolean; /
       />
       {/* nobody signs in anywhere while everything is our bot's */}
       {canEdit && hasNames && hasRoute('git.signIns.list') && <GitSignInsPanel connections={connections} onPeople={readAgain} />}
+      {canEdit && hasNames && hasRoute('git.commits.list') && <LastCommitsPanel />}
       {asks && (
         <ConfirmDialog
           name="commit-names"

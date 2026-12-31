@@ -677,6 +677,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'input:setSendMessageKey': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:getSpellCheck': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:setSpellCheck': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
+  'input:getPromptHints': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
+  'input:setPromptHints': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app: how a person types is not the workspace\'s.' },
   'input:getPromptSuggestions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'input:setPromptSuggestions': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: SAME },
   'input:getAgentReactions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -808,12 +810,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'git:listRepos': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'git:createWorktree': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
-  // chatContext (4): Context the composer attaches.
+  // chatContext (5): Context the composer attaches.
   // Editor (follow-up to RUN-10): only the composer uses these, and a viewer cannot send a message
   'chatContext:resolve': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders; `#url` fetches public addresses only (runner override).' },
   'chatContext:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:suggest': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:checkFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
+  'chatContext:names': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // codebaseIndex (4): The hosted code index of each connected repository (SAG-07) and who calls an API in its files (IMP-4), for platform-api only.
   'codebaseIndex:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: each connected repository\'s code index (state, files, commit), from platform-api\'s code-index service (runner only).' },
@@ -828,6 +831,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeGraph:unused': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-8: code that is probably never used, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:flagReads': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-5: where the code reads feature flags, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:jobs': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-6: the batch jobs of the code with the data files they read and write, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
+
+  // security (1): What a repository holds before an agent searches it for weaknesses (SCN-2), for platform-api only.
+  'security:surveyRepository': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SCN-2: where data comes into a repository, its dangerous places and what changed, as paths, line numbers and names, for the search for weaknesses, from platform-api\'s specs-agent service (runner only).' },
+  'security:readCode': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SCN-2: files of the commit that is searched for weaknesses, so that what an agent says of a line is held against the code, from platform-api\'s specs-agent service (runner only).' },
 
   // codeReading (4): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
   'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },
@@ -850,12 +857,18 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
   'codeHistory:merged': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'PAS-1: what was merged into the default branch of a repository, the newest first and some at a time, with its texts and the paths of its files, from platform-api\'s specs-agent service (runner only).' },
 
-  // machine (3): The machine of a thread (MCH-1), for platform-api only.
+  // machine (5): The machine of a thread (MCH-1, MCH-2), for platform-api only.
   'machine:hold': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api\'s thread-machines service (runner only).' },
   'machine:release': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: lets the programs of the workspace go on, from platform-api\'s thread-machines service (runner only).' },
   'machine:load': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: how much of the processors, the memory and the disk of a thread\'s machine is in use, for its card, from platform-api\'s thread-machines service (runner only).' },
-  // previews (1): The app a preview address leads to (SHW-1), for platform-api only.
+  'machine:thread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api\'s thread-machines service (runner only).' },
+  'machine:home': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api\'s thread-machines service (runner only).' },
+  // previews (5): The apps that preview addresses lead to (SHW-1, SHW-2), for platform-api only.
   'previews:describe': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api\'s previews service (runner only).' },
+  'previews:apps': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: every app that answers in the workspace, for the list to share one from, from platform-api\'s previews service (runner only).' },
+  'previews:start': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api\'s previews service (runner only).' },
+  'previews:comment': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api\'s previews service (runner only).' },
+  'previews:link': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: puts the address of a shared app into the text of its thread\'s pull request and into its report, or takes it out, from platform-api\'s previews service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -959,6 +972,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
+  // containers (6): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
+  'containers:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added.' },
+  'containers:set-on': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The switch of this workspace; off ends Docker and its containers. The organisation\'s own switch stands above it.' },
+  'containers:reset': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Deletes all images, containers and volumes of the workspace.' },
+  'containers:add-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Installs system packages for every command of the workspace, as `apt-get install` does there.' },
+  'containers:remove-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Removes system packages that were added.' },
+  'containers:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: Docker started, ended or uses more, or the system packages changed.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },
@@ -1032,7 +1052,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'lsp:diagnostics': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its files\' diagnostics.' },
   'lsp:status': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its servers\' states.' },
 
-  // automations (13): Automations and schedules: owners configure them.
+  // automations (17): Automations and schedules: owners configure them.
   'automations:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'automations:test': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runs the automation once while editing it.' },
   'automations:setEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
@@ -1046,6 +1066,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'automations:runScheduleNow': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runs a scheduled task now; its schedule stays put.' },
   'automations:startTasks': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'AUT-1: runs of tasks that something from outside started (a message to a task\'s address), each once, from platform-api\'s task-starts service acting for the owner of the workspace who allowed it.' },
   'automations:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  'automations:getLimits': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'AUT-5: what a task may use at most, and what it used in this hour, today and in this month.' },
+  'automations:setLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: the limits of a task. An editor starts a task by hand, within them.' },
+  'automations:raiseLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: "Raise for today", until midnight in the workspace\'s time zone, or the end of it.' },
+  'automations:limitsChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // hooks (14): Hooks run commands: owners configure them.
   'hooks:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1142,6 +1166,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:prAction': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:setPrSwitch': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'threads:getPrJobLog': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace\'s connection, secrets hidden (PRQ-8).' },
+  'threads:getPrText': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The description of a pull request on a card, read from the Git host with the workspace\'s connection, and the template that it follows (PRQ-11).' },
   'threads:getWakeLink': { host: 'none', status: 'available', kind: 'invoke', note: 'A nexgilecode:// wake link only the desktop app opens, for scripts on the person\'s computer; a hosted wake address is not planned.' },
   'threads:answerBudget': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:answerAsk': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },

@@ -25,6 +25,7 @@ import { registerDifferencesExportPart } from '../../drift/differences/index.ts'
 import { registerRunChangesExportPart } from '../../handoff/privacy.ts'
 import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts'
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
+import { registerSourceSignInsExportPart } from '../../modules/person-sources/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
 import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
@@ -41,6 +42,7 @@ import { registerPlanWordsExportPart } from '../../specs/plan-words-export.ts'
 import { registerProjectWordsExportPart } from '../../specs/project-words-export.ts'
 import { registerQuestionAnswersExportPart } from '../../specs/question-sets/export.ts'
 import { registerSecurityExportParts } from '../../security/findings/privacy.ts'
+import { registerSearchExportParts } from '../../security/search/privacy.ts'
 import { registerSkillProposalsExportPart } from '../../specs/skill-learning/privacy.ts'
 import { registerSavedViewsExportPart } from '../../specs/work-items/views-export.ts'
 import { registerStudioExportPart } from '../../studio/privacy.ts'
@@ -86,12 +88,14 @@ beforeAll(async () => {
   registerCodeWordsExportPart()
   registerProjectWordsExportPart()
   registerSecurityExportParts(null)
+  registerSearchExportParts(null)
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerWikiExportParts(null)
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()
   registerTaskAddressesExportPart()
+  registerSourceSignInsExportPart()
   registerInnerSystemsExportPart()
   registerThreadMachinesExportPart()
   registerTestsExportPart()
@@ -187,7 +191,7 @@ const NOT_ITS_WORDS = new Set([
   ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
   ...['recovery_documents', 'recovery_features', 'value_changes', 'value_change_places'],
   ...['spec_phase_approvals', 'approval_signatures', 'spec_phase_reopens', 'spec_release_documents', 'document_summaries', 'drift_differences', 'drift_difference_places', 'feedback_themes', 'skill_proposals', 'spec_drawings'],
-  ...['demand_requirements', 'feature_map_places', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
+  ...['demand_requirements', 'feature_joins', 'feature_map_places', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_case_lists', 'requirement_case_states', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
 /** What is in an encrypted value once it is opened: an object of some kind, with its word where the export reads it. */

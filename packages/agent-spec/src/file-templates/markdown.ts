@@ -13,8 +13,8 @@ export interface Letters {
   struck?: true
   code?: true
 }
-/** `\n` in the text is a new line. */
-export type Words = Letters & { text: string }
+/** `\n` in the text is a new line. `href`: it belongs to a link. `picture`: its text stands for a picture with this address. Both only when somebody asks for them. */
+export type Words = Letters & { text: string; href?: string; picture?: string }
 
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; words: Words[] }
@@ -30,7 +30,9 @@ export type Block =
 const NAMED: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', '#39': "'" }
 const meant = (text: string): string => text.replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, name: string) => NAMED[name]!)
 
-export function blocksOf(markdown: string): Block[] {
+/** `rich`: a link stays a link, and a picture a picture. Only for a text of the package: nobody follows what a model has written. */
+export function blocksOf(markdown: string, { rich = false }: { rich?: boolean } = {}): Block[] {
+  const wordsOf = (tokens: readonly Token[]): Words[] => wordsIn(tokens, {}, rich)
   const blocks: Block[] = []
   let lists = 0
 
@@ -82,7 +84,8 @@ export function blocksOf(markdown: string): Block[] {
   return blocks
 }
 
-function wordsOf(tokens: readonly Token[], letters: Letters = {}): Words[] {
+function wordsIn(tokens: readonly Token[], letters: Letters & Pick<Words, 'href'>, rich: boolean): Words[] {
+  const wordsOf = (some: readonly Token[], more: typeof letters): Words[] => wordsIn(some, more, rich)
   return tokens.flatMap((token): Words[] => {
     const inside = 'tokens' in token && token.tokens ? token.tokens : null
     switch (token.type) {
@@ -93,19 +96,21 @@ function wordsOf(tokens: readonly Token[], letters: Letters = {}): Words[] {
       case 'br': return [{ ...letters, text: '\n' }]
       case 'link': {
         const { href, text } = token as Tokens.Link
+        if (rich) return wordsOf(inside!, { ...letters, href: meant(href) })
         const words = wordsOf(inside!, letters)
         const address = meant(href).replace(/^mailto:/, '')
         return address === '' || meant(text).trim() === address ? words : [...words, { ...letters, text: ` (${address})` }]
       }
       case 'image': {
-        const { text } = token as Tokens.Image
+        const { text, href } = token as Tokens.Image
+        if (rich) return [{ ...letters, text: meant(text), picture: meant(href) }]
         return [{ ...letters, text: text.trim() === '' ? '[Picture]' : `[Picture: ${meant(text)}]` }]
       }
       // a line that a program broke is one sentence
       case 'text': return inside ? wordsOf(inside, letters) : [{ ...letters, text: meant((token as Tokens.Text).text).replace(/\s*\n\s*/g, ' ') }]
       default: return [{ ...letters, text: meant('text' in token && typeof token.text === 'string' ? token.text : token.raw) }]
     }
-  }).filter(({ text }) => text !== '')
+  }).filter(({ text, picture }) => text !== '' || picture !== undefined)
 }
 
 /** The words alone. */

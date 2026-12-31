@@ -14,6 +14,7 @@ import type { ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
+import type { HostDictation } from '../dictation/source'
 import type { ProviderHostKind } from '@config/provider-availability'
 
 export type HostKind = 'desktop' | 'web' | 'test'
@@ -150,8 +151,11 @@ export interface HostWorkspaceMenu {
  */
 export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
-/** OPS-16's kill switches the shared screens follow (WEB-08): the workspace's terminal and its browser. */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool'
+/**
+ * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) is off until somebody turns it on.
+ */
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -203,6 +207,8 @@ export interface HostTaskRun {
 export interface HostTaskStarts {
   /** A React hook: whether the person has it here now. Without it the page is as it always was. */
   useOn(): boolean
+  /** A React hook: how many messages of a task the platform skipped by itself while a limit held it back (AUT-5), how many wait there, and whether it has an address; null while that is not known. */
+  useOutside(taskId: string): { skipped: number; waiting: number; hasAddress: boolean } | null
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
@@ -218,6 +224,26 @@ export interface HostThreadMachines {
   Card: ComponentType<{ threadId: string }>
   /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
   End: ComponentType<{ threadId: string }>
+}
+
+/**
+ * SHW-2: **Share** beside an app that runs in this workspace, so that others open it in their own browser. Its part draws nothing where nobody may share
+ * and nothing is shared.
+ */
+export interface HostPreviewsProps {
+  /** The app's port; null when none is on the screen, and the person picks one of those that run. */
+  port: number | null
+  /** The chat whose app it is. */
+  sessionId?: string
+  /** It is a thread's app, so that its pull request can name the address. */
+  isThread?: boolean
+  /** `icon`: in a row of icon buttons. */
+  look: 'icon' | 'words'
+}
+export interface HostPreviews {
+  /** Whether apps can be shared here now: what is about sharing alone is hidden otherwise. */
+  useIsOffered(): boolean
+  Share: ComponentType<HostPreviewsProps>
 }
 
 export interface AppHost {
@@ -276,8 +302,12 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
+  dictation?: HostDictation
   /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */
   threadMachines?: HostThreadMachines
+  /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
+  previews?: HostPreviews
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

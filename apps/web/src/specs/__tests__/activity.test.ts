@@ -62,6 +62,17 @@ describe('activityWords', () => {
     expect(did({ change: 'toString' })).toBe(did({ change: 'started' }))
   })
 
+  test('SOU-5: the reasons of the requirements: who had them compared, and of how many somebody said something', () => {
+    const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.rule_reasons.changed', objectType: 'rule_reasons', data }))
+    expect(did({ change: 'started' })).toBe('Alice started to compare tickets and change requests with the requirements')
+    expect(did({ change: 'kept', rules: 1_200 })).toBe('Alice kept the reasons of requirements: 1,200')
+    expect(did({ change: 'refused', rules: 2 })).toBe('Alice said that tickets or change requests do not fit requirements: 2')
+    expect(did({ change: 'taken_back', rules: 1 })).toBe('Alice took back what was said about the reasons of requirements: 1')
+    expect(did({ change: 'done', rules: 161 })).toBe('Tickets and change requests are compared with the requirements')
+    expect(did({ change: 'paused', reason: 'budget' })).toBe('Alice worked on comparing tickets and change requests with the requirements')
+    expect(did({ change: 'toString' })).toBe(did({ change: 'paused' }))
+  })
+
   test('a suggestion names the spec of its document; entries that follow each other and say the same are one row with their number', () => {
     const accepted = (id: string, over: Partial<SpecActivityEntry> = {}) => entry({ id, verb: 'specs.suggestion.accepted', objectType: 'spec_suggestion', objectId: id, ...over })
     expect(say(accepted('1', { specId: SPEC }))).toBe('Alice accepted a suggested change in Dark mode toggle')

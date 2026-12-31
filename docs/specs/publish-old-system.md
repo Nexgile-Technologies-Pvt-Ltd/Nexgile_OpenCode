@@ -67,6 +67,9 @@ words of today as the rule, and its first page says of how many rules that is so
 it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
 **Lines of code** as for any other rule.
 
+Where the tickets and change requests of the project were [compared with its rules](rule-evidence.md#why-the-rules-are-as-they-are), a rule also says why it is as it
+is: the ticket, how well it fits, whether a person said so, and its days. What stands in a file of Knowledge that only some may open is left out for everybody.
+
 In Excel a text never becomes a formula: one that begins with a sign such as `=` gets an apostrophe before it. A text that is longer than a cell can hold
 (32,767 signs) ends with a sentence that says so, and is whole in the other forms.
 

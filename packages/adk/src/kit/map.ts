@@ -490,7 +490,7 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
-  /** The CSV and Excel files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
+  /** The CSV, Excel and JSON files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
   givenTables?: true
   /** The database has rules about rows of its own, and they hold beside those of the business map. */
   person?: 'row_rules'

@@ -88,6 +88,14 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'ontology/rules/priority.yaml', what: 'How urgent a ticket is in your company, and when the person on call hears of it.' },
     { file: 'agents/ticket-reader.yaml', what: 'The categories of your desk, and the names of your own programs.' },
   ],
+  'repair-mistake': [
+    { file: 'connections.yaml', what: 'Your Git server. In which repositories agents work and which files no agent changes, an administrator says in the Console.' },
+    { file: 'ontology/actions/open-pull-request.yaml', what: 'Who looks at a change before the pull request is opened. Here it is the team, and its lead after a day.' },
+    { file: 'ontology/rules/is-it-for-us.yaml', what: 'The label with which people hand an issue to the agents. It is "small-repair" here.' },
+    { file: 'ontology/rules/who-goes-on.yaml', what: 'What an agent repairs at once, and what the team decides first.' },
+    { file: 'workflows/repair-issue.yaml', what: 'The image with your language, the places where packages come from, how often it may repair a red check, and what a run may cost.' },
+    { file: 'agents/repairer.yaml', what: 'How your team works: how you name commits, where tests stand, and what every pull request says.' },
+  ],
   'late-delivery': [
     { file: 'documents/order-book.md', what: 'Your own orders. For live numbers, a read of your system is better than a text.' },
     { file: 'ontology/rules/how-bad.yaml', what: 'When the planner has to decide. Here it is after more than five days or with more than three orders.' },

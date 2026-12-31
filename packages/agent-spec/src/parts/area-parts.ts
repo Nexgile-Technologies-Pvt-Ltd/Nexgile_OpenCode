@@ -39,6 +39,13 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
     guide: 'budgets',
   },
+  changes_overview: {
+    title: { en: 'Overview of the changes', de: 'Überblick über die Änderungen' },
+    does: { en: 'Above the list of the changes stand their numbers, what is worth a look, such as many refusals or a key that rested for months, and whether the record is whole.', de: 'Über der Liste der Änderungen stehen ihre Zahlen, was einen Blick wert ist, etwa viele Ablehnungen oder ein Schlüssel, der Monate ruhte, und ob das Protokoll vollständig ist.' },
+    under: ['settings'],
+    tried: { with: 'program', on: '2026-12-31', how: ONLY_THE_RUNTIME },
+    guide: 'audit-overview',
+  },
   channels: {
     title: { en: 'Channels', de: 'Kanäle' },
     does: { en: 'People talk with agents where they write already: in Teams, Slack and Telegram.', de: 'Menschen reden mit Agenten dort, wo sie schon schreiben: in Teams, Slack und Telegram.' },

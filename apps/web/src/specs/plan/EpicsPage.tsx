@@ -4,7 +4,7 @@
  * when it is opened first. An item opens beside the list (WRK-1), and the next one is the next that the
  * open epics show.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import type { SpecProjectDetail, WorkEpics, WorkItemDetail } from '@nexgile/platform-client'
@@ -76,6 +76,7 @@ function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   const keys = useItemsShown(list, open !== null)
   const neighbours = useNeighbours(keys, open)
+  const inOrder = useMemo(() => keys.map((key) => ({ key, title: '' })), [keys])
   useShownInSight(list, open === null ? null : sheetName(itemSheet(open)), open !== null && keys.includes(open))
   const versions = useRef(new Map<string, number>())
   const onRead = (item: WorkItemDetail) => {
@@ -94,6 +95,7 @@ function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg
       row={null}
       before={neighbours?.before ? itemSheet(neighbours.before) : null}
       after={neighbours?.after ? itemSheet(neighbours.after) : null}
+      inOrder={inOrder}
       onRead={onRead}
       onProjectChanged={reload}
       onGone={onChanged}

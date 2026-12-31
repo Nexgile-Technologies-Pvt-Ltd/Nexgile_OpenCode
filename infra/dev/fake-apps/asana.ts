@@ -4,6 +4,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { type Answer, type AppCall, type AppService, type Around, BadCommand, type FileIn, formOf, isRecord, jsonOf, listIn, mediaType, numberOf, onlyFields, partsOf, PEOPLE, personOf, textIn, type Input } from './core.ts'
+import { More, moreRoutes, type Plan, planName, PLANS, suggestedMore } from './asana-more.ts'
 import { cursorOf, deskToken, DeskSignIn, fromCursor, maybeText, pageOf, plainText, sizeOf } from './desk.ts'
 
 const API = 'app.asana.com'
@@ -13,8 +14,10 @@ const BASE = '/api/1.0'
 /** The program of the company, as it stands in the developer console. */
 export const DEV_ASANA = { clientId: 'made-up-asana-app', clientSecret: 'made-up-asana-secret', workspace: String(numberOf('asana/workspace')) } as const
 const SCOPES = [
-  'attachments:read', 'attachments:write', 'attachments:delete', 'custom_fields:read', 'projects:read', 'stories:read', 'stories:write', 'stories:delete', 'tags:read', 'tasks:read', 'tasks:write', 'tasks:delete',
-  'users:read', 'workspaces:read', 'workspaces.typeahead:read',
+  'attachments:read', 'attachments:write', 'attachments:delete', 'custom_fields:read', 'custom_fields:write', 'goals:read', 'jobs:read', 'portfolios:read', 'portfolios:write', 'project_templates:read', 'projects:read', 'projects:write', 'projects:delete',
+  'stories:read', 'stories:write', 'stories:delete', 'tags:read', 'tags:write', 'tasks:read', 'tasks:write', 'tasks:delete', 'team_memberships:read', 'teams:read', 'users:read', 'workspaces:read', 'workspaces.typeahead:read',
+  // "Full permissions": the only one for what has no scope of its own yet
+  'default',
 ] as const
 
 /** "The value must be between 1 and 100." */
@@ -22,7 +25,7 @@ const MOST_ENTRIES = 100
 /** Without a limit, a list that is longer is refused. */
 const MOST_AT_ONCE = 1_000
 /** Requests in a minute, on a free and on a paid plan, and those of the search. */
-const LIMITS = { free: 150, paid: 1_500, search: 60 } as const
+const LIMITS = { free: 150, starter: 1_500, advanced: 1_500, enterprise: 1_500, search: 60 } as const
 /** "This process can take between 10 and 60 seconds to complete under normal operation" */
 const INDEX_MS = 60_000
 /** "this URL may only be valid for two minutes" */
@@ -31,30 +34,35 @@ const DAY = 86_400_000
 const GID = /^\d{1,20}$/
 
 type FieldType = 'text' | 'number' | 'enum' | 'multi_enum' | 'date' | 'people'
-interface Option { gid: string; name: string; enabled: boolean }
-interface Field { gid: string; name: string; type: FieldType; options: Option[]; precision: number; isFixed: boolean }
-interface Project { gid: string; name: string; notes: string; isPrivate: boolean; members: Set<string>; fields: string[]; archived: boolean }
-interface Section { gid: string; name: string; project: string }
-interface Tag { gid: string; name: string }
+export interface Option { gid: string; name: string; enabled: boolean; color?: string }
+export interface Field { about?: string; gid: string; name: string; type: FieldType; options: Option[]; precision: number; isFixed: boolean }
+export interface Project {
+  gid: string; name: string; notes: string; html: string; isPrivate: boolean; members: Set<string>; fields: string[]; archived: boolean; team: string | null; owner: string | null; start: string | null; due: string | null; view: string; color: string | null; at: number
+  /** What each member may do, where that is said. */
+  levels: Map<string, string>
+  brief: { gid: string; title: string; html: string } | null
+}
+export interface Section { gid: string; name: string; project: string }
+interface Tag { gid: string; name: string; color?: string | null }
 type Value = string | number | string[] | null
-interface Task {
+export interface Task {
   gid: string; name: string; html: string; by: string; assignee: string | null; followers: Set<string>; completed: boolean; completedAt: number | null; completedBy: string | null
   due: string | null; dueAt: string | null; start: string | null; places: Map<string, string>; parent: string | null; tags: string[]; values: Map<string, Value>; createdAt: number; modifiedAt: number; touchedAt: number; needs: string[]
 }
 interface Story { gid: string; task: string; subtype: string; by: string | null; at: number; html: string; comment: string | null; answers: string | null; isEdited: boolean; more: Record<string, unknown> }
 interface Stored { gid: string; parent: string; name: string; type: string; bytes: Uint8Array; at: number; by: string; subtype: 'asana' | 'external'; url: string | null }
 
-class No extends Error {
+export class No extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
   }
 }
-const bad = (message: string) => new No(400, message)
-const none = (field: string, gid: string) => new No(404, `${field}: Unknown object: ${gid}`)
-const notYours = (what: string) => new No(403, `You do not have access to this ${what}.`)
-const iso = (at: number) => new Date(at).toISOString()
-const isDate = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text))
-const isTime = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)$/.test(text)
+export const bad = (message: string) => new No(400, message)
+export const none = (field: string, gid: string) => new No(404, `${field}: Unknown object: ${gid}`)
+export const notYours = (what: string) => new No(403, `You do not have access to this ${what}.`)
+export const iso = (at: number) => new Date(at).toISOString()
+export const isDate = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(Date.parse(text))
+export const isTime = (text: unknown): text is string => typeof text === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)$/.test(text)
 
 // ── Rich text ─────────────────────────────────────────────────────────────────
 
@@ -62,7 +70,7 @@ const EVERYWHERE = ['body', 'strong', 'em', 'i', 'u', 's', 'code', 'ol', 'ul', '
 const IN_TASKS = [...EVERYWHERE, 'h1', 'h2', 'hr', 'img', 'table', 'tr', 'td']
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const unescaped = (text: string) => text.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, name: string) => (name.startsWith('#') ? String.fromCodePoint(Number(name.replace('#', '').replace(/^x/i, '0x'))) : (ENTITIES[name] ?? all)))
-const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+export const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
 /** "Invalid XML, as well as unsupported tags, will be rejected with a 400 Bad Request error." What is right comes back as Asana writes it. */
 function richText(html: string, field: string, isTask: boolean, nameOf: (gid: string) => { type: string; name: string; href: string } | null): string {
@@ -117,15 +125,18 @@ function richText(html: string, field: string, isTask: boolean, nameOf: (gid: st
   if (!out.startsWith('<body')) throw no('the text is not in a body')
   return out
 }
-const wordsOf = (html: string) => unescaped(html.replace(/<\/(h1|h2|li|tr|blockquote|pre)>/g, '\n').replace(/<[^>]+>/g, '')).trimEnd()
+export const wordsOf = (html: string) => unescaped(html.replace(/<\/(h1|h2|li|tr|blockquote|pre)>/g, '\n').replace(/<[^>]+>/g, '')).trimEnd()
 
 // ── What stands in it ─────────────────────────────────────────────────────────
 
 const PLACES: ReadonlySet<string> = new Set(['added_to_project', 'removed_from_project', 'section_changed'])
 
-class Workspace {
+export class Workspace {
   readonly gid = DEV_ASANA.workspace
-  plan: 'free' | 'paid' = 'paid'
+  plan: Plan = 'enterprise'
+  /** An organisation has teams, and each project belongs to one. A workspace has none. */
+  isOrganization = true
+  readonly more: More
   readonly projects: Project[] = []
   readonly sections: Section[] = []
   readonly fields: Field[] = []
@@ -138,7 +149,7 @@ class Workspace {
   constructor(readonly now: () => number) {
     const start = this.now()
     const project = (name: string, sections: string[], more: Partial<Project> = {}) => {
-      const made: Project = { gid: this.id(), name, notes: '', isPrivate: false, members: new Set(['olivia', 'adam', 'eddie', 'mia', 'victor']), fields: [], archived: false, ...more }
+      const made: Project = { gid: this.id(), name, notes: '', html: `<body>${escaped(more.notes ?? '')}</body>`, team: null, owner: 'olivia', start: null, due: null, view: 'list', color: null, at: start - 60 * DAY, levels: new Map(), brief: null, isPrivate: false, members: new Set(['olivia', 'adam', 'eddie', 'mia', 'victor']), fields: [], archived: false, ...more }
       this.projects.push(made)
       for (const one of sections) this.sections.push({ gid: this.id(), name: one, project: made.gid })
       return made
@@ -168,6 +179,7 @@ class Workspace {
     make('Choose a colour', 'olivia', 30, web, 'Done', { completed: true, completedAt: start - 20 * DAY, completedBy: 'olivia' })
     make('Order boxes', 'mia', 3, this.projects[1]!, 'Before')
     make('Salaries of January', 'olivia', 2, pay, 'January')
+    this.more = new More(this)
   }
   /** Numbers that only grow, as people see them. */
   id(): string {
@@ -288,7 +300,7 @@ class Workspace {
 
 type Shape = Record<string, unknown>
 /** The fields that an answer has when nobody names one: those of the full record without the ones that are "Opt In". */
-const OPT_IN = new Set(['html_notes', 'html_text', 'created_by', 'dependencies', 'dependents', 'num_subtasks', 'is_rendered_as_separator', 'comment_gid', 'anchor_gid', 'external'])
+const OPT_IN = new Set(['html_notes', 'project_brief', 'html_text', 'created_by', 'dependencies', 'dependents', 'num_subtasks', 'is_rendered_as_separator', 'comment_gid', 'anchor_gid', 'external'])
 const COMPACT: Record<string, readonly string[]> = {
   task: ['name', 'resource_subtype'], project: ['name'], section: ['name'], user: ['name'], tag: ['name'], workspace: ['name'], story: ['created_at', 'created_by', 'resource_subtype', 'text', 'type'], attachment: ['name', 'resource_subtype'], custom_field: ['name', 'resource_subtype', 'type', 'enum_options'], custom_field_setting: ['project', 'custom_field'],
 }
@@ -319,18 +331,28 @@ const whole = (value: Shape) => picked(value, Object.keys(value).filter((name) =
 
 interface Who { key: string; scopes: readonly string[] | null }
 
-class Asked {
+export class Asked {
   constructor(readonly at: Workspace, readonly who: Who, readonly call: AppCall, readonly around: Around) {}
   may(scope: (typeof SCOPES)[number]): void {
-    if (this.who.scopes && !this.who.scopes.includes(scope)) throw new No(403, `Your app does not have the scope that this request needs: ${scope}`)
+    if (this.who.scopes && !this.who.scopes.includes('default') && !this.who.scopes.includes(scope)) throw new No(403, `Your app does not have the scope that this request needs: ${scope}`)
   }
 
   // ── What a record looks like ────
 
   user = (key: string): Shape => ({ ...this.at.person(key), email: personOf(key).email, workspaces: [{ gid: this.at.gid, resource_type: 'workspace', name: 'Acme' }] })
-  project = (one: Project): Shape => ({ ...this.at.named(one, 'project'), notes: one.notes, archived: one.archived, permalink_url: `https://${API}/1/${this.at.gid}/project/${one.gid}`, workspace: { gid: this.at.gid, resource_type: 'workspace', name: 'Acme' } })
+  project(one: Project): Shape {
+    const { at } = this
+    const team = at.more.teams.find(({ gid }) => gid === one.team)
+    const newest = at.more.updates.filter(({ project }) => project === one.gid).toSorted((a, b) => b.at - a.at)[0]
+    return {
+      ...at.named(one, 'project'), notes: one.notes, html_notes: one.html, archived: one.archived, color: one.color, default_view: one.view, start_on: one.start, due_on: one.due, privacy_setting: one.isPrivate ? 'private' : 'public_to_workspace', default_access_level: 'editor', created_at: iso(one.at),
+      owner: one.owner === null ? null : at.person(one.owner), team: team ? at.named(team, 'team') : null, members: [...one.members].map(at.person), project_brief: one.brief === null ? null : { gid: one.brief.gid, resource_type: 'project_brief' },
+      current_status_update: newest ? { gid: newest.gid, resource_type: 'status_update', resource_subtype: 'project_status_update', title: newest.title, status_type: newest.state, created_at: iso(newest.at) } : null,
+      permalink_url: `https://${API}/1/${at.gid}/project/${one.gid}`, workspace: { gid: at.gid, resource_type: 'workspace', name: 'Acme' },
+    }
+  }
   field(one: Field): Shape {
-    return { ...this.at.named(one, 'custom_field'), type: one.type, resource_subtype: one.type, is_value_read_only: one.isFixed, is_formula_field: one.isFixed, description: '', ...(['enum', 'multi_enum'].includes(one.type) && { enum_options: one.options.map((option) => ({ ...option, resource_type: 'enum_option' })) }), ...(one.type === 'number' && { precision: one.precision }) }
+    return { ...this.at.named(one, 'custom_field'), type: one.type, resource_subtype: one.type, is_value_read_only: one.isFixed, is_formula_field: one.isFixed, description: one.about ?? '', ...(['enum', 'multi_enum'].includes(one.type) && { enum_options: one.options.map((option) => ({ color: 'none', ...option, resource_type: 'enum_option' })) }), ...(one.type === 'number' && { precision: one.precision }) }
   }
   private value(gid: string, value: Value): Shape {
     const field = this.at.fields.find((one) => one.gid === gid)!
@@ -361,7 +383,7 @@ class Asked {
     }
   }
   story = (one: Story): Shape => ({
-    gid: one.gid, resource_type: 'story', resource_subtype: one.subtype, type: one.subtype === 'comment_added' ? 'comment' : 'system', created_at: iso(one.at), created_by: one.by === null ? null : this.at.person(one.by), text: wordsOf(one.html), html_text: one.html, ...one.more,
+    gid: one.gid, resource_type: 'story', resource_subtype: one.subtype, type: one.subtype === 'comment_added' ? 'comment' : 'system', created_at: iso(one.at), created_by: one.by === null ? null : this.at.person(one.by), text: wordsOf(one.html), html_text: one.html, target: { gid: one.task, resource_type: 'task', resource_subtype: 'default_task', name: this.at.tasks.find(({ gid }) => gid === one.task)?.name ?? '' }, ...one.more,
     ...(one.comment !== null && { comment_gid: one.comment, anchor_gid: one.answers ?? one.task, is_edited: one.isEdited }),
   })
   attachment(one: Stored): Shape {
@@ -440,7 +462,7 @@ class Asked {
     if (other !== undefined) throw bad(`${other}: this made-up copy knows no such field here`)
     return sent.data
   }
-  private rich(html: unknown, field: string, isTask: boolean): string {
+  rich(html: unknown, field: string, isTask: boolean): string {
     if (typeof html !== 'string') throw bad(`${field}: Value is not a string`)
     return richText(html, field, isTask, (gid) => {
       const key = this.at.keyOf(gid)
@@ -505,28 +527,28 @@ class Asked {
 
   // ── The calls ────
 
-  readonly routes: ReadonlyArray<readonly [method: string, path: string, scope: (typeof SCOPES)[number], run: (at: Record<string, string>) => Answer | Promise<Answer>]> = [
+  routes = (): ReadonlyArray<readonly [method: string, path: string, scope: (typeof SCOPES)[number], run: (at: Record<string, string>) => Answer | Promise<Answer>]> => [
     ['GET', '/users/{user}', 'users:read', ({ user }) => this.one(this.user(this.personAt(user!)))],
     ['GET', '/users', 'users:read', () => {
       this.workspaceAt(this.call.query.get('workspace'))
       return this.list(PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test')).map(({ key }) => this.user(key)).toSorted((a, b) => String(a.gid).localeCompare(String(b.gid))))
     }],
-    ['GET', '/workspaces', 'workspaces:read', () => this.list([{ gid: this.at.gid, resource_type: 'workspace', name: 'Acme', is_organization: true }])],
-    ['GET', '/workspaces/{workspace}', 'workspaces:read', ({ workspace }) => { this.workspaceAt(workspace!); return this.one({ gid: this.at.gid, resource_type: 'workspace', name: 'Acme', is_organization: true }) }],
+    ['GET', '/workspaces', 'workspaces:read', () => this.list([{ gid: this.at.gid, resource_type: 'workspace', name: 'Acme', is_organization: this.at.isOrganization }])],
+    ['GET', '/workspaces/{workspace}', 'workspaces:read', ({ workspace }) => { this.workspaceAt(workspace!); return this.one({ gid: this.at.gid, resource_type: 'workspace', name: 'Acme', is_organization: this.at.isOrganization }) }],
     ['GET', '/workspaces/{workspace}/typeahead', 'workspaces.typeahead:read', ({ workspace }) => this.typeahead(workspace!)],
     ['GET', '/workspaces/{workspace}/tasks/search', 'tasks:read', ({ workspace }) => this.search(workspace!)],
-    ['GET', '/workspaces/{workspace}/custom_fields', 'custom_fields:read', ({ workspace }) => { this.workspaceAt(workspace!); this.paid('Custom fields are'); return this.list(this.at.fields.map((one) => this.field(one))) }],
+    ['GET', '/workspaces/{workspace}/custom_fields', 'custom_fields:read', ({ workspace }) => { this.workspaceAt(workspace!); this.paid('Custom fields'); return this.list(this.at.fields.map((one) => this.field(one))) }],
     ['GET', '/projects', 'projects:read', () => {
       const { query } = this.call
       this.workspaceAt(query.get('workspace'))
       const archived = query.get('archived')
-      return this.list(this.at.projects.filter((one) => this.at.mayProject(one, this.who.key) && (archived === null || String(one.archived) === archived)).map(this.project))
+      return this.list(this.at.projects.filter((one) => this.at.mayProject(one, this.who.key) && (archived === null || String(one.archived) === archived)).map((one) => this.project(one)))
     }],
     ['GET', '/projects/{project}', 'projects:read', ({ project }) => this.one(this.project(this.projectAt(project!)))],
     ['GET', '/projects/{project}/sections', 'projects:read', ({ project }) => { const { gid } = this.projectAt(project!); return this.list(this.at.sections.filter((one) => one.project === gid).map((one) => ({ ...this.at.named(one, 'section'), project: this.at.named(this.at.project(gid)!, 'project') }))) }],
     ['GET', '/projects/{project}/custom_field_settings', 'projects:read', ({ project }) => {
       const found = this.projectAt(project!)
-      this.paid('Custom fields are')
+      this.paid('Custom fields')
       return this.list(found.fields.map((gid) => ({ gid: String(numberOf(`asana/setting/${found.gid}/${gid}`)), resource_type: 'custom_field_setting', project: this.at.named(found, 'project'), custom_field: this.field(this.at.fields.find((one) => one.gid === gid)!) })))
     }],
     ['GET', '/tasks', 'tasks:read', () => this.tasks()],
@@ -542,9 +564,12 @@ class Asked {
     ['GET', '/tasks/{task}/subtasks', 'tasks:read', ({ task }) => { const { gid } = this.taskAt(task!); return this.list(this.at.tasks.filter(({ parent }) => parent === gid).map((one) => this.task(one))) }],
     ['POST', '/tasks/{task}/subtasks', 'tasks:write', ({ task }) => this.make(this.taskAt(task!))],
     ['POST', '/tasks/{task}/setParent', 'tasks:write', ({ task }) => {
-      const [found, { parent }] = [this.taskAt(task!), this.data('parent')]
+      const [found, { parent, insert_after: after, insert_before: before }] = [this.taskAt(task!), this.data('parent', 'insert_after', 'insert_before')]
       if (parent === undefined) throw bad('parent: Missing input')
       const to = parent === null ? null : this.taskAt(String(parent), 'parent')
+      if (after !== undefined && before !== undefined) throw bad('insert_before: Only one of insert_before and insert_after can be given')
+      const beside = after ?? before ?? null
+      if (beside !== null && (to === null || this.taskAt(String(beside), 'insert_after').parent !== to.gid)) throw bad('insert_after: Not a subtask of the given parent')
       for (let above = to; above; above = above.parent === null ? null : (this.at.task(above.parent) ?? null)) if (above === found) throw bad('parent: A task cannot be a subtask of itself')
       if (found.parent !== (to?.gid ?? null)) {
         found.parent = to?.gid ?? null
@@ -635,9 +660,10 @@ class Asked {
       this.at.tell(task, 'attachment_added', this.who.key)
       return this.one(this.attachment(made))
     }],
+    ...(moreRoutes(this) as Array<readonly [string, string, (typeof SCOPES)[number], (at: Record<string, string>) => Answer | Promise<Answer>]>),
   ]
-  private one = (value: Shape, status = 200): Answer => ({ status, body: { data: this.given(value) } })
-  private empty = (): Answer => ({ status: 200, body: { data: {} } })
+  one = (value: Shape, status = 200): Answer => ({ status, body: { data: this.given(value) } })
+  empty = (): Answer => ({ status: 200, body: { data: {} } })
   private storyAt(gid: string): Story {
     const found = this.at.stories.find((one) => one.gid === gid)
     if (!found || this.at.gone.has(found.task)) throw none('story', gid)
@@ -699,18 +725,19 @@ class Asked {
     if (count === null) throw bad('count: The value must be between 1 and 100')
     const like = (name: string) => plainText(name).includes(words)
     const found = type === 'user' ? PEOPLE.filter(({ outside, email, name }) => !outside && email.endsWith('@acme.test') && (like(name) || like(email))).map(({ key }) => this.user(key))
-      : type === 'project' ? this.at.projects.filter((one) => !one.archived && this.at.mayProject(one, this.who.key) && like(one.name)).map(this.project)
-        : type === 'tag' ? this.at.tags.filter((one) => like(one.name)).map((one) => this.at.named(one, 'tag'))
-          : null
-    if (!found) throw bad('resource_type: this made-up copy knows user, project and tag')
+      : type === 'project' ? this.at.projects.filter((one) => !one.archived && this.at.mayProject(one, this.who.key) && like(one.name)).map((one) => this.project(one))
+        : type === 'tag' ? this.at.tags.filter((one) => like(one.name)).map((one) => ({ ...this.at.named(one, 'tag'), permalink_url: `https://app.asana.com/0/${one.gid}/list` }))
+          : suggestedMore(this, type, like)
+    if (!found) throw bad('resource_type: this made-up copy knows no such kind')
     return { status: 200, body: { data: this.given(found.slice(0, count)) } }
   }
-  private paid(what: string): void {
-    if (this.at.plan === 'free') throw new No(402, `Payment Required: ${what} only available to premium users.`)
+  /** "The request was valid, but the queried object […] is only available to premium organizations and workspaces." The page of the prices says which plan has what. */
+  paid(what: string, from: Plan = 'starter'): void {
+    if (PLANS.indexOf(this.at.plan) < PLANS.indexOf(from)) throw new No(402, `Payment Required: ${what} are only available from the plan ${planName(from)} on. This workspace has ${planName(this.at.plan)}.`)
   }
   private search(workspace: string): Answer {
     this.workspaceAt(workspace)
-    this.paid('Search is')
+    this.paid('Searches')
     const { query, pageSize } = this.call
     const wait = this.around.limits.take(`asana/${this.who.key}/search`, LIMITS.search, LIMITS.search / 60)
     if (wait !== null) throw new Slow(wait)
@@ -769,6 +796,7 @@ export function createAsana(around: Around): AppService {
   }
 
   async function api(call: AppCall): Promise<Answer> {
+    here().more.turn()
     const who = signIn.who(call)
     if (typeof who === 'string') return no(401, 'Not Authorized')
     const isOwn = PEOPLE.some(({ key }) => call.headers.authorization === `Bearer ${deskToken('asana', key)}`)
@@ -778,7 +806,7 @@ export function createAsana(around: Around): AppService {
     const asked = new Asked(here(), { key: who.person.key, scopes: isOwn ? null : who.scopes }, call, around)
     const path = call.path.slice(BASE.length)
     // a path that says more stands before one with a name in its place
-    const found = asked.routes.flatMap(([method, pattern, scope, run]) => { const at = method === call.method ? partsOf(path, pattern) : null; return at ? [{ at, scope, run, names: Object.keys(at).length }] : [] }).toSorted((a, b) => a.names - b.names)[0]
+    const found = asked.routes().flatMap(([method, pattern, scope, run]) => { const at = method === call.method ? partsOf(path, pattern) : null; return at ? [{ at, scope, run, names: Object.keys(at).length }] : [] }).toSorted((a, b) => a.names - b.names)[0]
     if (!found) return no(404, 'No matching route for request')
     try {
       asked.may(found.scope)
@@ -816,6 +844,9 @@ export function createAsana(around: Around): AppService {
     hosts: [API, FILES],
     handle(call) {
       if (call.host === FILES) return file(call)
+      // "When Full permissions is enabled, you cannot request specific scopes."
+      const asked = (call.query.get('scope') ?? '').split(' ')
+      if (call.path === '/-/oauth_authorize' && asked.includes('default') && asked.length > 1) return { status: 400, headers: { 'content-type': 'text/html' }, body: '<h1>forbidden_scopes</h1><p>Your app has Full permissions, and the address names single scopes beside them.</p>' }
       if (call.path === '/-/oauth_authorize' && call.method === 'GET') return signIn.authorize(call)
       if (call.path === '/-/oauth_token' && call.method === 'POST') return signIn.token(call)
       return call.path.startsWith(`${BASE}/`) ? api(call) : { status: 404, body: 'Not Found' }
@@ -828,12 +859,12 @@ export function createAsana(around: Around): AppService {
       }
       return { status: 500, body: { errors: [{ message: 'Server Error', phrase: '6 sad squid snuggle softly' }] } }
     },
-    state: () => ({ ...here().state(), sign_ins: signIn.state() }),
+    state: () => (here().more.turn(), { ...here().state(), ...here().more.state(), sign_ins: signIn.state() }),
     signIns: () => signIn.signIns(),
     guide: {
       follows: [`${DOCS}/reference/rest-api-reference`, `${DOCS}/docs/rich-text`, `${DOCS}/docs/errors`, `${DOCS}/docs/rate-limits`, `${DOCS}/docs/oauth`, `${DOCS}/docs/oauth-scopes`, `${DOCS}/docs/custom-fields-guide`, 'https://forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924'],
-      read: '2026-12-29',
-      notPlayed: ['webhooks, whose address has to answer a handshake, and the stream of events', 'goals, portfolios, templates, milestones, approvals and own types of tasks', 'the limits for calls at the same time and for costly questions', 'the web pages, and what a rule of a project does by itself', 'a request with a field or an `opt_fields` that it does not know is refused here, and Asana takes no notice of some'],
+      read: '2026-12-31',
+      notPlayed: ['webhooks, whose address has to answer a handshake, and the stream of events', 'milestones, approvals, own types of tasks, and members of portfolios and goals', 'the limits for calls at the same time and for costly questions', 'the web pages, and what a rule of a project does by itself', 'a request with a field or an `opt_fields` that it does not know is refused here, and Asana takes no notice of some'],
       refusals: [
         { what: 'No token, or one that ended', answer: '401 Not Authorized', document: `${DOCS}/docs/errors` },
         { what: 'A call outside the scopes of the token', answer: '403', document: `${DOCS}/docs/oauth#oauth-scopes` },
@@ -847,7 +878,14 @@ export function createAsana(around: Around): AppService {
         { what: 'A start without the due date beside it', answer: '400', document: `${DOCS}/reference/updatetask` },
         { what: 'An answer to an answer', answer: '400', document: `${DOCS}/reference/createstoryfortask` },
         { what: 'A comment of somebody else, to delete it', answer: '403', document: `${DOCS}/reference/deletestory` },
-        { what: 'The search and the own fields on a free plan', answer: '402 Payment Required', document: `${DOCS}/reference/searchtasksforworkspace` },
+        { what: 'The search, own fields, templates and dates of projects on a free plan, portfolios and goals below Advanced, allocations below Enterprise', answer: '402 Payment Required', document: `${DOCS}/docs/errors` },
+        { what: 'A template without a day for each of its dates', answer: '422', document: `${DOCS}/reference/instantiateproject` },
+        { what: 'New dates of a copy without `task_dates`, or with a beginning and an end', answer: '400', document: `${DOCS}/reference/duplicateproject` },
+        { what: 'A project of an organisation without a team, or in a team of others', answer: '400 or 403', document: `${DOCS}/reference/createproject` },
+        { what: 'A section with tasks in it, or the last one of a project, to delete it', answer: '400', document: `${DOCS}/reference/deletesection` },
+        { what: 'The number of a goal that Asana works out itself, or of a goal without one', answer: '400', document: `${DOCS}/reference/updategoalmetric` },
+        { what: 'A second field with the same name, and the last choice of a field that is still offered, to hide it', answer: '400', document: `${DOCS}/reference/createcustomfield` },
+        { what: 'A sign-in that asks for `default` and for single scopes', answer: '400 forbidden_scopes', document: `${DOCS}/docs/oauth#forbidden-scopes-despite-full-permissions` },
         { what: 'More than 1,500 calls in a minute, 150 on a free plan, or 60 of the search', answer: '429 with Retry-After', document: `${DOCS}/docs/rate-limits` },
         { what: 'A link to a file after two minutes, or with a sign-in beside it', answer: '403 or 400 of the store', document: `${DOCS}/reference/getattachment` },
       ],
@@ -886,11 +924,55 @@ export function createAsana(around: Around): AppService {
       },
       delete: { takes: '{ "task": "its number or name" } puts a task into the trash', run: (input) => (onlyFields(input, 'task'), here().remove(taskIn(input))) },
       plan: {
-        takes: '{ "plan": "free" }: the workspace pays, or not. On a free plan there is no search, and fewer calls',
+        takes: '{ "plan": "free" }, or "starter", "advanced", "enterprise": what the workspace pays for. On a free plan there is no search, no field of your own and no template, and fewer calls',
         run(input) {
           onlyFields(input, 'plan')
-          if (input.plan !== 'free' && input.plan !== 'paid') throw new BadCommand('plan is free or paid')
-          here().plan = input.plan
+          const plan = PLANS.find((one) => one === (input.plan === 'paid' ? 'enterprise' : input.plan))
+          if (!plan) throw new BadCommand(`plan is one of ${PLANS.join(', ')}`)
+          here().plan = plan
+        },
+      },
+      jobs: {
+        takes: '{ "seconds"?: 60, "break"?: 1 }: so long a copy of a project or of a task takes, and so many of the next ones break in the middle',
+        run(input) {
+          onlyFields(input, 'seconds', 'break')
+          if (input.seconds !== undefined) here().more.takes = Number(input.seconds) * 1_000
+          if (input.break !== undefined) here().more.breaks = Number(input.break)
+        },
+      },
+      organization: { takes: '{ "is": false }: the workspace is one without teams', run: (input) => { onlyFields(input, 'is'); here().isOrganization = input.is !== false } },
+      team: { takes: '{ "name": "…" } makes a team in which nobody is yet', run: (input) => { onlyFields(input, 'name'); here().more.teams.push({ gid: here().id(), name: textIn(input, 'name'), about: '', people: new Map() }) } },
+      template: {
+        takes: '{ "name": "Fair", "tasks": 40, "sections": ["Before", "After"], "date"?: "Day of the fair" } makes a template whose tasks follow each other day by day, or { "name": "…", "gone": true } takes one away',
+        run(input) {
+          onlyFields(input, 'name', 'tasks', 'sections', 'date', 'gone')
+          const [{ more }, name] = [here(), textIn(input, 'name')]
+          if (input.gone === true) return void more.templates.splice(more.templates.findIndex((one) => one.name === name), 1)
+          const sections = listIn(input, 'sections')
+          more.templates.push({
+            gid: here().id(), name, about: '', team: more.teams[0]!.gid, dates: [{ gid: '1', name: 'Project Start Date', about: '' }, ...(typeof input.date === 'string' ? [{ gid: here().id(), name: input.date, about: '' }] : [])], roles: [], sections, fields: [],
+            tasks: Array.from({ length: Number(input.tasks ?? 1) }, (_, index) => ({ name: `Task ${index + 1}`, section: sections[index % sections.length]!, start: index, due: index + 1 })),
+          })
+        },
+      },
+      state: {
+        takes: '{ "project"?: "Website", "state": "at_risk", "title": "…", "text"?: "…", "person"?: "adam" } writes as a person how a project stands',
+        run(input) {
+          onlyFields(input, 'project', 'state', 'title', 'text', 'person')
+          const update = { gid: here().id(), project: projectIn(input).gid, state: textIn(input, 'state'), title: textIn(input, 'title'), html: `<body>${escaped(maybeText(input, 'text') ?? '')}</body>`, by: who(input, 'adam'), at: now().getTime() }
+          here().more.updates.push(update)
+          return { update: update.gid }
+        },
+      },
+      project: {
+        takes: '{ "name": "…", "person"?: "mia", "sections"?: ["To do"], "private"?: true } makes a project as a person',
+        run(input) {
+          onlyFields(input, 'name', 'person', 'sections', 'private')
+          const [name, by] = [textIn(input, 'name'), who(input, 'mia')]
+          const made: Project = { gid: here().id(), name, notes: '', html: '<body></body>', isPrivate: input.private === true, members: new Set([by]), levels: new Map([[by, 'admin']]), fields: [], archived: false, team: here().more.teams[0]!.gid, owner: by, start: null, due: null, view: 'list', color: null, brief: null, at: now().getTime() }
+          here().projects.push(made)
+          for (const one of input.sections === undefined ? ['Untitled section'] : listIn(input, 'sections')) here().sections.push({ gid: here().id(), name: one, project: made.gid })
+          return { project: made.gid }
         },
       },
       member: {

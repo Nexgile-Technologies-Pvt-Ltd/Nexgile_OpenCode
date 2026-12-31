@@ -13,6 +13,11 @@
  * - **Limits:** a sandbox's bridge takes 64 streams. Short requests use at most `SHORT_STREAMS` of them at once and wait
  *   for their turn up to `TURN_WAIT_MS`; WebSockets and event streams use at most `LONG_STREAMS` and are refused beyond
  *   that, so a page that many people keep open never stops the app from answering.
+ * - **The state of the code** (SHW-2): each answer of an app carries the branch and the commit of the folder it runs in (`git-state.ts`). An app cannot
+ *   write those headers itself.
+ * - **An app that does not run** is started again as it was started when it was shared (`preview-apps.ts`), when platform-api says that a visitor
+ *   waits. **A visitor's comment** becomes a message of the app's chat, and the address goes into the text of the chat's pull request
+ *   (`preview-starters.ts`).
  * - **The end:** when the chat of an app is deleted, its app is not reached any more (`thread_ended`) and platform-api
  *   hears of it (`session.deleted`), which ends the preview.
  *
@@ -24,21 +29,25 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import {
-  PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
-  PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewDescribeArgs,
-  type PreviewCallProblem, type PreviewDescribeResult,
+  PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
+  PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewCommentArgs, PreviewDescribeArgs,
+  PreviewLinkArgs, PreviewStartArgs, type PreviewAppsResult, type PreviewCallProblem, type PreviewCommentResult, type PreviewDescribeResult, type PreviewLinkResult,
+  type PreviewStartResult,
 } from '@nexgile/platform-client/internal'
 import type { PortRouterResult, PortRouterWithOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { relayHttpOverStream } from '@nexgile/shared/sandbox/http-relay'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
+import type { ThreadPreview } from '@nexgile/shared/threads/previews'
 import { atomicWriteJson } from './atomic-json.ts'
 import { CLOCK_TOLERANCE_SECONDS } from './auth.ts'
 import { isFeatureDisabled } from './disabled-features.ts'
 import type { RunnerEventEntry } from './events-outbox.ts'
+import type { GitState } from './git-state.ts'
 import type { JwksCache } from './jwks.ts'
 import { logEvent } from './log.ts'
+import type { PreviewApps } from './preview-apps.ts'
 
 /** OPS-16's switch. */
 export const PREVIEWS_FEATURE = 'cloud.previews'
@@ -186,7 +195,14 @@ class Turns {
 export interface RunnerPreviewsOptions {
   /** Null (a runner without a platform): every call is refused. */
   verify: PreviewTokenVerifier | null
-  ports: Pick<PortRouterWithOutcome, 'attempt'>
+  ports: Pick<PortRouterWithOutcome, 'attempt' | 'ports'>
+  /** How the shared apps are started again; null: they are not (tests of the way alone). */
+  apps?: PreviewApps | null
+  /** The branch and the commit of a folder. */
+  gitOf?: (folder: string) => GitState | null
+  comment?: (threadId: string | null, comment: PreviewCommentArgs) => Promise<PreviewCommentResult>
+  /** Keeps the address for a thread's report and its pull request. False: there is no such thread. */
+  link?: (threadId: string, preview: ThreadPreview | null) => Promise<boolean>
   /** False while the engine starts or the runner stops: calls wait outside. */
   ready?: () => boolean
   /** Whether a chat of the workspace is still there. */
@@ -211,6 +227,10 @@ export interface RunnerPreviews {
   /** Takes the upgrade when it is one for an app; false when it is not. */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean
   describe(args: PreviewDescribeArgs): Promise<PreviewDescribeResult>
+  running(): Promise<PreviewAppsResult>
+  start(args: PreviewStartArgs): Promise<PreviewStartResult>
+  comment(args: PreviewCommentArgs): Promise<PreviewCommentResult>
+  link(args: PreviewLinkArgs): Promise<PreviewLinkResult>
   /** A chat was deleted: platform-api hears of it when an app of the chat was shared. */
   chatDeleted(sessionId: string): void
   /** Streams open now, by kind. */
@@ -218,7 +238,22 @@ export interface RunnerPreviews {
 }
 
 const THREAD_APP_PREFIX = threadAppOwner('')
-const PROJECT_RUN_PREFIX = 'project-run-'
+/** **Run** of a workstream's own page (`projectRunOwner` in server-core's project-run.ts). */
+const PROJECT_RUN_PREFIX = 'project-'
+
+/** Ports of databases, queues, debuggers and mail servers: they listen, and no browser can open them. */
+const NO_PAGE = new Set([3306, 5432, 5672, 6379, 9042, 9229, 11211, 11434, 27017, 1025, 1521, 1433, 2525, 5005, 5678])
+const MOST_LISTED = 200
+
+/** The thread whose app an owner is, or null. */
+export const threadOfApp = (owner: string): string | null => (owner.startsWith(THREAD_APP_PREFIX) ? owner.slice(THREAD_APP_PREFIX.length) : null)
+/** The workstream whose own Run an owner is, or null. */
+export const projectOfRun = (owner: string): string | null => (owner.startsWith(PROJECT_RUN_PREFIX) ? owner.slice(PROJECT_RUN_PREFIX.length) : null)
+
+/** A PNG, and nothing that only says so. */
+function isPng(base64: string): boolean {
+  return Buffer.from(base64.slice(0, 16), 'base64').subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+}
 
 /** Headers of the way between, which are not the visitor's and which the app does not get. */
 const NOT_THE_VISITORS = new Set(['host', PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_WITHOUT_HEADER, PREVIEW_CALL_RESULT_HEADER, 'traceparent', 'tracestate'])
@@ -333,7 +368,8 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     let held = 'short' as 'short' | 'long'
     try {
       if (gone) return
-      const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
+      const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
+      const [{ stream, result }, code] = await Promise.all([options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS }), codeOf(claims.owner, claims.port)])
       if (!stream) {
         const why = PROBLEM_OF[result as Exclude<PortRouterResult, 'ok'>] ?? 'no_answer'
         told('http', why, started, about)
@@ -346,7 +382,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       }
       const relayed = await relayHttpOverStream(req, res, stream, {
         path,
-        headers: appHeaders(req, claims.port),
+        headers: appHeaders(req, port),
         failed: failed => problem(failed, 'no_answer'),
         mapHead: (_status, headers) => {
           // An event stream stays open: it waits in the other queue, so it holds no turn of the plain requests
@@ -357,6 +393,8 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
           const answer = { ...headers }
           for (const name of Object.keys(answer)) if (name.startsWith(PREVIEW_CALL_RESULT_HEADER)) delete answer[name]
           answer[PREVIEW_CALL_RESULT_HEADER] = PREVIEW_CALL_FROM_APP
+          if (code?.branch) answer[PREVIEW_CALL_BRANCH_HEADER] = encodeURIComponent(code.branch)
+          if (code) answer[PREVIEW_CALL_COMMIT_HEADER] = code.commit
           return answer
         },
       })
@@ -390,7 +428,8 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       refuseUpgrade(socket, 'busy')
       return
     }
-    const { stream, result } = await options.ports.attempt(claims.port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
+    const port = options.apps?.portOf(claims.owner, claims.port) ?? claims.port
+    const { stream, result } = await options.ports.attempt(port, { onlyOwner: claims.owner, attemptMs: CONNECT_MS })
     if (!stream || gone) {
       turns.giveLong()
       done()
@@ -415,7 +454,7 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     stream.on('close', close)
     socket.on('error', close)
     socket.on('close', close)
-    const lines = appHeaders(req, claims.port).filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
+    const lines = appHeaders(req, port).filter(([name]) => !/^(?:connection|upgrade)$/i.test(name)).map(([name, value]) => `${name}: ${value.replace(/[\r\n]/g, ' ')}`)
     stream.write(`GET ${path} HTTP/1.1\r\n${lines.join('\r\n')}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)
     if (head.length > 0) stream.write(head)
     stream.pipe(socket)
@@ -425,10 +464,23 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
   const shared = sharedChats(options.chatsFile)
 
   const chatOf = (owner: string): string | null => {
-    if (owner.startsWith(THREAD_APP_PREFIX)) return options.chatOfThread?.(owner.slice(THREAD_APP_PREFIX.length)) ?? null
-    if (owner.startsWith(PROJECT_RUN_PREFIX)) return null
-    return options.chatExists(owner) ? owner : null
+    if (options.chatExists(owner)) return owner
+    const thread = threadOfApp(owner)
+    return thread === null ? null : options.chatOfThread?.(thread) ?? null
   }
+
+  /** What an app shows; null when its folder is no repository, or is not known. */
+  const codeOf = async (owner: string, port: number): Promise<GitState | null> => {
+    const folder = options.gitOf ? await options.apps?.folderOf(owner, port).catch(() => null) : null
+    return folder ? options.gitOf!(folder) : null
+  }
+
+  const isOn = (): void => {
+    if (isFeatureDisabled(PREVIEWS_FEATURE)) throw new Error('Preview addresses are switched off.')
+  }
+
+  /** The thread behind an app and its chat: a comment about a workstream's own Run has none. */
+  const threadBehind = (owner: string, chat: string): string | null => threadOfApp(owner) ?? options.threadOfChat?.(chat)?.threadId ?? null
 
   return {
     request(req, res) {
@@ -455,18 +507,49 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
       // The chat's own app first, then the one of its thread, then whichever answers on the port
       const orders = [...(sessionId ? [{ onlyOwner: sessionId }] : []), ...(thread ? [{ onlyOwner: threadAppOwner(thread.threadId) }] : []), {}]
       for (const order of orders) {
-        const { stream, owner } = await options.ports.attempt(port, order)
+        const { stream, owner, terminalId } = await options.ports.attempt(port, order)
         stream?.destroy()
         if (!stream || !owner) continue
         const chat = chatOf(owner)
         if (chat) shared.add(chat)
         const title = (chat && options.chatTitle?.(chat)) || null
         const command = options.commandOf?.(owner) ?? null
-        return { state: 'app', owner, chat, title: title?.slice(0, 200) ?? null, command: command?.slice(0, 500) ?? null }
+        await options.apps?.keep(owner, port, terminalId)
+        const code = await codeOf(owner, port)
+        return { state: 'app', owner, chat, title: title?.slice(0, 200) ?? null, command: command?.slice(0, 500) ?? null, branch: code?.branch ?? null }
       }
       return { state: 'no_listener' }
     },
+    async running() {
+      isOn()
+      const apps = (await options.ports.ports()).filter(({ port }) => !NO_PAGE.has(port)).slice(0, MOST_LISTED).map(({ owner, port }) => {
+        const chat = chatOf(owner)
+        return { port, owner, chat, title: ((chat && options.chatTitle?.(chat)) || null)?.slice(0, 200) ?? null, command: options.commandOf?.(owner)?.slice(0, 500) ?? null }
+      })
+      return { apps: apps.sort((a, b) => a.port - b.port) }
+    },
+    async start({ owner, port, chat, again }) {
+      isOn()
+      if (chat && !options.chatExists(chat)) return { state: 'gone' }
+      if (!options.apps) return { state: 'unknown', command: null }
+      options.used?.()
+      return options.apps.start(owner, port, again ?? false)
+    },
+    async comment(args) {
+      isOn()
+      if (!options.chatExists(args.chat) || !options.comment) return { state: 'gone' }
+      if (args.picture !== null && !isPng(args.picture)) throw new Error('The picture of a comment is a PNG.')
+      options.used?.()
+      return options.comment(threadBehind(args.owner, args.chat), args)
+    },
+    async link({ owner, chat, url, until }) {
+      if (!options.chatExists(chat)) return { state: 'gone' }
+      const thread = threadBehind(owner, chat)
+      if (!thread || !options.link) return { state: 'no_thread' }
+      return { state: await options.link(thread, url && until !== null ? { url, until: new Date(until).toISOString() } : null) ? 'kept' : 'no_thread' }
+    },
     chatDeleted(sessionId) {
+      options.apps?.forget(sessionId)
       if (!shared.delete(sessionId)) return
       options.emit?.([{ id: randomUUID(), type: 'session.deleted', at: new Date().toISOString(), sessionId, data: {} }])
     },
@@ -482,10 +565,15 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
   }
 }
 
-/** `previews:describe` (platform-api's previews service only). */
-export function registerPreviewHandlers(server: RpcServer, previews: Pick<RunnerPreviews, 'describe'> | null): void {
-  server.handle(RPC_CHANNELS.previews.DESCRIBE, async (_ctx, args: unknown): Promise<PreviewDescribeResult> => {
+/** The channels of preview addresses (platform-api's previews service only). */
+export function registerPreviewHandlers(server: RpcServer, previews: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null): void {
+  const there = () => {
     if (!previews) throw new Error('Previews are not set up on this runner.')
-    return previews.describe(PreviewDescribeArgs.parse(args))
-  })
+    return previews
+  }
+  server.handle(RPC_CHANNELS.previews.DESCRIBE, async (_ctx, args: unknown): Promise<PreviewDescribeResult> => there().describe(PreviewDescribeArgs.parse(args)))
+  server.handle(RPC_CHANNELS.previews.APPS, async (): Promise<PreviewAppsResult> => there().running())
+  server.handle(RPC_CHANNELS.previews.START, async (_ctx, args: unknown): Promise<PreviewStartResult> => there().start(PreviewStartArgs.parse(args)))
+  server.handle(RPC_CHANNELS.previews.COMMENT, async (_ctx, args: unknown): Promise<PreviewCommentResult> => there().comment(PreviewCommentArgs.parse(args)))
+  server.handle(RPC_CHANNELS.previews.LINK, async (_ctx, args: unknown): Promise<PreviewLinkResult> => there().link(PreviewLinkArgs.parse(args)))
 }

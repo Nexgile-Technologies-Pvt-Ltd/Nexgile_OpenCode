@@ -7,7 +7,7 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -17,10 +17,11 @@ import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
+import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 import { UsageSpendFields } from './spend.ts'
-import { TASK_RUN_STATES } from '../schemas/task-starts.ts'
+import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -308,6 +309,20 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
 
 /** SHW-1: a chat was deleted whose app has or had a preview address (`sessionId` of the event): its previews end with it. */
 export const SessionDeletedData = z.strictObject({})
+
+/** The most commits that one `session.committed` tells of. */
+export const SESSION_COMMITTED_MAX = 50
+/**
+ * PRQ-6: commits that were made in a chat (`sessionId`, `title` of the event) and are at the Git server now, of one repository and in one
+ * name. The event's `userId` is the person whose name it is, or who stands beside our bot. `why`: why it is our bot's
+ * (`COMMIT_BOT_REASONS`; one that the platform does not know yet is left out). Sent again after a restart: a commit is kept once.
+ */
+export const SessionCommittedData = z.strictObject({
+  repositoryId: z.uuid(),
+  as: z.enum(COMMIT_NAMES),
+  why: Code.optional(),
+  commits: z.array(z.strictObject({ sha: CommitSha, at: iso })).min(1).max(SESSION_COMMITTED_MAX),
+})
 /**
  * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the
  * start that its latest run came from; the thread of a task whose runs continue one thread stands for the starts before it too. A run is
@@ -326,6 +341,39 @@ export const TaskStartChangedData = z.strictObject({
   at: iso,
 })
 
+/**
+ * AUT-5: a limit of a task skipped starts (`skipped`, once a day at most), or the task switched itself off (`off`) because so many starts in a
+ * row were skipped or failed. The envelope's `title` is the name of the task, `projectSlug` its project. For the owners of the workspace.
+ */
+export const TaskLimitsReachedData = z.strictObject({
+  taskId: z.string().min(1).max(100),
+  kind: z.enum(['skipped', 'off']),
+  why: z.enum(['skipped', 'failed']),
+  by: z.enum(TASK_LIMITED_BY).optional(),
+  /** How many starts. */
+  count: z.number().int().min(1).max(100_000_000),
+  /** When there is room again. */
+  until: iso.optional(),
+})
+
+/**
+ * AUT-5: a person changed the limits of a task (`set`), raised them until midnight (`raised`) or ended that (`raise_ended`); the event's
+ * `userId` is the person. `limits` hold from then on, `null` being no limit. Audit row `workspace.task_limits_changed`.
+ */
+export const TaskLimitsChangedData = z.strictObject({
+  taskId: z.string().min(1).max(100),
+  change: z.enum(['set', 'raised', 'raise_ended']),
+  limits: z.strictObject({
+    runUsd: z.number().min(0).finite().nullable(),
+    perHour: z.number().int().min(0).nullable(),
+    perDay: z.number().int().min(0).nullable(),
+    monthUsd: z.number().min(0).finite().nullable(),
+    atOnce: z.number().int().min(0).nullable(),
+    offAfter: z.number().int().min(1).nullable(),
+    whenFull: z.enum(['skip', 'wait']),
+  }),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -341,6 +389,7 @@ export const RUNNER_EVENT_TYPES = {
   'thread.wait_over': ThreadWaitOverData,
   'session.turn_finished': SessionTurnFinishedData,
   'session.deleted': SessionDeletedData,
+  'session.committed': SessionCommittedData,
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,
@@ -355,6 +404,8 @@ export const RUNNER_EVENT_TYPES = {
   'work_item_thread.tried': WorkItemThreadTriedData,
   'outside_thread.changed': OutsideThreadChangedData,
   'task_start.changed': TaskStartChangedData,
+  'task_limits.reached': TaskLimitsReachedData,
+  'task_limits.changed': TaskLimitsChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

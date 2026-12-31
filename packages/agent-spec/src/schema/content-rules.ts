@@ -5,8 +5,11 @@
  */
 import { z } from 'zod'
 import { FIT_AWAY, FIT_RULES, SenseLeastSchema, SEVERAL_TOPICS, SURENESS } from '../content-rules/fit.ts'
+import { JUDGED_AWAY, JUDGED_LIMITS, JudgedMostSchema, JudgedSetsSchema, ModelRole, SETS_WITH_QUESTIONS, USUAL_MOST } from '../content-rules/judged/format.ts'
+import { QUESTION_IDS, type QuestionSetId } from '../content-rules/judged/questions.ts'
 import { whyNoPattern } from '../content-rules/pattern.ts'
-import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HARM_LEVELS, TOPIC_RULES } from '../content-rules/words.ts'
+import { BY_SEVERITY, FOLLOWS, isTableInOrder, SEVERITIES, USUAL_FOLLOWS } from '../content-rules/severity.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, HARM_LEVELS, ORDER_MARKS, TOPIC_RULES } from '../content-rules/words.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { noneTwice, text } from './text.ts'
 
@@ -33,6 +36,15 @@ const namesOnce = (rules: ReadonlyArray<{ name: string }>, ctx: z.core.$Refineme
   })
 }
 
+const Severity = z.enum(SEVERITIES).meta({ id: 'Severity' })
+const FollowOf = z.enum(FOLLOWS).meta({ id: 'Follow' })
+const HOW_BAD = 'How bad it is: "low", "medium", "high" or "critical". Lists, alerts and the page Problems sort by it.'
+const FROM_TABLE = '"by_severity": what the table under "severity" says.'
+/** `by_severity` alone says nothing. */
+const needsSeverity = ({ then, severity }: { then?: string; severity?: string | undefined }, ctx: { addIssue(issue: { code: 'custom'; message: string; path: string[] }): void }): void => {
+  if (then === BY_SEVERITY && severity === undefined) ctx.addIssue({ code: 'custom', message: 'Say how bad it is, such as "severity: high": what follows hangs on it here.', path: ['then'] })
+}
+
 export const ContentDataRuleSchema = z.strictObject({
   kinds: z.array(z.enum(CONTENT_SHAPES)).min(1).superRefine(noneTwice).describe('Which values: "name", "birth_date", "iban" and others.'),
   places: places(EVERYWHERE, EACH_PLACE),
@@ -50,9 +62,11 @@ export const ContentOwnRuleSchema = z
       .describe('A pattern as in "matches" of an expression: "K-[0-9]{6}".')
       .optional(),
     places: places(EVERYWHERE),
-    then: z.enum(PACKAGE_DATA_RULES).describe('What follows, with the same words as for "data".'),
+    then: z.enum([...PACKAGE_DATA_RULES, BY_SEVERITY]).describe(`What follows, with the same words as for "data". ${FROM_TABLE}`),
+    severity: Severity.describe(HOW_BAD).optional(),
   })
-  .superRefine(({ words, pattern }, ctx) => {
+  .superRefine(({ words, pattern, then, severity }, ctx) => {
+    needsSeverity({ then, severity }, ctx)
     if (words === undefined && pattern === undefined) ctx.addIssue({ code: 'custom', message: 'Say what is looked for: "words", a "pattern", or both.' })
     words?.forEach((word, index) => {
       if (word.trim().length < 2) ctx.addIssue({ code: 'custom', message: 'A word that is looked for has at least 2 characters.', path: ['words', index] })
@@ -66,8 +80,9 @@ export const ContentTopicSchema = z.strictObject({
     })
     .describe('What belongs to it, in a sentence or two. The model "judge" of the area reads it with each text.'),
   places: places('"to_system" when nothing is written.'),
-  then: z.enum(TOPIC_RULES).describe('"note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on.'),
-})
+  then: z.enum([...TOPIC_RULES, BY_SEVERITY]).describe(`"note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. ${FROM_TABLE}`),
+  severity: Severity.describe('As for "own".').optional(),
+}).superRefine(needsSeverity)
 export const ContentHarmRuleSchema = z.strictObject({
   kinds: z.array(z.enum(CONTENT_HARMS)).min(1).superRefine(noneTwice).describe('"hate", "threats", "sexual" for sexual content, or "self_harm" when somebody wants to hurt themselves.'),
   level: z.enum(HARM_LEVELS).describe('From which level on. "low", which is every one, when nothing is written.').optional(),
@@ -103,7 +118,62 @@ export const ContentSenseSchema = z.strictObject({
   says: SaysSchema.describe('What the person reads, as for "only_topics". Without it, a sentence that asks for another text.').optional(),
 })
 
-const FIELDS = ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'sense'] as const
+const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: (name: K) => T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value(name).optional()])) as Record<K, z.ZodOptional<T>>)
+export const ContentSeveritySchema = z
+  .strictObject({
+    then: partly(SEVERITIES, (severity) => FollowOf.describe(`For a find that is ${severity}. "${USUAL_FOLLOWS[severity]}" when nothing is written.`))
+      .superRefine((table, ctx) => {
+        if (!isTableInOrder(table)) ctx.addIssue({ code: 'custom', message: 'A worse find is treated here with less care than one of a smaller severity.' })
+      })
+      .describe('What follows from each. "note": the record says it. "warn": it stands on the page Problems too. "ask": a person decides. "refuse": the text does not go on. Without a word: low note, medium warn, high ask, critical refuse.')
+      .optional(),
+    of: z
+      .partialRecord(z.enum([...CONTENT_SHAPES, ...ORDER_MARKS, ...QUESTION_IDS]), Severity)
+      .refine((of) => Object.keys(of).length > 0, 'Name a kind, such as "card: critical".')
+      .describe('Another severity than the usual one for a kind of value, a sign of a hidden order or a ready question. It can only be raised here.')
+      .optional(),
+  })
+  .refine(({ then, of }) => then !== undefined || of !== undefined, 'Write "then" or "of", or take the field out.')
+/** For each law its questions. The names of the laws are values here, as those of the kinds are, and no fields: the next law brings no new field. */
+const JudgedQuestions = z.partialRecord(z.enum(SETS_WITH_QUESTIONS as [QuestionSetId, ...QuestionSetId[]]), z.array(z.enum(QUESTION_IDS)).min(1)).superRefine((sets, ctx) => {
+  for (const { path, message } of JudgedSetsSchema.safeParse(sets).error?.issues ?? []) ctx.addIssue({ code: 'custom', message, path: [...path] })
+})
+const JudgedMost = z.strictObject({
+  usd: JudgedMostSchema.shape.usd.describe(`US dollars, "${USUAL_MOST.usd}" when nothing is written. A text that would cost more is not judged: "away" says what follows.`),
+  seconds: JudgedMostSchema.shape.seconds.describe(`${USUAL_MOST.seconds} when nothing is written.`),
+})
+const JudgedText = z.array(text({ max: JUDGED_LIMITS.example })).min(1).max(JUDGED_LIMITS.examples)
+export const ContentJudgedOwnSchema = z
+  .strictObject({
+    name: RuleNameSchema.describe('What people call it, such as "No discount above 10 percent".'),
+    rule: text({ max: JUDGED_LIMITS.rule })
+      .superRefine((rule, ctx) => {
+        if (rule.trim().length < 10) ctx.addIssue({ code: 'custom', message: 'Write a sentence that says what must not be there. A model reads it.' })
+      })
+      .describe('What holds, in a sentence: "No discount above 10 percent is promised."'),
+    against: JudgedText.describe('Texts that are against it. The model reads the first three, and how often it is right is measured with all.').optional(),
+    fine: JudgedText.describe('Texts that look like it and are fine.').optional(),
+    severity: Severity.describe('How bad it is. What follows says the table under "severity".'),
+    places: places('Those of "judged" when nothing is written.'),
+  })
+  .superRefine(({ against = [], fine = [] }, ctx) => {
+    const index = fine.findIndex((one) => against.includes(one))
+    if (index !== -1) ctx.addIssue({ code: 'custom', message: 'This text stands on both sides.', path: ['fine', index] })
+  })
+export const ContentJudgedSchema = z
+  .strictObject({
+    sets: JudgedQuestions.describe('Ready questions of laws and standards, each law with those that are asked: { gdpr: [asks-health-data] }. docs/agents/checks-by-a-model.md lists them.').optional(),
+    own: z.array(ContentJudgedOwnSchema).min(1).max(JUDGED_LIMITS.own).superRefine(namesOnce).describe('Rules of this package in words.').optional(),
+    places: places('"input" and "to_system" when nothing is written.'),
+    model: ModelRole.describe('A role of the models of the area. "judge" when nothing is written.').optional(),
+    away: z.enum(JUDGED_AWAY).describe('While the model is away, too slow, too dear or answers something else. "ask", also without this field: a person decides. "go_on": the text goes on, and the record says it.').optional(),
+    most: JudgedMost.describe('For one text at most: { usd: "0.01", seconds: 10 }, also without this field.').optional(),
+  })
+  .superRefine(({ sets, own }, ctx) => {
+    if (!own && !Object.values(sets ?? {}).some(Boolean)) ctx.addIssue({ code: 'custom', message: 'Nothing is asked here. Choose a law under "sets", or write a rule under "own".' })
+  })
+
+const FIELDS = ['data', 'own', 'topics', 'harm', 'orders_wait', 'only_topics', 'sense', 'severity', 'judged'] as const
 export const PackageContentRulesSchema = z
   .strictObject({
     data: z.array(ContentDataRuleSchema).min(1).max(PACKAGE_LIMITS.contentRules).describe('Personal data, account numbers and keys that the Runtime finds by itself.').optional(),
@@ -113,6 +183,8 @@ export const PackageContentRulesSchema = z
     orders_wait: z.literal(true).describe('The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it.').optional(),
     only_topics: ContentOnlyTopicsSchema.describe('The agents of this package speak about these topics alone. The model "judge" of the area reads each text, or the search by meaning when there is none.').optional(),
     sense: ContentSenseSchema.describe('Texts by which nobody means anything: random letters, the same word again and again, broken letters, rows of signs. {} is enough.').optional(),
+    severity: ContentSeveritySchema.describe('How bad a find is, and what follows from it.').optional(),
+    judged: ContentJudgedSchema.describe('What the model "judge" of the area looks for in each text: sentences against a law, and rules in words. It needs a model, and each text costs a call.').optional(),
   })
   .superRefine((rules, ctx) => {
     if (FIELDS.every((field) => rules[field] === undefined)) ctx.addIssue({ code: 'custom', message: `There is no rule here. Write one under ${FIELDS.map((field) => `"${field}"`).join(', ')}, or take the field out.` })

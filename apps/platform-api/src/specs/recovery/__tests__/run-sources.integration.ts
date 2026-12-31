@@ -234,10 +234,10 @@ describe('WHL-7: a product that nobody built yet', () => {
     return ids
   }
   const applied = async (runId: string, who: 'editor' | 'owner' = 'editor') => {
-    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId}`) as Array<{ chatId: string; messageId: string; proposalId: string }>
+    const [d] = (await s.w.t.admin`select m.chat_id as "chatId", d.message_id as "messageId", d.proposal_id as "proposalId" from recovery_documents d join spec_agent_chat_messages m on m.id = d.message_id where d.run_id = ${runId} and d.kind = 'feature'`) as Array<{ chatId: string; messageId: string; proposalId: string }>
     const res = await s.app.call(s.people[who], 'POST', `/api/v1/orgs/${s.orgId}/agent-chats/${d!.chatId}/messages/${d!.messageId}/apply`, { proposalId: d!.proposalId })
     expect([res.status, res.status === 200 ? null : res.text]).toEqual([200, null])
-    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId}`) as Array<{ id: string }>
+    const [doc] = (await s.w.t.admin`select document_id as id from recovery_documents where run_id = ${runId} and kind = 'feature'`) as Array<{ id: string }>
     return doc!.id
   }
 
@@ -372,11 +372,12 @@ describe('how much is read', () => {
     const reads = (await s.w.t.admin`select r.file_id as "fileId", r.parts::text as parts, r.chars::int as chars, a.name from recovery_reads r join recovery_areas a on a.id = r.area_id where r.run_id = ${ids.runId}`) as Array<{ fileId: string; parts: string; chars: number; name: string }>
     expect(reads).toEqual([{ fileId, parts: '{[6,8)}', chars: expect.any(Number), name: 'src/refunds/' }])
     expect(reads[0]!.chars).toBeGreaterThan(4_000)
-    // each chapter is compared once with the pages, in two answers; the small file goes to the second, and the ticket to the first, where it fits
-    expect(rest.map((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], []])
-    // (the last chapter does not fit whole)
-    expect(rest.map((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toEqual([true, true])
-    expect(rest.map((text) => [text.includes(`<untrusted_text file="${small}"`), text.includes('<untrusted_text ticket="SHOP-1" title="Something else"')])).toEqual([[false, true], [true, false]])
+    // each chapter is compared once with the pages, a few in each answer; the small file and the ticket go where they fit
+    expect(rest.length).toBeLessThanOrEqual(8)
+    expect(rest.flatMap((text) => [...text.matchAll(/^#+ (Chapter \d+)$/gm)].map((m) => Number(m[1]!.slice(8))))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    expect(rest.every((text) => /<untrusted_text file="[^"]*" name="Handbook 2025\.pdf"[^>]* part="yes">/.test(text))).toBe(true)
+    for (const words of [`<untrusted_text file="${small}"`, '<untrusted_text ticket="SHOP-1" title="Something else"']) expect(rest.filter((text) => text.includes(words))).toHaveLength(1)
+    expect((await s.sources(ids)).files.map((f) => f.state)).toEqual(['read', 'read'])
   })
 
   test('an answer is given 200 thousand characters and no more', async () => {

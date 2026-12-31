@@ -8,6 +8,7 @@ import { ROUTES } from '../../src/routes.ts'
 import {
   RUNNER_AUTH_REFUSALS,
   RUNNER_MAX_BODY_BYTES,
+  THREAD_LINE_MAX_BYTES,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_ROUTES,
   GitCredentialsRequest,
@@ -158,7 +159,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five and SHW-2's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -185,17 +186,27 @@ describe('the routes', () => {
       'runner.personGitRead': 'POST /internal/v1/runner/person-git/read',
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
+      'runner.threadMachines': 'GET /internal/v1/runner/thread-machines',
+      'runner.threadMachineStart': 'POST /internal/v1/runner/thread-machines/start',
+      'runner.threadMachineRest': 'POST /internal/v1/runner/thread-machines/rest',
+      'runner.threadMachineCall': 'POST /internal/v1/runner/thread-machines/call',
+      'runner.threadHome': 'POST /internal/v1/runner/thread-home',
       'runner.systems': 'GET /internal/v1/runner/systems',
+      'runner.personSources': 'POST /internal/v1/runner/person-sources',
+      'runner.personSourceStates': 'POST /internal/v1/runner/person-sources/states',
       'runner.repositoryWiki': 'POST /internal/v1/runner/repository-wiki',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',
       'runner.runFilms.part': 'PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber',
       'runner.runFilms.complete': 'POST /internal/v1/runner/run-films/:filmId/complete',
+      'runner.previews.create': 'POST /internal/v1/runner/previews',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])
       expect(ROUTES[r.id as keyof typeof ROUTES]).toBe(r as never)
-      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, RUNNER_MAX_BODY_BYTES])
+      // What a workspace and the machine of a thread say to each other holds files and pieces of a chat (MCH-2)
+      const isLine = r.id === 'runner.threadMachineCall' || r.id === 'runner.threadHome'
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : RUNNER_MAX_BODY_BYTES])
     }
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)

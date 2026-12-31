@@ -25,15 +25,22 @@ async function reads(request: APIRequestContext, org: StudioOrg, on: boolean): P
 export const ALL_ON = process.env.NEXGILE_TEST_PARTS === 'all'
 const GROUPS = Object.keys(STUDIO_GROUPS) as NewPartsGroup[]
 
-/** `tours`: as in `setGaps`, for the mode that turns on `lib` here. */
-export async function openStudio(request: APIRequestContext, org: StudioOrg, { tours = false }: { tours?: boolean } = {}): Promise<void> {
+/** `without`: the test is about how something is without these groups, so they are off in the mode too. `tours`: as in `setGaps`, for the mode that turns on `lib` here. */
+export async function openStudio(request: APIRequestContext, org: StudioOrg, { without = [], tours = false }: { without?: readonly NewPartsGroup[]; tours?: boolean } = {}): Promise<void> {
+  const on = ALL_ON ? GROUPS.filter((group) => !without.includes(group)) : []
   await setFlag('studio.enabled', '--allow-org', org.slug)
-  if (ALL_ON) for (const group of GROUPS) await setFlag(`studio.gaps.${group}`, '--allow-org', org.slug)
+  for (const group of on) await setFlag(`studio.gaps.${group}`, '--allow-org', org.slug)
   await reads(request, org, true)
   if (!ALL_ON) return
   const client = platformClient(request)
-  await expect.poll(async () => { const { flags } = await client.call('flags.org', { params: { orgId: org.id } }); return GROUPS.filter((group) => !flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
-  if (!tours) await noTour(request, org)
+  await expect.poll(async () => { const { flags } = await client.call('flags.org', { params: { orgId: org.id } }); return on.filter((group) => !flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
+  if (on.includes('lib') && !tours) await noTour(request, org)
+}
+/** For one test that says what stands where without any group, and then turns on some of them. Without the mode, all of them are off anyway. */
+export async function noGaps(request: APIRequestContext, org: StudioOrg): Promise<void> {
+  if (!ALL_ON) return
+  for (const group of GROUPS) await setFlag(`studio.gaps.${group}`, '--remove-allow-org', org.slug)
+  await expect.poll(async () => { const { flags } = await platformClient(request).call('flags.org', { params: { orgId: org.id } }); return GROUPS.filter((group) => flags[`studio.gaps.${group}`]) }, { timeout: 30_000 }).toEqual([])
 }
 const noTour = (request: APIRequestContext, org: StudioOrg) => platformClient(request).call('studio.tours.keep', { params: { orgId: org.id, tour: 'first_project' }, body: { step: null, address: null, quiet: true } })
 

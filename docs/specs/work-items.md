@@ -242,6 +242,10 @@ has. The list keeps its filters, order, groups and place.
 - The address of the list with the open item (`…/items?sheet=item:SHOP-2`) can be copied. The item's own address opens its page, as before,
   where **Open in the list** leads to the sheet. On a phone the sheet is a page.
 
+**One item after the other on its page.** Whoever opens the page of an item from the sheet has the arrows, **4 of 23**, and J and K there too: they go
+through the list as it was shown, also after a reload. What was begun in one item is there again when you come back to it. An item that is opened by its
+address stands alone, because it is in many lists.
+
 **What stands where in an item.** On its page and in the sheet alike:
 
 - The line at the top has the key and the state. A press on the state lists the states: those that come next first, then the others. Blocked asks for the
@@ -485,6 +489,7 @@ and so does the report of a run that has written down what the code does.
   one that should be nowhere. Several lines are chosen as in every other list; the bar at the foot joins, moves or takes them out.
 - **Beside the phases** stands how sure the items are, what is left to build, and what is not told. A press on a number shows what it counts: only those items, or the
   work behind it with its reason. A press on a title opens everything that the item was written from.
+- **Features by year** shows how many features each year brought, by the history of the code. A feature counts once, in the year of its first finished item.
 - **Take over** is the button at the top. Who may not press it reads who can.
 
 In the table, on the board and on the roadmap the work from before is folded away behind one line: **38 from before, show**. The address keeps the choice (`fromPast=with`).
@@ -506,7 +511,10 @@ them meanwhile, you are told who it was about, and nothing is overwritten. What 
   from the past gets its year: "Foundation (2023)".
 - **Nobody hears of it.** There is one entry in the activity for all of them, no notification, no automation, no message to a tracker and no comment in a pull request.
   A tracker pairs none of them with a ticket.
-- **Work on it again** and it is work of today: an item that is opened again loses the mark.
+- **They never count as work of today.** No number, chart, limit or report has them: they are on the board and in the lists when somebody opens them, at their
+  feature and what hangs together with it, in the search, and in **Features by year**. A project has room for as many items and phases from the past as for planned ones.
+- **Work on it again** and it is work of today: an item that is opened again loses the mark, and counts from that day. The days of the past go with the
+  mark, so that nothing is overdue that nobody planned; a day that somebody set on the item stays.
 - **Agents know them.** Asked whether something was tried before, an agent finds the item with its day and its pull request; the brief of new work on the
   same feature names what was done there before, what comes nearest first.
 

@@ -1,5 +1,5 @@
 /**
- * AUT-1: the rows of what starts a task from outside (migration 0609): the tasks as their workspace told them, what can start them, what came
+ * AUT-1: the rows of what starts a task from outside (migration 0630): the tasks as their workspace told them, what can start them, what came
  * in, and the workspaces with messages that wait. Every statement runs inside its organisation (`Db.withOrg`).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -11,6 +11,7 @@ import {
   TASK_WAIT_REASONS,
   TaskMessageIdPlace,
   type CoworkTask,
+  type TaskFullBy,
   type TaskMessage,
   type TaskMessageReason,
   type TaskMessageState,
@@ -32,6 +33,91 @@ export interface TaskKey {
   taskId: string
 }
 
+// ---- limits ----
+
+export interface FullColumns {
+  by: string | null
+  /** Epoch milliseconds. */
+  at: number | null
+  until: number | null
+  waits: boolean
+  skips: number | null
+}
+export const FULL = (tx: OrgTx) => tx.fragment`
+  jsonb_build_object('by', t.full_by, 'at', extract(epoch from t.full_at) * 1000, 'until', extract(epoch from t.full_until) * 1000, 'waits', t.full_waits, 'skips', t.full_skips) as "full"`
+
+/** What a workspace said of a limit is asked for again after this time, whatever it said: by waking it with the next message. */
+const HOLDS_MS = 24 * 3_600_000
+/** One that ends when a run of the task does, or whose use could not be read. */
+const HOLDS_SHORT_MS = 15 * 60_000
+
+export interface Full {
+  reason: TaskMessageReason
+  by: TaskFullBy
+  /** From then on the workspace is asked. */
+  until: Date
+  /** What comes in waits until then; else it is skipped. */
+  waits: boolean
+  /** So many may be skipped here before the workspace has to look at one itself, null for any number. */
+  skips: number | null
+}
+
+/** The limit as people hear of it. One without an end is set to 0, but for runs at once, which end when a run does, and for use that cannot be read. */
+export function fullBy(by: string, until: unknown): TaskFullBy {
+  if (by === 'unknown' || by === 'at_once') return by
+  return until !== null && (by === 'hour' || by === 'day' || by === 'month') ? by : 'zero'
+}
+const REASONS: Readonly<Record<TaskFullBy, TaskMessageReason>> = { hour: 'limit_hour', day: 'limit_day', month: 'limit_month', zero: 'limit_zero', at_once: 'limit_zero', unknown: 'limit_unknown' }
+/** Why a message was skipped. A limit of runs at once lets it wait, unless somebody set it to 0. */
+export const skippedBy = (by: string, until: unknown): TaskMessageReason => REASONS[fullBy(by, until)]
+
+/** Whether a limit of the task holds back what comes in now. */
+export function fullNow({ by, at, until, waits, skips }: FullColumns, now: number): Full | null {
+  if (by === null || at === null) return null
+  const end = Math.min(until ?? Infinity, at + (until === null && (waits || by === 'unknown') ? HOLDS_SHORT_MS : HOLDS_MS))
+  // the next one that is skipped may switch the task off, which only its workspace can do
+  if (now >= end || (!waits && skips === 0)) return null
+  return { reason: skippedBy(by, until), by: by === 'at_once' && !waits ? 'zero' : fullBy(by, until), until: new Date(end), waits, skips }
+}
+
+export interface SaidFull {
+  by: string
+  until: Date | null
+  waits: boolean
+  /** So many may be skipped before the task switches itself off, counted with `heard` of those that were skipped here. */
+  skips: number | null
+  heard: number
+}
+/** Messages that were skipped here after the workspace counted are no longer to be had. */
+const SKIPS_LEFT = (tx: OrgTx, skips: ReturnType<OrgTx['fragment']>, heard: ReturnType<OrgTx['fragment']>) => tx.fragment`case when ${skips} is null then null else greatest(0, ${skips} - greatest(0, t.limit_skipped - ${heard})) end`
+
+/** What a workspace said of a limit while it took messages (`automations:startTasks`); what it told of its tasks after `since` is newer. */
+export async function setFull(tx: OrgTx, { workspaceId, taskId }: TaskKey, full: SaidFull, since: Date, now: Date): Promise<void> {
+  await tx.named('cowork.task_full')`
+    update cowork_tasks t set full_by = ${full.by}, full_at = ${now}, full_until = ${full.until}, full_waits = ${full.waits}, full_skips = ${SKIPS_LEFT(tx, tx.fragment`${full.skips}::int`, tx.fragment`${full.heard}::bigint`)}
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and (full_at is null or full_at < ${since})`
+}
+
+/** Messages were skipped here: the workspace counts them when it is up. */
+export async function countSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey, count: number, by: TaskFullBy): Promise<void> {
+  if (count === 0) return
+  await tx.named('cowork.task_limit_skipped')`
+    update cowork_tasks set limit_skipped = limit_skipped + ${count}, limit_by = ${by}, full_skips = case when full_skips is null then null else greatest(0, full_skips - ${count}) end
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
+}
+
+/** The tasks that have an address, and what was skipped here of each. */
+export async function limitsTold(tx: OrgTx, workspaceId: string): Promise<{ addresses: string[]; skipped: Array<{ taskId: string; total: number; by?: string }> }> {
+  const rows = await tx.named('cowork.task_limits_told')<{ taskId: string; total: number; by: string | null; hasAddress: boolean }>`
+    select t.task_id as "taskId", t.limit_skipped::float8 as total, t.limit_by as by, s.id is not null as "hasAddress"
+    from cowork_tasks t left join cowork_task_starts s on s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id and s.kind = 'address'
+    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.gone_at is null and (t.limit_skipped > 0 or s.id is not null) order by t.task_id limit ${TASK_START_LIMITS.tasks}`
+  return {
+    addresses: rows.filter((r) => r.hasAddress).map((r) => r.taskId),
+    skipped: rows.filter((r) => r.total > 0).map((r) => ({ taskId: r.taskId, total: r.total, ...(r.by ? { by: r.by } : {}) })),
+  }
+}
+
 // ---- tasks ----
 
 export interface TaskRow {
@@ -46,11 +132,16 @@ export interface TaskRow {
   lastNumber: number
   lastMessageAt: Date | null
   hasAddress: boolean
+  /** The limit that holds it back, as its workspace said last (AUT-5): `fullNow` says whether it still does. */
+  full: FullColumns
+  /** Messages that were skipped here since the task began, and when its owner heard of that last. */
+  limitSkipped: number
+  toldAt: Date | null
 }
 
 const TASK = (tx: OrgTx) => tx.fragment`
   t.task_id as "taskId", t.name, t.project_id as "projectId", t.project_slug as "projectSlug", t.project_name as "projectName", t.enabled, t.runs, t.uses,
-  t.last_number as "lastNumber", t.last_message_at as "lastMessageAt",
+  t.last_number as "lastNumber", t.last_message_at as "lastMessageAt", ${FULL(tx)}, t.limit_skipped::float8 as "limitSkipped", t.limit_told_at as "toldAt",
   exists (select 1 from cowork_task_starts s where s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id and s.kind = 'address') as "hasAddress"`
 
 export const taskJson = (t: TaskRow): CoworkTask => ({
@@ -85,7 +176,11 @@ export async function tasksOfWorkspace(tx: OrgTx, workspaceId: string, after: { 
 
 /** All tasks of a workspace, as its runner told them now. One that is missing is gone; one that comes back is the same as before. */
 export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly RunnerTask[], now: Date): Promise<{ changed: number; gone: number }> {
-  const rows = tasks.map((t) => ({ task_id: t.id, name: t.name, project_id: t.project?.id ?? null, project_slug: t.project?.slug ?? null, project_name: t.project?.name ?? null, enabled: t.enabled, runs: t.runs, uses: t.uses }))
+  const rows = tasks.map((t) => ({
+    task_id: t.id, name: t.name, project_id: t.project?.id ?? null, project_slug: t.project?.slug ?? null, project_name: t.project?.name ?? null, enabled: t.enabled, runs: t.runs, uses: t.uses,
+    // said of all tasks or of none: a workspace from before the limits says nothing
+    said: t.limit !== undefined, full_by: t.limit?.by ?? null, full_until: t.limit?.until ?? null, full_waits: t.limit?.waits ?? false, full_skips: t.limit?.skips ?? null, heard: t.limit?.heard ?? 0,
+  }))
   // all of them at once and in one order: the runner of before and the one that takes over can tell theirs at the same moment
   await tx.named('cowork.tasks_lock')`select 1 from cowork_tasks where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by task_id for no key update`
   const changed = await tx.named('cowork.tasks_put')`
@@ -97,6 +192,12 @@ export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly R
       enabled = excluded.enabled, runs = excluded.runs, uses = excluded.uses, gone_at = null, updated_at = excluded.updated_at
     where (t.name, t.project_id, t.project_slug, t.project_name, t.enabled, t.runs, t.uses, t.gone_at)
       is distinct from (excluded.name, excluded.project_id, excluded.project_slug, excluded.project_name, excluded.enabled, excluded.runs, excluded.uses, null::timestamptz)`
+  // that a task has room is written down too while a call to the workspace is under way: its answer may be from before (`setFull`)
+  await tx.named('cowork.tasks_full')`
+    update cowork_tasks t set full_by = n.full_by, full_at = ${now}, full_until = n.full_until, full_waits = n.full_waits, full_skips = ${SKIPS_LEFT(tx, tx.fragment`n.full_skips`, tx.fragment`n.heard`)}
+    from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (task_id text, said boolean, full_by text, full_until timestamptz, full_waits boolean, full_skips integer, heard bigint)
+    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.task_id = n.task_id and n.said and (n.full_by is not null or t.full_by is not null
+      or exists (select 1 from cowork_task_queues q where q.org_id = t.org_id and q.workspace_id = t.workspace_id and q.held_until > ${now}))`
   const gone = await tx.named('cowork.tasks_gone')`
     update cowork_tasks set gone_at = ${now}, updated_at = ${now}
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and gone_at is null and task_id <> all(${textArray(rows.map((r) => r.task_id))}::text[])`
@@ -217,13 +318,14 @@ export interface NewMessage {
   againOf?: number
 }
 
-export type Taken = { result: 'taken'; id: string; number: number; repeated: boolean } | { result: 'too_many' }
+export type Taken = { result: 'taken'; id: string; number: number; repeated: boolean; skipped: boolean } | { result: 'too_many' }
 
 /**
  * Puts messages of one task behind the ones that are there. The caller holds the task's row (`readTask` with `lock`), so they are counted one
- * after the other. An id that was here gives the number of then. `isNew`: nobody looks after the workspace yet (`planStart`).
+ * after the other. An id that was here gives the number of then. `full`: a limit of the task skips them, so nobody has to look after them.
+ * `isNew`: nobody looks after the workspace yet (`planStart`). `skipped`: how many the limit did.
  */
-export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date): Promise<{ taken: Taken[]; isNew: boolean }> {
+export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date, full: Full | null = null): Promise<{ taken: Taken[]; isNew: boolean; skipped: number }> {
   const { workspaceId, taskId } = key
   const known = new Map(
     (
@@ -241,35 +343,50 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
   const again = new Map<string, number>()
   const [task] = await tx.named('cowork.task_number')<{ number: number }>`select last_number as number from cowork_tasks where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
   let { number } = task!
+  let waiting = 0
+  /** How many the limit skips; what comes after them goes to the workspace, which switches the task off then. */
+  let toSkip = full && !full.waits ? (full.skips ?? Infinity) : 0
+  let skipped = 0
   for (const m of messages) {
     const same = m.keyHash === null ? undefined : known.get(m.keyHash)
     if (same) {
       again.set(same.id, (again.get(same.id) ?? 0) + 1)
-      out.push({ result: 'taken', id: same.id, number: same.number, repeated: true })
+      out.push({ result: 'taken', id: same.id, number: same.number, repeated: true, skipped: false })
       continue
     }
-    if (n >= TASK_START_LIMITS.waiting || bytes + m.bytes > TASK_START_LIMITS.waitingBytes) {
+    const isSkipped = toSkip > 0
+    if (!isSkipped && n >= TASK_START_LIMITS.waiting || !isSkipped && bytes + m.bytes > TASK_START_LIMITS.waitingBytes) {
       out.push({ result: 'too_many' })
       continue
     }
     const id = Bun.randomUUIDv7()
     number++
-    n++
-    bytes += m.bytes
-    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null })
+    if (isSkipped) {
+      toSkip--
+      skipped++
+    } else {
+      waiting++
+      n++
+      bytes += m.bytes
+    }
+    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null, state: isSkipped ? 'skipped' : 'waiting', reason: isSkipped ? full!.reason : null })
     if (m.keyHash !== null) known.set(m.keyHash, { keyHash: m.keyHash, id, number })
-    out.push({ result: 'taken', id, number, repeated: false })
+    out.push({ result: 'taken', id, number, repeated: false, skipped: isSkipped })
   }
   let isNew = false
   if (rows.length > 0) {
     // the content goes as text of its own, because a JSON for the database could not hold every character that a message can
     await tx.named('cowork.task_messages_add')`
-      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, in_name_of, again_of)
-      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, 'waiting', n.in_name_of, n.again_of
-      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, in_name_of uuid, again_of int)`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, reason, ended_at, in_name_of, again_of)
+      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, n.state, n.reason, case when n.state = 'waiting' then null else ${now}::timestamptz end, n.in_name_of, n.again_of
+      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, state text, reason text, in_name_of uuid, again_of int)`
     await tx.named('cowork.task_counted')`
       update cowork_tasks set last_number = ${number}, last_message_at = ${now} where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
-    isNew = await wantsToStart(tx, workspaceId, now)
+    if (skipped > 0) {
+      await countSkipped(tx, key, skipped, full!.by)
+      await dropOldSkipped(tx, key)
+    }
+    if (waiting > 0) isNew = await wantsToStart(tx, workspaceId, now)
   }
   if (again.size > 0) {
     const cameAgain = [...again].map(([id, times]) => ({ id, times }))
@@ -279,7 +396,15 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
       from jsonb_to_recordset((${{ cameAgain }}::jsonb)->'cameAgain') as n (id uuid, times int)
       where m.org_id = ${tx.orgId} and m.id = n.id`
   }
-  return { taken: out, isNew }
+  return { taken: out, isNew, skipped }
+}
+
+/** Of the messages that a limit skipped only the latest stay in the list: a noisy sender fills no table. */
+export async function dropOldSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
+  await tx.named('cowork.task_messages_skipped_old')`
+    delete from cowork_task_messages where org_id = ${tx.orgId} and id in (
+      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'skipped' and reason like 'limit%'
+      order by received_at desc, id desc offset ${TASK_START_LIMITS.skipped} for update skip locked)`
 }
 
 /** One that was not taken, for the list, with its reason; only the latest of them stay. */

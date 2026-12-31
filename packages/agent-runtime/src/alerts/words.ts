@@ -2,6 +2,7 @@
  * All words that an alert sends (OBS-4). They name the area, the agent or the connection, a number and an address of the Console, and never what
  * is in a case. The Console has the same in the language of whoever reads it.
  */
+import type { Follow } from '@nexgile/agent-spec/content-rules'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
@@ -66,6 +67,14 @@ function endOf({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone
   return [`New ${who} ${does} until ${found.until === undefined ? '' : `${momentOf(new Date(String(found.until)), timeZone)}, or until `}an administrator gives more.`]
 }
 
+const RULES: Record<string, (name: string) => string> = {
+  value: (name) => `The rule for the kind "${name}"`, mark: (name) => `The rule for hidden orders ("${name}")`, harm: (name) => `The rule for harmful content ("${name}")`, server: (name) => `The check "${name}"`,
+}
+const ruleIn = ({ what }: AlertTimeRow['about'], name: string): string => (RULES[what!] ?? ((of) => `The rule "${of}"`))(name)
+const FOLLOWED: Record<Follow, string> = { note: 'The record says so, and nothing else', warn: 'It went on, and it stands on the page Problems', ask: 'A person decides', refuse: 'It did not go on' }
+const inRunsAndTexts = (runs: number, texts: number, of: string): string =>
+  [...(runs > 0 ? [`in ${runs === 1 ? 'a run' : many(runs, 'run')}${of}`] : []), ...(texts > 0 ? [`in ${texts === 1 ? 'a text that was' : `${many(texts, 'text')} that were`} not let in${runs > 0 ? '' : of}`] : [])].join(', and ')
+
 /** What is wrong, in one sentence without its end. Of several together, the first one stands for all. */
 export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'about' | 'found'>, at: Date, timeZone: string): string {
   if (about.several !== undefined) return `${titleOf(when, { about: found.first as Record<string, string>, found }, at, timeZone)}, and ${Number(found.count) - 1} more like this`
@@ -80,6 +89,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'finding':
       if (isOfDay({ about })) return `Judges found ${number('findings') === 1 ? 'one thing that is' : `${many(number('findings'), 'thing')} that are`} not good${about.work === undefined ? '' : ` in${ofWork(about).slice(3)}`}${whose(about)}: ${bySeverity(found)}`
       return `The judge "${text('title')}" found something critical in ${about.work === undefined ? 'the work' : ofWork(about).slice(4)} of the agent "${about.agent}" of "${about.package}"`
+    case 'rule_found': return `${ruleIn(about, text('name'))} (${text('severity')}) found something ${inRunsAndTexts(number('runs'), number('notLetIn'), whose(about))}`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
@@ -106,6 +116,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'budget': return found.until === undefined ? [] : [['Until', momentOf(new Date(String(found.until)), timeZone)]]
     case 'score': return [[`${KINDS[when.work ?? 'run']} that were judged`, String(found.judged)]]
     case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
+    case 'rule_found': return [['What followed', FOLLOWED[found.follows as Follow]], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     case 'tries_over': return triesOf(found).map((one) => [timeOf(new Date(one.at), timeZone), wordsOfTry(one)])
     default: return []

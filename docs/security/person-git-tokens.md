@@ -109,8 +109,31 @@ before the agent's first command. While the feature is off, or the organisation 
 - **The terminal** of a session is of the person who opened it, until somebody else types into it. **Create PR** and the Changes panel act for the person
   who pressed the button.
 - **After a turn** its person counts for two minutes more, for what the turn started. A session that rests does nothing in anybody's name.
+- **The choice of the organisation holds in every session at once**, as soon as the runner heard it, which is within 30 seconds. While the platform does not
+  answer, the choice that it said last holds, also after a restart of the runner (`person-git-choice.json` in its config folder, which names nobody). Where the
+  person's name is required, nothing is committed for somebody about whom the platform could not be asked.
 - **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
-  whether the account is there, for an hour, and the chat then goes on by itself.
+  whether the account is there, for an hour, and the chat then goes on by itself. When the Git server itself refuses a push, Git hears it from the platform;
+  the runner looks at the account three seconds after a push began and when its turn ends, so the card is there then as well.
+- **A workspace that was already running when the platform got this feature** has the runner of before, which knows nothing of it. Its commits stay our
+  bot's, also where the person's name is required, until the workspace starts again. So switch the feature on for an organisation once its workspaces
+  have started anew.
+- **When the answer about a new pull request is lost**, nobody knows whether it was opened. The agent hears that, and to look for one of the branch first.
+
+### A schedule, an event and a service token
+
+No person is in front of these, so their commits and pull requests are our bot's, also where the person's name is required:
+
+- **A run of an automation or of a project's schedule** works for nobody from its first turn. **Run now** starts the same run as the schedule would, so it
+  is our bot's too. Once somebody writes into the chat, the turns that answer them work for them.
+- **Something outside of the app** that a person sent themselves, such as a message from a chat program where their account is known, works for them. What came
+  with a service token is read with the rights of the person whom the token works for, and still no commit gets their name.
+- **Words from outside in a chat that somebody works in** are not that person's. A turn that has both works for several people.
+- **A helper of an agent** works for whom its agent works.
+
+### The card of a pull request
+
+The card of a thread's pull request says whose name it has: "In the name of Eddie Editor", or of our bot with the reason or with the person beside it. The runner knows it from opening it, so it says nothing of a pull request that somebody opened at the Git server.
 
 An answer about names is used for 30 seconds, so a new choice of the organisation counts at the latest half a minute later. Whether something may be
 pushed or opened is asked each time.
@@ -133,7 +156,7 @@ or nobody where the person's name is required.
 | --- | --- | --- |
 | The person unlinks the account | the row | at once |
 | They leave the organisation, or are removed from it or disabled | the row, with the membership | in the same transaction |
-| The organisation chooses our bot | every row | in the same transaction |
+| The organisation chooses our bot | every row, and the list of the last commits | in the same transaction |
 | It chooses our bot with the person beside it | every access; the names stay | in the same transaction |
 | The organisation is deleted | every row | with its deletion job |
 | Another application is entered for the server, or it is removed, or the last connection to the server is | every row at that server | in the same transaction |
@@ -145,6 +168,22 @@ a single access: it is deleted here, and ends there within an hour or two.
 
 If the service stops in the moment after a server renewed an access and before the new one is stored, the old one works no more and nobody has the
 new one. The person is then asked to link their account again.
+
+## The last commits, with the name on each
+
+Under the choice, Owners and Admins see the last commits of their agents: the chat, the commit with a link to the Git server, whose name stands on it, and for
+our bot why it is ours (`GET /api/v1/orgs/:orgId/git/commits`, table `agent_commits`). It shows whether the choice does what they wanted.
+
+- **The runner tells of a commit** (`session.committed`, `apps/cloud-runner/src/person-git/commits.ts`) when it is on a remote branch: after the turn that made
+  it, or after a later push. It reads the places where HEAD of the chat's checkout was during the turn, and takes the commits whose author is a person that the turn
+  worked for, or our bot. One that was made under another name in the workspace is not in the list. Until a commit is pushed it waits in the runner's config folder,
+  for a week at most, and a restart leaves it there.
+- **A workspace can speak for itself only.** The repository has to be one of the workspace, and a person is named only while they may open it. What runs in a
+  workspace could still push a commit that names somebody else, as with every Git client: the Git server's own list of who pushed (or
+  opened the pull request) is the proof, and this list is an overview.
+- **What a chat is called** is shown to whoever may open its workspace. Others read "A chat in" and the workspace's name.
+- **It is kept** for 90 days, and the newest 1,000 of an organisation. With our bot nothing is kept: the list goes with the choice. The export of a person's data has the
+  commits that name them.
 
 ## What is written down
 

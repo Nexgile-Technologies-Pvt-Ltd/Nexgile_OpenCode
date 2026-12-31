@@ -1,5 +1,5 @@
 /**
- * The pages that an agent wrote and that wait for a person (BIG-2, docs/specs/ask-the-agent.md#take-over-pages-that-the-agent-wrote).
+ * The pages that an agent wrote and that wait for a person (BIG-2, docs/specs/ask-the-agent.md#take-over-what-the-agent-wrote).
  *
  * GET /api/v1/orgs/:orgId/agent-chats/:chatId/pages[?messageId=]                                 specs.pagesToTake.ofChat   specs.project.view
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pages                    specs.pagesToTake.ofRun    specs.project.view
@@ -18,10 +18,11 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id } from './common.ts'
-import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AgentChatApplied } from './specs-agent-chat.ts'
+import { Id, Timestamp } from './common.ts'
+import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AgentChatApplied, AgentChatChange } from './specs-agent-chat.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import { REQUIREMENT_SOURCE_KINDS } from './specs-sources.ts'
+import { PageTake } from './specs-page-takes.ts'
 
 export const TAKE_OVER_LIMITS = {
   /** Pages in one list; `more` says how many there are beside them. */
@@ -43,8 +44,10 @@ const Count = z.number().int().min(0)
  *
  * What the second agent left open (DPH-5): `asked`: a question that no source answers. `told`: a mistake that only a person can settle.
  * `cases`: cases of a requirement without an answer. `unlooked`: requirements that it did not get to.
+ *
+ * `edited` (BIG-3): the page exists, and somebody else wrote in it in the last day.
  */
-export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice', 'asked', 'told', 'cases', 'unlooked'] as const
+export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice', 'asked', 'told', 'cases', 'unlooked', 'edited'] as const
 export type PageFlagReason = (typeof PAGE_FLAG_REASONS)[number]
 
 export const PageFlag = z.strictObject({
@@ -52,7 +55,7 @@ export const PageFlag = z.strictObject({
   reason: z.enum(PAGE_FLAG_REASONS),
   /** Its place in the text (`AC-RO-001.2`, `#limits`); null for the whole page. */
   anchor: z.string().max(200).nullable(),
-  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page, the question, the requirement with its cases. */
+  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page, the question, the requirement with its cases, the person who wrote in it. */
   text: z.string().max(TAKE_OVER_LIMITS.flagChars),
 })
 export type PageFlag = z.infer<typeof PageFlag>
@@ -60,7 +63,7 @@ export type PageFlag = z.infer<typeof PageFlag>
 /**
  * How a page stands. `writing`: its answer is not over yet. `waits`: nobody took it over. `text_waits`: the page is there, and its text waits
  * on it as suggestions (made before `specs.full_depth`). `taken`: it is there with its text. `gone`: it was deleted since. `not_yours`: it is
- * in an answer to somebody else, who takes it over.
+ * in an answer to somebody else, who takes it over. A page that was sent to the reader (specs-sent-pages.ts) is theirs to take over, too.
  */
 export const PAGE_TO_TAKE_STATES = ['writing', 'waits', 'text_waits', 'taken', 'gone', 'not_yours'] as const
 export type PageToTakeState = (typeof PAGE_TO_TAKE_STATES)[number]
@@ -74,6 +77,8 @@ export const PageToTake = z.strictObject({
   title: z.string().max(200),
   /** What the agent said that it is. */
   summary: z.string().max(300),
+  /** BIG-3: the agent wants to change a page that exists, at so many places; null: it is a new page. */
+  change: z.strictObject({ documentId: Id, places: Count }).nullable(),
   /** The feature or the folder that it goes under; null: the top. */
   under: z.string().max(1_000).nullable(),
   state: z.enum(PAGE_TO_TAKE_STATES),
@@ -81,6 +86,10 @@ export const PageToTake = z.strictObject({
   mayRead: z.boolean().optional(),
   /** Whose answer it is in, when that is somebody else. */
   of: z.strictObject({ id: Id, name: z.string() }).nullable(),
+  /** BIG-3: whom it was sent to, to read it and take it over, and by whom. To those two and the person of the chat only; for everybody else null. */
+  sent: z.strictObject({ to: z.strictObject({ id: Id, name: z.string() }), by: z.strictObject({ id: Id, name: z.string() }).nullable(), at: Timestamp, /** It is with the reader. */ isToMe: z.boolean() }).nullable(),
+  /** BIG-3: the organisation wants a page of a spec read and accepted alone (`orgs.acceptOneByOne`): a press on many leaves it out. */
+  oneByOne: z.boolean(),
   /** Where it is, once it was made. */
   created: AgentChatApplied.shape.created.unwrap().nullable(),
   /** The suggestions that still wait on it (`text_waits`). */
@@ -110,6 +119,8 @@ export const PagesToTake = z.strictObject({
   /** Whether the reader may take one over, and who may when they may not. */
   mayTake: z.boolean(),
   whoMay: z.array(z.string()).max(TAKE_OVER_LIMITS.names),
+  /** BIG-3: the reader's last press on many of these pages, while it works and as long as it can be taken back. */
+  take: PageTake.nullable(),
 })
 export type PagesToTake = z.infer<typeof PagesToTake>
 
@@ -136,6 +147,8 @@ export const PageToTakeText = z.strictObject({
   leftOut: z.array(z.string()).max(AGENT_CHAT_LIMITS.sectionsPerDocument),
   flags: z.array(PageFlag).max(TAKE_OVER_LIMITS.flags),
   sources: z.array(PageToTakeSource),
+  /** Of a change of a page that exists: what stands there and what it becomes, in place of `markdown`, which is empty. */
+  changes: z.array(AgentChatChange).max(AGENT_CHAT_LIMITS.changesPerProposal),
 })
 export type PageToTakeText = z.infer<typeof PageToTakeText>
 

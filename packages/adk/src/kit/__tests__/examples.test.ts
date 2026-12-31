@@ -106,7 +106,7 @@ describe('the examples of the functions', () => {
       expect(shown[0]).toEqual(inCode.get(`workflow.ts StepBuilder.${name}`)?.[form] as string[])
     })
     // these four have two forms, and both are there
-    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 2], ['keepInKnowledge', 2], ['workflow', 2]])
+    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 3], ['keepInKnowledge', 2], ['workflow', 2]])
   })
 
   test('each function that writes a result of a step "data" shows one too', () => {

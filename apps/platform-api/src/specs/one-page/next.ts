@@ -11,6 +11,7 @@ import { ApiError } from '../../http/errors.ts'
 import { buildFirst, canBeBuilt, itemFacts } from '../first-steps.ts'
 import { pairsOf } from './pairs.ts'
 import { changesOfFeatures, featuresWithCode, workOf } from './work.ts'
+import { ofToday } from '../past-work/today.ts'
 
 interface ItemRow {
   id: string
@@ -34,7 +35,7 @@ export async function featureNext(tx: OrgTx, documentId: string): Promise<{ proj
     with items as (
       select w.id, w.number, w.title, w.status, w.status_id, ${itemFacts(tx)}
       from work_items w
-      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.spec_id is null and w.status <> 'canceled'
+      where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.spec_id is null and w.status <> 'canceled' and ${ofToday(tx)}
         and exists (select 1 from work_item_context_links l where l.org_id = w.org_id and l.item_id = w.id and l.document_id = ${documentId})
     ), turns as (
       select i.id, row_number() over (order by ${buildFirst(tx)}, i.number)::int as turn from items i where ${canBeBuilt(tx)}

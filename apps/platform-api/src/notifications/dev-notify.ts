@@ -52,6 +52,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'workspace.transferred':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
+    case 'workspace.task_full':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
+    case 'workspace.task_off':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
     case 'member.joined':
@@ -197,6 +201,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', why: 'code_changed', dueOn: null }
     case 'specs.open_point.decided':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
+    case 'specs.pages.sent':
     case 'specs.rule_checks.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
     case 'specs.rule_samples.asked':
@@ -365,6 +370,13 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { givenId: crypto.randomUUID(), name: 'Late delivery' }
     case 'studio.all_runtimes.weekly':
       return { from: '2026-12-21', to: '2026-12-27', runtimes: 3, notReached: 1, runs: 128402, runsBefore: 114600, failed: 1797, costUsd: '4310.2', costBefore: '3990', without: 0, nobody: 2, behind: 1 }
+    case 'studio.finding.critical':
+    case 'studio.finding.back':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', findingId: crypto.randomUUID(), agent: 'Reads messages', severity: type === 'studio.finding.back' ? 'high' : 'critical', kind: 'tool', cases: 14, runs: 412, more: 1, isBack: type === 'studio.finding.back' }
+    case 'studio.finding.given':
+      return { projectId: crypto.randomUUID(), name: 'Refunds', findingId: crypto.randomUUID(), agent: 'Reads messages', severity: 'high', kind: 'outdated', until: '2027-01-14', actorName: 'A development editor' }
+    case 'studio.findings.digest':
+      return { every: 'day', ofAll: false, fresh: 3, back: 1, proposals: 2, needs: 1, late: 1, moreAgents: 0, moreOpen: 0, agents: [{ name: 'Refunds', agent: 'Reads messages', open: 4, worst: 'critical' }] }
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }

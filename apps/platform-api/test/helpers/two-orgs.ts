@@ -56,7 +56,7 @@ import { TestWorkspaces } from './test-workspace-grants.ts'
 export const BASE = 'http://localhost:8080'
 const CLIENT_SECRET = 'orgs-integration-secret'
 /** Off by default until they are finished: a test world has them, because the tests are of what stands behind them. */
-const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' ? { ...flag, defaultOn: true } : flag))
+const OPEN = FLAGS.map((flag) => (flag.key.startsWith('studio.') || flag.key === 'cloud.findings' || flag.key === 'cloud.weakness_search' ? { ...flag, defaultOn: true } : flag))
 
 export interface Answer {
   status: number

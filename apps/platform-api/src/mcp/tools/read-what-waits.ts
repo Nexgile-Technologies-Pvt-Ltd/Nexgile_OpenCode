@@ -29,6 +29,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   blocked_item: 'a work item of theirs that is blocked',
   automation_call: 'a step that an automation may not take without them',
   question_set: 'questions that somebody sent them',
+  sent_page: 'pages that an agent wrote and somebody sent to them, to read and accept',
   rule_check: 'rules that were read from the code, which they are asked to check',
   rule_sample: 'rules of an old system that chance picked, which they are asked to grade',
   expert_question: 'questions to them as somebody who knows the business, or answers to read',
@@ -114,6 +115,8 @@ function facts(wait: ProjectWait): string[] {
     case 'question_set':
     case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]
+    case 'sent_page':
+      return [many(wait.waiting, 'page', 'pages')]
     case 'rule_check':
       return [many(wait.waiting, 'rule', 'rules')]
     case 'rule_sample':

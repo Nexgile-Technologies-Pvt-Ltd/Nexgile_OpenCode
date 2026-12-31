@@ -24,6 +24,7 @@ const isThere = async (page: Page) => {
 }
 async function open(bench: Bench, context: BrowserContext, roles: string[], path = 'overview', name = 'Adam Admin') {
   await bench.signInAs(context, name, { [AREA]: roles, [WITHOUT]: roles })
+  await bench.asWritten(WITHOUT)
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${AREA}/${path}`)
   await isThere(page)
@@ -107,7 +108,7 @@ test('with the keyboard alone, in German: along the whole menu to its last page,
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/new-parts$/)
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused()
-  await expect(main(page)).toContainText('32 von 32 an')
+  await expect(main(page)).toContainText('33 von 33 an')
 
   // nobody has to go through thirty links on each page
   await page.reload()

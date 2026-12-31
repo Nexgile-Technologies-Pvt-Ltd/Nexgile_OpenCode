@@ -71,6 +71,7 @@ export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './way.ts'
 export * from './use.ts'
 
 /** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). 14: a look at one agent and at more signs, and what a change can say of a tool (EVA-7). */
@@ -312,7 +313,17 @@ export type StudioLinkTold = z.infer<typeof StudioLinkTold>
  * One agent on one day. A run counts for each agent that worked in it, once, on the day on which it ended first after that; one that fails, once
  * too. What the models cost counts on the day of each answer, also that of the questions of `StudioLinkAgent.asked`.
  */
-export const StudioLinkAgentDay = z.object({ day: z.iso.date(), area: AreaId, package: Id, agent: Id, runs: Count, failed: Count, costUsd: StudioLinkDay.shape.costUsd })
+export const StudioLinkAgentDay = z.object({
+  day: z.iso.date(),
+  area: AreaId,
+  package: Id,
+  agent: Id,
+  runs: Count,
+  failed: Count,
+  costUsd: StudioLinkDay.shape.costUsd,
+  /** As in `StudioLinkDay`, of the runs of this agent. Null: kept back. Not there: the program is from before it told this. */
+  quality: StudioLinkQuality.nullable().optional(),
+})
 export type StudioLinkAgentDay = z.infer<typeof StudioLinkAgentDay>
 
 const Moment = z.iso.datetime({ offset: true })

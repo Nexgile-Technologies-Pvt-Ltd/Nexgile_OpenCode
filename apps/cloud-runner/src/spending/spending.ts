@@ -148,12 +148,13 @@ export function createSpending(o: SpendingOptions): Spending {
   let version: number | null = null
 
   const metered: MeteredSpending = {
-    fieldsOf({ agent, sessionId, connectionSlug, model, tokens, costUsd }) {
+    fieldsOf({ agent, isBeside, sessionId, connectionSlug, model, tokens, costUsd }) {
       const whose = gate.ofReport(agent)
       if (!whose) return null
       const connection = connectionOf(connectionSlug ?? (sessionId ? engine?.connectionOf(sessionId) : undefined))
       const price = priceOf(connection, model ?? null)
-      const measured = book.use(agent)
+      // A free request beside a turn that costs is not what the turn costs
+      const measured = isBeside ? undefined : book.use(agent)
       const isMeasured = measured !== undefined && Object.keys(measured.models).length > 0
       const isPriced = price !== null || (isMeasured && Object.values(measured.models).every((one) => one.priced)) || costUsd > 0
       const counted = budgetUsdOf({ connection, price, tokens, costUsd, measuredUsd: isMeasured && Object.values(measured.models).every((one) => one.priced) ? costOfUse(measured) / 1e6 : null })
@@ -255,7 +256,7 @@ function budgetUsdOf(r: { connection: LlmConnection | null; price: KnownPrice | 
   // Requests that broke off are in no engine's sum, and were paid for
   if (r.measuredUsd !== null && r.measuredUsd > r.costUsd * 1.05 + 0.001) return r.measuredUsd
   if (r.price === null) return null
-  if (!isEntered && (r.costUsd > 0 || r.price.isFree)) return null
+  if (!isEntered && r.costUsd > 0) return null
   const counted = r.measuredUsd ?? costOf(r.price, r.tokens) / 1e6
   return Math.abs(counted - r.costUsd) < 1e-9 ? null : counted
 }

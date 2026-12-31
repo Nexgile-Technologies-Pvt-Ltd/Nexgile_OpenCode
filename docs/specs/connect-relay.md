@@ -15,9 +15,11 @@ your network, see [A Jira in your network](#a-jira-in-your-network), and write a
   firewall needs no rule for anything that comes in. (Only for the webhooks of a Git server in your network can you give it one, inside.)
 - **You say what it reads.** The addresses, the accounts and the passwords stand in a file on your server, and stay there. Nexgile
   sees the name that you give to each source, and never its address or what the relay signs in with. (Of a Git server, a Jira and a
-  space to publish to it knows the address, because people open them from Nexgile.)
+  space to publish to it knows the address, because people open them from Nexgile, and of [a system for workspaces](/guides/inner-systems)
+  too, because programs call it by its name.)
 - **It calls only the servers that you list.** Nexgile can ask it for three things: what is in a source, one document of it, and who
-  may open some of them. For a Git server, a Jira and a space to publish to it passes on single requests, each only when your file allows it. There is no way to
+  may open some of them. For a Git server, a Jira and a space to publish to it passes on single requests, each only when your file allows it. For a system that workspaces use it opens
+  connections, to this one address. There is no way to
   have it call another address, also not for somebody who took over an account at Nexgile.
 - **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories, in a
   Jira only the tickets of the projects, and in Confluence only the one space, for which your file says so.

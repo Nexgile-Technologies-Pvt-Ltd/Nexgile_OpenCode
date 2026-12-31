@@ -26,10 +26,12 @@ import type { AiConnection, AiKeyCheck, AiProviderType, Workspace } from '@nexgi
 import { ChevronRight } from 'lucide-react'
 import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { BUDGETS_FLAG } from '../budgets/model'
+import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { devEndpointHosts } from '../host/dev-endpoint-hosts'
-import { AiModelDetailsFields } from './AiModelDetailsFields'
+import { AiContractPrices, AiModelDetailsFields } from './AiModelDetailsFields'
 import { checkKey } from './ai-key-check'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -54,6 +56,7 @@ import {
   reloadedConnectionForm,
   slugFromName,
   suggestedName,
+  takesContractPrices,
   takesModelDetails,
   updateBody,
   withPreset,
@@ -114,11 +117,13 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
   const finished = useRef(false)
   const running = useRef(false)
   const allowHosts = useMemo(() => devEndpointHosts(), [])
-  const problems = connectionProblems(form, { mode, allowHosts })
+  // CTL-1: what the organisation pays by its contract counts for its budgets
+  const prices = useSetFlag(BUDGETS_FLAG, org.orgId)
+  const problems = connectionProblems(form, { mode, allowHosts, prices })
   const serverReasons = problem?.fieldReasons ?? {}
   const preset = presetOption(form.presetId, presets)
   const listed = linesOf(form.models)
-  const unchanged = mode === 'edit' && stored !== null && updateBody(form, stored) === null
+  const unchanged = mode === 'edit' && stored !== null && updateBody(form, stored, { prices }) === null
 
   const shown = (field: ConnectionField): FieldProblem | null => {
     const local = problems[field]
@@ -180,14 +185,14 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     setProblem(null)
     try {
       if (mode === 'add') {
-        const answer = await platform.call('ai.connections.create', { params: { orgId: org.orgId }, body: createBody(form, takenSlugs) })
+        const answer = await platform.call('ai.connections.create', { params: { orgId: org.orgId }, body: createBody(form, takenSlugs, { prices }) })
         setForm(current => ({ ...current, apiKey: '' }))
         setAdded(answer.connection)
         const check = await checkKey(org.orgId, answer.connection.id)
         if (check?.result === 'credentials' && !finished.current) setRefused(check)
         else finish(answer.connection, check)
       } else if (stored) {
-        const body = updateBody(form, stored)
+        const body = updateBody(form, stored, { prices })
         if (!body) return
         const answer = await platform.call('ai.connections.update', { params: { orgId: org.orgId, connectionId: stored.id }, body })
         onSaved(answer.connection, 'edit', null)
@@ -233,7 +238,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     { id: `${id}-api`, label: t('web.settings.ai.api'), message: preset && preset.providerTypes.length > 1 ? words(shown('providerType')) : null },
     { id: `${id}-url`, label: t(baseUrlKeys.label), message: words(shown('baseUrl')) },
     { id: `${id}-models`, label: t('web.settings.ai.models'), message: words(shown('models')) },
-    { id: `${id}-details`, label: t('web.settings.ai.modelDetails'), message: words(shown('modelDetails')) },
+    { id: `${id}-details`, label: t(takesContractPrices(form, { prices }) ? 'web.settings.ai.contractPrices' : 'web.settings.ai.modelDetails'), message: words(shown('modelDetails')) },
     { id: `${id}-default`, label: t('web.settings.ai.defaultModel'), message: words(shown('defaultModel')) },
     { id: `${id}-key`, label: t('web.settings.ai.apiKey'), message: mode === 'add' ? words(shown('apiKey')) : null },
     { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
@@ -409,6 +414,17 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
         <AiModelDetailsFields
           id={`${id}-details`}
           models={listed}
+          details={form.modelDetails}
+          disabled={busy}
+          showProblems={touched === 'all'}
+          onChange={(model, details) => change(current => ({ ...current, modelDetails: { ...current.modelDetails, [model]: details } }))}
+        />
+      )}
+      {takesContractPrices(form, { prices }) && (
+        <AiContractPrices
+          id={`${id}-details`}
+          listed={listed}
+          known={preset?.knownModels ?? []}
           details={form.modelDetails}
           disabled={busy}
           showProblems={touched === 'all'}

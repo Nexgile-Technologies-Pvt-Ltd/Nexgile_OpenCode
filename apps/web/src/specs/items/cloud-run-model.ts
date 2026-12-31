@@ -4,6 +4,7 @@
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
 import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type CreateCloudRunBody, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
+import { budgetWords } from '../../budgets/refusal'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
 import { confirmIn, keepStart, keptStart } from '../new-workspace'
@@ -173,7 +174,7 @@ export function createProblem(error: unknown): CreateProblem {
       return { key: 'specs.cloudRun.errors.featureDisabled' }
     case 'quota_exceeded':
       if (d.limitKey === CLOUD_RUN_WAITING_LIMIT_KEY) return { key: 'specs.cloudRun.errors.waitingRuns', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
-      return { key: 'specs.cloudRun.errors.quotaExceeded' }
+      return budgetWords(error) ?? { key: 'specs.cloudRun.errors.quotaExceeded' }
     case 'rate_limited':
       return tooManyRuns(error)
     case 'forbidden':

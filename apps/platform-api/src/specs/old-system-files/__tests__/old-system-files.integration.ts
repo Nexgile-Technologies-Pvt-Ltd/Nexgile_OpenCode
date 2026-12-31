@@ -48,6 +48,7 @@ import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { ruleVerdictsEnv } from '../../rule-verdicts/env.ts'
 import { codeKey } from '../../rule-verdicts/evidence.ts'
 import { placeVerdicts } from '../../rule-verdicts/place.ts'
+import { seedRuleReasons } from '../../rule-reasons/seed.ts'
 import { putMember, DEFAULT_SPECS_LIMITS, removeMember } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { seesAll } from '../collect.ts'
@@ -551,6 +552,59 @@ describe('what is in the files', () => {
     expect(p.holds).toMatchObject({ differences: 0, figure: null })
   })
 
+  test('SOU-5: why a rule is as it is stands with it, in columns of its own; not from a file that only some may open, and not while the switch is off', async () => {
+    const s = await system()
+    on['specs.full_depth'] = true
+    await add(s, 'requests.md', '# Change requests\n\n## CR-19\n\nThe fee is five euros.\n\n## CR-20\n\nThe waiting time.\n')
+    const closed = await add(s, 'board.md', `# Board\n\n## CR-1\n\nThe board of ${SECRET} wants it.\n`)
+    const compared = (at = new Date(w.clock.now)) =>
+      w.t.db.withOrg(A, (tx) => seedRuleReasons(tx, {
+        projectId: s.projectId, startedBy: P.editor.userId, at,
+        wishes: [
+          { file: 'requests.md', name: 'CR-19', title: 'The fee is five euros', on: '2024-03-04', done: '2024-03-09', url: 'https://requests.test/19' },
+          { file: 'requests.md', name: 'CR-20', title: 'CR-20' },
+          { file: 'board.md', name: 'CR-1', title: `The board of ${SECRET} wants it` },
+        ],
+        reasons: [
+          { rule: refOf('fee'), wish: 0, fit: 91, words: ['five euros'], quote: 'The fee is five euros.', decision: 'kept' },
+          { rule: refOf('waiting'), wish: 1, fit: 84, quote: 'The waiting time.' },
+          { rule: refOf('commission'), wish: 1, fit: 63 },
+          { rule: refOf('reminder'), wish: 2, fit: 95, quote: 'The board wants it.' },
+        ],
+      }), { userId: P.owner.userId })
+    // nothing was compared: the file has the columns that it always had
+    const before = await published(s, { forms: ['json', 'excel'] })
+    expect((await dataOf(before.id)).rules.some((r) => 'askedBy' in r)).toBe(false)
+    const head = async (id: string) => Object.values([...readExcel(await bytes(id, 'excel')).values()][1]![0]!).map(String)
+    const columns = await head(before.id)
+
+    await compared()
+    await w.t.admin`update knowledge_files set access_state = 'unknown' where id = ${closed}`
+    w.clock.now += 60_000
+    const p = await published(s, { forms: ['json', 'excel'] })
+    expect(p.number).not.toBe(before.number)
+    const { rules } = await dataOf(p.id)
+    const asked = Object.fromEntries(rules.flatMap((r) => (r.askedBy ? [[r.ref, r.askedBy]] : [])))
+    expect(asked).toEqual({
+      [refOf('fee')]: { kind: 'request', name: 'CR-19', title: 'The fee is five euros', askedOn: '2024-03-04', doneOn: '2024-03-09', url: 'https://requests.test/19', fit: 91, kept: true },
+      [refOf('waiting')]: { kind: 'request', name: 'CR-20', title: 'CR-20', askedOn: null, doneOn: null, url: null, fit: 84, kept: false },
+    })
+    expect(JSON.stringify(rules)).not.toContain(SECRET)
+    const more = await head(p.id)
+    expect(more.filter((c) => !columns.includes(c))).toEqual(['Best reason', 'Fits (0 to 100)', 'Reason', 'Asked for on', 'Done on', 'Address'])
+    const table = cells([...readExcel(await bytes(p.id, 'excel')).values()][1]!)
+    expect(table).toContain('CR-19 The fee is five euros')
+    expect(table).toContain('https://requests.test/19')
+    expect(table).not.toContain('CR-20 CR-20')
+    expect(table).not.toMatch(/CR-1\b/)
+
+    on['specs.full_depth'] = false
+    w.clock.now += 60_000
+    const off = await published(s, { forms: ['json', 'excel'] })
+    expect((await dataOf(off.id)).rules.some((r) => 'askedBy' in r)).toBe(false)
+    expect(await head(off.id)).toEqual(columns)
+  })
+
   test('only what is confirmed, only what differs, only some areas', async () => {
     const s = await system()
     const claims = await aDocument(s.projectId, 'feature', 'claims', 'Claims', `# Claims\n\n## Requirements\n\n- REQ-CLA-001: A claim is paid within 10 days, says the ${SECRET}.\n`)
@@ -954,7 +1008,7 @@ describe('who may', () => {
     const row = (await inOrg((tx) => readPublication(tx, p.id), P.editor))!
     const old = (await inOrg((tx) => readSystem(tx, s.system, { projectId: s.projectId }), P.editor))!
     expect(row.documentIds).toEqual([s.feature, claims].toSorted())
-    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true, decisions: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
+    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true, decisions: true, reasonsFor: null } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
     expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
     expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
   })

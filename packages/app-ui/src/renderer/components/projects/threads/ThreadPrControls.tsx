@@ -17,7 +17,10 @@ import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/t
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
+import { FailedJobs } from './FailedJobs'
+import { PrText } from './PrText'
 import { prNewsText } from './pr-news-text'
+import { PrCardName } from './PrCardName'
 import { cleanError } from './thread-pr-action'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -127,7 +130,7 @@ const canChange = (pr: Pick<ThreadPr, 'state'>): boolean => pr.state === 'open' 
 /**
  * THR-15: a thread's pull request under its card. The entry names the PR; its state, buttons and
  * switches come from the thread's record as it is now, so the card follows the PR each time it is read.
- * In the cloud it also shows what the automatic review found (PRQ-1).
+ * In the cloud it also shows what the automatic review found (PRQ-1). While checks fail it names the failed jobs (PRQ-8). **Show text** reads what the PR says (PRQ-11).
  */
 export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
   entry: Extract<ProjectChatEntry, { kind: 'pr_card' }>
@@ -151,7 +154,10 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
         </div>
         <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
         {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(repoPr).map(key => t(key)).join(' · ')}</div>}
+        {repoPr && <FailedJobs pr={repoPr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, { ...job, folder: entry.repo })} />}
+        {repoPr && <PrText pr={repoPr} read={() => window.electronAPI.threads.getPrText(workspaceId, projectSlug, entry.threadId, { number: repoPr.number, folder: entry.repo })} />}
         {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+        <PrCardName name={entry.name} />
         {Review && repoPr && <Review url={entry.url} isOpen={canChange(repoPr)} />}
       </li>
     )
@@ -167,7 +173,10 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       {/* THR-13: a thread across several repositories names each PR's repository. */}
       {pr?.repo && !!thread?.repos?.length && <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: pr.repo })}</div>}
       {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
+      {pr && <FailedJobs pr={pr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, job)} />}
+      {pr && <PrText pr={pr} read={() => window.electronAPI.threads.getPrText(workspaceId, projectSlug, entry.threadId, { number: pr.number })} />}
       {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
+      <PrCardName name={entry.name} />
       {!thread && <div className="text-label-sm text-tertiary">{t('threads.pr.gone')}</div>}
       {Review && pr && <Review url={entry.url} isOpen={canChange(pr)} />}
       {thread && pr && <PrCardSwitches workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} />}

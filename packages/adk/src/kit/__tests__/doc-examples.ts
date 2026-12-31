@@ -328,6 +328,7 @@ def run(input):
 
 // @example written-files.ts template
 export const refundLetter = template('refund.docx', readFileSync(new URL('./templates/refund.docx', import.meta.url)))
+export const orderFeed = template('order.xml', '<Order id="{{id}}"><Total>{{total}}</Total></Order>')
 // @end
 
 // @example skill.ts skill
@@ -501,6 +502,9 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   const delivery = w.read('delivery', getDelivery, { deliveryId: facts.output.invoiceId })
   // @example workflow.ts StepBuilder.script
   const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
+  // @end
+  // @example workflow.ts StepBuilder.writeFile
+  w.writeFile('data', { name: 'Refund', value: { id: facts.output.invoiceId, amount: facts.output.amount }, shape: { id: 'text', amount: 'decimal' } })
   // @end
   // @example workflow.ts StepBuilder.writeFile
   w.writeFile('table', { name: 'Invoices', rows: every.output, columns: [{ field: 'id', heading: 'Invoice' }, { field: 'total' }], as: 'csv', language: 'de' })

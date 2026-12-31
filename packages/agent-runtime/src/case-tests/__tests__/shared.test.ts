@@ -54,6 +54,12 @@ describe('the cases of one set', () => {
     expect(out[2]!.after).toEqual({ letter_id: 10_002 })
   })
 
+  test('a number that only a letter names is found by how those of the other cases look', async () => {
+    const { out } = await replacedAll<{ letter: string; invoice_id?: string }>([{ letter: 'The lamp of inv-1012 is broken.' }, { letter: 'Broken.', invoice_id: 'inv-1003' }, { letter: 'I ask for inv-1012 again', invoice_id: 'inv-1012' }])
+    expect(JSON.stringify(out)).not.toMatch(/inv-10(?:12|03)/)
+    expect(out[0]!.letter).toBe(`The lamp of ${out[2]!.invoice_id} is broken.`)
+  })
+
   test('no made-up value of one case is a real one of another', async () => {
     const { out } = await replacedAll([{ customer_name: 'Petra Haferkamp', invoice_number: 'INV-7123' }, { customer_name: 'Ada Muster', invoice_number: 'INV-1001' }, { customer_name: 'Ben Beispiel', invoice_number: 'INV-1002' }])
     const real = new Set(['Petra', 'Haferkamp', 'Ada', 'Muster', 'Ben', 'Beispiel', 'INV-7123', 'INV-1001', 'INV-1002'])

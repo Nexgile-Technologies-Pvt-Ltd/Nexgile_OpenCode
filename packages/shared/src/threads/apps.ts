@@ -70,6 +70,28 @@ export function threadAppCommand(config: { environment?: { runCommand?: string |
   return config.environment?.runCommand?.trim() || undefined
 }
 
+const READS_ITS_FILES = new RegExp([
+  String.raw`--(?:watch|hot|reload|livereload)\b`, String.raw`\bnodemon\b`, String.raw`\bts-node-dev\b`, String.raw`\bvite\b(?!\s+(?:build|preview))`,
+  String.raw`\b(?:next|nuxt|nuxi|astro|remix|gatsby|storybook|svelte-kit|vinxi|rsbuild|wrangler|expo|docusaurus|parcel|ng|vue-cli-service|react-scripts|webpack|rails|artisan)\s+(?:dev|develop|start|serve|server|s)\b(?!.*(?:-e|--env|--environment)[= ]production)`,
+  String.raw`\bwebpack-dev-server\b`, String.raw`\bmanage\.py\s+runserver\b`, String.raw`\bflask\b.*--debug\b`, String.raw`\buvicorn\b.*--reload\b`, String.raw`\bcargo[- ]watch\b`, String.raw`\bphp\s+-S\b`,
+  String.raw`\bhttp\.server\b`, String.raw`\b(?:http-server|live-server|browser-sync|serve)\b`,
+].join('|'))
+const NEXT_STARTS_BUILT = /\b(?:next|nuxt|nuxi|astro|remix|vinxi|wrangler)\s+start\b/
+/** "npm run web": the script "web"; "npm start": "start". */
+const SCRIPT = /^\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:npm|pnpm|yarn|bun)\s+(?:run\s+|run-script\s+)?(?:--\S+\s+)*([\w:.-]+)/
+
+/**
+ * SHW-2: whether a run command shows changed files by itself, as a development server does. Everything else, such as `next build && next start`, goes on
+ * showing what it was started with. `scripts`: those of the folder's package.json. In doubt: no, because starting such an app once more only takes a moment.
+ */
+export function readsItsFiles(command: string, scripts: Readonly<Record<string, unknown>> = {}): boolean {
+  const name = SCRIPT.exec(command)?.[1]
+  const script = name !== undefined ? scripts[name] : undefined
+  // What the script is called says nothing about what it does
+  const text = typeof script === 'string' ? `${command.replace(SCRIPT, '')} ; ${script}` : command
+  return READS_ITS_FILES.test(text.replace(new RegExp(NEXT_STARTS_BUILT, 'g'), ''))
+}
+
 /** The threads in the order they were made: a thread keeps its number, resolved or not. */
 function inOrder(threads: readonly Pick<ThreadRecord, 'id' | 'createdAt'>[]): Pick<ThreadRecord, 'id' | 'createdAt'>[] {
   return [...threads].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))

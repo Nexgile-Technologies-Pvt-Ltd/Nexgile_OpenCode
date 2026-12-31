@@ -171,7 +171,7 @@ test('two windows, and an answer that is broken: whoever was slower is told, and
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(one(rules, HTTP)).toBeChecked()
   // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
-  await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
+  await expect(rules.getByText('Undo your changes to see what holds now.').filter({ visible: true })).toBeVisible()
   await rules.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(one(rules, HTTP)).not.toBeChecked()
   await expect(one(rules, OPA)).toBeChecked()

@@ -4,6 +4,8 @@
  */
 import { looserAt } from '../judges/severity.ts'
 import { USUAL_SENSE_LEAST } from '../content-rules/fit.ts'
+import { USUAL_JUDGED_PLACES, USUAL_MOST } from '../content-rules/judged/format.ts'
+import { BY_SEVERITY, type Follow, FOLLOWS, SEVERITIES, type Severity, severityOfRule, USUAL_FOLLOWS } from '../content-rules/severity.ts'
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { JudgeSeverity } from '../schema/judges.ts'
@@ -83,6 +85,8 @@ const optional = { optional: true } as const
 const absent = (holds: Json) => ({ absent: () => holds })
 /** With pictures, words of the agent go to one more model. The other kinds of files stay in the case, whatever they are. */
 const givesPictures: RiskRule = (before, after, around) => ((before ?? after) === PICTURE_KIND ? gives()(before, after, around) : 'neutral')
+/** A script of a page runs on the computer of whoever opens it, and a picture from outside tells its server who that is. */
+const givesPage: RiskRule = (before, after, around) => gives()(own(before, 'html'), own(after, 'html'), around)
 const own = (thing: Json | undefined, field: string) => (thing as JsonObject | undefined)?.[field]
 
 // --- Shapes of data ---------------------------------------------------------------------------------------------------------------------
@@ -610,7 +614,8 @@ const AGENT: Shape = {
         name: 'agent.write_files',
         fields: {
           kinds: { as: 'set', one: givesPictures, optional: true },
-          templates: { as: 'items', covers: ['template', 'name', 'with', 'as'], like: (one) => one.template as string, one: neutral, optional: true },
+          templates: { as: 'items', covers: ['template', 'name', 'with', 'as', 'html', 'html.scripts', 'html.pictures_from'], like: (one) => one.template as string, one: givesPage, optional: true },
+          data: { as: 'items', covers: ['id', 'name', 'description', 'shape', 'with', 'as', 'amounts', 'layout'], like: (one) => one.id as string, one: neutral, optional: true },
           language: value(neutral, optional),
         },
       },
@@ -847,10 +852,17 @@ export const STEP: Shape = {
         name: value(),
         template: value(unclear, optional),
         content: { as: 'text', risk: unclear, optional: true },
+        blocks: value(unclear, { ...optional, covers: ['heading', 'level', 'text', 'figures', 'figures.label', 'figures.value', 'table', 'columns', 'columns.field', 'columns.heading', 'picture', 'alt'] }),
         rows: { as: 'expression', risk: forAction, optional: true },
         columns: value(neutral, { ...optional, covers: ['field', 'heading'] }),
+        // the next program reads it, and may do something with it
+        value: value(unclear, optional),
+        shape: { as: 'data', in: 'output', optional: true },
+        amounts: value(unclear, absent('text')),
+        layout: value(neutral, absent('readable')),
         with: with_,
         as: value(neutral, optional),
+        html: { as: 'group', optional: true, risk: gives(), shape: { name: 'step.html', fields: { scripts: value(more(yes), absent(false)), pictures_from: { as: 'set', one: gives(), optional: true } } } },
         language: value(neutral, optional),
         retry: scriptRetry,
         on_failure,
@@ -995,6 +1007,7 @@ const WORKFLOW: Shape = {
 
 // --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
+const howBad = (rule: Json): Severity => (own(rule, 'severity') as Severity | undefined) ?? severityOfRule(String(own(rule, 'then')))
 /** Of two rules for texts, the one that finds more, in more places, and does more with it is the stricter one. */
 const asksForMore: Compare = (before, after) => {
   if (before === undefined || after === undefined) return before === after ? 0 : after === undefined ? -1 : 1
@@ -1003,16 +1016,21 @@ const asksForMore: Compare = (before, after) => {
   const wider = (a: Json[] | null, b: Json[] | null, all: boolean): number | null => {
     // every place is meant where none is named, and nothing is looked for where no word is
     if (a === null || b === null) return a === b ? 0 : (b === null) === all ? 1 : -1
-    const [gone, come] = [a.some((one) => !b.includes(one)), b.some((one) => !a.includes(one))]
-    return gone && come ? null : come ? 1 : gone ? -1 : 0
+    return moreOf(a, b)
   }
   const parts = [
     wider(list(before, 'kinds'), list(after, 'kinds'), true), wider(list(before, 'words'), list(after, 'words'), false),
     // without a name of a place, a subject counts in one of them alone
-    own(before, 'about') === undefined ? wider(list(before, 'places'), list(after, 'places'), true) : wider(list(before, 'places') ?? ['to_system'], list(after, 'places') ?? ['to_system'], true),
+    // a rule in words without a place counts where all of them count, and nobody can say here how many places that are
+    own(before, 'rule') !== undefined && (list(before, 'places') === null) !== (list(after, 'places') === null) ? null
+    : own(before, 'about') === undefined ? wider(list(before, 'places'), list(after, 'places'), true) : wider(list(before, 'places') ?? ['to_system'], list(after, 'places') ?? ['to_system'], true),
     inOrder(after, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']) - inOrder(before, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']),
     inOrder(before, 'level', ['low', 'medium', 'high']) - inOrder(after, 'level', ['low', 'medium', 'high']),
-    ...['pattern', 'about'].map((field) => (own(before, field) === own(after, field) ? 0 : null)),
+    // what follows from "by_severity" stands in a table of its own
+    (own(before, 'then') === BY_SEVERITY) === (own(after, 'then') === BY_SEVERITY) ? 0 : null,
+    SEVERITIES.indexOf(howBad(after)) - SEVERITIES.indexOf(howBad(before)),
+    ...['pattern', 'about', 'rule'].map((field) => (own(before, field) === own(after, field) ? 0 : null)),
+    ...['against', 'fine'].map((field) => (JSON.stringify(own(before, field)) === JSON.stringify(own(after, field)) ? 0 : null)),
   ]
   if (parts.includes(null)) return null
   const [stricter, looser] = [parts.some((part) => part! > 0), parts.some((part) => part! < 0)]
@@ -1021,6 +1039,13 @@ const asksForMore: Compare = (before, after) => {
 const contentRules = (covers: readonly string[], like: (rule: JsonObject) => string): Field => ({ as: 'items', covers, like, one: less(asksForMore), optional: true })
 const byKind = (rule: JsonObject): string => String((rule.kinds as Json[])[0])
 const byName = (rule: JsonObject): string => String(rule.name)
+/** Of two lists the one with all of the other and more. */
+const moreOf = (a: readonly Json[], b: readonly Json[]): number | null => {
+  const [gone, come] = [a.some((one) => !b.includes(one)), b.some((one) => !a.includes(one))]
+  return gone && come ? null : come ? 1 : gone ? -1 : 0
+}
+const moreQuestions: Compare = (a, b) => moreOf((a as Json[] | undefined) ?? [], (b as Json[] | undefined) ?? [])
+const morePlaces: Compare = (a, b) => moreOf(a as Json[], b as Json[])
 /** What a person reads instead of an answer is for a person to look at, and nothing gets looser by it. */
 const saysToPerson = value(unclear, optional)
 const fitRule = less(level((then) => ['note', 'say', 'refuse'].indexOf(then === 'ask_again' ? 'say' : String(then))))
@@ -1040,16 +1065,44 @@ const SENSE: Shape = {
   name: 'sense',
   fields: { least: value(more(level((least) => Number(least))), { ...absent(USUAL_SENSE_LEAST), ...sameAmount }), then: value(fitRule, absent('ask_again')), says: saysToPerson },
 }
+const FOLLOW_OF = (severity: Severity): Field => value(less(level((then) => FOLLOWS.indexOf(then as Follow))), absent(USUAL_FOLLOWS[severity]))
+const SEVERITY: Shape = {
+  name: 'severity',
+  fields: {
+    then: { as: 'group', shape: { name: 'severity_then', fields: { low: FOLLOW_OF('low'), medium: FOLLOW_OF('medium'), high: FOLLOW_OF('high'), critical: FOLLOW_OF('critical') } }, optional: true },
+    // it can only be raised here, so one more is stricter
+    of: { as: 'values', one: less(level((severity) => (severity === undefined ? -1 : SEVERITIES.indexOf(severity as Severity)))), optional: true },
+  },
+}
+const JUDGED_MOST: Shape = {
+  name: 'judged_most',
+  // with less money or time a text waits for a person more often, and where "away" says "go_on" it goes on unread
+  fields: { usd: value(unclear, { ...absent(USUAL_MOST.usd), ...sameAmount }), seconds: value(unclear, absent(USUAL_MOST.seconds)) },
+}
+const JUDGED: Shape = {
+  name: 'judged',
+  fields: {
+    // by its law, the questions that are asked
+    sets: { as: 'values', one: less(moreQuestions), optional: true },
+    own: contentRules(['name', 'rule', 'against', 'fine', 'severity', 'places'], byName),
+    places: value(less(morePlaces), absent([...USUAL_JUDGED_PLACES])),
+    model: value(unclear, absent('judge')),
+    away: value(less(rank('go_on', 'ask')), absent('ask')),
+    most: { as: 'group', shape: JUDGED_MOST, optional: true },
+  },
+}
 const CONTENT_RULES: Shape = {
   name: 'content_rules',
   fields: {
     data: contentRules(['kinds', 'places', 'then'], byKind),
-    own: contentRules(['name', 'words', 'pattern', 'places', 'then'], byName),
-    topics: contentRules(['name', 'about', 'places', 'then'], byName),
+    own: contentRules(['name', 'words', 'pattern', 'places', 'then', 'severity'], byName),
+    topics: contentRules(['name', 'about', 'places', 'then', 'severity'], byName),
     harm: contentRules(['kinds', 'level', 'places', 'then'], byKind),
     orders_wait: value(guards(), { ...optional, only: true }),
     only_topics: { as: 'group', shape: ONLY_TOPICS, risk: guards(), optional: true },
     sense: { as: 'group', shape: SENSE, risk: guards(), optional: true },
+    severity: { as: 'group', shape: SEVERITY, optional: true },
+    judged: { as: 'group', shape: JUDGED, risk: guards(), optional: true },
   },
 }
 const MANIFEST: Shape = {

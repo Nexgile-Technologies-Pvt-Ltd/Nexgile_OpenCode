@@ -86,6 +86,52 @@ workspace and never came as a report (a workspace that was killed in the middle 
 changed) counts as spent when the purse is settled, 10 minutes after it was closed or 30 minutes after its last word.
 More than one cent of that is in the audit log as `budgets.use_not_reported`, and on the page.
 
+## In a workspace
+
+A person's own key, a subscription and a model of a company's own server are used by the workspace itself, and the platform
+is not on the way. So the runner asks **before each request that costs** (`apps/cloud-runner/src/spending/`): all agents of
+a workspace reach their model through the runner's own key proxy, which works out the most that a request can cost, takes
+it from a purse, passes the request on, measures the answer as it comes, and gives back the rest.
+
+- **The runner holds one purse for each payer and kind of work.** It asks the platform for the next amount before the
+  last one is used up, and closes the purse when nothing used it for a minute. While the platform cannot be reached it uses
+  up what it holds and then waits; it does not guess.
+- **What counts in the end is the report** that the agent's engine writes about its use, as before. Where a report never
+  comes (the runner was killed, or the engine reported much less than was measured), the measure counts, once: the book of
+  open requests is on the workspace's disk and is worked off at the next start.
+- **Dictation** counts for the person who speaks, by the length of the recording. At their end, a speech model that costs
+  nothing or the one on the runner itself takes over; a dictation is never lost. **Web searches of a provider** are
+  counted with the request they belong to. Requests whose answers come later (batches of a provider) are refused while money
+  is counted, because nobody could stop them.
+- **Prices** are the ones above: the catalogue's, or what was entered at the connection. The use of a subscription counts
+  at the prices of the list, because nobody else says what it is worth.
+
+**What a person sees.** The answer that began is finished. The next message stays in the chat unread, with a notice above
+the box: whose budget ended, that nothing is lost, and when it goes on. The chat goes on by itself at that time or as soon as
+the budget is raised, with the message that waited, once. The notice offers two other ways: a model that costs nothing,
+where the workspace has one (the chat then keeps it until another is chosen), and not to go on by itself. Threads, runs
+of tasks and agents of a batch wait in the same way and go on by themselves; a coordinator waits only for what belongs to the
+person whose budget ended. A run of a task that did not begin yet is left out, with the reason in its history.
+
+**Who learns the amount.** The notice names an amount only to the person whose budget it is; everybody else in a shared
+chat reads "the budget of the person whom this work is for". The amount is in the data of the chat, which everybody has who
+may open the workspace; it is never written into files of a project or a repository.
+
+**An older image of the runner** knows nothing of this. Its use is counted from its reports, and at the end the platform
+refuses the calls of its own that would begin new work there (a run in the cloud, a job, a scheduled task). Chats that
+people write in go on, and are counted, until the workspace starts with the new image: on the page of the budgets such a
+person can stand over the end. A new image with an older platform counts nothing and stops nothing.
+
+## The pages
+
+- **Settings, Usage and plan** (`apps/web/src/budgets/`): the organisation's month with its forecast, the budgets with what is
+  used of each, who comes near, what a person reads at the end. Whoever may see the use reads it; Owners and Admins
+  change it there. It is read again every half a minute.
+- **Account, Usage** (`apps/web/src/account/UsageTab.tsx`): one's own use in each space, today and this month, by kind of
+  work, and what is left.
+- **Settings, AI**: the prices of the contract at each model of a connection, while the switch is on. With the switch off
+  the fields are not there, and prices that were entered stay as they are.
+
 ## Who is told
 
 | Notice | To | When | Email |

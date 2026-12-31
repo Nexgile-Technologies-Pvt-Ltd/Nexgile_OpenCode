@@ -33,6 +33,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/automations/runs/${enc(wait.runId)}`
     case 'question_set':
       return `${origin}/answer/${enc(orgSlug)}/${enc(wait.setId)}`
+    case 'sent_page':
+      return `${project}/take-over?sent=1`
     case 'rule_check':
       return `${project}/checks?first=rules`
     case 'rule_sample':

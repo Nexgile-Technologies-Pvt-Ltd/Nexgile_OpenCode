@@ -37,7 +37,7 @@ import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from
 import { databasePassword } from '../packages/db/src/url.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dr', 'infra/load/agents', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/specs', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -73,6 +73,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/area-routes.integration.ts': 298,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,
   'infra/load/agents/agents.integration.ts': 283,
+  'infra/load/specs/walk.integration.ts': 280,
   'apps/platform-api/src/knowledge/__tests__/knowledge-confluence.integration.ts': 253,
   'packages/db/test/migrate.integration.ts': 210,
   'apps/platform-api/src/studio/hosted/real/__tests__/hosted-work.integration.ts': 150,

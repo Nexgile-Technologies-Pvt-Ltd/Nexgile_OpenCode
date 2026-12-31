@@ -7,6 +7,8 @@ import type { GitHubClient } from '../modules/git/github/client.ts'
 import type { InstallationTokenService } from '../modules/git/github/tokens.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../modules/runners/index.ts'
+import type { GitHostClient } from '../specs/repo-sync/git-host.ts'
+import { hostOn, repoSyncHost, type RepositoryPlace } from '../specs/repo-sync/hosts.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 
@@ -14,7 +16,7 @@ export const REVIEW_FLAG = 'cloud.auto_review' as const
 
 /** What a review may take. Tests make the times shorter. */
 export interface ReviewLimits {
-  /** US dollars for all questions of one review. */
+  /** US dollars for all reviews of one pull request, where the repository has no limit of its own. */
   maxCostUsd: number
   /** One question to an agent. */
   timeoutMs: number
@@ -70,6 +72,12 @@ export interface ReviewEnv {
     /** The address of its pages. */
     webUrl: string
   }
+  /** PRQ-2: the files of a repository on its host, for the rules of a team; `write` only for a pull request that a person asks for. */
+  files: {
+    read(orgId: string, repository: RepositoryPlace): GitHostClient
+    write(orgId: string, repository: RepositoryPlace): GitHostClient
+    isHostOn(orgId: string, provider: string): boolean
+  }
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createReviewWorkspace' | 'retireReviewWorkspaces' | 'retireUnusedReviewWorkspaces'> & Partial<Pick<RunnerServices, 'line'>>
   /** The code graph of the review's workspace; null: a review goes without it. */
@@ -102,6 +110,7 @@ export function reviewEnv(deps: AppDeps): ReviewEnv {
           })),
       webUrl: deps.git.github.webUrl,
     },
+    files: { read: repoSyncHost(deps, 'repository_read'), write: repoSyncHost(deps, 'spec_export'), isHostOn: hostOn(deps) },
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
     codeIndex: { ...codeIndexEnvOf(deps), call: callCodeIndex },

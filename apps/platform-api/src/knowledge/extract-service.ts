@@ -47,7 +47,7 @@ import { isPersonalDataKind } from '@nexgile/shared/personal-data'
 import { packFiles } from './attached-files.ts'
 import { KNOWLEDGE_ENV, languageProblems } from './config.ts'
 import { isMessageType } from '@nexgile/file-readers/file-types'
-import { PICTURE_KEY } from '@nexgile/file-readers/pictures'
+import { PAGE_KEY, PICTURE_KEY } from '@nexgile/file-readers/pictures'
 import { processEmbedder, type KnowledgeEmbedder } from '@nexgile/text-vectors/embedder'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
 import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PART_HEADER, PICTURE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
@@ -185,7 +185,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       }
       if (url.pathname === '/v1/picture') {
         const key = req.headers.get(PICTURE_HEADER) ?? ''
-        if (!PICTURE_KEY.test(key)) return json(400, { error: 'validation_failed' })
+        if (!PICTURE_KEY.test(key) && !PAGE_KEY.test(key)) return json(400, { error: 'validation_failed' })
         const picture = await options.extractor.picture(bytes, contentType, key)
         return picture ? file(picture) : new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
       }

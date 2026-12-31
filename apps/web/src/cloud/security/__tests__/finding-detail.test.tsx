@@ -91,6 +91,7 @@ describe('the repair by an agent', () => {
     expect(words({ thread: thread('queued') })).toStartWith('An agent begins with the repair. Ann')
     expect(words({ thread: thread('needs_you') })).toStartWith('The agent that repairs it has a question.')
     expect(words({ thread: thread('finished'), pullRequest: PR, findings: 3 })).toMatch(/^The repair is ready\. A person looks at it and merges it\. Pull request #218 .* It is about 2 other findings too\.$/)
+    expect(words({ thread: thread('finished') })).toStartWith('The agent is done. Its pull request comes in a moment, if it made one.')
     expect(words({ thread: null, pullRequest: null })).toStartWith('The thread that repaired it was deleted.')
     expect(words({ ended: 'merged', pullRequest: PR }, 'repaired')).toStartWith('An agent repaired it in main. Pull request #218')
     expect(words({ ended: 'closed', pullRequest: PR }, 'new')).toStartWith('The pull request of the last repair was closed without a merge.')

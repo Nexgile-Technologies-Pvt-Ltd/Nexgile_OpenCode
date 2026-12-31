@@ -16,6 +16,8 @@ export const cloudSubject = (runId: string): string => `cloud:${runId}`
 export const outsideSubject = (threadId: string): string => `outside:${threadId}`
 /** A step of an automatic review (review/run.ts). */
 export const reviewSubject = (reviewId: string): string => `review:${reviewId}`
+/** A search of a whole repository (security/search/run.ts). */
+export const codeSearchSubject = (searchId: string): string => `search:${searchId}`
 /** A workspace that a person or a wake asked for in Cowork. */
 export const workspaceSubject = (workspaceId: string): string => `workspace:${workspaceId}`
 /** What came in for tasks of a Cowork workspace, all of it together (cowork/task-starts, AUT-1). */

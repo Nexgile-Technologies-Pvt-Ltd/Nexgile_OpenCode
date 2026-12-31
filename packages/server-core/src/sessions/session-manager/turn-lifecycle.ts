@@ -7,7 +7,6 @@
 
 import { AbortReason } from '@nexgile/shared/agent'
 import { appendToSessionDraft } from '@nexgile/shared/config'
-import { updateSessionMetadata } from '@nexgile/shared/sessions'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
@@ -24,6 +23,7 @@ import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
 import { endTurnGit } from './person-git'
+import { turnOfTaskEnded } from './task-limits'
 
 /**
  * Centralized setter for session processing state.
@@ -44,9 +44,13 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     clearTurnLimit(managed)
     sessionRuntimeHooks.onSessionStopped()
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
-    if (!this.quitting) managed.turnInFlight = undefined
+    if (!this.quitting) {
+      managed.turnInFlight = undefined
+      managed.unheard = undefined
+    }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    turnOfTaskEnded.call(this, managed)
   }
 }
 
@@ -423,7 +427,9 @@ export async function onProcessingStopped(
         // User is not watching - mark as unread for NEW badge
         if (!managed.hasUnread) {
           managed.hasUnread = true
-          await updateSessionMetadata(managed.workspace.rootPath, sessionId, { hasUnread: true })
+          // The whole chat, not only this field in the file as it is: the turn's last answer may still wait to be written
+          this.persistSession(managed)
+          await this.flushSession(sessionId)
           this.emitUnreadSummaryChanged()
         }
       }

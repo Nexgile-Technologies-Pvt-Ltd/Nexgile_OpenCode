@@ -6,27 +6,27 @@
  * Pure.
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model/agent-jobs'
-import type { DesignPageKind } from '@nexgile/spec-model/design-pages'
+import type { SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { hasSources, KNOWLEDGE_SOURCE_TOOLS, pageSourceLines, sourceTools, TICKET_SOURCE_TOOLS, type SourceList } from './source-lines.ts'
 
 export const PAGE_TEXT = 'Write this page of the system\u2019s design.'
 export const PAGE_GOES_ON_TEXT = 'Go on with this page of the system\u2019s design: write what it does not say yet.'
 
 /** Of the tools for what people wrote, those that a page needs: what is only on paper was noted by the areas. */
-const READING: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS])
-const LIST_CHARS = 30_000
+export const READING: ReadonlySet<string> = new Set([...KNOWLEDGE_SOURCE_TOOLS, ...TICKET_SOURCE_TOOLS])
+export const LIST_CHARS = 30_000
 const OWN_CHARS = 80_000
 const PAGES_CHARS = 160_000
 const PAGE_LEAST_CHARS = 1_500
 
-const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
+export const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
 
 export interface PageLink {
   title: string
   address: string
 }
 export interface PagePrompt {
-  kind: DesignPageKind
+  kind: SystemPageKind
   title: string
   /** Its document, when the project has it: the page gets suggestions then, and `isNew` says that this run began it. */
   existing: { id: string; markdown: string; isNew: boolean; /** What waits there for a person already, and what one refused. */ waiting: readonly string[]; refused: readonly string[] } | null
@@ -44,7 +44,7 @@ export interface PagePrompt {
   /** The features, those of its own code first; `isHere`: they are of its code. */
   features: ReadonlyArray<PageLink & { isHere: boolean }>
   /** The other pages of the design; `text`: for the overview, what each says; `state` says that it is not written. */
-  pages: ReadonlyArray<PageLink & { kind: DesignPageKind; isMissing: boolean; text: string | null }>
+  pages: ReadonlyArray<PageLink & { kind: SystemPageKind; isMissing: boolean; text: string | null }>
   /** For the overview: parts whose code is gone, although the project has a page about them. */
   gone: readonly string[]
   questions: boolean
@@ -52,13 +52,13 @@ export interface PagePrompt {
   sources?: SourceList
 }
 
-const WHAT: Record<DesignPageKind, string> = {
+const WHAT: Record<SystemPageKind, string> = {
   overview: 'the overview of the whole system',
   part: 'one part that runs',
   piece: 'one piece that several parts share',
 }
 
-function kept(lines: readonly string[], chars: number, more: (left: number) => string): string[] {
+export function kept(lines: readonly string[], chars: number, more: (left: number) => string): string[] {
   let room = chars
   const out: string[] = []
   for (const line of lines) {
@@ -68,10 +68,10 @@ function kept(lines: readonly string[], chars: number, more: (left: number) => s
   }
   return out
 }
-const data = (tag: string, lines: readonly string[]) => [`<${tag}>`, escapeUntrustedData(lines.join('\n')), `</${tag}>`, '']
+export const data = (tag: string, lines: readonly string[]) => [`<${tag}>`, escapeUntrustedData(lines.join('\n')), `</${tag}>`, '']
 
 /** How the page is read by those who know nothing of the system, and what makes each kind of it good. */
-const FOR_READERS: Record<DesignPageKind, readonly string[]> = {
+const FOR_READERS: Record<SystemPageKind, readonly string[]> = {
   overview: [
     'Somebody who starts tomorrow reads this page first. After it they know what the system is for, which parts there are, and which page to open next.',
     '- **Parts at a glance** has one row for each part and piece of the map that runs or is shared: its name as a link to its page, and one sentence. A part whose page is missing below stands there without a link, with the words "no page yet".',
@@ -95,14 +95,23 @@ const FOR_READERS: Record<DesignPageKind, readonly string[]> = {
   ],
 }
 
+/** What holds for every page that says how something is built, also for the design of a feature (designs-prompt.ts). */
+export const CODE_RULES = {
+  lines: '- **Lines behind every statement about the code**: `#[[file:<repository>//<path>#L10-L20]]`, with the repository\u2019s full name as it is listed below, right behind the statement. Copy the numbers from what your tools showed you of the file as it is now; the lines have to hold what the sentence says. A folder is `#[[folder:<repository>//<path>]]`. Never put a link into backticks.',
+  concluded: '- **What you concluded says so.** What the code does not show directly, but follows from it, begins with "Concluded:" and says from what, with the lines. What you cannot find out is not guessed: it goes under the heading for what is not known, with who could know it.',
+  decisions: '- **Decisions with their reason.** Look for the reason in remarks of the code, in code_history (which gives commits with what they say), in tickets and in the documents below, and name where it is said. Where nothing says it, write the decision and "reason not known". A reason that sounds right and stands nowhere is worse than none.',
+  secrets: '- Never write a secret, a password, a key, an address with a user in it, the name of a person or data of a customer, wherever you find one. Name the setting that holds it.',
+  old: '- A test, a README and a remark can be wrong or old: the code that runs decides. Where one of them says something else, say in one sentence what differs.',
+} as const
+
 const RULES = (p: PagePrompt): string[] => [
-  '- **Lines behind every statement about the code**: `#[[file:<repository>//<path>#L10-L20]]`, with the repository\u2019s full name as it is listed below, right behind the statement. Copy the numbers from what your tools showed you of the file as it is now; the lines have to hold what the sentence says. A folder is `#[[folder:<repository>//<path>]]`. Never put a link into backticks.',
-  '- **What you concluded says so.** What the code does not show directly, but follows from it, begins with "Concluded:" and says from what, with the lines. What you cannot find out is not guessed: it goes under the heading for what is not known, with who could know it.',
-  '- **Decisions with their reason.** Look for the reason in remarks of the code, in code_history (which gives commits with what they say), in tickets and in the documents below, and name where it is said. Where nothing says it, write the decision and "reason not known". A reason that sounds right and stands nowhere is worse than none.',
+  CODE_RULES.lines,
+  CODE_RULES.concluded,
+  CODE_RULES.decisions,
   '- **The features are written already**, each on a page of its own: rules of the business, amounts, deadlines, messages and what a person sees stand there. Do not say them again. Say in half a sentence which feature it is and link it: `[<title>](<address>)`, with an address from the list below and no other.',
   '- Link the other pages of this design in the same way. Name every part as the map names it.',
-  '- Never write a secret, a password, a key, an address with a user in it, the name of a person or data of a customer, wherever you find one. Name the setting that holds it.',
-  '- A test, a README and a remark can be wrong or old: the code that runs decides. Where one of them says something else, say in one sentence what differs.',
+  CODE_RULES.secrets,
+  CODE_RULES.old,
   ...(p.kind === 'overview' ? [] : ['- As long as it has to be, and no longer: most pages of a part have 400 to 1,000 words, those of a piece 200 to 500. Tables and lists instead of long paragraphs. A section where there is nothing to say has one sentence that says so and where you looked.']),
 ]
 
@@ -128,7 +137,7 @@ export function pagePromptLines(p: PagePrompt): string[] {
   const { existing } = p
   const example = p.repositories[0] ?? p.onDemand[0] ?? 'owner/name'
   const names = [...p.repositories.map((r) => `- ${oneLine(r)}`), ...p.onDemand.map((r) => `- ${oneLine(r)} (call open_repository with this name first, and again while it answers that it is being opened)`)]
-  const tools = [existing ? 'suggest_spec_change' : 'propose_document', 'read_skill', 'list_skills', ...(p.onDemand.length > 0 ? ['open_repository'] : []), 'search_code_all', ...(p.questions ? ['ask_questions'] : []), 'the search and file tools', 'report_security_finding', ...(p.sources && hasSources(p.sources) ? sourceTools(p.sources).filter((t) => READING.has(t)) : [])]
+  const tools = [existing ? 'suggest_spec_change' : 'propose_document', 'read_skill', 'list_skills', 'read_run_page', ...(p.onDemand.length > 0 ? ['open_repository'] : []), 'search_code_all', ...(p.questions ? ['ask_questions'] : []), 'the search and file tools', 'report_security_finding', ...(p.sources && hasSources(p.sources) ? sourceTools(p.sources).filter((t) => READING.has(t)) : [])]
   return [
     '## This answer writes one page of the system\u2019s design',
     '',
@@ -195,7 +204,7 @@ export function pagePromptLines(p: PagePrompt): string[] {
     ...(p.features.length === 0
       ? ['No feature is written yet, so there is none to link to.', '']
       : [
-          `The features with their addresses${p.kind === 'overview' ? '' : '; those marked "here" were found in the code of this page'}:`,
+          `The features with their addresses${p.kind === 'overview' ? '' : '; those marked "here" were found in the code of this page'}. read_run_page shows the text of one by its title:`,
           '',
           ...data('untrusted_features', kept(p.features.map((f) => `- [${oneLine(f.title)}](${f.address})${f.isHere ? ' | here' : ''}`), LIST_CHARS, (left) => `(${left} more)`)),
         ]),

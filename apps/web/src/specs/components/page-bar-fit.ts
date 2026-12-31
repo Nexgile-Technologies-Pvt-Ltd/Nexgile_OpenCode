@@ -17,7 +17,7 @@ export interface BarWidths {
   room: number
   gap: number
   title: number
-  /** The (i) that explains the word of the page; it stands beside the name and never leaves. */
+  /** What never leaves beside the name: the (i) that explains the word of the page, and the steps through a list. */
   word?: number
   state: number
   /** How wide the state may be; without it `STATE_MAX`. */

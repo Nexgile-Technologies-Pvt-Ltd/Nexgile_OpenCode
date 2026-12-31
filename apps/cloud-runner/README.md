@@ -752,7 +752,8 @@ works there). On GitLab:
   - state: `opened` and `locked` are open (draft when `draft`), then `merged`, `closed`;
   - checks: `head_pipeline.status` as one check named "pipeline": `success` and `skipped` pass, `failed` fails,
     `canceled` is done without failing (as a cancelled GitHub check), every other status (`running`, `pending`,
-    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none;
+    `manual`, `scheduled`, an unknown one) is pending, and no pipeline is none. The failed jobs of a failed pipeline
+    stand in the place of that check, see **Why a check failed**;
   - review: GitLab's "Request changes" is changes requested, approvals still needed are review required, an approval
     is approved;
   - mergeable, from `detailed_merge_status`: `mergeable` can merge, `conflict` conflicts, `need_rebase` is behind,
@@ -760,7 +761,8 @@ works there). On GitLab:
     `not_approved`, `discussions_not_resolved`, …) blocks, so Merge when ready waits for GitLab.
 - **The watcher** (THR-16's `ThreadPrWatcher`, every 2 minutes or the project's **Check pull requests every**) reads a
   merge request with 3 calls: the merge request (with its pipeline), its approvals and its discussions (all pages);
-  the project's settings are read once in 10 minutes, so the first read makes 4. With the card's **Tell the thread
+  the project's settings are read once in 10 minutes, so the first read makes 4, and the jobs of a failed pipeline once
+  for each state of it (2 more). With the card's **Tell the thread
   about failing checks and review comments** on, a failed pipeline (with its address) and a new note go to the thread,
   in the same "GitHub:" message as for GitHub. GitLab does not say what a note's author may do in the project, so a
   note counts as a member's only on a private project or when its author approved the merge request; others are never
@@ -771,6 +773,18 @@ works there). On GitLab:
   branch changed after it was read", nothing is merged, and Merge when ready tries again when the merge request
   changes. A draft (405) and a conflict (406) are said in GitLab's words. After the merge the card reads it again and
   the thread is resolved, as for GitHub.
+- **Why a check failed** (PRQ-8, #2322; `packages/shared/src/threads/{failed-jobs,host-jobs,check-logs,read-job-log}.ts`,
+  `packages/server-core/src/threads/failed-checks.ts`). `ThreadGitHost.prJobs` and `prJobLog` give the jobs of a
+  request's newest commit and the log of one, on every host: GitLab `GET …/pipelines/:id/{jobs,trigger_jobs,test_report}`
+  (`bridges` before 19.2) and `…/jobs/:id/trace`; Azure DevOps `_apis/build/builds/{id}/timeline`, `…/logs/{id}` and the
+  test runs of the build; Bitbucket Cloud `…/pipelines/{uuid}/steps`, `…/steps/{uuid}/log` and its test report; GitHub
+  through `gh api …/actions/jobs/<id>/logs`. For the builds of a Bitbucket server, which run elsewhere, there is the
+  address only. Only jobs that failed and may not fail count. A log is read as it comes and never kept: `LogReader`
+  holds the places with a sign of a failure and the end, at most 12,000 characters leave it, and secrets are hidden by
+  their form first. The agent asks with the tool `failed_checks`, for the requests of its own session only; the text is
+  marked as the host's data. **Fix CI** and the watcher's message bring 3,000 characters of the first three jobs. The
+  card (`threads:getPrJobLog`) shows 2,500. A connection without the right falls back to the one check of the pipeline,
+  and the card and the tool name the right.
 - **The chat chip** (`services/pr-watch`): the runner sets `setExtraRemoteHosts` with its GitLab hosts (so
   `group/sub/project` remotes parse) and `setMergeRequestWatchClient`, which reads the branch's merge request with 3
   calls (the branch's merge requests, approvals, discussions). The chip says "GitLab", counts a `canceled` pipeline as
@@ -1271,6 +1285,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
 | `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
+| `taskLimitReached`, `taskLimitsSet`, `taskFullChanged` | installed | Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others. |
 | `outsideThreadChanged` | installed | Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none. |
 | `outsideThreadsOff` | installed | Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
@@ -2024,7 +2039,7 @@ in the Browser panel; infra/runner/README.md), RUN-09's break-out check 27
 inbound socket, and check 37 (`37-terminal-server.sh`) that a terminal's server is reached by the workspace's browser
 only: not by the runner, the gateway, another workspace or the host, and not after the shell's `exit`.
 
-## Visitors of an app (SHW-1)
+## Visitors of an app (SHW-1, SHW-2)
 
 An app of the workspace can have an address outside of it ([docs/cloud/previews.md](../../docs/cloud/previews.md)). platform-api lets
 the visitor in and brings the request to the runner's RPC port (`9100`), where `src/previews.ts` takes it. No other port is opened.
@@ -2044,12 +2059,26 @@ the visitor in and brings the request to the runner's RPC port (`9100`), where `
    is not reached any more, and `session.deleted` tells platform-api, which ends the address. Which chats have one is kept in `preview-chats.json` in the
    configuration folder, so that this also holds after a restart.
 7. **Awake.** platform-api keeps a workspace awake while somebody really uses the app; a page that is only left open does not.
+8. **What it shows.** Every answer says the branch and the commit of the app's folder (`X-Nexgile-Preview-Branch`, `-Commit`), read from the files of the
+   repository without starting Git (`src/git-state.ts`). The visitor's bar shows them.
 
-`previews:describe` (platform-api's service `previews` only) says which app listens on a port: its chat, its title and the command that started it.
+platform-api's service `previews`, and nobody else, calls these channels:
+
+| Channel | What it does |
+| --- | --- |
+| `previews:describe` | which app listens on a port: its chat, its title, its branch and the command that started it |
+| `previews:apps` | every app that runs now, without databases and debuggers |
+| `previews:start` | starts a shared app that does not run, as it was started before (`src/preview-apps.ts`, `src/preview-starters.ts`), and says how far it is. The caller names the app and never a command: those are kept in `preview-apps.json` in the configuration folder |
+| `previews:comment` | puts what a visitor wrote into the app's chat, or gives it to its thread, once for each id |
+| `previews:link` | the address for the text of the thread's pull request, or that it ended |
+
+The other way round, a thread whose workstream wants it asks for an address itself when its pull request opens: `POST /internal/v1/runner/previews` with the
+session token (`threads-previews.ts` in server-core).
 
 Logs: `preview.call`. Metric: `runner_preview_calls_total{kind,result}`.
 
-**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end),
+**Tests.** `src/__tests__/previews.test.ts` (the token, the headers, the limits, WebSockets, the end), `preview-apps.test.ts`, `preview-starters.test.ts`,
+`git-state.test.ts`, `packages/server-core/src/handlers/rpc/__tests__/threads-previews.test.ts`,
 `packages/shared/src/sandbox/__tests__/http-relay.test.ts`, `packages/server-core/src/transport/__tests__/take-upgrade.test.ts`, and with platform-api
 `apps/platform-api/test/previews.integration.ts`.
 

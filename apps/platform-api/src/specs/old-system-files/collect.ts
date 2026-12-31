@@ -20,6 +20,7 @@ import { featuresOf, freeRepositories, listSystems, repositoriesOf, type SystemR
 import { peopleOf } from '../parity/reads.ts'
 import { checkableRules, HOLDS, type CheckableRule } from '../rule-certainty.ts'
 import { codeLinesUrl } from '../rule-evidence/rows.ts'
+import { bestReasons } from '../rule-reasons/read.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
 import { codeKey, codeSays, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
@@ -41,6 +42,8 @@ export interface Parts {
   /** What people decided at open points about rules. */
   decisions: boolean
   names: boolean
+  /** SOU-5: who asked, while the rules are compared with tickets and change requests; null: nothing is said of them. */
+  reasonsFor: string | null
 }
 export interface Collected {
   content: Content
@@ -278,6 +281,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
 
   // the reader of a file cannot look up in the project what is known of the code since. The same file is for everybody who reads the documents:
   // where the organisation shows code only to who may open the repository, it says that the code does something else, and not what
+  const askedBy = parts.reasonsFor !== null ? new Map((await bestReasons(tx, system.projectId, { userId: parts.reasonsFor, forEverybody: true }, { documentIds: chosen.map((a) => a.id) })).map((r) => [r.ruleId, r])) : null
   const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
   const today = await codeToday(tx, system.projectId, [...new Set(mine.map(({ rule }) => rule.documentId))], { readable, decisions: parts.decisions }, mine)
 
@@ -286,6 +290,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     const said = c.sameOf(rule)
     const isOpen = said?.fileId != null && same.names.has(said.fileId)
     const by = state === 'confirmed' ? confirmed.get(rule.id) : undefined
+    const asked = askedBy?.get(rule.id)
     const known = (rule.anchor === null ? undefined : today.get(placeKey(rule.documentId, rule.anchor))) ?? []
     const one: DataRule = {
       id: rule.id,
@@ -308,6 +313,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       handbookLeftOut: said?.fileId != null && !isOpen,
       differences: (numbersOf.get(rule.id) ?? []).map((d) => d.number),
       sources: (sources.get(`${rule.documentId} ${rule.anchor}`) ?? []).map(({ kind, count }) => ({ kind, count })),
+      ...(asked && { askedBy: { kind: asked.wish.kind, name: asked.wish.name, title: asked.wish.title, askedOn: asked.wish.on, doneOn: asked.wish.done, url: asked.wish.url, fit: asked.fit, kept: asked.state === 'kept' } }),
       tests: (tests.get(rule.id) ?? []).map((c) => ({ key: testCaseKey(c.number), title: c.title })),
     }
     if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name))

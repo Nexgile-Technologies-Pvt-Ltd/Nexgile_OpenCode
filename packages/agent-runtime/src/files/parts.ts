@@ -10,7 +10,7 @@ import { decrypt, encrypt, type RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret, type SealedSecret } from '../secrets/stored.ts'
 import type { FilePart, FileRow, ObjectStore } from '../store/index.ts'
 import { assertKey, sha256 } from '../store/objects.ts'
-import { folderOfFile } from './gone.ts'
+import { folderOfFile } from './folder.ts'
 
 export const PART_BYTES = 1024 * 1024
 /**

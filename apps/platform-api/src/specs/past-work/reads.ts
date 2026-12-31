@@ -19,6 +19,7 @@ import {
   type PastWorkLeftOutPage,
   type PastWorkPhase,
   type PastWorkSource,
+  type PastWorkYears,
   workItemKey,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -72,7 +73,7 @@ export async function numbersOf(tx: OrgTx, pastWorkId: string, visible: Visible)
       from ${SEEN_ITEMS(tx, pastWorkId, visible)} v) n`
   // a phase begins with the first item that the person sees of it, and ends when its last one began
   const phases = await tx.named('specs.past_work.phase_numbers')<{ id: string; name: string; from: Date; to: Date; items: number; version: number; phaseId: string | null }>`
-    select p.id, p.name, min(v.from_at) as "from", max(v.from_at) as "to", count(*)::int as items, p.version, p.made_phase_id as "phaseId" from past_work_phases p join ${SEEN_ITEMS(tx, pastWorkId, visible)} v on v.phase_id = p.id and not v.taken_out
+    select p.id, p.name, min(v.from_at) as "from", max(v.to_at) as "to", count(*)::int as items, p.version, p.made_phase_id as "phaseId" from past_work_phases p join ${SEEN_ITEMS(tx, pastWorkId, visible)} v on v.phase_id = p.id and not v.taken_out
     where p.org_id = ${tx.orgId} and p.past_work_id = ${pastWorkId} group by p.id, p.name, p.version, p.made_phase_id order by min(v.from_at), p.id limit ${L.phasesMost}`
   const sum = (of: (c: (typeof counted)[number]) => boolean, n: 'works' | 'heads' = 'works') => counted.filter(of).reduce((a, c) => a + c[n], 0)
   const told = sum((c) => c.state === 'told')
@@ -93,6 +94,17 @@ export async function numbersOf(tx: OrgTx, pastWorkId: string, visible: Visible)
     phases: phases.map((p) => ({ ...p, from: p.from.toISOString(), to: p.to.toISOString() })),
     byRepository,
   }
+}
+
+/** The features that each year brought: one belongs to the year of its first item, by its page in the project or, where there is none, by its name. */
+export async function yearsOf(tx: OrgTx, pastWorkId: string, visible: Visible, timeZone: string): Promise<PastWorkYears> {
+  const rows = await tx.named('specs.past_work.feature_years')<PastWorkYears['years'][number]>`
+    select y.year, count(*)::int as features from (
+      select extract(year from min(v.from_at) at time zone ${timeZone})::int as year
+      from ${SEEN_ITEMS(tx, pastWorkId, visible)} v where not v.taken_out and v.feature_name is not null
+      group by coalesce(v.feature_id::text, lower(btrim(v.feature_name)))) y
+    where y.year between 1 and 9999 group by y.year order by y.year desc limit ${L.years}`
+  return { years: rows.reverse() }
 }
 
 // ---- items ----

@@ -1,0 +1,115 @@
+# Roles and rights
+
+An organisation can put together its own roles beside the built-in ones: "Reviewer", who approves and never starts an agent, or "Keeper of secrets", who
+sees no cost (CTL-3, issue #2383). This page is for the person who makes and gives such roles, and for whoever runs or changes the service. What the
+built-in roles may do is in [organisations-and-roles.md](organisations-and-roles.md#roles-and-the-permission-matrix).
+
+It stands behind the switch [`cloud.own_roles`](../runbooks/kill-switches.md#cloudown_roles), off by default. Without it the routes answer 403
+`feature_disabled`, and own roles that were made before count for nothing until it is on again; nothing is deleted.
+
+## How it works
+
+- **A built-in role stays what it is.** Everybody has exactly one: Owner, Admin, Editor or Viewer, beside the two
+  [extra rights](organisations-and-roles.md#extra-rights) auditor and Studio approver. Everybody who sees the organisation reads, so a Viewer has none of the
+  rights below.
+- **An own role only adds.** It has a name, a description and a list of rights. A person can have several: what they may do is the built-in role and all their
+  own roles together. Somebody who should have only the rights of one own role is made a Viewer and gets that role. `only: true` does both at once.
+- **It is given to a person, a group, a group of the company's directory, or a service token.** Whoever is in the group has the role as long as they are in it. A
+  personal token acts with the roles of its person, a service token with its own.
+- **Nobody gives a right that they do not have.** That holds for making a role, adding a right to one, giving one, putting somebody into a group that has
+  one, replacing one role by another at its deletion, and for the built-in roles: whoever may manage people and lacks the rights of an Editor makes nobody an
+  Editor. An Owner's or an Admin's place is changed by Owners and Admins only.
+- **Some things stay with the built-in roles**, and no own role can hold them: paying, closing, restoring and handing over the organisation, how its people sign in,
+  the last Owner, the sync of the directory, a Runtime that Nexgile runs for real work, giving an app to other organisations, and the data of real people in tests.
+- **A change holds from the next request on.** Whoever has the role is told: their open pages ask again what they may do.
+- **Deleting a role that somebody has** asks what they get instead: nothing, or another role.
+- **A right that a later version adds** is off in every own role and shown as new until the role is saved again.
+
+## The rights
+
+A right opens actions of `authorize()`; each action belongs to one right, to everybody, or to the built-in roles only.
+
+| Right | In words | What it opens | Takes along | Built in for |
+|---|---|---|---|---|
+| `cowork.threads.start` | Start threads | Give work to an agent: start a thread, write to it, stop it, and ask for changes |  | admin, editor |
+| `cowork.comment` | Comment | Write comments on changes, plans and pages, and answer them |  | admin, editor |
+| `cowork.approve` | Approve | Answer what an agent asks before it goes on, accept a plan, and approve changes |  | admin, editor |
+| `cowork.merge` | Merge | Merge a pull request | `cowork.approve` | admin, editor |
+| `cowork.files.change` | Change files | Edit, add and delete files in the editor of a workspace, and undo what an agent changed |  | admin, editor |
+| `cowork.terminal` | Use the terminal | Open a terminal and run commands in a workspace |  | admin, editor |
+| `cowork.browser.use` | Use the browser | Use the browser of a workspace and take it over from the agent |  | admin, editor |
+| `cowork.browser.sign_ins` | Use saved sign-ins of the browser | Sign in with accounts that are saved for test environments | `cowork.browser.use` | admin, editor |
+| `cowork.sources.use` | Use sources | Add sources to a chat and let the agent use them |  | admin, editor |
+| `cowork.settings` | Change the settings of a workspace | Its instructions, permissions, sources, skills and schedules |  | admin, editor |
+| `workspaces.create` | Create workspaces | Make workspaces, and with them threads and chats of one's own |  | admin, editor |
+| `workspaces.manage` | Manage all workspaces | Stop, start and delete the workspaces of other people |  | admin |
+| `environments.manage` | Manage environments | Set up what workspaces start with, and build it |  | admin |
+| `machines.manage` | Manage own machines | Connect, pause and remove machines of the organisation |  | admin |
+| `git.manage` | Connect Git | Connect Git servers and repositories, and change the settings of Git |  | admin |
+| `wiki.edit` | Edit the wiki | Change pages of a repository's wiki |  | admin, editor |
+| `wiki.manage` | Manage wikis | Turn wikis on and off, and choose what they cover | `wiki.edit` | admin |
+| `specs.work` | Work in Specs | Change what one has a place in: projects, specs, documents and work items |  | admin, editor |
+| `specs.projects.create` | Create projects in Specs | Start new projects | `specs.work` | admin, editor |
+| `specs.manage` | Manage all projects in Specs | See and manage every project, also the private ones | `specs.work` | admin |
+| `automations.pause` | Pause automations | Stop all automations of the organisation, and let them go on |  | admin |
+| `knowledge.connect` | Connect document systems | Connect the places where documents are kept, and pause or remove them |  | admin |
+| `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
+| `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
+| `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
+| `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |
+| `studio.entries.approve` | Approve entries of the business map | Say that a term or a test case may be used |  | admin, Studio approver |
+| `studio.releases.approve` | Approve releases in Studio | Approve or refuse a release that somebody else made |  | admin, Studio approver |
+| `studio.store.approve` | Approve apps for the store | Say which apps people can use |  | admin, Studio approver |
+| `studio.skills.approve` | Approve skills in Studio | Approve a version of a skill for all projects |  | admin, Studio approver |
+| `studio.runtimes.manage` | Run agents of Studio | Connect Runtimes, service accounts and Git, and place agents |  | admin |
+| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
+| `people.invite` | Invite people | Invite people, and answer those who ask to join |  | admin |
+| `people.manage` | Manage people | Change the role of a member, and remove members |  | admin |
+| `guests.manage` | Manage guests | See every guest, end their access, and set the rules for them |  | admin |
+| `roles.manage` | Manage roles | Make and change roles, and give and take them |  | admin |
+| `organisation.change` | Change the settings of the organisation | Its name and address, and the rules for what its workspaces and agents may do |  | admin |
+| `organisation.export` | Export the organisation | Download everything that the organisation has here |  | admin |
+| `secrets.names` | See names of secrets | Which secrets there are. Never the values |  | admin |
+| `secrets.manage` | Manage secrets | Add, replace and delete secrets of the organisation | `secrets.names` | admin |
+| `tokens.manage` | Manage service tokens | Make and revoke tokens for programs |  | admin |
+| `audit.read` | Read the audit log | See who did what, and export it |  | admin, auditor |
+| `findings.work` | Work on security findings | Sort findings, and have them repaired |  | admin, editor |
+| `findings.manage` | Manage security findings | Set the rules for findings, and accept a risk | `findings.work` | admin |
+| `usage.read` | See the use and its cost | What was used by whom, and what it cost |  | admin |
+| `budgets.manage` | Change budgets | Set what the organisation and each person may spend | `usage.read` | admin |
+
+An Owner has every right. A right that makes no sense without another one takes it along: switching it on switches on the other, and switching the other off
+switches off this one.
+
+## Over the API
+
+All of them take a personal or a service token with the scope `roles:write` ([api-tokens.md](api-tokens.md)), except the search for whom to give a role to.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/orgs/:orgId/roles` | the built-in roles with their rights, the own ones, and the rights of whoever asks |
+| `POST /api/v1/orgs/:orgId/roles` `{ name, description?, madeFrom?, rights }` | makes a role; 409 `name_taken`, 422 `limit_reached` at 200 roles |
+| `PATCH /api/v1/orgs/:orgId/roles/:roleId` `{ expectedVersion, name?, description?, rights? }` | changes it; 409 `version_conflict` when somebody else was first |
+| `DELETE /api/v1/orgs/:orgId/roles/:roleId?expectedVersion=&instead=` | deletes it; 409 `role_in_use` when somebody has it and `instead` (`nothing`, or the id of a role) is missing |
+| `GET /api/v1/orgs/:orgId/roles/:roleId/holders?q=&offset=` | who has it, 50 on a page; also for a built-in role (`owner`, `viewer` and so on) |
+| `POST /api/v1/orgs/:orgId/roles/:roleId/holders` `{ to: [{ kind, id }], only? }` | gives it to people, groups (`group`), groups of the directory (`directory`) and service tokens (`token`) |
+| `DELETE /api/v1/orgs/:orgId/roles/:roleId/holders/:grantId` | takes it away |
+| `GET /api/v1/orgs/:orgId/members/:userId/rights` | what a member may do, and through which role or group; everybody reads their own |
+
+Whoever asks for a right that they do not have gets 403 with `details.reason: 'right_missing'` and the names in `details.rights`.
+
+Each change is in the [audit log](audit-log.md): `role.created`, `role.changed` with what was added and removed, `role.deleted`, `role.given`, `role.taken`.
+
+## In the code
+
+- The list of rights: `packages/platform-client/src/schemas/rights.ts`. **A new action** of `authorize()` needs a right there, or a line in
+  `EVERY_MEMBER_ACTIONS` or `BUILT_IN_ONLY_ACTIONS`: `apps/platform-api/src/authz/__tests__/rights.test.ts` fails for one that has none of them.
+- **Ask for the right, never for the name of a role.** A route names its action in `authz`. Code that needs to know more asks `memberAllows(who, action)`, a
+  statement over members asks `memberMay(tx, action)` or `peopleWho(tx, action)` of `apps/platform-api/src/authz/own-roles.ts`, and the web app asks
+  `memberAllows(org, action)` with the organisation of `/api/v1/me`, which holds the person's `rights`.
+- The rights are read in the same statement as the membership, with each request; nothing is kept between two of them. If the database cannot answer, the request
+  fails and nothing is allowed.
+- Tables: `org_roles` and `org_role_grants` ([database.md](database.md)). A transaction of an organisation says whether own roles count there
+  (`app.own_roles`), and every function of the database asks for that itself.
+- `rightsChanged` (`apps/platform-api/src/modules/own-roles/changed.ts`) tells the open connections and pages. Whoever writes another place that
+  changes who is in a group calls it.

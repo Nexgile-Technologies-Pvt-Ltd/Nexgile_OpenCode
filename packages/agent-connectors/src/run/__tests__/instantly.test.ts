@@ -22,5 +22,7 @@ test('every zone of the world is either one whose clocks show the same for two y
   }
   expect(wrong).toEqual([])
   expect(none).toBeLessThan(40)
+  // a name that Instantly has stays what it is, however many others have the same time
+  expect(['Europe/Sarajevo', 'europe/helsinki', ' Asia/Kolkata '].map((zone) => zoneFor(zone, now))).toEqual(['Europe/Sarajevo', 'Europe/Helsinki', 'Asia/Kolkata'])
   expect(['Europe/Berlin', 'Europe/London', 'America/New_York'].map((zone) => zoneFor(zone, now))).toEqual(['Arctic/Longyearbyen', 'Europe/Isle_of_Man', 'America/Detroit'])
 }, 30_000)

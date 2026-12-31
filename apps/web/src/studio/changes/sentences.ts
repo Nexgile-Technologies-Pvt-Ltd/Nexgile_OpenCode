@@ -10,9 +10,11 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { isProgram } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import { findName, lawTitle } from '../content-rules/severity-words'
 import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
+import * as w from './written'
 import type { Phrase, Speaker } from './values'
 
 interface How {
@@ -28,6 +30,8 @@ interface How {
   reason?: true
   /** Another sentence for the same change: the last part of its key. */
   other?: (change: StudioChange) => string | null
+  /** What a value that is found by a name is called, for `{{name}}`: the law whose questions are asked. */
+  named?: (name: string, say: Speaker) => string
 }
 
 const of = (value: unknown, name: string): Json | undefined => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { [name: string]: Json })[name] : undefined)
@@ -125,6 +129,17 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('only_topics.then sense.then', { as: v.word('fitThen') }),
   ...all('only_topics.says sense.says', { below: 'text', shown: v.saidByLanguage }),
   ['sense.least', PLAIN],
+  // how bad a find is, and what a model looks for (GRD-4)
+  ...all('content_rules.severity severity.then content_rules.judged judged.most', {}),
+  ...all('severity_then.low severity_then.medium severity_then.high severity_then.critical', { as: v.word('follow') }),
+  ['severity.of', { as: v.howBad, named: (id, say) => findName(say.t, id) }],
+  ['judged.sets', { as: v.questions, named: (law, say) => lawTitle(say.t, law) }],
+  ['judged.own', { as: v.ruleInWords }],
+  ['judged.places', { as: v.contentPlaces }],
+  ['judged.model', PLAIN],
+  ['judged.away', { as: v.word('judgedAway') }],
+  ['judged_most.usd', PLAIN],
+  ['judged_most.seconds', { as: v.seconds }],
   ...all('call.whole_table call.given_tables read.needs_all', {}),
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
@@ -198,10 +213,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['agent.sign_of_life', { as: v.question }],
   ['agent.team', { as: v.team }],
   ['agent.team.helpers', { as: v.helper, other: ({ kind, before, after }) => (kind === 'changed' && (of(before, 'package') !== undefined || of(after, 'package') !== undefined) ? 'other_package' : null) }],
-  ['agent.write_files', { as: v.writes }],
+  ['agent.write_files', { as: w.writes }],
   ['agent.write_files.kinds', { as: v.word('written') }],
   ['agent.write_files.language', { as: v.languageOf }],
-  ['agent.write_files.templates', { as: v.filled }],
+  ['agent.write_files.templates', { as: w.filled }],
+  ['agent.write_files.data', { as: w.dataFile }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
   ['data.enum.value', { as: v.any }],
   ['data.field', { as: v.field }],
@@ -234,6 +250,14 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.input', { as: v.fieldNames }],
   ['step.language', { as: v.languageOf }],
   ['step.as', { as: v.word('written') }],
+  ['step.blocks', { below: 'text', shown: w.blockLines }],
+  ['step.value', { as: v.any }],
+  ['step.shape', { as: w.shape }],
+  ['step.amounts', { as: v.word('amounts') }],
+  ['step.layout', { as: v.word('layout') }],
+  ['step.html', { as: w.pageRules }],
+  ['step.html.scripts', { as: v.yesNo }],
+  ['step.html.pictures_from', PLAIN],
   ['call.as', { as: v.word('sentFile') }],
   ['call.when_there', { as: v.word('when_there') }],
   ['step.columns', { as: v.columns }],
@@ -389,6 +413,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
     ;[values.before, values.after] = shortOfBoth(was, is)
     values.value = kind === 'removed' ? values.before : values.after
   }
+  if (how?.named) values.name = how.named(change.inside.at(-1)?.id ?? '', say)
   if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
   if (how?.shown) {
     const [was, is] = [how.shown(before, say), how.shown(after, say)]

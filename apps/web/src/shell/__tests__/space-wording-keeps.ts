@@ -75,6 +75,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.setup.step_received.subject_sign_in': 'team',
   'web.notifications.email.setup.step_received.subject_sign_in_anonymous': 'team',
   'web.notifications.email.studio.hosted.help_open.subject': 'otherSpace',
+  'web.notifications.email.studio.hosted.operators.falls_over.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.lost.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.lost_for_good.subject': 'otherSpace',
   'web.notifications.email.studio.hosted.operators.no_whole_copy.subject': 'otherSpace',
@@ -127,6 +128,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',
   'cloud.github.team.title': 'team',
+  'cloud.workspace.machine.refused.notTrusted': 'team',
   'cloud.workspace.reason.owner_left': 'team',
   'cloud.workspace.startup.ownerLeft': 'team',
 
@@ -409,9 +411,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.privacy.restore.title': 'team',
 
   // Settings: members, roles, ownership, single sign-on
+  'web.budgets.form.personGone': 'team',
+  'web.budgets.form.scope.organisation': 'team',
+  'web.budgets.form.warnHint': 'team',
   'web.settings.activity.verb.memberLeft': 'team',
   'web.settings.activity.verb.orgTransferred': 'team',
   'web.settings.activity.verb.orgUpdated': 'team',
+  'web.settings.ai.dictation.readOnly': 'team',
   'web.settings.ai.policiesReadOnly': 'team',
   'web.settings.ai.readOnly': 'team',
   'web.settings.ai.words.readOnly': 'team',
@@ -434,6 +440,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.general.leaveTitle': 'team',
   'web.settings.general.transferDescription': 'team',
   'web.settings.git.askAdmin': 'team',
+  'web.settings.machines.people.hint': 'team',
+  'web.settings.machines.people.none': 'team',
   // an Azure DevOps organisation (RPO-3), not the space
   'web.settings.git.azure.connectHelp': 'thirdParty',
   'web.settings.git.azure.organisation': 'thirdParty',
@@ -457,10 +465,17 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.git.type.githubOrganization': 'thirdParty',
   'web.settings.members.description': 'team',
   'web.settings.audit.whoReads': 'team',
+  // SEE-6: rights that only somebody else can get, and what only another person has seen
+  'web.settings.audit.look.dialog.notYours': 'team',
+  'web.settings.audit.look.right.admin': 'team',
+  'web.settings.audit.look.right.invited_admin': 'team',
+  'web.settings.audit.look.right.name.invited_admin': 'team',
+  'web.settings.audit.look.right.spec_admin': 'team',
   'web.settings.members.lastOwner': 'team',
   'web.settings.members.removeDescription': 'team',
   'web.settings.members.seatsFull': 'team',
   'web.settings.members.seatsFullNoMax': 'team',
+  'web.settings.review.repositoriesReader': 'team',
   'web.settings.workspaces.orgViewerOnly': 'team',
   'web.settings.workspaces.ownerIsMember': 'team',
   'web.settings.workspaces.transferDescription': 'team',
@@ -481,6 +496,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The open space's name inside a sentence, or its other people: what a personal space cannot be asked or told.
   // Cloud workspaces and the shared app
   'cloud.newWorkspace.askAdmin': 'team',
+  'cloud.newWorkspace.place.problem.notTrusted': 'team',
   'settings.account.cloud.description': 'desktop',
   'specs.workItems.desktop.signInDescription': 'desktop',
 
@@ -619,6 +635,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.urgentFixes.settings.readOnly': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',
   'specs.workItems.statuses.readOnly': 'team',
+  'web.settings.ai.oneByOne.offReadOnly': 'team',
+  'web.settings.ai.oneByOne.onReadOnly': 'team',
   'web.settings.ai.pictures.offReadOnly': 'team',
   'web.settings.ai.pictures.onReadOnly': 'team',
   'web.settings.ai.coworkSpecs.offReadOnly': 'team',

@@ -17,6 +17,7 @@ import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { useSetFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { DRAWER_FROM_START_IN_PAGE_MIN_PX, framePageOf, setAgentProject, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
 import { hasFirstSteps } from '../first-steps/first-steps'
@@ -39,6 +40,7 @@ import { OnlyRead } from './only-read'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
 import { SkeletonRows } from './parts'
 import { PLACES, type PlaceId } from './project-places'
+import { canManageKnowledge } from '../knowledge/model'
 import { ScrollPlace } from './ScrollPlace'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffLine, SwitchedOffNote } from './SwitchedOff'
@@ -77,7 +79,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
-  const about = usePlaceWord(!loading ? word : undefined)
+  const about = usePlaceWord(!loading ? word : undefined, useSetFlag('specs.full_depth', org?.orgId ?? null))
   // a guest, and who works on a part of the project, are told nothing of the rest of it
   const withConnections = org !== null && !seesLess(project)
   const { session } = useSession()
@@ -99,6 +101,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   const canWrite = projectAllows(project, 'document.edit') && !part
+  const canKeepFiles = canManageKnowledge({ projectRole: project.myRole }) && !part
   // PGE-1: while the next document is read its tree and its agent stand there already
   const isAgentAway = loading && !whole
   useBeforePaint(() => {
@@ -107,8 +110,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       setAgentProject(null, null)
       return
     }
-    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, canWrite, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [isAgentAway, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, canWrite, part, page, pageLabel])
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, canWrite, canKeepFiles, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [isAgentAway, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, canWrite, canKeepFiles, part, page, pageLabel])
   useBeforePaint(() => {
     if (!isAgentAway) return () => setAgentProject(null, null)
   }, [isAgentAway])

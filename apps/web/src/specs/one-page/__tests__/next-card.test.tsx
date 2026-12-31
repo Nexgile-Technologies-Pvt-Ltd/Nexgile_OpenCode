@@ -6,7 +6,7 @@ import { nextCard, nextCardKey, type NextCard, type NextRights } from '../next-c
 import { alertOf, workFact } from '../useFeatureNext'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
-const ALL: NextRights = { edits: true, makesItems: true, agentDrafts: true }
+const ALL: NextRights = { edits: true, seesAll: true, makesItems: true, agentDrafts: true }
 const item = (n: number, status: FeatureNext['items'][number]['status'] = 'backlog') => ({ id: id(100 + n), key: `SHOP-${n}`, title: `Part ${n}`, status, statusName: null })
 const next = (over: Partial<FeatureNext> = {}): FeatureNext => FeatureNext.parse({ documentId: id(1), isDraft: true, work: 'not_built', requirements: 3, items: [], counts: { items: 0, done: 0 }, toBuild: null, pair: null, ...over })
 const design = (state: FeatureDesign['state']) => ({ state })
@@ -38,12 +38,16 @@ describe('which card stands on the page of a feature', () => {
     expect(nextCard(planned, null, { ...ALL, makesItems: false })).toBeNull()
   })
   test('a second page of the same name comes before all of it, for everybody who reads', () => {
-    expect(nextCard(next({ pair: PAIR }), design('none'), { edits: false, makesItems: false, agentDrafts: false })).toEqual({ kind: 'pair', pair: PAIR })
+    expect(nextCard(next({ pair: PAIR }), design('none'), { edits: false, seesAll: true, makesItems: false, agentDrafts: false })).toEqual({ kind: 'pair', pair: PAIR, joins: false })
+  })
+  test('whoever may edit both pages can join them, as long as nothing of the feature is built', () => {
+    const joins = (over: Partial<FeatureNext>, rights: Partial<NextRights>) => (nextCard(next({ pair: PAIR, ...over }), null, { ...ALL, ...rights }) as { joins: boolean }).joins
+    expect([joins({}, {}), joins({ isDraft: false }, {}), joins({}, { edits: false }), joins({}, { seesAll: false })]).toEqual([true, false, false, false])
   })
   test('a card that was closed is there again when it says something else', () => {
     const build = (n: number): NextCard => ({ kind: 'build', item: item(n) })
     const items: NextCard = { kind: 'items', asks: true, designFirst: true, hasDesign: false }
-    const keys = [build(1), build(2), items, { kind: 'pair', pair: PAIR } as const].map((card) => nextCardKey(id(1), card))
+    const keys = [build(1), build(2), items, { kind: 'pair', pair: PAIR, joins: true } as const].map((card) => nextCardKey(id(1), card))
     expect(new Set(keys).size).toBe(4)
     expect(nextCardKey(id(1), { ...items, hasDesign: true })).toBe(nextCardKey(id(1), items))
     expect(nextCardKey(id(2), items)).not.toBe(nextCardKey(id(1), items))
@@ -53,7 +57,7 @@ describe('which card stands on the page of a feature', () => {
 describe('what it says', () => {
   const pressed: string[] = []
   const press = (name: string) => () => void pressed.push(name)
-  const alert = (card: NextCard) => alertOf(card, { orgSlug: 'acme', projectKey: 'SHOP' }, { ask: async () => press('ask')(), write: press('write'), writeDesign: async () => press('design')(), close: press('close') }, t)
+  const alert = (card: NextCard) => alertOf(card, { orgSlug: 'acme', projectKey: 'SHOP' }, { ask: async () => press('ask')(), write: press('write'), writeDesign: async () => press('design')(), close: press('close'), join: async () => press('join')() }, t)
   const isWhole = (text: string) => expect(text).not.toMatch(/specs\.|\{\{/)
 
   test('one button does the next thing, the other one the design or "Not now"', async () => {
@@ -67,9 +71,13 @@ describe('what it says', () => {
     expect(alert({ kind: 'items', asks: true, designFirst: false, hasDesign: true }).text).toContain('and the design')
     const build = alert({ kind: 'build', item: item(3) })
     expect([build.main.label, build.main.href]).toEqual(['Open SHOP-3', '/o/acme/specs/SHOP/items/SHOP-3'])
-    const pair = alert({ kind: 'pair', pair: PAIR })
+    const pair = alert({ kind: 'pair', pair: PAIR, joins: false })
     expect(pair.main.href).toBe('/o/acme/specs/SHOP/s/checkout/requirements')
-    for (const one of [asks, byHand, build, pair]) {
+    const joins = alert({ kind: 'pair', pair: PAIR, joins: true })
+    await joins.main.onPress!()
+    expect(pressed.at(-1)).toBe('join')
+    expect(joins.quiet).toMatchObject({ href: '/o/acme/specs/SHOP/s/checkout/requirements' })
+    for (const one of [asks, byHand, build, pair, joins]) {
       for (const text of [one.title, one.text, one.main.label]) isWhole(text)
       expect(one.weight).toBeLessThan(40)
     }

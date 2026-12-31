@@ -42,6 +42,8 @@ export {
   CONTENT_GAPS,
   CHECK_SAYS,
   type CheckFinding,
+  type JudgedFinding,
+  type Judging,
   type ContentAbout,
   CONTENT_HARMS,
   CONTENT_KINDS,

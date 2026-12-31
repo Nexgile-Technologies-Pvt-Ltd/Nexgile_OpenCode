@@ -51,6 +51,9 @@ the workbenches, which fetches the copy. Write its host into `sitesInside` in th
 | GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps | All of them |
 | `other` | Fetching and pushing. There is no pull request, so a push needs `new_branch: true` in its action, and the yes for it. Checks and comments cannot be read |
 
+This was tried with made-up servers that keep to the documents of the makers (`infra/dev/fake-git-host.ts`), and not yet with a real account. The steps for a real one stand in
+[#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
+
 ### What the server runs
 
 Most servers run checks for each new branch, with the code that the agent has written. Give those checks no secrets for the branches of agents, as you would
@@ -128,6 +131,28 @@ fetched or pushed holds up no other one. `${steps.repair.output.repositories}` l
 | `branch`, `commit`, `pull_request`, `address` | What was pushed, and where the pull request is |
 | `why` | Why it failed |
 
+### From an issue to a pull request
+
+The ready project **Repair a small mistake** in the [app store](app-store.md) begins with an issue:
+
+1. An agent reads the issue and says what it is: a mistake, a wish or a question, small or large, and whether it is clear.
+2. A table says who goes on. A small mistake that is clear is repaired at once. A wish, a large one and an unclear one go to the team, which lets an agent
+   try it, adds what it has to know, or does it itself. A question stays with a person.
+3. A second agent repairs it on the branch `agent/issue-<number>`: first a test that fails, then the repair, then all tests.
+4. Somebody of the team sees every changed line and says yes. Then the pull request is opened, and the agent waits for its checks, repairs what is red up to
+   three times, and answers comments.
+5. It ends as `repaired` with green checks, as `for-the-team` with a note that says what somebody has to know, or as `open` when nobody has answered. Merging
+   stays with people.
+
+To take it into use:
+
+1. Switch on `sealed_box`, `web`, `workbench` and `connections` for the area, and connect the Git server as `code` and the places for packages as `computers`.
+2. Press "Use it" in the app store, put your roles in the place of `role:dev-team` and `role:dev-lead`, and choose the [image](workbench.md) with your language.
+3. Start it by hand with the address of an issue, or let the server start it: switch on `event_addresses`, open the address of the start "A label on an issue"
+   under **Starts**, and copy it with its [secret](event-addresses.md#connect-a-system) into a webhook of the repository that sends its issues. With GitHub, take
+   only the event `issues.labeled`, and let the run get `repository` from `body.repository.full_name`, `issue` from `body.issue.html_url` and `label` from
+   `body.label.name`. Whoever puts the label `small-repair` on an issue hands it to the agents. Any other label begins a run that ends at once and costs nothing.
+
 ## On the workbench
 
 The Runtime puts a copy of each repository into a folder of its own, such as `/work/shop`, before the agent begins. It is a short copy, only with the last
@@ -140,6 +165,9 @@ and a half minutes. It lies there twice, packed and unpacked, so `disk_mb` of th
 - **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
 - **Repositories inside a repository (submodules)** are not fetched, and the agent hears that they are missing. Name such a one in `repositories` when it is needed.
 - **Hooks** that lie in a repository do not run at the commits of the agent.
+- **Tests that need a database** run when the database starts inside the workbench: every image has SQLite, and a package from npm can bring a real PostgreSQL that
+  listens on `127.0.0.1` (tried with PostgreSQL 19 and `embedded-postgres`). There is no Docker on it, and it reaches no database outside. Tests that need one of these run at
+  the checks of the server, and the agent reads there what they say. Write in its instructions which command runs the tests that work without it.
 
 Beside the shell the agent has six tools. It can use Git in the shell as well, but `git push` there is refused: something leaves only with a tool.
 
@@ -161,7 +189,8 @@ from this run. When the main branch has changed the same lines meanwhile, `read_
 ## Who says yes, and what they see
 
 The question for a pull request shows the changed lines file by file, with what is gone and what is new, pictures as they were and as they are, and what the
-last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. Exactly these
+last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. The buttons come when the text and the lines
+are there, so nobody says yes to something that they cannot see yet. Exactly these
 commits go out after a yes, and nothing that was changed later.
 
 Whoever may decide sees the workbench too, with its commands and their output, because the lines alone do not say how they came about. This holds for the

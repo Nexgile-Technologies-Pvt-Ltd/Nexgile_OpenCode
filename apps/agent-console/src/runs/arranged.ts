@@ -29,7 +29,7 @@ export interface Arranged {
 }
 
 export const ROWS_BY = ['run', 'conversation', 'case'] as const satisfies readonly RowsBy[]
-export const SORTS = ['at', 'worked', 'waited', 'first_word', 'cost', 'saved', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls', 'score', 'runs', 'errors'] as const satisfies readonly Sort[]
+export const SORTS = ['at', 'worked', 'waited', 'first_word', 'cost', 'saved', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'tool_calls', 'score', 'severity', 'runs', 'errors'] as const satisfies readonly Sort[]
 export const USUAL: Arranged = { rows: 'run', sort: 'at', order: 'desc', columns: null }
 /** What the Runtime takes as a width. */
 export const [NARROWEST, WIDEST] = [48, 1200]
@@ -97,7 +97,7 @@ export function moved<T>(all: readonly T[], from: number, to: number): T[] {
 const WIDTHS: Readonly<Record<ColumnId, readonly [usual: number, least: number]>> = {
   name: [230, 168], state: [150, 136], begun: [150, 104], last: [150, 104], ended: [150, 104], runs: [84, 72], errors: [96, 84], agent: [180, 120], package: [130, 100], version: [92, 72], agents: [160, 110], models: [160, 110], tools: [180, 120],
   tool_calls: [104, 84], worked: [104, 80], waited: [120, 92], first_word: [104, 84], cost: [104, 84], saved: [112, 92], tokens: [96, 80], tokens_in: [104, 84], tokens_cached: [112, 92], tokens_out: [104, 84], tokens_thinking: [120, 100],
-  score: [96, 80], mark: [120, 92], error: [170, 120], started_by: [150, 110], person: [150, 110], tags: [140, 100], cost_centre: [130, 100], channel: [120, 92], language: [110, 92], files: [72, 64], case: [150, 110], conversation: [180, 120],
+  score: [96, 80], severity: [130, 96], mark: [120, 92], error: [170, 120], started_by: [150, 110], person: [150, 110], tags: [140, 100], cost_centre: [130, 100], channel: [120, 92], language: [110, 92], files: [72, 64], case: [150, 110], conversation: [180, 120],
 }
 
 /**

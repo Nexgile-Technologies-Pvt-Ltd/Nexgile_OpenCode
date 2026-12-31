@@ -1,7 +1,7 @@
 /**
  * `areas/<area>/problems`: everything that somebody has to look at, in one place: runs that hang, results that nobody knows, agents without a
  * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
- * `problems/failed`: the runs that failed, to let many of them go on at once.
+ * `problems/failed`: the runs that failed, to let many of them go on at once. `problems/rules`: what the rules for texts have found.
  */
 import { useState, type ReactNode } from 'react'
 import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
@@ -16,6 +16,10 @@ import { FailedTogether } from '../runs/pages/FailedTogether.tsx'
 import { PartOf } from '../runs/pages/PartOf.tsx'
 import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
+import { FoundByRules } from '../rules/pages/FoundByRules.tsx'
+import { BySeverity, type Asked } from '../rules/pages/BySeverity.tsx'
+import { nameOfRule } from '../rules/names.ts'
+import { fromSeverity, leastOf } from '../rules/words.ts'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../state/lost.ts'
@@ -26,6 +30,7 @@ import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
+import { SeverityMark } from '../ui/SeverityMark.tsx'
 import { type ConsolePageProps, isHere, mayOpen, maySee, PAGES } from './index.ts'
 
 const EVERY = { every: 10_000 }
@@ -39,7 +44,8 @@ type FailedRun = Answer<'runs.list'>['runs'][number]
 const mayNote = (roles: readonly string[]): boolean => (API_ROUTES['troubles.note'].roles as readonly string[]).some((role) => roles.includes(role))
 
 export function Problems(props: ConsolePageProps) {
-  return props.rest[0] === 'failed' ? <FailedTogether area={props.area} /> : <AllProblems {...props} />
+  const [part] = props.rest
+  return part === 'failed' ? <FailedTogether area={props.area} /> : part === 'rules' ? <FoundByRules area={props.area} /> : <AllProblems {...props} />
 }
 
 function AllProblems({ area, me }: ConsolePageProps) {
@@ -47,12 +53,14 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const { address, voice } = useConsole()
   usePlace()
   const withNoted = address.query().get('seen') === '1'
+  const least = leastOf(address.query().get('from'))
+  const isWorstFirst = address.query().get('order') === 'worst'
   const ofArea = { params: { area: area.id } }
   const runs = useAnswer('runs.in_trouble', ofArea, EVERY)
   const over = useAnswer('runs.list', { ...ofArea, query: FAILED }, EVERY)
   const inbox = useAnswer('inbox.count', ofArea, EVERY)
   const agents = useAnswer('agents.list', { ...ofArea, query: { only: 'problems' } }, EVERY)
-  const troubles = useAnswer('troubles.list', { ...ofArea, ...(withNoted && { query: { withNoted: 'true' } }) }, EVERY)
+  const troubles = useAnswer('troubles.list', { ...ofArea, ...((withNoted || least || isWorstFirst) && { query: { ...(withNoted && { withNoted: 'true' as const }), ...(least && { severity: fromSeverity(least) }), ...(isWorstFirst && { order: 'worst' as const }) } }) }, EVERY)
   const tools = useAnswer('tools.list_changes', ofArea, EVERY)
   const sources = useAnswer('sources.list_changes', ofArea, EVERY)
   const stops = useStops(area.id)
@@ -62,6 +70,11 @@ function AllProblems({ area, me }: ConsolePageProps) {
     document.querySelector<HTMLElement>('main h1')?.focus()
     voice.say(t('problems.noted'))
   })
+
+  const addressWith = ({ seen, least: from, isWorstFirst: isWorst }: { seen: boolean } & Asked): string => {
+    const query = new URLSearchParams({ ...(seen && { seen: '1' }), ...(from && { from }), ...(isWorst && { order: 'worst' }) }).toString()
+    return areaPath(area.id, 'problems') + (query && `?${query}`)
+  }
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
   const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
@@ -123,7 +136,9 @@ function AllProblems({ area, me }: ConsolePageProps) {
             </Link>
           )}
         </Part>
-        <Part title={t('problems.noticed')} known={troubles} count={troubles.data?.troubles.length} more={troubles.data?.more}>
+        <Part title={t('problems.noticed')} known={troubles} count={least || isWorstFirst ? 1 : troubles.data?.troubles.length} more={troubles.data?.more}>
+          <BySeverity least={least} isWorstFirst={isWorstFirst} go={(next) => address.go(addressWith({ seen: withNoted, ...next }))} />
+          {troubles.data?.troubles.length === 0 && <p className="text-secondary">{t('problems.noticed.noneSoBad')}</p>}
           <List>
             {troubles.data?.troubles.map((trouble) => (
               <OneTrouble key={trouble.id} area={area} trouble={trouble} at={troubles.at} refresh={troubles.refresh} onNoted={onNoted} onLost={onLost} />
@@ -141,9 +156,14 @@ function AllProblems({ area, me }: ConsolePageProps) {
           </p>
         </Part>
         <p className="border-t border-subtle pt-4 text-label">
-          <Link to={areaPath(area.id, 'problems') + (withNoted ? '' : '?seen=1')} className="underline underline-offset-2">
+          <Link to={addressWith({ seen: !withNoted, least, isWorstFirst })} className="underline underline-offset-2">
             {t(withNoted ? 'problems.withoutSeen' : 'problems.withSeen')}
           </Link>
+          {isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'rule_finds.list' }, area.roles) && (
+            <Link to={areaPath(area.id, 'problems', 'rules')} className="ms-6 underline underline-offset-2">
+              {t('rules.found.go')}
+            </Link>
+          )}
         </p>
       </div>
     </Page>
@@ -234,10 +254,11 @@ function OneAgent({ area, agent: { package: name, id, title, packageTitle, probl
 
 /** `at`: when the list came. */
 function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: ConsolePageProps['area']; trouble: Trouble; at: number | null; refresh(): Promise<void>; onNoted(trouble: Trouble): void; onLost(trouble: Trouble): void }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const { client } = useConsole()
   const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
-  const { id, code, message, firstAt, lastAt, times: count, notedAt } = trouble
+  const { id, code, message, firstAt, lastAt, times: count, notedAt, about, severity } = trouble
   const times = useTimes(firstAt, lastAt)
   const page = pageOf(trouble)
   const isTheirs = PAGES.some((one) => one.path === page?.parts[0] && mayOpen(one, area)) && (page?.feature === undefined || isHere({ feature: page.feature }, area))
@@ -256,7 +277,9 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   }
   return (
     <li className="px-4 py-3">
-      <h3 className="font-medium break-words">{t(titleOf(code), { code })}</h3>
+      <h3 className="font-medium break-words">
+        {code === 'content.rule' && about.what && about.rule ? nameOfRule(texts, { what: about.what, rule: about.rule }) : t(titleOf(code), { code })} {severity && <SeverityMark severity={severity} />}
+      </h3>
       {/* the Runtime writes them in English */}
       <p lang="en" className="my-1 text-label break-words">
         {visible(message)}
@@ -265,7 +288,7 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
         {t('problems.times', { count, at: times.moment(lastAt) })} {count > 1 && t('problems.first', { at: times.moment(firstAt) })} {notedAt !== null && t('problems.seenAt', { at: times.moment(notedAt) })}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
-        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts) + (page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
+        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts) + (page.query !== undefined ? `?${page.query}` : page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
         {notedAt === null && mayNote(area.roles) && (
           <Button disabled={state === 'sends'} onClick={() => void note()}>
             {t('problems.note')}

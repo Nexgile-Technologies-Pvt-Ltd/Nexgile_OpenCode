@@ -928,7 +928,8 @@ test('FB-1: quote a selected sentence in a theme; typed words by keyboard; refus
   await expect(report('FB-1').locator('[data-desk-words]')).toHaveText(en('specs.feedback.desk.said.quote', { words: 'we need bulk export to CSV every Friday.' }))
   await expectNoSeriousViolations(editor)
   await report('FB-1').getByRole('link', { name: 'FB-1', exact: true }).click()
-  await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}$`))
+  // the address says that it is gone through in this theme (EAS-3)
+  await expect(editor).toHaveURL(new RegExp(`${itemPath(team, project.key, 'FB-1')}\\?in=${bulk.key}$`))
   await expect(editor.locator('[data-feedback-body]')).toBeVisible()
 
   // a Viewer reads the quotes, with no Quote in theme and no Remove

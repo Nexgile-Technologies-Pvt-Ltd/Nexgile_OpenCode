@@ -635,3 +635,24 @@ test('a package that an agent wants on its workbench has words of its own, and o
   expect(all('en')).not.toContain('did this on the workbench: run a command.')
   expect(all('en')).not.toContain('it did not work')
 })
+
+test('a draft that did not fit is a link only as long as it is there: the next draft of its step and the written file take its place', () => {
+  const unfit = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({ type: 'file.not_written', v: 1, step, file, name, misfits: 2 })
+  const written = (file: string, name = 'Turnover.json', step = 'book'): RunEvent => ({
+    type: 'file.written', v: 1, step, file, name, mediaType: 'application/json', size: 200, digest: 'd'.repeat(64), lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null,
+  })
+  const linksOf = (events: RunEvent[]): string[] => {
+    const all = (items: readonly StoryItem[]): string[] => items.flatMap((item) => (item.kind === 'group' ? all(item.items) : 'file' in item && item.file ? [item.file] : []))
+    const seen = views([started, begin('book', 'agent'), begin('page', 'agent'), ...events])
+    return all(storyOf(seen, wordsFor('en', seen)))
+  }
+  expect(linksOf([unfit('file-1')])).toEqual(['file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-1')])).toEqual(['file-1', 'file-1'])
+  expect(linksOf([unfit('file-1'), unfit('file-2')])).toEqual(['file-2'])
+  expect(linksOf([unfit('file-1'), written('file-3')])).toEqual(['file-3'])
+  // it was right before, and is not any more
+  expect(linksOf([written('file-3'), unfit('file-1')])).toEqual(['file-3', 'file-1'])
+  // another name and another step are another file
+  expect(linksOf([unfit('file-1'), written('file-3', 'Feed.json')])).toEqual(['file-1', 'file-3'])
+  expect(linksOf([unfit('file-1'), written('file-3', 'Turnover.json', 'page')]).sort()).toEqual(['file-1', 'file-3'])
+})

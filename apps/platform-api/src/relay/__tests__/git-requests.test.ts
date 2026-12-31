@@ -55,7 +55,7 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
   })
 
   test('what is called here', () => {
-    for (const rest of ['', '/repository/branches?per_page=100', '/repository/branches/feature%2Fx', '/repository/files/docs%2Fa.md?ref=main', '/repository/merge_base?refs[]=a&refs[]=b', '/repository/commits/abcdef12/statuses', '/merge_requests/7/notes', '/merge_requests/7/approvals', '/issues/3'])
+    for (const rest of ['', '/repository/branches?per_page=100', '/repository/branches/feature%2Fx', '/repository/files/docs%2Fa.md?ref=main', '/repository/merge_base?refs[]=a&refs[]=b', '/repository/commits/abcdef12/statuses', '/merge_requests/7/notes', '/merge_requests/7/approvals', '/issues/3', '/pipelines/9921/jobs?per_page=100&page=1', '/pipelines/9921/trigger_jobs?per_page=100', '/pipelines/9921/bridges?per_page=100', '/pipelines/9921/test_report', '/jobs/41/trace', '/templates/merge_requests?per_page=100', '/templates/merge_requests/Bug%20fix'])
       expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)?.path]).toEqual([rest, `/api/v4/projects/42${rest}`])
     for (const [method, rest] of [['POST', '/merge_requests'], ['PUT', '/merge_requests/7'], ['PUT', '/merge_requests/7/merge'], ['POST', '/merge_requests/7/notes'], ['PUT', '/merge_requests/7/notes/9'], ['POST', `/statuses/${'a'.repeat(40)}`], ['POST', '/repository/commits'], ['POST', '/repository/branches']] as const)
       expect([rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: true })])
@@ -72,6 +72,13 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
       ['POST', '/projects/42/access_tokens'],
       ['GET', '/projects/42/export/download'],
       ['GET', '/projects/42/jobs/artifacts/main/raw/a'],
+      ['GET', '/projects/42/jobs/41/artifacts'],
+      ['GET', '/projects/42/templates/issues/Bug'],
+      ['GET', '/projects/42/templates/merge_requests/a/b'],
+      ['POST', '/projects/42/templates/merge_requests'],
+      ['GET', '/projects/42/pipelines/9921/variables'],
+      ['POST', '/projects/42/jobs/41/retry'],
+      ['POST', '/projects/42/pipelines/9921/cancel'],
       ['PUT', '/projects/42'],
       ['HEAD', '/projects/42/repository/tree'],
       ['HEAD', '/projects/42'],

@@ -19,6 +19,7 @@ const SEARCH_WORDS: Readonly<Record<ReadyId, string>> = {
   expenses: 'receipt receipts travel trip hotel costs reimburse reimbursement money business journey',
   'help-desk': 'chat chatbot ask question it help desk teams laptop phone lost stolen printer wifi vpn network password forgot guide knowledge base new device',
   'it-tickets': 'incident ticket helpdesk service desk password forgot laptop printer computer broken priority urgent servicenow',
+  'repair-mistake': 'bug bugs fix error defect code developer software repository git github gitlab pull request merge branch commit program test tests ci',
   'late-delivery': 'delay delayed supplier part missing shipment production planner late waiting not arrived',
   'contract-check': 'agreement clause clauses legal lawyer sign review terms liability nda',
   'data-request': 'gdpr privacy personal data delete access request dsar right to be forgotten',

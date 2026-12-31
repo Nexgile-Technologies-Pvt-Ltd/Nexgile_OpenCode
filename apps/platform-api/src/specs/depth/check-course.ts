@@ -79,7 +79,10 @@ export interface DepthPorts {
   /** Writes into a page. How it reads then, or null when it is gone. */
   write(page: string, edits: readonly RequirementEdit[]): Promise<PageNow | null>
   keep(page: string, requirements: readonly KeptRequirement[]): Promise<void>
-  keepNotes(notes: readonly SourceNote[]): Promise<void>
+  /** What another check finds that reads the same sources at this moment. Null: nobody does, and this one is to read them. */
+  othersNotes(): Promise<readonly SourceNote[] | null>
+  /** Null: an answer was left out, and somebody has to read them again. */
+  keepNotes(notes: readonly SourceNote[] | null): Promise<void>
 }
 
 export interface DepthWork {
@@ -170,8 +173,11 @@ async function placedNotes(work: DepthWork, pages: readonly Page[], ask: (prompt
   if (sources.length === 0) return []
   let notes = work.notes
   if (!notes) {
+    if (!readsAllSources(partsToRead(sources).length, pages.reduce((n, p) => n + p.atWork().length, 0))) return []
+    notes = await ports.othersNotes()
+  }
+  if (!notes) {
     const parts = partsToRead(sources)
-    if (!readsAllSources(parts.length, pages.reduce((n, p) => n + p.atWork().length, 0))) return []
     const read = await Promise.all([null, ...parts.slice(0, DEPTH_READS_MAX)].map(async (part) => {
       const prompt = part ? buildDepthReadPrompt({ sources, part, language }) : buildDepthComparePrompt({ sources, language })
       const reply = await ask(prompt)
@@ -179,7 +185,7 @@ async function placedNotes(work: DepthWork, pages: readonly Page[], ask: (prompt
     }))
     notes = notesTogether(read.filter((r) => r !== null))
     // one that somebody has to read again is worth more than one that lacks what an answer left out
-    if (read.every((r) => r !== null)) await ports.keepNotes(notes)
+    await ports.keepNotes(read.every((r) => r !== null) ? notes : null)
   }
   if (notes.length === 0) return []
   const shown = pages.map((p, i) => ({ key: `P${i + 1}`, title: p.now.title, requirements: p.requirements.map((r, j) => ({ key: `P${i + 1}.R${j + 1}`, title: r.title || r.anchor })) }))

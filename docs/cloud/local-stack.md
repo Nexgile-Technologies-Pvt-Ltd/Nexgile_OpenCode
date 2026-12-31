@@ -450,6 +450,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's, Slack's, Atlassian's, GitHub's (`api.github.com`, for issues) and GitLab's (`gitlab.com`, for issues) hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
+| `SOURCES_FAKE_URL` | `http://127.0.0.1:4130`: the made-up sources answer without HTTPS when a person signs in to one with their own account ([personal-sign-ins.md](personal-sign-ins.md#on-a-developers-machine)); empty for HTTPS only; refused outside development and test | CTL-7 |
 | `PLATFORM_PUSH_TEST_ORIGIN` | `http://127.0.0.1:4140`: a browser of a test gets its address there (`POST /_dev/pushbrowser`), and what the platform sent to it is read with `POST /_dev/pushmessages` ([on-the-phone.md](on-the-phone.md)). A real browser uses its maker's push service all the same | EVR-1 |
 | `OPEN_GIT_FAKE_URL` | `http://127.0.0.1:4143`: `github.com`, `gitlab.com` and `git.northwind.test` answer from made-up repositories where Studio takes in a skill by its address ([Fake open Git hosts](#fake-open-git-hosts)); empty for the real ones; refused outside development and test | BLD-7 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
@@ -463,6 +464,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
 | `KNOWLEDGE_EMBED_MODEL_DIR`, `KNOWLEDGE_EMBED_THREADS`, `KNOWLEDGE_EMBED_MAX_RSS_MB`, `KNOWLEDGE_EMBED_FILL_PERCENT` | left out (the folder `bun run models:fetch` fills, 347 MB, once it is there; without it Knowledge is searched by words, and an empty value keeps it so), `2`, `1536`, `50`: the model of the [search by meaning](database.md#search-by-meaning), its threads and memory, and the part of the time files from before take | LNG-1.2 |
 | `KNOWLEDGE_RECORDING_MAX_BYTES`, `KNOWLEDGE_RECORDING_MAX_MINUTES`, `KNOWLEDGE_SPEECH_MODEL_DIR`, `KNOWLEDGE_SPEECH_THREADS`, `KNOWLEDGE_SPEECH_MAX_RSS_MB`, `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` | `503316480` (480 MiB) and `180` minutes a recording; the models' folder is left out (the one `bun run models:fetch-speech` fills, 733 MB, once it is there; without it no recording is taken, and an empty value keeps it so); `2` threads, `2560` MB, `1200000` for five minutes of a recording: [recorded meetings](../specs/knowledge.md#recorded-meetings), which also need the flag `specs.knowledge_recordings` | DRD-14 |
+| `DICTATION_MODEL_DIR` | empty | A folder with the speech models of the browser ([dictation.md](dictation.md#an-installation-without-the-internet)). Empty: the first person who chooses a model has it copied from its publisher |
 | `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
 | `AUTOMATIONS_DISABLED`, `AUTOMATION_ORG_RUNS_PER_HOUR`, `AUTOMATION_PROJECT_MAX` | `false` (automations run), `120` runs an hour per organisation, `100` automations a project | SAG-04 |
 | `OBJECT_STORAGE_DRIVER`, `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `s3`, `http://127.0.0.1:9500`, `http://127.0.0.1:9500` | PLT-17 |
@@ -1184,6 +1186,39 @@ curl -d '{"clear":true}' http://127.0.0.1:4143/_dev/fail
 ```
 
 What is in it is gone when the server stops. An end-to-end test makes repositories of its own.
+
+## A made-up company network
+
+Workspaces reach systems of a company's own network through its relay
+([inner-systems.md](inner-systems.md), MCH-12). `infra/dev/company-network.ts` is such a network on
+your machine, with the real relay program in it:
+
+```sh
+bun infra/dev/company-network.ts --pair <code>   # the code of Settings > Connections > a relay
+bun infra/dev/company-network.ts                 # later, with the relay that was paired before
+```
+
+| System | Name in a workspace | What it does |
+|---|---|---|
+| Packages | `packages.acme.internal`, and `registry.acme.internal` in its links | One made-up package each for npm (`@acme/prices`), pip (`acme-prices`), Maven (`com.acme:prices`) and NuGet (`Acme.Prices`). It wants a token, which only the relay has |
+| Orders API | `api.acme.internal` | `/v2/orders` can be read. A `POST` would add one, and the relay's file does not let it through |
+| Orders database | `orders-db.acme.internal` | A PostgreSQL from the programs on your machine (16 or later), with one login that only reads. Left out where there are none |
+| Wiki | `wiki.acme.internal` | A page without encryption |
+| Not in the relay's file | `secret.acme.internal` | It counts who reached it. That must stay nobody |
+
+- The certificates are of an authority of its own, and everything listens on this machine alone, at
+  free ports: a workspace calls `https://packages.acme.internal:<port>`, as the command prints it.
+  With `--usual-ports` it listens at 443, 80 and 5432 of addresses of its own (127.0.2.x), where you
+  are root on Linux and `/etc/hosts` has the lines that it prints.
+- `--mirror` lets the package server pass on public packages, as such servers do. `--tools` gives
+  Java, Maven and the .NET SDK at `/tools/` to a workspace without them (300 MB, fetched once from
+  their makers and checked).
+- `--server` names platform-api, else `http://127.0.0.1:4100`. `--folder` names another folder than
+  `infra/.data/company-network`, which holds the relay's file, its secrets and its state.
+- The switches `cloud.private_network`, `specs.knowledge_connected_sources` and
+  `specs.knowledge_relay` must be on for the organisation.
+
+`apps/web/e2e/network-systems.e2e.ts` and `network-systems-workspace.e2e.ts` run against it.
 
 ## Test GitHub App (`--github=app`)
 

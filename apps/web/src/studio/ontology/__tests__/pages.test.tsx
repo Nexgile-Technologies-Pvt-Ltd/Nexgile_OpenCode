@@ -106,7 +106,8 @@ describe('an entry', () => {
     const table = docs.slice(docs.indexOf('## What is asked'), docs.indexOf('A check that passes can still'))
     const names = [...table.matchAll(/^\|[^|]*\| `([a-z ]+)` \|/gm)].map(([, name]) => name!)
     expect(names.length).toBeGreaterThan(14)
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...names, 'source'].toSorted())
+    // one check can have a row for each thing that it asks
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {

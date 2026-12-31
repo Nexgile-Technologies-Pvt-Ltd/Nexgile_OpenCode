@@ -1,5 +1,5 @@
 /** What a database answered to the question of a person: a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
-import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, TableAnswerCard } from '@nexgile/ui/figures'
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, TableAnswerCard, wayText } from '@nexgile/ui/figures'
 import { useMemo } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
@@ -46,6 +46,8 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
         <HowItWasAsked
           title={t('figures.how')}
           about={aboutOf(texts, query, answer.rows.length)}
+          way={query.way && wayText(query.way, answer.columns, { ...words, say: (key, values) => t(`figures.way.${key}`, values) })}
+          brief={query.brief && visible(query.brief)}
           sql={visible(query.sql)}
           values={query.values.map(visible)}
           valuesLabel={t('figures.how.values')}
@@ -65,9 +67,10 @@ export function TableCard({ area, conversation, id }: { area: string; conversati
   )
 }
 
-/** `0.4 s · 24 lines · 1.1 MB read of at most 500 MB` */
-function aboutOf({ t, language }: Texts, { ms, readBytes, statedBytes, most }: Query, count: number): string {
+/** `0.4 s · 24 lines · 1.1 MB read of at most 500 MB`, or `1,204 documents looked at` */
+function aboutOf({ t, language }: Texts, { ms, readBytes, statedBytes, most, documents }: Query, count: number): string {
+  const looked = documents === undefined ? null : t('figures.how.documents', { count: documents, shown: new Intl.NumberFormat(tagOf(language)).format(documents) })
   const [size, isSaid] = [readBytes ?? statedBytes, readBytes === null]
   const read = size === null ? null : { size: sizeText(size, tagOf(language)), most: most.bytes === null ? '' : sizeText(most.bytes, tagOf(language)) }
-  return [ms === null ? null : lengthIn(language, ms), t('figures.how.lines', { count }), read && t(isSaid ? 'figures.how.said' : most.bytes === null ? 'figures.how.read' : 'figures.how.readOf', read)].filter((part) => part !== null).join(' · ')
+  return [ms === null ? null : lengthIn(language, ms), t('figures.how.lines', { count }), looked ?? (read && t(isSaid ? 'figures.how.said' : most.bytes === null ? 'figures.how.read' : 'figures.how.readOf', read))].filter((part) => part !== null).join(' · ')
 }

@@ -1,9 +1,10 @@
 /** What a person says about a limit: for whom, how much, in which time, and what happens at the end of it. The box for a new one and the dialog for a change have the same fields. */
 import { type ReactNode, type RefObject, useDeferredValue, useId, useRef, useState } from 'react'
 import { type AgentChoices, useAgentChoices } from '../../agents/use-agent-choices.ts'
-import { Check, WhoFields } from '../../alerts/pages/Ways.tsx'
+import { WhoFields } from '../../alerts/pages/WhoFields.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { Check } from '../../ui/Check.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'

@@ -68,6 +68,8 @@ export interface RichTextInputProps extends Omit<React.HTMLAttributes<HTMLDivEle
   onLongTextPaste?: (text: string) => void
   /** Any plain-text paste, before it is inserted (or turned into an attachment) */
   onTextPaste?: (text: string) => void
+  /** Words that are still being understood (EVR-3), drawn after the text and not part of it */
+  pending?: string
 }
 
 export interface RichTextInputHandle {
@@ -555,6 +557,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
       onChange,
       placeholder,
       placeholderClassName,
+      pending,
       skills = [],
       sources = [],
       workspaceId,
@@ -817,7 +820,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
     }, [])
 
     // Show placeholder when input is empty (regardless of focus state)
-    const showPlaceholder = !safeValue
+    const showPlaceholder = !safeValue && !pending
 
     // Normalize placeholder to array for RotatingPlaceholder
     const placeholderArray = React.useMemo(() => {
@@ -847,8 +850,12 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
             disabled && 'opacity-50 cursor-not-allowed',
             // Make text transparent when showing placeholder (so caret is still visible)
             showPlaceholder && 'text-transparent caret-foreground',
+            pending && 'after:text-tertiary after:content-[attr(data-pending)]',
+            // The line break that keeps an empty box open would put them on the second line
+            pending && !safeValue && '[&>br]:hidden',
             className
           )}
+          data-pending={pending || undefined}
           // Use inline style for line-height to override text-sm's built-in line-height
           style={{ lineHeight: 1.25, ...style }}
           onInput={handleInput}

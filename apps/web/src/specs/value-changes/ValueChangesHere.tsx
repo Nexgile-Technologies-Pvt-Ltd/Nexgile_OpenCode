@@ -4,7 +4,8 @@
  * - The panel has a tab of its own, the first one, for as long as something waits, and for a day after everything was written, so that it can be
  *   taken back. The bar of the page says "a value changed" while something waits.
  * - It opens by itself after this person's own change, and never takes the place of what somebody writes or decides in the panel. After typing
- *   in the text it opens only where the panel is open anyway: nothing pushes the lines aside while somebody writes.
+ *   in the text it opens only where the panel is open anyway: nothing pushes the lines aside while somebody writes. Another list that the person
+ *   works with stays, and the new one stands above it.
  * - `?value=<id>` opens one, and `&at=<place>` goes to a place of it in the text: so the list goes along from page to page (**Look**).
  * - Who only got a link to the page, and a guest, know nothing of the project's other pages.
  */
@@ -69,6 +70,19 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
   const [unseen, setUnseen] = useState<ReadonlySet<string>>(new Set())
   const [said, setSaid] = useState('')
   const isOpen = shown !== null
+  const isTabOpen = shown === 'value'
+  /** The person chose or ticked something in the list that is open. */
+  const isInUse = useRef(false)
+  useEffect(() => {
+    if (!isTabOpen) isInUse.current = false
+  }, [isTabOpen])
+  /** What the person works with stays: `id` is another one that they chose. */
+  const use = (id = chosen) => {
+    isInUse.current = true
+    if (id !== chosen) pick(id)
+    else setKept(id)
+  }
+
   const waitingIds = waiting.map(({ id }) => id).join(' ')
   useEffect(() => {
     if (list === null) return
@@ -79,7 +93,7 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
     if (!newest) return
     setUnseen((was) => new Set([...was, ...came.map(({ id }) => id)]))
     setSaid(`${titleOf(newest, t)}. ${t('specs.valueChange.mark', { count: newest.counts.open, number: formatNumber(newest.counts.open) })}`)
-    if (newest.decidedBy?.id !== userId || isWorkingInPanel()) return
+    if (newest.decidedBy?.id !== userId || isWorkingInPanel() || (isTabOpen && isInUse.current)) return
     pick(newest.id)
     if (newest.how === 'typed' && !isOpen) return
     // what had the focus in the panel goes with its tab
@@ -87,7 +101,6 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
     reveal?.('value', 'address')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each one that came, with what the page knows at that moment
   }, [list === null, waitingIds])
-  const isTabOpen = shown === 'value'
   useEffect(() => {
     if (isTabOpen) setUnseen((was) => (was.size === 0 ? was : new Set()))
   }, [isTabOpen, unseen])
@@ -147,7 +160,7 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
         {chosen && (
           <ValueChangePanel
             key={chosen} client={client} ctx={ctx} at={at} changeId={chosen} others={here.filter(({ id }) => id !== chosen)}
-            missed={missed} onPick={pick} onActed={reload} onGo={go} onUse={() => setKept(chosen)}
+            missed={missed} onPick={use} onActed={reload} onGo={go} onUse={() => use()}
           />
         )}
       </InFrame>

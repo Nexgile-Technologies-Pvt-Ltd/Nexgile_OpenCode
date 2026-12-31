@@ -1,12 +1,13 @@
 /**
- * PR tool handlers — pr_status / pr_bind / pr_unbind / pr_set_auto_merge (Coding mode).
+ * PR tool handlers — pr_status / pr_bind / pr_unbind / pr_set_auto_merge (Coding mode), and failed_checks (Coding mode and a
+ * project's threads, PRQ-8).
  *
  * All credential resolution and GitHub access happen behind the injected ctx.prWatch callbacks on the
  * workspace server (where the token chain + `gh` live) — this package stays dependency-free of
  * @nexgile/shared (same rule as pages). The agent never sees a token.
  */
 
-import type { SessionToolContext, PrToolMergeMethod } from '../context.ts';
+import type { FailedChecksToolInput, SessionToolContext, PrToolMergeMethod } from '../context.ts';
 import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
 
@@ -96,5 +97,28 @@ export async function handlePrSetAutoMerge(ctx: SessionToolContext, args: PrSetA
     return successResponse(JSON.stringify(result, null, 2));
   } catch (error) {
     return errorResponse(`Failed to change auto-merge: ${toError(error)}`);
+  }
+}
+
+// ============================================================
+// failed_checks (PRQ-8)
+// ============================================================
+
+/** A whole number from 1 on, or left out; the sentence that is wrong with it otherwise. */
+const lineProblem = (name: string, value: unknown): string | null =>
+  value === undefined || value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 1) ? null : `${name} must be a whole number from 1 on.`;
+
+export async function handleFailedChecks(ctx: SessionToolContext, args: FailedChecksToolInput): Promise<ToolResult> {
+  // A thread's own requests; any other session's are those of its carousel
+  const failedChecks = ctx.threadReport?.failedChecks ?? ctx.prWatch?.failedChecks;
+  if (!failedChecks) return errorResponse(PR_UNAVAILABLE);
+  const problem = lineProblem('pr', args.pr) ?? lineProblem('from_line', args.from_line) ?? lineProblem('to_line', args.to_line);
+  if (problem) return errorResponse(problem);
+  if (args.job !== undefined && args.job !== null && (typeof args.job !== 'string' || !args.job.trim())) return errorResponse('job must be the id of a job, as the list of failed_checks gives it.');
+  if ((args.from_line ?? args.to_line ?? null) !== null && !args.job) return errorResponse('from_line and to_line are lines of a job\'s log: name the job too.');
+  try {
+    return successResponse((await failedChecks(args)).message);
+  } catch (error) {
+    return errorResponse(toError(error));
   }
 }

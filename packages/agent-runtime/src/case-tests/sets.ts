@@ -97,7 +97,7 @@ export type CaseSetProblem =
   | { problem: 'not_usable'; message: string }
 export type CaseSetDone = CaseTestDone
 
-/** The tests that a person has to look at before they go on: those that a rule of the area names, those they have opened, and others until there are ten. */
+/** The tests that a person has to look at before they go on: those that a rule of the area names or in which names cannot be found, those they have opened, and others until there are ten. */
 export interface ToLookAt {
   need: number
   done: number

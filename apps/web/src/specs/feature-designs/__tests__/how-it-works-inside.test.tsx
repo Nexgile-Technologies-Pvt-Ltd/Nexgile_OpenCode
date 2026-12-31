@@ -51,6 +51,12 @@ describe('on the page of a feature', () => {
     expect(buttons(html)).toEqual(['Let the agent write it', 'Write it myself'])
     expect(html).not.toContain('data-feature-design-link')
   })
+  test('DGN-5: with a place for it, the person writes there: a way to it in place of the window', () => {
+    const html = render(view(designOf({ state: 'none', place: { name: 'saved-basket-2', hasText: false } })))
+    expect(buttons(html)).toEqual(['Let the agent write it'])
+    expect(html).toMatch(/<a href="\/o\/acme\/specs\/SHOP\/design\/saved-basket-2"[^>]*data-feature-design-write-myself=""[^>]*>Write it myself<\/a>/)
+    expect(render(view(designOf({ state: 'none', place: { name: 'saved-basket-2', hasText: true } }), { mayCreate: false }))).not.toContain('Write it myself')
+  })
   test('with one: the way to it, its state in words, and nothing to press while nothing is to be done', () => {
     for (const state of FEATURE_DESIGN_STATES) {
       if (state === 'none') continue

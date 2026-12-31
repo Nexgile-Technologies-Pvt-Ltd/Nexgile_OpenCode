@@ -153,7 +153,7 @@ export const AGENTS_PORTS = {
 export type PortName = keyof typeof AGENTS_PORTS
 /** The made-up warehouses and indexes have one port each, so many after the one of their page. */
 const PORTS_AFTER: Partial<Record<PortName, readonly number[]>> = { warehouses: PORTS_AFTER_PAGE, indexes: [1, 2, 3, 4, 5, 6, 7, 8] }
-const portsOf = (name: PortName, ports: AgentsPorts): number[] => [0, ...(PORTS_AFTER[name] ?? [])].map((after) => ports[name] + after)
+export const portsOf = (name: PortName, ports: Readonly<Partial<AgentsPorts>>): number[] => [0, ...(PORTS_AFTER[name] ?? [])].map((after) => ports[name]! + after)
 export type AgentsPorts = Record<PortName, number>
 
 const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', web: 'the made-up web', warehouses: 'the made-up warehouses', website: 'the made-up website', documents: 'the made-up document systems', memories: 'the made-up memory services', git: 'the made-up Git server', indexes: 'the made-up indexes', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
@@ -495,7 +495,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       return-desk-code: { kind: worker }
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
-      operator: { people: [admin@acme.test] }
+      operator: { people: [admin@acme.test, owner@acme.test] }
       builder: { people: [editor@acme.test] }
       approver: { people: [owner@acme.test, admin@acme.test] }
       auditor: { people: [viewer@acme.test] }
@@ -509,6 +509,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       purchasing-head: { people: [admin@acme.test] }
       data-team: { people: [owner@acme.test] }
       data-head: { people: [admin@acme.test] }
+      shop-lead: { people: [owner@acme.test] }
       shop-team: { people: [owner@acme.test] }
       shop-head: { people: [admin@acme.test] }
       # and those of the projects of the app store for the IT desk
@@ -682,7 +683,7 @@ export interface AgentsDevOptions {
 const BUN = process.execPath
 const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
 
-function portFree(port: number): Promise<boolean> {
+export function portFree(port: number): Promise<boolean> {
   return new Promise((done) => {
     const server = createServer()
     server.once('error', () => done(false))

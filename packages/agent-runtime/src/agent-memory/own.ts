@@ -70,11 +70,26 @@ export function ownValues(people: MemoryPeople, { email, groups }: Pick<OwnPerso
   )
 }
 
+/** As the values stand in the database: an address that the area hides is there as its digest alone. `isPlain`: this area hides none of them, so nobody has to look. */
+export async function aboutValues(options: Pick<AgentMemoryOptions, 'store' | 'content' | 'rulesOf'>, sealer: Sealer, areaId: string, values: readonly OwnValue[], isPlain = false): Promise<MemoryAbout[]> {
+  const found: MemoryAbout[] = []
+  const rules = options.rulesOf?.(areaId) ?? null
+  for (const { field, value, by } of values) {
+    const subject = isPlain ? { value, isHidden: false } : await subjectOutside(options, areaId, value)
+    // the content checks have made another value of it: that one may be somebody else's
+    if (!subject.isHidden && subject.value !== value) continue
+    for (const of of [field, ...(rules ? ownProgramFields(rules, field, by) : [])]) {
+      for (const one of subjectsOf(sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })) found.push({ field: of, subject: one, anyCase: by === 'email' })
+    }
+  }
+  return found
+}
+
 export class OwnMemory {
   private readonly sealer: Sealer
   private readonly proposals: ProposalDesk
 
-  constructor(private readonly options: AgentMemoryOptions & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
+  constructor(private readonly options: AgentMemoryOptions & Required<Pick<AgentMemoryOptions, 'rulesOf'>> & { desk: MemoryDesk; peopleOf: (areaId: string) => MemoryPeople }) {
     this.sealer = createSealer(options.keys)
     this.proposals = new ProposalDesk(options)
   }
@@ -206,19 +221,8 @@ export class OwnMemory {
     return (await this.memoriesOf(areaId, person)).includes(memory)
   }
 
-  /** As the values stand in the database: an address that the area hides is there as its digest alone. */
-  private async aboutOf(areaId: string, values: readonly OwnValue[]): Promise<MemoryAbout[]> {
-    const found: MemoryAbout[] = []
-    const rules = this.options.rulesOf?.(areaId) ?? null
-    for (const { field, value, by } of values) {
-      const subject = await subjectOutside(this.options, areaId, value)
-      // the content checks have made another value of it: that one may be somebody else's
-      if (!subject.isHidden && subject.value !== value) continue
-      for (const of of [field, ...(rules ? ownProgramFields(rules, field, by) : [])]) {
-        for (const one of subjectsOf(this.sealer, areaId, of, { ...subject, value: spelledFor(of, subject.value) })) found.push({ field: of, subject: one, anyCase: by === 'email' })
-      }
-    }
-    return found
+  private aboutOf(areaId: string, values: readonly OwnValue[]): Promise<MemoryAbout[]> {
+    return aboutValues(this.options, this.sealer, areaId, values)
   }
 
   private async wrongIn(areaId: string, text: string): Promise<'harmful' | 'marked' | null> {

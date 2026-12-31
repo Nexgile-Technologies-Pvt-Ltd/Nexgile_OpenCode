@@ -9,7 +9,7 @@ import { formatDollars } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
-import { heldDayWords, refusalWords } from '../refusal-words'
+import { moneyWords, refusalWords } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
@@ -168,6 +168,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   sort_code: 'specs.agent.panel.kindSortCode',
   // PAS-1: the agent says what the merged work of a project was
   read_past_work: 'specs.agent.panel.kindReadPastWork',
+  // SOU-5: the agent says how well tickets and change requests fit requirements
+  match_tickets: 'specs.agent.panel.kindMatchTickets',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',
@@ -311,7 +313,7 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_job_sources') return { key: 'specs.agent.errors.sourcesDisabled' }
   if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
   if (code === 'quota_exceeded' || status === 402) {
-    return heldDayWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
+    return moneyWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
   }
   // SGN-10: a guest has a number of answers for each month
   if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }

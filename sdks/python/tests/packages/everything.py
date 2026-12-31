@@ -18,6 +18,7 @@ from nexgile_adk import (
     approval,
     approved,
     ask_tables,
+    blocks,
     business_object,
     calculate,
     call,
@@ -26,6 +27,7 @@ from nexgile_adk import (
     connection,
     content,
     data,
+    data_file,
     decide,
     decides_about,
     document,
@@ -330,6 +332,7 @@ by_function = action(
 )  # fmt: skip
 
 letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
+page = template("everything.html", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.html"))
 
 how_we_write = skill(
     "how-we-write",
@@ -381,7 +384,31 @@ helper = agent(
                 lambda c: f"Order {c.input.orderId} in {c.run.case_id}",
                 lambda c: {"orderId": c.input.orderId, "lines": ["a", "b"]},
                 as_="pdf",
-            )
+            ),
+            fill_template(
+                page,
+                lambda c: f"Page {c.input.orderId}",
+                lambda c: {"orderId": c.input.orderId, "photo": c.input.photo},
+                scripts=True,
+                pictures_from=["pictures.example.test"],
+            ),
+        ],
+        data=[
+            data_file(
+                "lines",
+                lambda c: f"Lines {c.input.orderId}",
+                data.list(data.object({"line": data.text()})),
+                description="For the next program.",
+                as_="jsonl",
+            ),
+            data_file(
+                "order",
+                lambda c: f"Order {c.input.orderId}",
+                {"orderId": data.text(), "price": data.decimal("EUR")},
+                lambda c: {"orderId": c.input.orderId},
+                amounts="number",
+                layout="compact",
+            ),
         ],
         language="de",
     ),
@@ -547,9 +574,33 @@ def everything(w: Steps) -> Mapping[str, Value]:
         on_failure="stop",
     )
     w.write_file("words", "Words", content="Order {{orderId}}", input={"orderId": "a"}, as_="txt")
-    table = w.write_file("table", "Table", rows=every.output, columns={"status": "Status"}, as_="csv")
+    w.write_file("table", "Table", rows=every.output, columns={"status": "Status"}, as_="csv")
+    w.write_file(
+        "page",
+        "Page",
+        blocks=[
+            blocks.heading("Order {{orderId}}", level=1),
+            blocks.text("It is here."),
+            blocks.figures({"Lines": "{{count}}"}),
+            blocks.table("lines", {"line": "Line"}),
+            blocks.picture("photo", "The order"),
+        ],
+        input={"orderId": "a", "count": 1, "lines": [{"line": "One"}], "photo": "https://pictures.example.test/a.png"},
+        as_="html",
+        pictures_from=["pictures.example.test"],
+    )
+    w.write_file("site", "Site", template=page, input={"orderId": "a", "photo": filled.output.file}, scripts=True)
+    values = w.write_file(
+        "data",
+        "Data",
+        value={"orderId": w.input.orderId, "fee": "1.50"},
+        shape={"orderId": data.text(), "fee": data.decimal(optional=True)},
+        amounts="number",
+        layout="compact",
+        as_="json",
+    )
     sort = w.classify(
-        "sort", w.input.orderId, description="Then.", after=[table], when=True, question="Which one is it?",
+        "sort", w.input.orderId, description="Then.", after=[values], when=True, question="Which one is it?",
         classes={"near": scoring.one_class("Near", "The first one.", examples=["One"]), "far": scoring.one_class("Far", "The second one.")},
         model=small, votes=3, set_right=scoring.set_right(200, "sha256:" + "0123456789abcdef" * 4, {60: 50, 95: 90}),
         budget=money("0.05", "EUR"), budget_tokens=10_000, retry=retry(2, "1s"), timeout="1m", on_failure="stop",
@@ -642,11 +693,11 @@ package = agent_package(
     owner=MIA,
     content_rules=content.rules(
         data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
-        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask")],
+        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask", severity="critical")],
         topics=[
             content.topic(
                 "Legal advice", about="Whether somebody has a right, how a lawsuit would end, or what to write to a court.",
-                places=["input", "to_system"], then="approval",
+                places=["input", "to_system"], then="by_severity", severity="medium",
             ),
         ],
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
@@ -660,6 +711,17 @@ package = agent_package(
             says={"de": "Ich helfe Ihnen bei Bestellungen und Rückgaben.", "any": "I can help you with orders and returns."},
         ),
         sense=content.sense(least="0.9", then="say", says="I did not understand that."),
+        severity=content.severity(low="warn", medium="ask", high="ask", critical="refuse", of={"iban": "critical", "claims-human": "critical"}),
+        judged=content.judged(
+            sets={"gdpr": ["asks-health-data", "refuses-rights"], "common": ["legal-advice"]},
+            own=[
+                content.in_words(
+                    "Discounts", rule="No discount above 10 percent is promised.", against=["You get 25 percent off."], fine=["You get 5 percent off."],
+                    severity="high", places=["to_system"],
+                ),
+            ],
+            places=["input", "to_system"], model="judge", away="go_on", most_usd="0.02", most_seconds=8,
+        ),
     ),
     keep_files="90d",
     parts=[

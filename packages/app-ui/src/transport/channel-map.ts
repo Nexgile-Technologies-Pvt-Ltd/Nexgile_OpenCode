@@ -586,6 +586,8 @@ export const CHANNEL_MAP = {
   setPromptSuggestions: invoke(RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS),
   getAgentReactions: invoke(RPC_CHANNELS.input.GET_AGENT_REACTIONS),
   setAgentReactions: invoke(RPC_CHANNELS.input.SET_AGENT_REACTIONS),
+  getPromptHints: invoke(RPC_CHANNELS.input.GET_PROMPT_HINTS),
+  setPromptHints: invoke(RPC_CHANNELS.input.SET_PROMPT_HINTS),
   getVoiceEngines: invoke(RPC_CHANNELS.input.GET_VOICE_ENGINES),
   transcribeVoice: invoke(RPC_CHANNELS.input.TRANSCRIBE_VOICE),
 
@@ -709,6 +711,7 @@ export const CHANNEL_MAP = {
   chatContextStatus: invoke(RPC_CHANNELS.chatContext.STATUS),
   suggestChatContextArguments: invoke(RPC_CHANNELS.chatContext.SUGGEST),
   checkChatContextFiles: invoke(RPC_CHANNELS.chatContext.CHECK_FILES),
+  chatContextNames: invoke(RPC_CHANNELS.chatContext.NAMES),
   workbenchReadTextFile: invoke(RPC_CHANNELS.workbench.READ_TEXT_FILE),
   workbenchWriteTextFile: invoke(RPC_CHANNELS.workbench.WRITE_TEXT_FILE),
   workbenchWatchFiles: invoke(RPC_CHANNELS.workbench.WATCH_FILES),
@@ -858,6 +861,13 @@ export const CHANNEL_MAP = {
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
+  // Docker and the system packages of a cloud workspace (MCH-5); the desktop answers none
+  'containers.state': invoke(RPC_CHANNELS.containers.STATE),
+  'containers.setOn': invoke(RPC_CHANNELS.containers.SET_ON),
+  'containers.reset': invoke(RPC_CHANNELS.containers.RESET),
+  'containers.addPackages': invoke(RPC_CHANNELS.containers.ADD_PACKAGES),
+  'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
+  'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),
@@ -979,6 +989,8 @@ export const CHANNEL_MAP = {
   'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),
   'threads.prAction': invoke(RPC_CHANNELS.threads.PR_ACTION),
   'threads.setPrSwitch': invoke(RPC_CHANNELS.threads.SET_PR_SWITCH),
+  'threads.getPrJobLog': invoke(RPC_CHANNELS.threads.GET_PR_JOB_LOG),
+  'threads.getPrText': invoke(RPC_CHANNELS.threads.GET_PR_TEXT),
   'threads.getWakeLink': invoke(RPC_CHANNELS.threads.GET_WAKE_LINK),
   'threads.answerBudget': invoke(RPC_CHANNELS.threads.ANSWER_BUDGET),
   'threads.answerAsk': invoke(RPC_CHANNELS.threads.ANSWER_ASK),
@@ -1082,6 +1094,10 @@ export const CHANNEL_MAP = {
   updateProjectSchedule: invoke(RPC_CHANNELS.automations.UPDATE_SCHEDULE),
   runScheduleNow: invoke(RPC_CHANNELS.automations.RUN_SCHEDULE_NOW),
   onAutomationsChanged: listener(RPC_CHANNELS.automations.CHANGED),
+  getTaskLimits: invoke(RPC_CHANNELS.automations.GET_LIMITS),
+  setTaskLimits: invoke(RPC_CHANNELS.automations.SET_LIMITS),
+  raiseTaskLimits: invoke(RPC_CHANNELS.automations.RAISE_LIMITS),
+  onTaskLimitsChanged: listener(RPC_CHANNELS.automations.LIMITS_CHANGED),
 
   // Hooks (.nexgile/hooks/<id>.json, global hooks, automations.json agent events)
   listHooks: invoke(RPC_CHANNELS.hooks.LIST),

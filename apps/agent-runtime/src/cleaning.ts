@@ -2,12 +2,14 @@
  * Deletes once a day what has no use any more. The records of runs are not here: how long those stay is the settings' to say (RTM-8).
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
+import { KEEP_CALLS_DAYS } from '@nexgile/agent-runtime/agent-memory'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
+import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -35,6 +37,8 @@ const KEEP_PROOF_DAYS_MS = 800 * DAY
 const KEEP_REFUSALS_MS = 30 * DAY
 /** What became of each time of a schedule: one that comes once a year shows the last one. */
 const KEEP_SCHEDULE_STARTS_MS = 400 * DAY
+/** What the rules found, for the report, and how often a model was right about them: a year of it. */
+const KEEP_RULE_FINDS_MS = 400 * DAY
 /** What came to the addresses for events. The messages go sooner: after the days that the area says. */
 const KEEP_EVENT_ARRIVALS_MS = 30 * DAY
 /** What workflows have kept, after its end. */
@@ -54,8 +58,9 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
     let refusals = 0
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
-      memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now()), 'cleaning')
+      memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now(), { isNoted: hasFeature(settings, id, 'memory') }), 'cleaning')
       await store.inArea(id, (tx) => deleteOldMemoryDeletions(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
+      await store.inArea(id, (tx) => deleteOldMemoryCalls(tx, before(KEEP_CALLS_DAYS * DAY)), 'cleaning')
       // a run that is still going on holds on to what it found when it began
       kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       refusals += await store.inArea(id, (tx) => deleteOldRefusals(tx, before(KEEP_REFUSALS_MS)), 'cleaning')
@@ -63,6 +68,7 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
       while ((await store.inArea(id, (tx) => deleteOldEventMessages(tx, { now: clock.now(), most: MOST_KEEP_DAYS }), 'cleaning')) > 0) if (stopped.signal.aborted) break
       await store.inArea(id, (tx) => deleteEndedEventSecrets(tx, clock.now()), 'cleaning')
       await store.inArea(id, (tx) => deleteOldEventArrivals(tx, before(KEEP_EVENT_ARRIVALS_MS)), 'cleaning')
+      await store.inArea(id, async (tx) => [await deleteOldRuleFinds(tx, before(KEEP_RULE_FINDS_MS)), await deleteOldRuleMeasures(tx, before(KEEP_RULE_FINDS_MS))], 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0

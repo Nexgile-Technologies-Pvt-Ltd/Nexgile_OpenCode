@@ -755,6 +755,7 @@ export function countedGuess(guess: LinkGuess, answer: KeyAnswer | null): { gues
 
 /** Columns that could be the key of a table that has none. The first one that is different in each row is taken. */
 export function keyQuestions(table: TableDescription, names: Names): KeyQuestion[] {
+  if (table.list) return keysOfList(table, table.list, names)
   const own = names.tableWords(table)
   const possible = table.columns.filter((column) => ['integer', 'text', 'uuid', 'decimal'].includes(column.kind) && !looksPersonal(table, column) && !names.columnWords(column.name).some((word) => MEASURES.has(word)))
   const weight = (column: ColumnDescription): number => {
@@ -768,4 +769,13 @@ export function keyQuestions(table: TableDescription, names: Names): KeyQuestion
   const base = { schema: table.schema, name: table.name }
   const numbers = possible.filter((column) => names.columnWords(column.name).length > names.subject(column.name).length)
   return [...single.map(({ column }) => ({ ...base, columns: [column.name] })), ...(numbers.length >= 2 ? [{ ...base, columns: numbers.slice(0, 2).map((column) => column.name) }] : [])]
+}
+
+/** Which item of a list it is says its document together with one field of the item: the order and the number of the line, or the article. */
+function keysOfList(table: TableDescription, { path, keys: [key = []] }: NonNullable<TableDescription['list']>, names: Names): KeyQuestion[] {
+  const base = { schema: table.schema, name: table.name }
+  const words = (column: ColumnDescription) => names.columnWords(column.name)
+  const inside = table.columns.filter((column) => column.name.startsWith(path) && ['integer', 'text', 'uuid'].includes(column.kind) && !looksPersonal(table, column) && !words(column).some((word) => MEASURES.has(word)))
+  const isNumber = (column: ColumnDescription): boolean => words(column).length > names.subject(column.name).length
+  return key.length === 0 ? [] : [...inside.filter(isNumber), ...inside.filter((column) => !isNumber(column))].slice(0, 5).map((column) => ({ ...base, columns: [...key, column.name] }))
 }

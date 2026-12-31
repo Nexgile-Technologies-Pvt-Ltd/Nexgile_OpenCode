@@ -1,18 +1,25 @@
 /**
- * The routes of the preview addresses (SHW-1, docs/cloud/previews.md):
+ * The routes of the preview addresses in a workspace and of those who come to them (SHW-1 and SHW-2, docs/cloud/previews.md); the administrators' are in
+ * `org-handlers.ts`:
  *
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/previews              previews.create   the workspace's owner or an editor of it
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/previews              previews.list     everybody on the workspace's access list
- * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId   previews.end      the workspace's owner or an editor of it
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/apps         previews.apps     the same
+ * PATCH  /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId   previews.update   the workspace's owner or an editor of it
+ * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId   previews.end      the same
  * POST   /api/v1/me/previews/open                                          previews.open     a signed-in person
+ * POST   /api/v1/previews/unlock                                           previews.unlock   whoever has the password
  *
  * An address is made only for an app that answers now: the runner says which app of which chat listens on the port, so that nobody shares a port and
- * later finds another app behind it. `previews.open` gives the person who may open an address a code for it, and says the same (404) for a name that
- * never was, one that ended, and one of an organisation that they are not in.
+ * later finds another app behind it. Whom somebody may share with is the organisation's rule for the owner and for the editors of a workspace; whoever
+ * changes an address needs that right for what comes out of it, and so does the person who made it.
+ *
+ * `previews.open` gives the person who may open an address a code for it, and says the same (404) for a name that never was, one that ended, and one of
+ * an organisation that they are not in. `previews.unlock` does it for the password, and says the same (403) for a wrong one and for every name that has none.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PREVIEW_MAX_DAYS, PREVIEWS_PER_WORKSPACE, type ROUTES } from '@nexgile/platform-client'
-import { PreviewDescribeResult } from '@nexgile/platform-client/internal'
+import { audiencesWithin, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, type WorkspaceRole } from '@nexgile/platform-client'
+import { PreviewAppsResult, PreviewDescribeResult } from '@nexgile/platform-client/internal'
 import { AuthzRefusal, deniedError, orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -23,23 +30,28 @@ import { workspaceRoleFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { pathIn } from './door.ts'
-import { newPreviewName } from './names.ts'
-import { endPreview, hashOfPass, newPass, PREVIEW_PATHS, previewJson, PREVIEWS_FLAG } from './service.ts'
+import { UNLOCKS_OF_ONE } from './limits.ts'
+import { tellOfLink } from './links.ts'
+import { lookBeforeMaking, makePreview, mostDays } from './making.ts'
+import { endPreview, hashOfPass, hashOfPassword, isPassword, newPass, PREVIEW_PATHS, previewJson, PREVIEWS_FLAG } from './service.ts'
 import { previewOrigin, type PreviewsConfig } from './settings.ts'
-import { findPreview, insertPass, insertPreview, openedBefore, openPreviewOfApp, openPreviews, PREVIEW_CODE_MS, previewByName, type PreviewRow, readVisit } from './store.ts'
+import {
+  changePreview, countGuest, findPreview, insertGuestPass, insertPass, type KeptRules, membersAmong, openedBefore, openPreviews, passwordByName, PREVIEW_CODE_MS,
+  previewByName, type PreviewRow, reachOf, readRules, readVisit,
+} from './store.ts'
 
 type Routes = typeof ROUTES
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const OPENS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
-/** A name that is taken is made up again. */
-const NAME_TRIES = 8
+/** Passwords from one network address; `UNLOCKS_OF_ONE` counts those for one name from everywhere. */
+const UNLOCKS: RateLimitRule = { key: 'ip', limit: 20, windowSeconds: 600 }
 const DESCRIBE_MS = 15_000
 
 const OWN_AUDIT = 'the previews module writes its own audit rows (preview.*) in the transaction of the change'
 
-function actorOf(ctx: RequestContext) {
+export function actorOf(ctx: RequestContext) {
   const { principal } = ctx
   if (principal.kind !== 'user' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   return {
@@ -57,9 +69,9 @@ function actorOf(ctx: RequestContext) {
 const member = { action: 'workspace.list', orgFrom: 'params.orgId' } as const
 
 /** Refuses whoever is not on the workspace's access list, and with `share` whoever may only look. */
-async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<void> {
+async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof actorOf>, 'userId' | 'looksOnly'>, need: 'look' | 'share'): Promise<WorkspaceRole> {
   const role = await workspaceRoleFor(tx, workspaceId, by.userId)
-  if (role !== null && (need === 'look' || (role !== 'viewer' && !by.looksOnly))) return
+  if (role !== null && (need === 'look' || (role !== 'viewer' && !by.looksOnly))) return role
   const ws = await getWorkspace(tx, workspaceId)
   if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
   const target = { workspace_id: workspaceId }
@@ -67,12 +79,12 @@ async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof 
   throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: "Only the workspace's owner and its editors can share an app." })
 }
 
-export function previewHandlers(deps: AppDeps): {
-  'previews.create': HandlerDef<Routes['previews.create']>
-  'previews.list': HandlerDef<Routes['previews.list']>
-  'previews.end': HandlerDef<Routes['previews.end']>
-  'previews.open': HandlerDef<Routes['previews.open']>
-} {
+const wrong = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+export const changedMeanwhile = () => new ApiError('conflict', 'Somebody else changed this meanwhile. Look at it as it is now, then change it.', { details: { reason: 'changed_meanwhile' } })
+
+type Handled = 'previews.create' | 'previews.list' | 'previews.apps' | 'previews.update' | 'previews.end' | 'previews.open' | 'previews.unlock'
+
+export function previewHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<Routes[K]> } {
   /** Asked after the person's right, so that a workspace of somebody else is "not found" everywhere. */
   const configured = (): PreviewsConfig => {
     const { previews } = deps.config
@@ -80,11 +92,10 @@ export function previewHandlers(deps: AppDeps): {
     return previews
   }
 
-  /** The app that listens on the port now, as the workspace's runner knows it. */
-  const describe = async (target: { orgId: string; workspaceId: string }, userId: string, port: number, sessionId: string | undefined, ctx: RequestContext): Promise<Extract<PreviewDescribeResult, { state: 'app' }>> => {
-    let raw: unknown
+  /** What the workspace's runner says of the apps in it, without waking it. */
+  const ask = async (target: { orgId: string; workspaceId: string }, userId: string, channel: 'previews:describe' | 'previews:apps', args: unknown[], ctx: RequestContext): Promise<unknown> => {
     try {
-      raw = await deps.runnerCalls.callRunner(target, 'previews:describe', [{ port, ...(sessionId !== undefined && { sessionId }) }], { service: 'previews', actingFor: { userId }, timeoutMs: DESCRIBE_MS, wake: false })
+      return await deps.runnerCalls.callRunner(target, channel, args, { service: 'previews', actingFor: { userId }, timeoutMs: DESCRIBE_MS, wake: false })
     } catch (err) {
       if (!(err instanceof RunnerCallError)) throw err
       if (err.reason === 'workspace_unavailable') throw new ApiError('conflict', 'The workspace does not run, so there is no app to share. Open it, start the app and share it then.', { details: { reason: 'workspace_not_running' } })
@@ -93,11 +104,32 @@ export function previewHandlers(deps: AppDeps): {
       if (err.reason === 'refused' || err.detail === 'CHANNEL_NOT_FOUND') throw new ApiError('conflict', 'This workspace runs an older version, which cannot share an app. Stop it and start it again.', { details: { reason: 'workspace_outdated' } })
       throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: `runner_${err.reason}` } })
     }
-    const said = PreviewDescribeResult.safeParse(raw)
+  }
+
+  /** The app that listens on the port now, as the workspace's runner knows it. */
+  const describe = async (target: { orgId: string; workspaceId: string }, userId: string, port: number, sessionId: string | undefined, ctx: RequestContext): Promise<Extract<PreviewDescribeResult, { state: 'app' }>> => {
+    const said = PreviewDescribeResult.safeParse(await ask(target, userId, 'previews:describe', [{ port, ...(sessionId !== undefined && { sessionId }) }], ctx))
     if (!said.success) throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: 'runner_answer_invalid' } })
     if (said.data.state === 'unknown_chat') throw new ApiError('not_found', 'This chat was not found in the workspace.')
     if (said.data.state === 'no_listener') throw new ApiError('conflict', `Nothing answers on port ${port}. Start the app, then share it.`, { details: { reason: 'nothing_listens', port } })
     return said.data
+  }
+
+  /** Refuses whom this role may not share with. */
+  const mayReach = (kept: KeptRules, role: WorkspaceRole | null, audience: PreviewAudience, workspaceId: string): void => {
+    if (audiencesWithin(reachOf(kept.rules, role)).includes(audience)) return
+    const message = reachOf(kept.rules, role) === 'nobody' ? 'Your organisation does not let you share the apps of this workspace.' : 'Your organisation does not let you share an app with so many people.'
+    throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target: { workspace_id: workspaceId }, message, details: { reason: 'preview_rules', audiences: audiencesWithin(reachOf(kept.rules, role)) } })
+  }
+
+  /** The people an address names: at least one, each in the organisation. None for the other audiences. */
+  const named = async (tx: OrgTx, audience: PreviewAudience, people: readonly string[]): Promise<string[]> => {
+    if (audience !== 'people') return []
+    const wanted = [...new Set(people)].sort()
+    if (wanted.length === 0) throw wrong('body.people', 'must name somebody')
+    const members = new Set(await membersAmong(tx, wanted))
+    if (wanted.some((id) => !members.has(id))) throw wrong('body.people', 'names somebody who is not in the organisation')
+    return wanted
   }
 
   return {
@@ -110,33 +142,90 @@ export function previewHandlers(deps: AppDeps): {
         const { orgId, workspaceId } = params
         await deps.db.withOrg(orgId, (tx) => mayIn(tx, workspaceId, by, 'share'), { userId: by.userId, name: 'previews.create_check' })
         const config = configured()
-        const app = await describe({ orgId, workspaceId }, by.userId, body.port, body.sessionId, ctx)
-        const preview = await deps.db.withOrg(orgId, async (tx) => {
-          // One after another, so that two who share at once count each other
-          await tx.named('previews.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`previews:${workspaceId}`}, 0))`
-          await mayIn(tx, workspaceId, by, 'share')
+        if (body.audience === 'public' && body.password === undefined) throw wrong('body.password', 'is needed for people without an account')
+        const said = await describe({ orgId, workspaceId }, by.userId, body.port, body.sessionId, ctx)
+        const passwordHash = body.audience === 'public' ? await hashOfPassword(body.password!) : null
+        const { preview, isNew } = await deps.db.withOrg(orgId, async (tx) => {
+          const app = { owner: said.owner, port: body.port, chat: said.chat, title: said.title, command: said.command, branch: said.branch ?? null }
+          const there = await lookBeforeMaking(tx, workspaceId, app)
+          const role = await mayIn(tx, workspaceId, by, 'share')
+          const rules = await readRules(tx)
           const at = new Date(deps.now())
-          const there = await openPreviewOfApp(tx, workspaceId, body.port, app.owner)
-          if (there && there.expiresAt > at) return there
-          if (there) await endPreview(deps.auditSink, tx, there.id, at, 'expired', { actor: { type: 'system', id: 'previews.create' } })
-          if ((await openPreviews(tx, workspaceId, at)).length >= PREVIEWS_PER_WORKSPACE) throw new ApiError('limit_reached', `A workspace shares at most ${PREVIEWS_PER_WORKSPACE} apps at once. End one first.`, { details: { limit: 'previews_per_workspace', max: PREVIEWS_PER_WORKSPACE } })
-          const id = Bun.randomUUIDv7(undefined, at.getTime())
-          const days = Math.min(body.days ?? config.days, config.days, PREVIEW_MAX_DAYS)
-          for (let tries = 0; ; tries++) {
-            const isMade = await insertPreview(tx, {
-              id, workspaceId, name: newPreviewName(), port: body.port, appOwner: app.owner, sessionId: app.chat, title: app.title?.trim().slice(0, 200) || null, command: app.command?.trim().slice(0, 500) || null,
-              audience: body.audience, namesVisitors: body.namesVisitors, createdBy: by.userId, createdAt: at, expiresAt: new Date(at.getTime() + days * 86_400_000),
-            })
-            if (isMade) break
-            if (tries >= NAME_TRIES) throw new ApiError('unavailable', 'No free name was found. Try again.')
+          if (there && there.expiresAt > at) {
+            // Whoever asks for few people never gets an address that is open to many, or the other way round
+            const isSame = body.audience === undefined || (body.audience === there.audience && (body.audience !== 'people' || sameIds(body.people ?? [], there.people)) && body.audience !== 'public')
+            if (!isSame) throw new ApiError('conflict', 'Somebody shared this app already, with other people. Look at it as it is now, then change it.', { details: { reason: 'already_shared', previewId: there.id } })
+            return { preview: there, isNew: false }
           }
-          await deps.auditSink.record({
-            orgId, actor: by.actor, action: 'preview.created', target: { type: 'preview', id }, outcome: 'success',
-            details: { workspace_id: workspaceId, port: body.port, audience: body.audience, names_visitors: body.namesVisitors, days }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent,
-          }, tx)
-          return (await findPreview(tx, workspaceId, id))!
+          const audience = body.audience ?? (audiencesWithin(reachOf(rules.rules, role)).includes('org') ? 'org' : 'workspace')
+          mayReach(rules, role, audience, workspaceId)
+          const people = await named(tx, audience, body.people ?? [])
+          const days = Math.min(body.days ?? PREVIEW_MAX_DAYS, mostDays(rules, config))
+          return { preview: await makePreview(deps, tx, { workspaceId, app, there, audience, people, passwordHash, namesVisitors: body.namesVisitors, inPullRequest: body.inPullRequest, days, at, maker: by.userId, by }), isNew: true }
         }, { userId: by.userId, name: 'previews.create' })
+        if (isNew && preview.inPullRequest) await tellOfLink(deps, config, preview)
         return { preview: previewJson(config, preview) }
+      },
+    },
+
+    'previews.apps': {
+      authz: { ...member, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const by = actorOf(ctx)
+        await deps.db.withOrg(params.orgId, (tx) => mayIn(tx, params.workspaceId, by, 'look'), { userId: by.userId, name: 'previews.apps_check' })
+        configured()
+        const said = PreviewAppsResult.safeParse(await ask(params, by.userId, 'previews:apps', [], ctx))
+        if (!said.success) throw new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: 'runner_answer_invalid' } })
+        return { apps: said.data.apps.map(({ port, chat, title, command }) => ({ port, sessionId: chat, title, command })) }
+      },
+    },
+
+    'previews.update': {
+      authz: { ...member, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const by = actorOf(ctx)
+        const { orgId, workspaceId, previewId } = params
+        const passwordHash = body.password === undefined ? null : await hashOfPassword(body.password)
+        const { before, after, config } = await deps.db.withOrg(orgId, async (tx) => {
+          const role = await mayIn(tx, workspaceId, by, 'share')
+          const config = configured()
+          const at = new Date(deps.now())
+          const before = await findPreview(tx, workspaceId, previewId)
+          if (!before) throw new ApiError('not_found')
+          if (before.endedAt !== null || before.expiresAt <= at) throw new ApiError('conflict', 'This address ended. Share the app again.', { details: { reason: 'preview_ended' } })
+          if (body.revision !== undefined && body.revision !== before.revision) throw changedMeanwhile()
+          const rules = await readRules(tx)
+          const audience = body.audience ?? before.audience
+          mayReach(rules, role, audience, workspaceId)
+          // The address stands for the person who made it, so it never goes further than they may
+          if (audience !== before.audience && before.createdBy !== null && before.createdBy !== by.userId) mayReach(rules, await workspaceRoleFor(tx, workspaceId, before.createdBy), audience, workspaceId)
+          if (body.people !== undefined && audience !== 'people') throw wrong('body.people', 'goes with the audience people alone')
+          if (body.password !== undefined && audience !== 'public') throw wrong('body.password', 'goes with the audience public alone')
+          if (audience === 'public' && passwordHash === null && before.passwordHash === null) throw wrong('body.password', 'is needed for people without an account')
+          const was = before.people.map(({ userId }) => userId)
+          // Who left the organisation meanwhile is named no more
+          const people = await named(tx, audience, body.people ?? (audience === 'people' ? await membersAmong(tx, was) : []))
+          const days = body.days === undefined ? null : Math.min(body.days, mostDays(rules, config))
+          const to = {
+            audience, people, passwordHash: audience === 'public' ? passwordHash ?? before.passwordHash : null, namesVisitors: body.namesVisitors ?? before.namesVisitors,
+            inPullRequest: body.inPullRequest ?? before.inPullRequest, expiresAt: days === null ? before.expiresAt : new Date(at.getTime() + days * 86_400_000),
+          }
+          if (!(await changePreview(tx, before, to, passwordHash !== null || audience !== 'public', at))) throw changedMeanwhile()
+          await deps.auditSink.record({
+            orgId, actor: by.actor, action: 'preview.changed', target: { type: 'preview', id: previewId }, outcome: 'success',
+            details: {
+              workspace_id: workspaceId, audience, people: people.length, names_visitors: to.namesVisitors, in_pull_request: to.inPullRequest, expires_at: to.expiresAt.toISOString(),
+              ...(passwordHash !== null && { new_password: true }),
+            }, requestId: by.requestId, ip: by.ip, userAgent: by.userAgent,
+          }, tx)
+          return { before, after: (await findPreview(tx, workspaceId, previewId))!, config }
+        }, { userId: by.userId, name: 'previews.update' })
+        if (after.inPullRequest !== before.inPullRequest || (after.inPullRequest && after.expiresAt.getTime() !== before.expiresAt.getTime())) await tellOfLink(deps, config, after)
+        return { preview: previewJson(config, after) }
       },
     },
 
@@ -147,26 +236,31 @@ export function previewHandlers(deps: AppDeps): {
       async handle(ctx, { params }) {
         const config = deps.config.previews
         const { tx } = orgScope(ctx)
-        await mayIn(tx, params.workspaceId, actorOf(ctx), 'look')
-        if (!config) return { previews: [] }
+        const by = actorOf(ctx)
+        const role = await mayIn(tx, params.workspaceId, by, 'look')
+        if (!config) return { previews: [], may: { audiences: [], days: 0 } }
+        const rules = await readRules(tx)
         const rows = await openPreviews(tx, params.workspaceId, new Date(deps.now()))
-        return { previews: rows.slice(0, PREVIEWS_PER_WORKSPACE).map((row) => previewJson(config, row)) }
+        return { previews: rows.slice(0, PREVIEWS_PER_WORKSPACE).map((row) => previewJson(config, row)), may: { audiences: by.looksOnly ? [] : audiencesWithin(reachOf(rules.rules, role)), days: mostDays(rules, config) } }
       },
     },
 
     'previews.end': {
-      authz: member,
+      authz: { ...member, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const by = actorOf(ctx)
-        const { tx } = orgScope(ctx)
-        await mayIn(tx, params.workspaceId, by, 'share')
-        const config = configured()
-        const found = await findPreview(tx, params.workspaceId, params.previewId)
-        if (!found) throw new ApiError('not_found')
-        await endPreview(deps.auditSink, tx, found.id, new Date(deps.now()), 'person', by)
-        return { preview: previewJson(config, (await findPreview(tx, params.workspaceId, params.previewId))!) }
+        const { config, before, after } = await deps.db.withOrg(params.orgId, async (tx) => {
+          await mayIn(tx, params.workspaceId, by, 'share')
+          const config = configured()
+          const before = await findPreview(tx, params.workspaceId, params.previewId)
+          if (!before) throw new ApiError('not_found')
+          await endPreview(deps.auditSink, tx, before.id, new Date(deps.now()), 'person', by)
+          return { config, before, after: (await findPreview(tx, params.workspaceId, params.previewId))! }
+        }, { userId: by.userId, name: 'previews.end' })
+        if (before.endedAt === null && before.inPullRequest) await tellOfLink(deps, config, after)
+        return { preview: previewJson(config, after) }
       },
     },
 
@@ -184,7 +278,7 @@ export function previewHandlers(deps: AppDeps): {
         if (!config || !there || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId: there.orgId })) throw new ApiError('not_found')
         const at = new Date(deps.now())
         const answer = await deps.authorizer.inOrg(principal, 'workspace.list', { orgId: there.orgId }, async ({ tx, role }) => {
-          const visit = await readVisit(tx, there.id, principal.userId, role, at)
+          const visit = await readVisit(tx, there.id, { userId: principal.userId, orgRole: role }, at)
           if (!visit) throw new ApiError('not_found')
           const { preview } = visit
           if (visit.gone) {
@@ -206,7 +300,44 @@ export function previewHandlers(deps: AppDeps): {
         return answer.value
       },
     },
+
+    'previews.unlock': {
+      authz: { public: 'somebody without an account, who has the address and its password' },
+      rateLimit: UNLOCKS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const config = deps.config.previews
+        const refused = () => new ApiError('forbidden', 'This password does not open this address.', { details: { reason: 'wrong_password' } })
+        if (!config) throw refused()
+        const { allowed, resetAt } = await deps.rateLimitStore.hit(`previews:unlock:${body.name}`, UNLOCKS_OF_ONE.limit, UNLOCKS_OF_ONE.windowSeconds)
+        if (!allowed) throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))) } })
+        const at = new Date(deps.now())
+        const there = await deps.db.system('previews.door', (tx) => passwordByName(tx, body.name, at), { name: 'previews.password' })
+        const isRight = await isPassword(body.password, there?.passwordHash ?? null)
+        if (!there || !isRight || !deps.flags.isEnabled(PREVIEWS_FLAG, { orgId: there.orgId })) throw refused()
+        const answer = await deps.db.withOrg(there.orgId, async (tx) => {
+          const visit = await readVisit(tx, there.id, null, at)
+          // The password was changed while it was checked
+          if (!visit?.mayOpen || visit.preview.passwordHash !== there.passwordHash) return null
+          const { preview } = visit
+          if (!body.seen) return { state: 'first' as const, person: nameOf(preview), organization: visit.organization, address: previewOrigin(config, preview.name), title: preview.title, namesVisitors: false }
+          const code = newPass()
+          await insertGuestPass(tx, tx.orgId, { previewId: preview.id, hash: hashOfPass(code), kind: 'code', at, expiresAt: new Date(at.getTime() + PREVIEW_CODE_MS) })
+          await countGuest(tx, preview.id)
+          await deps.auditSink.record({ orgId: tx.orgId, actor: { type: 'system', id: 'previews.unlock' }, action: 'preview.unlocked', target: { type: 'preview', id: preview.id }, outcome: 'success', details: { workspace_id: preview.workspaceId }, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }, tx)
+          return { state: 'open' as const, url: `${previewOrigin(config, preview.name)}${PREVIEW_PATHS}/enter?${new URLSearchParams({ code, to: pathIn(body.path) })}` }
+        }, { name: 'previews.unlock' })
+        if (!answer) throw refused()
+        return answer
+      },
+    },
   }
+}
+
+const sameIds = (wanted: readonly string[], there: PreviewRow['people']): boolean => {
+  const ids = new Set(wanted)
+  return ids.size === there.length && there.every(({ userId }) => ids.has(userId))
 }
 
 const nameOf = (preview: PreviewRow): string | null => preview.createdByName?.trim().slice(0, 200) || null

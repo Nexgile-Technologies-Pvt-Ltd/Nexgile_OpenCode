@@ -4,8 +4,8 @@
  *
  * - The queue job `specs.recovery.report` starts it once a run has ended, for the person the run worked for, and again until every line has its
  *   sentence: one answer weighs `REPORT_ORDER_LIMITS.lines` of them. A person can have it done for a run that is paused.
- * - The agent gets the lines that this person may see, and nothing else: no file and no tool. It orders, and does nothing else: no line goes, and
- *   none is decided.
+ * - The agent gets the lines that this person may see, and nothing else: no file and no tool. It orders, and says which lines ask the same, so that these
+ *   stand in the list once (report-same.ts). No line goes, and none is decided.
  * - Until it answered, and when it does not, the lines have the order of `guessedWeight`. What a person said of a line, or put somewhere, stays.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
@@ -26,6 +26,7 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { reportChangeKind, withdrawChange } from './report-change.ts'
 import { lockReport, readRunReport, writeRunReport, writeWeights, type LineRef, type ReportOrder, type Weighed } from './report-store.ts'
+import { standing } from './report-same.ts'
 import { hasReport, reportLines, reportRefused, stateOf, toWeigh, type ReportLine } from './report.ts'
 import { RECOVERY_FLAG, RECOVERY_REPORT_ATTEMPTS, RECOVERY_REPORT_JOB, said } from './service.ts'
 import { modelByStep } from './step-models.ts'
@@ -57,7 +58,8 @@ export function startReportJobKinds(deps: AppDeps): () => void {
 }
 
 /** Lines that wait for somebody and of which nobody said what they cost; what is decided needs no place any more. */
-const unweighed = async (tx: OrgTx, run: RunRow, userId: string): Promise<ReportLine[]> => (await reportLines(tx, run, userId)).lines.filter((l) => l.row?.weighedBy == null && stateOf(l) !== 'decided')
+const isUnweighed = (l: ReportLine): boolean => l.row?.weighedBy == null && stateOf(l) !== 'decided'
+const unweighed = async (tx: OrgTx, run: RunRow, userId: string): Promise<ReportLine[]> => (await reportLines(tx, run, userId)).lines.filter(isUnweighed)
 
 const setOrder = async (tx: OrgTx, runId: string, change: Partial<ReportOrder>): Promise<void> => {
   const row = await readRunReport(tx, runId, { lock: true })
@@ -126,6 +128,8 @@ export function registerReportJobs(registry: JobRegistry, env: () => WeighEnv): 
 interface Shown {
   runId: string
   lines: LineRef[]
+  /** Those of earlier answers, by their keys. */
+  before: string[]
 }
 
 export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
@@ -154,18 +158,21 @@ export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
       if (!envOf().isOn({ orgId: job.orgId, userId: requestedBy })) throw new AgentJobTargetGone('turned_off', 'feature_disabled')
       const run = await runOf(tx, job)
       if (!run) throw new AgentJobTargetGone('run_goes_on')
-      const lines = (await unweighed(tx, run, requestedBy)).slice(0, L.lines)
+      const { lines: all } = await reportLines(tx, run, requestedBy)
+      const lines = all.filter(isUnweighed).slice(0, L.lines)
+      // none that is decided: a question that a person never saw is not answered by it because the agent says so
+      const before = standing(all).filter((l) => !isUnweighed(l) && stateOf(l) !== 'decided').slice(0, L.before)
       if (lines.length === 0) throw new AgentJobTargetGone('nothing_to_weigh')
       const { language } = await projectWritingStandard(tx, job.projectId)
       const [project] = await tx.named('specs.recovery.report_project')<{ name: string }>`select name from spec_projects where org_id = ${tx.orgId} and id = ${job.projectId}`
-      return { prompt: buildReportOrderPrompt({ product: project?.name ?? '', lines: lines.map(toWeigh), language: EARS_LANGUAGES[language].englishName }), context: { runId: run.id, lines: lines.map(({ same, files }) => ({ same, files })) } satisfies Shown, noFiles: true }
+      return { prompt: buildReportOrderPrompt({ product: project?.name ?? '', lines: lines.map(toWeigh), before: before.map(toWeigh), language: EARS_LANGUAGES[language].englishName }), context: { runId: run.id, lines: lines.map(({ same, files }) => ({ same, files })), before: before.map((l) => l.same) } satisfies Shown, noFiles: true }
     },
 
     async onResult(jobs, job, result, raw) {
-      const { runId, lines } = raw as Shown
+      const { runId, lines, before = [] } = raw as Omit<Shown, 'before'> & Partial<Shown>
       const { requestedBy, orgId, projectId } = job
       if (!requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
-      const read = parseReportOrder(result.reply, lines.length)
+      const read = parseReportOrder(result.reply, lines.length, before.length)
       if (!read || read.size === 0) return { error: 'no_verdict', detail: 'no_lines_block' }
       const at = new Date(jobs.now())
       const ended = await jobs.db.withOrg(
@@ -176,9 +183,14 @@ export function weighReportKind(envOf: () => WeighEnv): AgentJobKind {
           const run = await runOf(tx, { ...job, result: { ...job.result, runId } }, true)
           if (!run) return { error: 'target_gone', detail: 'run_goes_on' }
           const weights: Weighed[] = []
+          // what was decided while the agent thought joins nothing either
+          const decided = new Set((await reportLines(tx, run, requestedBy)).lines.filter((l) => stateOf(l) === 'decided').map((l) => l.same))
+          const openOne = (same: string | undefined) => (same === undefined || decided.has(same) ? null : same)
           for (const [i, w] of read) {
             const reason = await sentence(tx, w.reason ?? '')
-            if (reason) weights.push({ ...lines[i]!, score: w.score, costs: w.costs, reason })
+            const line = lines[i]!
+            const sameAs = w.same && openOne(line.same) ? openOne(w.same.of === 'before' ? before[w.same.at] : lines[w.same.at]?.same) : null
+            if (reason) weights.push({ ...line, score: w.score, costs: w.costs, reason, sameAs })
           }
           if (weights.length === 0) return { error: 'no_verdict', detail: 'personal_data' }
           await writeWeights(tx, projectId, weights, at)

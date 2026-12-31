@@ -125,7 +125,7 @@ describe('what an entry is', () => {
     expect((await programs().put('finance', CRM, ALL, [{ ...one, text: '14 days to pay.' }]))[0]).toMatchObject({ is: 'changed', entry: { version: 2 } })
     expect(await stateOf(entry)).toMatchObject({ kind: 'warranty', kind_by: 'person' })
     // the program reads what holds, and its own words stay in the history
-    const found = (await programs().get('finance', ALL, entry))!
+    const found = (await programs().get('finance', CRM, ALL, entry))!
     expect([found.entry.kind, found.versions.map(({ kind, saidKind }) => [kind, saidKind])]).toEqual(['warranty', [['warranty', 'agreement'], ['agreement', 'agreement']]])
     // it changes one word of the text, asks once more because no answer has come, and nothing is written twice
     const to = { text: '15 days to pay.' }
@@ -319,13 +319,13 @@ describe('the rights by kind', () => {
     const other = { ...ALL, name: 'shop' }
     const [kept, plain] = (await programs(KEPT_BACK).put('finance', CRM, ALL, [sent(id, 'Two years of warranty.', { kind: 'warranty' }), sent(id, 'Pays for two years.')])).map(entryOf)
     const owner = { owner: { kind: 'customer', value: id }, ownerKind: null, from: null }
-    const list = async (grant: MemoryGrant) => (await programs(KEPT_BACK).list('finance', grant, { ...owner, kind: null, source: null, key: null }, { after: null, limit: 10 })).map(({ text }) => text).sort()
-    const find = async (grant: MemoryGrant) => (await programs(KEPT_BACK).find('finance', grant, 'two years', owner, 10)).entries.map(({ text }) => text).sort()
+    const list = async (grant: MemoryGrant) => (await programs(KEPT_BACK).list('finance', CRM, grant, { ...owner, kind: null, source: null, key: null }, { after: null, limit: 10 })).map(({ text }) => text).sort()
+    const find = async (grant: MemoryGrant) => (await programs(KEPT_BACK).find('finance', CRM, grant, 'two years', owner, 10)).entries.map(({ text }) => text).sort()
     expect([await list(ALL), await find(ALL)]).toEqual([['Pays for two years.', 'Two years of warranty.'], ['Pays for two years.', 'Two years of warranty.']])
     // a key without a name has the rights of nobody
     for (const grant of [other, { read: ALL.read, write: ALL.write }]) {
       expect([await list(grant), await find(grant)]).toEqual([['Pays for two years.'], ['Pays for two years.']])
-      expect(await programs(KEPT_BACK).get('finance', grant, kept!)).toBeNull()
+      expect(await programs(KEPT_BACK).get('finance', CRM, grant, kept!)).toBeNull()
       expect(await programs(KEPT_BACK).change('finance', CRM, grant, { ...kept!, version: 1 }, { text: 'None.' })).toBe('gone')
       expect(await programs(KEPT_BACK).change('finance', CRM, grant, { ...plain!, version: 1 }, { kind: 'warranty' })).toBe('no_right')
       expect(await programs(KEPT_BACK).delete('finance', CRM, grant, kept!)).toBe('gone')

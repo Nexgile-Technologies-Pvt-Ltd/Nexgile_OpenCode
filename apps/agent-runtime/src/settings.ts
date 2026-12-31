@@ -42,6 +42,7 @@ import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
+import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -290,6 +291,8 @@ export interface Settings {
   /** Servers of the company that check texts and actions. An area asks those that it names. */
   checks: CheckServer[]
   areas: AreaSettings[]
+  /** The gRPC interface. Null: there is none, and no port is open for it. */
+  grpc: GrpcSettings | null
 }
 
 /** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
@@ -793,6 +796,7 @@ function schemas({ folder, env }: SettingsSource) {
     models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     checks,
+    grpc: grpcSettings({ folder, listenAt }),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
@@ -908,6 +912,10 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
     const only = isGroup(area.content) ? area.content.onlyTopics : undefined
     if ((isGroup(only) || (Array.isArray(only) && only.length > 0)) && !(isGroup(roles) && ('judge' in roles || EMBEDDING_ROLE in roles))) problem(['areas', id, 'content', 'onlyTopics'], NEEDS_TOPICS_SORTED)
+    const judged = isGroup(area.content) ? area.content.judged : undefined
+    const judges = (Array.isArray(judged) ? judged : [judged]).filter(isGroup)
+    const role = judges.map(({ model }) => model).find((model) => typeof model === 'string') ?? JUDGE
+    if (judges.length > 0 && !(isGroup(roles) && String(role) in roles)) problem(['areas', id, 'content', 'judged'], `${NEEDS_A_JUDGE}: "models.areas.${id}.${role}"`)
     const kindOf = (check: string) => (isGroup(checks) && isGroup(checks[check]) ? String(checks[check].kind) : null)
     for (const { path, message } of [...problemsOfChecks(isGroup(area.checks) ? area.checks : {}, kindOf), ...withoutPlaces(area.checks, kindOf)]) problem(['areas', id, 'checks', ...path], message)
     if (!isGroup(area.roles)) continue
@@ -957,10 +965,17 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
 }
 
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
-export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at a text before an agent is asked'
+export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+const JUDGE = 'judge'
+export const NEEDS_A_JUDGE = 'needs a model that judges'
+/** The role of the model that judges the rules in words. Null: there is one, or nobody asks for it. */
+export const judgeMissing = ({ judged }: Pick<ContentPolicy, 'judged'>, models: object): string | null => {
+  const role = judged?.model ?? JUDGE
+  return judged === null || role in models ? null : role
+}
 export const NEEDS_TOPICS_SORTED = 'needs a model that says what a text is about: "models.judge", or "models.embedding", which is less exact'
 /** Which rules of an area about its texts wait for the part `organization_rules`. */
-export const fitRulesOf = ({ onlyTopics, sense }: Pick<ContentPolicy, 'onlyTopics' | 'sense'>): Array<'onlyTopics' | 'sense'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : [])]
+export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'onlyTopics' | 'sense' | 'judged'>): Array<'onlyTopics' | 'sense' | 'judged'> => [...(onlyTopics.length > 0 ? ['onlyTopics' as const] : []), ...(sense ? ['sense' as const] : []), ...(judged ? ['judged' as const] : [])]
 /** A rule that nobody holds would be a promise. */
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, content } of areas) {
@@ -973,7 +988,7 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, memory } of areas) {
     if (features.includes('memory')) continue
-    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(isUsualFor('kinds', memory) && isUsualFor('ofKind', memory) ? [] : ['kinds']), ...(['usualKinds', 'weight', 'programs'] as const).filter((name) => !isUsualFor(name, memory))]
+    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(isUsualFor('kinds', memory) && isUsualFor('ofKind', memory) ? [] : ['kinds']), ...(['usualKinds', 'weight', 'programs', 'health'] as const).filter((name) => !isUsualFor(name, memory))]
     for (const name of said) problem(['areas', id, 'memory', name], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
   }
 }
@@ -1122,6 +1137,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkImproving(settings, problem)
   checkSchedules(settings, problem)
   checkEventAddresses(settings, problem)
+  checkGrpc(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

@@ -303,7 +303,11 @@ export const helper = agent('helper', {
   alwaysRead: [howWeWrite, ourProducts],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
   workbench: BENCH,
-  writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
+  writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }, { template: page, name: `Page ${input.orderId}`, with: { orderId: input.orderId, photo: input.photo }, html: { scripts: true, picturesFrom: ['pictures.example.test'] } }],
+    data: ({ input }) => [
+      { id: 'lines', name: `Lines ${input.orderId}`, description: 'For the next program.', shape: list({ line: 'text' }), as: 'jsonl' },
+      { id: 'order', name: `Order ${input.orderId}`, shape: { orderId: 'text', price: decimal({ currency: 'EUR' }) }, with: { orderId: input.orderId }, amounts: 'number', layout: 'compact' },
+    ], language: 'de' },
   input: fields(
     {
       orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }),
@@ -350,6 +354,7 @@ export const count = script('count', { ...COUNTS, language: 'python', text: 'def
 export const countAgain = script('count-again', { ...COUNTS, language: 'javascript', text: 'export const run = ({ a = 0 }) => a + 1\n' })
 
 const letter = template('everything.docx', readFileSync(resolve(import.meta.dir, '../../../../../agent-spec/fixtures/v1/everything/templates/everything.docx')))
+const page = template('everything.html', readFileSync(resolve(import.meta.dir, '../../../../../agent-spec/fixtures/v1/everything/templates/everything.html')))
 
 export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   'everything',
@@ -416,9 +421,16 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
     const written = w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
     w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
-    const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
+    w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
+    w.writeFile('page', {
+      name: 'Page',
+      blocks: [{ heading: 'Order {{orderId}}', level: 1 }, { text: 'It is here.' }, { figures: [{ label: 'Lines', value: '{{count}}' }] }, { table: 'lines', columns: [{ field: 'line', heading: 'Line' }] }, { picture: 'photo', alt: 'The order' }],
+      with: { orderId: 'a', count: 1, lines: [{ line: 'One' }], photo: 'https://pictures.example.test/a.png' }, as: 'html', html: { picturesFrom: ['pictures.example.test'] },
+    })
+    w.writeFile('site', { name: 'Site', template: page, with: { orderId: 'a', photo: written.output.file }, html: { scripts: true } })
+    const data = w.writeFile('data', { name: 'Data', value: { orderId: w.input.orderId, fee: '1.50' }, shape: { orderId: 'text', fee: optional('decimal') }, amounts: 'number', layout: 'compact', as: 'json' })
     const sorted = w.classify('sort', w.input.orderId, {
-      ...THEN, after: [table], question: 'Which one is it?',
+      ...THEN, after: [data], question: 'Which one is it?',
       classes: { near: { title: 'Near', description: 'The first one.', examples: ['One'] }, far: { title: 'Far', description: 'The second one.' } },
       model: 'small', votes: 3, setRight: { cases: 200, of: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', points: [{ said: 60, right: 50 }, { said: 95, right: 90 }] },
       budget: { money: money('0.05', 'EUR'), tokens: 10_000 }, retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'stop',
@@ -503,8 +515,8 @@ export default agentPackage({
   owner: MIA,
   contentRules: {
     data: [{ kinds: ['name', 'birth_date'], places: ['from_outside', 'to_model'], then: 'hide' }, { kinds: ['iban'], then: 'refuse' }],
-    own: [{ name: 'Price list', words: ['Preisliste 2027', 'price list 2027'], pattern: 'K-[0-9]{6}', places: ['to_system'], then: 'ask' }],
-    topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'approval' }],
+    own: [{ name: 'Price list', words: ['Preisliste 2027', 'price list 2027'], pattern: 'K-[0-9]{6}', places: ['to_system'], then: 'ask', severity: 'critical' }],
+    topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'by_severity', severity: 'medium' }],
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
     ordersWait: true,
     onlyTopics: {
@@ -512,6 +524,12 @@ export default agentPackage({
       sure: 'strict', several: 'refuse', then: 'ask_again', says: { de: 'Ich helfe Ihnen bei Bestellungen und Rückgaben.', any: 'I can help you with orders and returns.' }, away: 'wait',
     },
     sense: { least: '0.9', then: 'say', says: 'I did not understand that.' },
+    severity: { then: { low: 'warn', medium: 'ask', high: 'ask', critical: 'refuse' }, of: { iban: 'critical', 'claims-human': 'critical' } },
+    judged: {
+      sets: { gdpr: ['asks-health-data', 'refuses-rights'], common: ['legal-advice'] },
+      own: [{ name: 'Discounts', rule: 'No discount above 10 percent is promised.', against: ['You get 25 percent off.'], fine: ['You get 5 percent off.'], severity: 'high', places: ['to_system'] }],
+      places: ['input', 'to_system'], model: 'judge', away: 'go_on', most: { usd: '0.02', seconds: 8 },
+    },
   },
   keepFiles: '90d',
   connections: {

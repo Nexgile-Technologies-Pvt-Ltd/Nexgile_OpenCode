@@ -4,7 +4,7 @@
  */
 import { isOtherToday } from '@nexgile/platform-client'
 import type { FeatureRuleCertainty, FeatureRuleList, FeatureRuleView, RuleCertaintyCounts } from '@nexgile/platform-client'
-import { isMarked, rulesIn, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
+import { isMarked, isNoSourceNamed, rulesIn, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import type { Words } from './model'
 
 export interface CertaintyWords {
@@ -27,12 +27,19 @@ export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = 
 /** A rule that was given other words after its code was read has evidence, but not for these words: "no evidence" would hide that somebody looked. */
 const REWORDED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.reworded', sentence: 'specs.rules.certainty.rewordedSentence' }
 
+/** DPH-4: a file, a ticket or a person says it, and no code is named: "no code named" alone would read as if nobody had asked for it. */
+const TOLD: CertaintyWords = { symbol: '◆', word: 'specs.rules.certainty.told', sentence: 'specs.rules.certainty.toldSentence' }
+
 /** QAL-2: it was read in the code, and the code does something else today: "read" beside such a rule was taken for "so it is". */
 const READ_EARLIER: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.readEarlier', sentence: 'specs.rules.certainty.readEarlierSentence' }
 
 /** `isOther`: whether the code does something else today, as far as the project knows (`isOtherRule`). */
 export const certaintyWordsOf = ({ state, evidence }: Pick<FeatureRuleCertainty, 'state' | 'evidence'>, isOther = false): CertaintyWords =>
-  state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+  state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'without_evidence' && evidence.told ? TOLD : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+
+/** Why a rule was concluded, or what was seen of it. DPH-4: that no source was named is said in the reader's language, and not in the document's. */
+export const reasonWords = ({ state, reason }: Pick<FeatureRuleCertainty, 'state' | 'reason'>): Words | null =>
+  !reason ? null : state === 'observed' ? { key: 'specs.rules.certainty.seen', values: { reason } } : state !== 'concluded' ? null : isNoSourceNamed(reason) ? { key: 'specs.rules.certainty.noSourceNamed' } : { key: 'specs.rules.certainty.why', values: { reason } }
 
 /** Whether something is known that speaks against the rule being what the code does today: a difference, an answer that the code is wrong, new words that wait, changed lines. */
 export const isOtherRule = (rule: Pick<FeatureRuleView, 'codeToday' | 'codeWrong'>): boolean => (rule.codeToday ?? []).some(isOtherToday) || Boolean(rule.codeWrong)

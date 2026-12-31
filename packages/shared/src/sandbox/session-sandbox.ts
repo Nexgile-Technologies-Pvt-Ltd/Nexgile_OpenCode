@@ -17,7 +17,7 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
@@ -126,6 +126,12 @@ export interface SessionSandboxOptions {
    * which must not see the others' programs either.
    */
   screen?: () => string | null;
+  /**
+   * The folder of the workspace's Docker (MCH-5), or null for commands that get none. As with the screen: read on every
+   * command, default `NEXGILE_SANDBOX_DOCKER`, and none for a session without `workspaceRootPath`, since a container may
+   * have any folder of the workspace.
+   */
+  docker?: () => string | null;
   /**
    * Whose Git access the commands get where sessions have one of their own (PRQ-6, `session-git.ts`). Read on every command; null:
    * the one that all share. Default: the session's.
@@ -399,6 +405,12 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder of Docker. Its socket comes and goes, and a command that runs sees it come. */
+  private dockerFolder(): string | null {
+    const dir = this.options.docker ? this.options.docker() : this.options.workspaceRootPath ? process.env[SANDBOX_DOCKER_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
   /** Every path to hide that exists, except those kept visible. */
   private hiddenPaths(keep: readonly string[]): string[] {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
@@ -509,6 +521,8 @@ export class SessionSandbox {
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const screen = this.screenSocketDir();
     if (screen) readable.push(screen);
+    const docker = this.dockerFolder();
+    if (docker) readable.push(docker);
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
@@ -560,10 +574,12 @@ export class SessionSandbox {
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
+      ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
     if (screen && existsSync(join(screen, 'X0'))) plan.env = { ...screenCommandEnv(process.env.HOME), ...plan.env };
+    if (docker && existsSync(join(docker, DOCKER_SOCKET_NAME))) plan.env = { ...dockerCommandEnv(process.env.HOME), ...plan.env };
     const ownGit = this.ownGit();
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
@@ -608,6 +624,8 @@ export class SessionSandbox {
       readable.push(bind.path);
       if (bind.writable) writable.push(bind.path);
     }
+    const docker = this.dockerFolder();
+    if (docker) readable.push(docker);
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));

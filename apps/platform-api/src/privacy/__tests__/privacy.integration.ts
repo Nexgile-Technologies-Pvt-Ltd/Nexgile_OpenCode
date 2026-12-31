@@ -132,6 +132,23 @@ async function repositories(orgId: string): Promise<string[]> {
   return [id]
 }
 
+/** A wiki of `repositoryId` with a page, one part that `person` wrote, a run that they asked for, and their organisation settings (WIS-3). */
+async function wiki(orgId: string, repositoryId: string, person: Person): Promise<{ pageId: string; sectionId: string }> {
+  const [pageId, sectionId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const at = new Date(w.clock.now)
+  const commit = 'a'.repeat(40)
+  await w.t.admin.begin(async (sql) => {
+    await sql`insert into org_wiki_settings (org_id, updated_by) values (${orgId}, ${person.userId})`
+    await sql`insert into repository_wikis (org_id, repository_id, commit_sha, checked_at, created_by) values (${orgId}, ${repositoryId}, ${commit}, ${at}, ${person.userId})`
+    await sql`insert into repository_wiki_pages (id, org_id, repository_id, slug, kind, title, position, commit_sha, checked_at, written_at, written_for)
+      values (${pageId}, ${orgId}, ${repositoryId}, 'start-here', 'overview', 'Start here', 0, ${commit}, ${at}, ${at}, 'x')`
+    await sql`insert into repository_wiki_sections (id, org_id, page_id, position, heading, body, by_hand, written_by, written_at)
+      values (${sectionId}, ${orgId}, ${pageId}, 0, 'What only we know', 'Ask the office first.', true, ${person.userId}, ${at})`
+    await sql`insert into repository_wiki_runs (id, org_id, repository_id, kind, state, requested_by, ended_at) values (${Bun.randomUUIDv7()}, ${orgId}, ${repositoryId}, 'first', 'done', ${person.userId}, ${at})`
+  })
+  return { pageId, sectionId }
+}
+
 async function settle(orgId: string, id: string): Promise<string> {
   let result = ''
   for (let i = 0; i < 20; i++) {
@@ -184,6 +201,7 @@ async function populated(tag: string): Promise<OrgWorld> {
   await addMember(w, org.id, editor, 'editor')
   const ws = await workspace(owner, org.id)
   const objectKey = await storedObject(org.id, owner.userId)
+  await wiki(org.id, (await repositories(org.id))[0]!, owner)
   const secret = await app.call(owner, 'PUT', orgPath(org.id, '/secrets/DEPLOY_KEY'), { value: `value-${tag}-${n}`, kind: 'env' })
   expect(secret.status).toBeLessThan(300)
   const token = await app.call(owner, 'POST', orgPath(org.id, '/api-tokens'), { name: 'ci', scopes: ['org:read'], role: 'viewer' })
@@ -411,6 +429,7 @@ describe('deleting and restoring an organisation', () => {
     await runOrgDeletedHooks(acme.org.id)
     await settle(acme.org.id, acme.ws.id)
     const globexBefore = await rowsOf(globex.org.id)
+    expect(globexBefore).toMatchObject({ org_wiki_settings: 1, repository_wikis: 1, repository_wiki_pages: 1, repository_wiki_sections: 1, repository_wiki_runs: 1 })
     const globexAudit = await auditLeft(w.t.admin, globex.org.id)
     w.clock.now = new Date(second.body.hardDeleteAfter).getTime() + 60_000
     const late = await app.call(await fresh(acme.owner), 'POST', orgPath(acme.org.id, '/restore'))
@@ -461,6 +480,8 @@ describe('DELETE /api/v1/me', () => {
     // What Pat made inside Initech stays there without Pat's id: a workspace (deleted with Pat), a spec project Pat
     // alone owns (it passes to an owner of Initech), a notification. Pat's spec project in Pat Solo goes with Pat Solo.
     const patWs = await workspace(pat, shared.id)
+    // So does what Pat wrote in the wiki of a repository (WIS-3).
+    const written = await wiki(shared.id, (await repositories(shared.id))[0]!, pat)
     const project = Bun.randomUUIDv7()
     const soloProject = Bun.randomUUIDv7()
     for (const [id, org, key] of [[project, shared.id, 'INI'], [soloProject, solo.id, 'SOLO']] as const) {
@@ -509,6 +530,7 @@ describe('DELETE /api/v1/me', () => {
     expect((await w.t.admin`select created_by from spec_projects where id = ${project}`)[0]).toEqual({ created_by: null })
     expect([...(await w.t.admin`select user_id, role, added_by from spec_project_members where project_id = ${project}`)]).toEqual([{ user_id: colleague.userId, role: 'owner', added_by: null }])
     expect(r.steps.authors?.result).toMatchObject({ spec_projects_handed_over: 1, spec_projects: 1, spec_project_members: 1, notifications: 1 })
+    expect((await w.t.admin`select body, by_hand, written_by from repository_wiki_sections where id = ${written.sectionId}`)[0]).toEqual({ body: 'Ask the office first.', by_hand: true, written_by: null })
     expect((await w.t.admin`select count(*)::int as n from spec_projects where id = ${soloProject}`)[0].n).toBe(0)
     expect((await w.t.admin`select actor_id, actor_name from notifications where org_id = ${shared.id} and user_id = ${colleague.userId}`)[0]).toEqual({ actor_id: null, actor_name: null })
     expect((await app.call(await fresh(colleague), 'GET', orgPath(shared.id))).status).toBe(200)

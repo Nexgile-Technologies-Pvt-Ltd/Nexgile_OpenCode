@@ -23,7 +23,7 @@ export async function createOrganizationRules({ settings, store, clock, pageKeys
   const organizationRules = new OrganizationRules({
     store, clock, keys: settings.encryptionKeys, trusted: settings.releases.keys, pageKeys, servers: settings.checks, log,
     fileTakes: settings.studio?.contentRules ?? null,
-    hasJudge: (area) => areaSettings !== undefined && 'judge' in areaSettings.of(area, 'models'),
+    hasJudge: (area, role) => areaSettings !== undefined && (role ?? JUDGE_ROLE) in areaSettings.of(area, 'models'),
     sortsTopics: (area) => areaSettings !== undefined && [JUDGE_ROLE, EMBEDDING_ROLE].some((role) => role in areaSettings!.of(area, 'models')),
     holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'),
     holdsTopics: (area) => hasFeature(settings, area, 'organization_rules'),

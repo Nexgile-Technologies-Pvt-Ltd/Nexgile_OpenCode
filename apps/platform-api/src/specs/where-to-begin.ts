@@ -13,6 +13,7 @@ import { PROJECT_HOME_LIMITS, UNTAKEN_ITEM_STATUSES, type ProjectBegin } from '@
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import type { SpecsAction } from './authz.ts'
+import { ofToday } from './past-work/today.ts'
 
 /** The lines of the starter product and steering documents: none of them is a team's own text. */
 export const PRODUCT_STARTER_LINES = starterLines(STARTER_PROJECT_DOCS.map((d) => d.markdown))
@@ -48,7 +49,7 @@ async function changedLast(tx: OrgTx, projectId: string): Promise<ProjectBegin['
 async function untaken(tx: OrgTx, projectId: string): Promise<number> {
   const [row] = await tx.named('specs.begin.untaken')<{ n: number }>`
     select count(*)::int as n from work_items w left join specs s on s.org_id = w.org_id and s.id = w.spec_id
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id is null and w.status = any(${`{${UNTAKEN_ITEM_STATUSES.join(',')}}`}::text[]) and s.deleted_at is null`
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id is null and w.status = any(${`{${UNTAKEN_ITEM_STATUSES.join(',')}}`}::text[]) and ${ofToday(tx)} and s.deleted_at is null`
   return row!.n
 }
 

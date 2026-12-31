@@ -22,6 +22,16 @@ test('a word that is rare over all bases counts more, although it stands in ever
   expect(order([large, small])).toEqual(['small: Every lantern', 'large: Every repair'])
 })
 
+test('of two parts that fit alike, the one from the base for such questions is first. A far better part stays in front, and a base that nobody compared takes nothing from the others', () => {
+  const [cars, press] = [answer('cars', [part('a', 0.7), part('far better', 0.88)], { model: 'a', scale: SCALE }), answer('press', [part('b', 0.69), part('c', 0.52)], { model: 'a', scale: SCALE })]
+  const inOrder = (fits: Array<readonly [string, number | null]>) => joinBases('lantern repair', [cars, press], new Map(fits)).map(({ text }) => text)
+  expect(inOrder([])).toEqual(['far better', 'a', 'b', 'c'])
+  expect(inOrder([['cars', 0.1], ['press', 0.9]])).toEqual(['far better', 'b', 'a', 'c'])
+  // a model has named one of them, and the meaning brought the other
+  expect(inOrder([['cars', null], ['press', 0.9]])).toEqual(['far better', 'a', 'b', 'c'])
+  expect(joinBases('lantern repair', [cars, press], new Map([['cars', 1], ['press', 1]])).every(({ score }) => score <= 1)).toBe(true)
+})
+
 test('likenesses of two models are compared by what they mean, and not as numbers', () => {
   const one = answer('one', [part('near for its model', 0.62)], { model: 'a', scale: { from: 0.2, to: 0.65, alike: 0.9 } })
   const other = answer('other', [part('far for its model', 0.8)], { model: 'b', scale: { from: 0.78, to: 0.95, alike: 0.9 } })

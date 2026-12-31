@@ -31,13 +31,14 @@ import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
+import { useReadFirst } from '../read-first.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
@@ -57,6 +58,8 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
   }, [isNone])
   const view = known.data
   const times = useTimes(view?.run.createdAt, view?.endsAt)
+  // of a computer or a workbench other things stand there than the lines of a change
+  const first = useReadFirst(view && { ...view, push: view.computer || view.workbench ? null : view.push })
   if (isNone) return null
   return (
     <Page title={view?.title ? deedOf(texts, { title: view.title, amount: null }) : t('inbox.approval')} known={known}>
@@ -65,12 +68,12 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
           <TrueValues kinds={view.trueValues} />
-          {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} />}
+          {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
           {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'approval', id }} outside={view.outside} rule={view.outsideRule} times={times} refresh={known.refresh} at={known.at} />}
           <Earlier view={view} times={times} />
-          <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
+          {first.isRead && <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />}
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
           <Ways place={place} id={id} />
         </div>
@@ -143,18 +146,18 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
 }
 
 /** What it is done with, the data behind it, what is different from the last time, and why a person is asked. */
-function Basis({ place, view, times, refresh }: { place: InboxPlace; view: Approval; times: Times; refresh(): Promise<void> }) {
+function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view: Approval; times: Times; refresh(): Promise<void>; first: ReturnType<typeof useReadFirst> }) {
   const texts = useTexts()
   const { t } = texts
   return (
     <>
-      {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} />}
+      {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} />}
       {view.computer ? (
         <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
       ) : view.workbench ? (
         <OpenPage<OnWorkbenchProps> page={ON_WORKBENCH} place={place} view={{ ...view, workbench: view.workbench }} times={times} refresh={refresh} />
       ) : view.push ? (
-        <OpenPage<OnChangeProps> page={ON_CHANGE} area={place.area.id} view={{ ...view, push: view.push }} times={times} />
+        <OpenPage<OnChangeProps> page={ON_CHANGE} area={place.area.id} view={{ ...view, push: view.push }} times={times} onRead={first.onChange} />
       ) : (
         <Section title={t('inbox.input')}>
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>

@@ -6,6 +6,7 @@
  */
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { forgetRunsOfCalls, noteMemoryCalls } from './memory-calls.ts'
 import { deleteMemoryProposals } from './memory-proposals.ts'
 import { endMemoryOutside } from './memory-service.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
@@ -221,7 +222,7 @@ export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entr
 }
 
 /** Entries that are past their time, with their history, proposals that nobody has answered in time, and memories in which nothing stands or waits. Gives how many entries. */
-export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
+export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }: { isNoted?: boolean } = {}): Promise<number> {
   if (await keepsAllAfterRestore(tx)) return 0
   const sql = sqlOf(tx)
   const old = JSON.stringify(all(await sql<{ id: string; number: number }>`
@@ -233,9 +234,10 @@ export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
     ) newest where until <= ${now}`))
   // in one order, as everybody who deletes in several memories
   await sql`select id from agent_memories where area_id = ${tx.area} and id in (select id from jsonb_to_recordset(${old}::text::jsonb) as o(id text)) order by id for update`
-  const gone = await sql<{ isFirst: boolean }>`
+  const gone = all(await sql<{ memory: string; isFirst: boolean }>`
     delete from agent_memory_entries e using jsonb_to_recordset(${old}::text::jsonb) as o(id text, number int)
-    where e.area_id = ${tx.area} and e.memory_id = o.id and e.number = o.number returning (e.version = 1) as "isFirst"`
+    where e.area_id = ${tx.area} and e.memory_id = o.id and e.number = o.number returning e.memory_id as memory, (e.version = 1) as "isFirst"`).filter(({ isFirst }) => isFirst)
+  if (isNoted) await noteGone(tx, gone.map(({ memory }) => memory), 'over', now)
   await endMemoryOutside(tx, now)
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and expires_at <= ${now} and not proposal_is_held(area_id, memory_id, case_id)`
   // what a program has sent and somebody has deleted could come back from now on: it would be over by itself. The row of an entry that is there stays with it
@@ -243,15 +245,15 @@ export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
   await sql`
     delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
       and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
-  return all(gone).filter(({ isFirst }) => isFirst).length
+  return gone.length
 }
 
 /**
  * The personal data of a case goes, and with it what agents have kept from it: an entry whose newest version is from one of these runs, with its
  * history, because an older version would be wrong now, and older versions of others, and what these runs have proposed. A try has its memory with
- * its case. What programs have written about the case goes too, when all of the case does: `caseKey` was its key.
+ * its case. What programs have written about the case goes too, when all of the case does: `caseKey` was its key. With `at` (now) the list of what was done says how much went.
  */
-export async function forgetMemoryOf(tx: AreaTx, caseId: string, runIds: readonly string[], caseKey: string | null = null): Promise<void> {
+export async function forgetMemoryOf(tx: AreaTx, caseId: string, runIds: readonly string[], { caseKey = null, at = null }: { caseKey?: string | null; at?: Date | null } = {}): Promise<void> {
   const sql = sqlOf(tx)
   const runs = JSON.stringify(runIds)
   await sql`delete from agent_memories where area_id = ${tx.area} and try_case = ${caseId}`
@@ -260,17 +262,32 @@ export async function forgetMemoryOf(tx: AreaTx, caseId: string, runIds: readonl
     const [about] = await sql<{ id: string }>`
       select id from agent_memories where area_id = ${tx.area} and package = '' and agent = '' and try_case = '' and field = ${OF_CASE} and subject = ${spelled(caseKey)}
         and not exists (select from cases where area_id = ${tx.area} and key = ${caseKey} and id <> ${caseId} and data_key_destroyed_at is null)`
-    if (about) await deleteMemory(tx, about.id)
+    const { entries } = about ? await deleteMemory(tx, about.id) : { entries: 0 }
+    if (entries > 0 && at) await noteMemoryCalls(tx, [{ by: 'runtime', package: '', agent: '', did: 'deleted', why: 'case', count: entries }], at)
   }
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))`
-  await sql`
+  const gone = all(await sql<{ memory: string; isNewest: boolean }>`
     delete from agent_memory_entries e using (
-      select distinct on (memory_id, number) memory_id, number, run_id from agent_memory_entries where area_id = ${tx.area}
+      select distinct on (memory_id, number) memory_id, number, version, run_id from agent_memory_entries where area_id = ${tx.area}
         and (memory_id, number) in (select memory_id, number from agent_memory_entries where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)))
       order by memory_id, number, version desc
     ) newest
     where e.area_id = ${tx.area} and e.memory_id = newest.memory_id and e.number = newest.number
-      and (e.run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)) or newest.run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)))`
+      and (e.run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)) or newest.run_id in (select jsonb_array_elements_text(${runs}::text::jsonb)))
+    returning e.memory_id as memory, e.version = newest.version as "isNewest"`)
+  if (at) await noteGone(tx, gone.flatMap(({ memory, isNewest }) => (isNewest ? [memory] : [])), 'case', at)
+  await forgetRunsOfCalls(tx, runIds)
+}
+
+/** Writes down that the Runtime has deleted these entries by itself: one name of a memory for each of them. */
+async function noteGone(tx: AreaTx, memories: readonly string[], why: 'over' | 'case', at: Date): Promise<void> {
+  if (memories.length === 0) return
+  const owners = all(await sqlOf(tx)<Pick<MemoryRow, 'id' | 'package' | 'agent'>>`select id, package, agent from agent_memories where area_id = ${tx.area} and try_case = '' and id in (select jsonb_array_elements_text(${JSON.stringify([...new Set(memories)])}::text::jsonb))`)
+  const counts = Map.groupBy(memories, (one) => one)
+  const agents = Map.groupBy(owners, (one) => `${one.package}/${one.agent}`)
+  await noteMemoryCalls(tx, [...agents.values()].map((some) => ({
+    by: 'runtime', package: some[0]!.package, agent: some[0]!.agent, memory: some.length === 1 ? some[0]!.id : null, did: 'deleted', why, count: some.reduce((sum, { id }) => sum + counts.get(id)!.length, 0),
+  })), at)
 }
 
 /**

@@ -31,6 +31,8 @@ internal static class Api
         secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
         secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
         secrets.end_old POST /api/v1/areas/{area}/secrets/{secret}/end-old
+        connections.questions GET /api/v1/areas/{area}/connections/{connection}/questions
+        connections.questions.table GET /api/v1/areas/{area}/connections/{connection}/questions/table
         mcp_servers.list GET /api/v1/areas/{area}/mcp-servers
         other_agents.list GET /api/v1/areas/{area}/other-agents
         other_agents.get GET /api/v1/areas/{area}/other-agents/{connection}
@@ -91,6 +93,9 @@ internal static class Api
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
+        rule_finds.list GET /api/v1/areas/{area}/rule-finds
+        rule_measures.list GET /api/v1/areas/{area}/rule-measures
+        rule_measures.go POST /api/v1/areas/{area}/rule-measures
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
         runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
@@ -204,6 +209,13 @@ internal static class Api
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth
         memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory.activity GET /api/v1/areas/{area}/memory-activity
+        memory.calls GET /api/v1/areas/{area}/memory-calls
+        memory.agents GET /api/v1/areas/{area}/memory-try
+        memory.try POST /api/v1/areas/{area}/memory-try
+        memory.health GET /api/v1/areas/{area}/memory-health
+        memory.findings GET /api/v1/areas/{area}/memory-findings
+        memory.old_kinds GET /api/v1/areas/{area}/memory-old-kinds
         memory_entries.put POST /api/v1/areas/{area}/memory-entries
         memory_entries.list GET /api/v1/areas/{area}/memory-entries
         memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
@@ -221,6 +233,10 @@ internal static class Api
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        changes.overview GET /api/v1/areas/{area}/changes/overview
+        changes.not_done GET /api/v1/areas/{area}/changes/not-done
+        changes.looks GET /api/v1/areas/{area}/changes/looks
+        changes.seal GET /api/v1/areas/{area}/changes/seal
         new_parts.list GET /api/v1/areas/{area}/new-parts
         new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
         new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -271,6 +287,8 @@ internal static class Api
         files.table GET /api/v1/areas/{area}/files/{file}/table
         files.versions GET /api/v1/areas/{area}/files/{file}/versions
         files.lines GET /api/v1/areas/{area}/files/{file}/lines
+        files.text GET /api/v1/areas/{area}/files/{file}/text
+        files.shown GET /api/v1/areas/{area}/files/{file}/shown
         files.compare GET /api/v1/areas/{area}/files/{file}/compare
         conversations.all GET /api/v1/areas/{area}/all-conversations
         runs.list GET /api/v1/areas/{area}/runs
@@ -300,6 +318,7 @@ internal static class Api
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
         libraries.get GET /api/v1/areas/{area}/libraries
+        grpc.look GET /api/v1/areas/{area}/grpc
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive
@@ -329,7 +348,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
@@ -409,7 +428,7 @@ public sealed record GuardAnswerTool
 /// <summary>Of <c>guard.ask</c>.</summary>
 public sealed record GuardFind
 {
-    /// <summary>value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop</summary>
+    /// <summary>value, order, topic, harm, rule, server, off_topic, no_sense, tool, sign, depth, stop</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
     [JsonPropertyName("name")] public string? Name { get; init; }
@@ -890,7 +909,7 @@ public sealed record FileInfoProblem
 /// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoWrittenHolds
 {
-    /// <summary>pages, sheets, rows, slides</summary>
+    /// <summary>pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("count")] public long Count { get; init; }
 }
@@ -989,7 +1008,7 @@ public sealed record RunFileProblem
 /// <summary>Of <c>runs.files</c>.</summary>
 public sealed record RunFileWrittenHolds
 {
-    /// <summary>pages, sheets, rows, slides</summary>
+    /// <summary>pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out</summary>
     [JsonPropertyName("what")] public string What { get; init; } = null!;
     [JsonPropertyName("count")] public long Count { get; init; }
 }

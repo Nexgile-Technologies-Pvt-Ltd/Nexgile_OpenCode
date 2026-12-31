@@ -289,6 +289,8 @@ describe('what the agent is told', () => {
     const lines = featureTemplateLines(EN).join('\n')
     expect(lines).toContain('Every new feature page of this project starts with the template below')
     expect(lines).toContain(`<untrusted_feature_template>\n${EN.trim()}\n</untrusted_feature_template>`)
+    // DPH-4: a real model wrote each limit twice, as a criterion and as a line below the requirements
+    expect(lines).toContain('Each rule stands once, as a criterion of the requirement that it limits. The section for rules after the requirements holds only a limit, an amount, a time or a right that several requirements share and that none of their criteria says')
     expect(featureTemplateLines('')).toEqual([])
     expect(featureTemplateLines('# {{title}}\n')).toEqual([])
   })

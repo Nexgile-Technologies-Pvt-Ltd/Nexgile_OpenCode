@@ -23,6 +23,8 @@ export const TYPES = {
   html: 'text/html',
   xml: 'application/xml',
   json: 'application/json',
+  /** One value of JSON in each line. */
+  jsonl: 'application/jsonl',
   rtf: 'application/rtf',
   svg: 'image/svg+xml',
   epub: 'application/epub+zip',
@@ -39,7 +41,7 @@ export const isDangerous = (type: string): boolean => type === TYPES.program || 
 /** Other names that people and systems write for the same kind. */
 const SAME: Readonly<Record<string, string>> = {
   'image/jpg': 'image/jpeg', 'image/pjpeg': 'image/jpeg', 'image/x-png': 'image/png', 'image/heif': 'image/heic', 'application/x-pdf': TYPES.pdf, 'application/x-zip-compressed': TYPES.zip, 'application/x-zip': TYPES.zip,
-  'text/xml': TYPES.xml, 'text/rtf': TYPES.rtf, 'text/x-markdown': TYPES.markdown, 'application/csv': TYPES.csv, 'text/comma-separated-values': TYPES.csv,
+  'text/xml': TYPES.xml, 'text/rtf': TYPES.rtf, 'text/x-markdown': TYPES.markdown, 'application/csv': TYPES.csv, 'text/comma-separated-values': TYPES.csv, 'text/json': TYPES.json, 'application/x-ndjson': TYPES.jsonl, 'application/ndjson': TYPES.jsonl, 'application/x-jsonlines': TYPES.jsonl,
 }
 export const plainType = (type: string): string => {
   const plain = type.toLowerCase().split(';')[0]!.trim()
@@ -58,11 +60,11 @@ export function takesType(types: readonly string[] | null | undefined, type: str
 const TEXTS: readonly string[] = [TYPES.csv, TYPES.markdown]
 
 /** What a person calls a kind of file. The Console has the word for each, in each of its languages. */
-export type KindWord = 'pdf' | 'picture' | 'word' | 'excel' | 'powerpoint' | 'text' | 'csv' | 'web' | 'zip' | 'email' | 'sound' | 'film' | 'program' | 'other'
+export type KindWord = 'pdf' | 'picture' | 'word' | 'excel' | 'powerpoint' | 'text' | 'csv' | 'web' | 'json' | 'xml' | 'zip' | 'email' | 'sound' | 'film' | 'program' | 'other'
 
 const WORDS: Readonly<Record<string, KindWord>> = {
   [TYPES.pdf]: 'pdf', [TYPES.docx]: 'word', [TYPES.doc]: 'word', [TYPES.docm]: 'word', [TYPES.odt]: 'word', [TYPES.rtf]: 'word', [TYPES.xlsx]: 'excel', [TYPES.xls]: 'excel', [TYPES.xlsm]: 'excel', [TYPES.ods]: 'excel',
-  [TYPES.pptx]: 'powerpoint', [TYPES.ppt]: 'powerpoint', [TYPES.pptm]: 'powerpoint', [TYPES.odp]: 'powerpoint', [TYPES.text]: 'text', [TYPES.markdown]: 'text', [TYPES.csv]: 'csv', [TYPES.html]: 'web',
+  [TYPES.pptx]: 'powerpoint', [TYPES.ppt]: 'powerpoint', [TYPES.pptm]: 'powerpoint', [TYPES.odp]: 'powerpoint', [TYPES.text]: 'text', [TYPES.markdown]: 'text', [TYPES.csv]: 'csv', [TYPES.html]: 'web', [TYPES.json]: 'json', [TYPES.jsonl]: 'json', [TYPES.xml]: 'xml',
   [TYPES.zip]: 'zip', [TYPES.eml]: 'email', [TYPES.msg]: 'email', [TYPES.program]: 'program',
 }
 
@@ -75,7 +77,7 @@ export function wordOfType(type: string): KindWord {
   return plain.startsWith('text/') ? 'text' : 'other'
 }
 
-export const KIND_WORDS = ['pdf', 'picture', 'word', 'excel', 'powerpoint', 'text', 'csv', 'web', 'zip', 'email', 'sound', 'film', 'program', 'other'] as const satisfies readonly KindWord[]
+export const KIND_WORDS = ['pdf', 'picture', 'word', 'excel', 'powerpoint', 'text', 'csv', 'web', 'json', 'xml', 'zip', 'email', 'sound', 'film', 'program', 'other'] as const satisfies readonly KindWord[]
 const ALL_OF: Partial<Record<KindWord, string>> = { picture: 'image/*', sound: 'audio/*', film: 'video/*' }
 /** The media types that this word stands for, as `takesType` reads them. */
 export const typesOfWord = (word: KindWord): string[] => [...Object.keys(WORDS).filter((type) => WORDS[type] === word), ...(ALL_OF[word] === undefined ? [] : [ALL_OF[word]])]

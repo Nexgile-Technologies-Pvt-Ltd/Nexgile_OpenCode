@@ -63,10 +63,13 @@ import {
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
+import { failedLogs } from './failed-checks'
 import type { ThreadGitHub } from './github'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
 export const PR_WATCH_VERSION = 1
+/** PRQ-11: how often a description is held against the team's template when that fails. */
+const TEMPLATE_TRIES = 3
 /** Keys kept per PR. */
 const SEEN_MAX = 1_000
 const DAY_MS = 24 * 60 * 60_000
@@ -78,7 +81,7 @@ export interface PrWatchFile {
 }
 
 /** What the watcher runs of `gh`. */
-export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'> & Partial<Pick<ThreadGitHub, 'baseFailingChecks'>>
+export type PrWatchGitHub = Pick<ThreadGitHub, 'prView' | 'prInlineComments' | 'viewerLogin' | 'mergeMethod' | 'prMerge'> & Partial<Pick<ThreadGitHub, 'baseFailingChecks' | 'prJobs' | 'prJobLog'>>
 
 export interface PrWatcherHost {
   /** The projects the app has open now, each with its workspace. */
@@ -90,8 +93,14 @@ export interface PrWatcherHost {
   place(project: LoadedProject, thread: ThreadRecord): string | undefined
   /** GitHub's news to the thread, never as the person's words. False: the thread could not be told. */
   notifyThread(workspaceId: string, projectId: string, threadId: string, text: string): boolean
+  /** Resolves once the thread has what `notifyThread` told it. */
+  turnStarted?(threadId: string): Promise<void>
   /** The thread's PR was merged: it is resolved, as the coordinator would. */
   resolveThread(workspaceId: string, projectId: string, threadId: string): Promise<unknown>
+  /** PRQ-11: puts the description of a PR that the thread opened under the team's template; `base`: the branch it goes into. */
+  followTemplate?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void>
+  /** Looks for the PR of a thread whose lookup after its report did not come to its end. */
+  lookUpPr?(workspaceId: string, projectId: string, threadId: string): Promise<void>
   /** The thread's PR was merged or closed: a Merge it grant for it ends. */
   endMergeGrant?(thread: ThreadRecord): void
   changed(workspaceId: string, projectId: string): void
@@ -229,6 +238,9 @@ export class ThreadPrWatcher {
     let threads: ThreadRecord[]
     try {
       threads = readThreadsIndex(root, config.slug).threads
+      const missed = only === undefined && this.host.lookUpPr ? threads.filter(th => th.prLookup !== undefined && !th.resolvedAt) : []
+      for (const { id } of missed) await this.host.lookUpPr!(workspaceId, config.id, id)
+      if (missed.length > 0) threads = readThreadsIndex(root, config.slug).threads
     } catch (error) {
       this.host.log?.warn(`[threads] ${config.slug}: PR watch could not read the threads: ${errorText(error)}`)
       return
@@ -259,8 +271,13 @@ export class ThreadPrWatcher {
         // Read again: a PR read just before may have resolved it or changed what its others wait for.
         const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
         if (!fresh || fresh.resolvedAt) break
-        file.threads[target.key] = await this.watchThread(workspaceId, project, fresh, target, entry, now)
-        dirty = true
+        // kept after each one: the next may take long to read, and what was told must not be told again after a restart
+        const keep = (next: PrWatchEntry) => {
+          file.threads[target.key] = next
+          this.writeWatch(project, file)
+        }
+        keep(await this.watchThread(workspaceId, project, fresh, target, entry, now, keep))
+        dirty = false
       }
     }
     if (dirty) this.writeWatch(project, file)
@@ -274,11 +291,12 @@ export class ThreadPrWatcher {
     target: ThreadPrTarget,
     previous: PrWatchEntry | undefined,
     now: Date,
+    keep: (entry: PrWatchEntry) => void,
   ): Promise<PrWatchEntry> {
     const at = now.toISOString()
     const pr = target.pr
     const projectId = project.config.id
-    const entry: PrWatchEntry = { number: pr.number, seen: [], ...(previous?.number === pr.number ? previous : {}), polledAt: at }
+    const entry: PrWatchEntry = previous?.number === pr.number ? { ...previous, polledAt: at } : { number: pr.number, seen: [], templateTries: 0, polledAt: at }
     const seen = new Set(entry.seen)
     const cwd = target.folder
       ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder)
@@ -319,15 +337,36 @@ export class ThreadPrWatcher {
       }
       // Open again on its host: its next end is news
       delete entry.ended
+      // once for each PR, the first time that it is seen; one that a person changes later stays as they wrote it
+      const tries = entry.templateTries
+      if (tries !== undefined) {
+        try {
+          await this.host.followTemplate?.(workspaceId, projectId, thread.id, target, view.baseRefName)
+          delete entry.templateTries
+        } catch (error) {
+          this.host.log?.warn(`[threads] ${project.config.slug}: the description of #${pr.number} was not put under the team's template: ${errorText(error)}`)
+          if (tries + 1 < TEMPLATE_TRIES) entry.templateTries = tries + 1
+          else delete entry.templateTries
+        }
+      }
       const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
 
       // Failing checks and review comments, each told once; with watching off, marked as told.
       const watching = pr.watch !== false
       const freshChecks = failedChecks(view).filter(check => !seen.has(check.key))
       const onBase = watching && freshChecks.length > 0 ? await this.baseFailures(cwd, pr, view.baseRefName, project) : undefined
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url))))
+      // PRQ-8: `gh` reads the logs of GitHub's jobs for the thread; those of the other hosts come with the message
+      const logs = watching && freshChecks.length > 0 && requestHostOf(pr.url)
+        ? await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+        : ''
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url), logs)))
       const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
+
+      if (freshChecks.length + freshFeedback.length > 0) {
+        await this.host.turnStarted?.(thread.id)
+        keep({ ...entry, seen: [...seen].slice(-SEEN_MAX) })
+      }
 
       // A conflict: under Merge when ready the thread fixes it at once; otherwise the card asks.
       // Merge when ready is the thread's own PR card switch, for every one of its PRs.

@@ -8,7 +8,7 @@ import { type Counted, countedIn, readCounted } from './counted.ts'
 import { fill, type PlacesOf, reader, type Values } from './template.ts'
 import { ASKED_BACK, type FieldWords, type Kind, OWN, PACKAGE, PRESS, SENTENCES } from './words.ts'
 
-export { type Counted, countedIn, HARM_WORDS } from './counted.ts'
+export { type Counted, countedIn, HARM_WORDS, SEVERITY_WORDS } from './counted.ts'
 export type { FieldWords } from './words.ts'
 
 export type Language = 'en' | 'de'

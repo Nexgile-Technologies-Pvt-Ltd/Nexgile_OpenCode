@@ -1,10 +1,10 @@
 /**
- * The tables in the CSV and Excel files that somebody has added to a conversation, or given with a run (docs/agents/questions.md, "Tables from files"). A
+ * The tables in the CSV, Excel and JSON files that somebody has added to a conversation, or given with a run (docs/agents/questions.md, "Tables from files"). A
  * question asks them in the same way as those of a package: here they become tables with a name, columns and the ways to join them. Nobody has described
  * them, so all of it comes from the file, and a model reads it as data and never as a part of its instructions.
  */
 import { type Askable, type AskableLink, type AskableTable, queryName } from '@nexgile/agent-spec/asked'
-import { type FoundColumn, tableId } from '@nexgile/agent-spec/own-tables'
+import { type FoundColumn, isJsonName, tableId } from '@nexgile/agent-spec/own-tables'
 import { type AgentPackage, type ColumnRight, type ObjectField, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { FoundSheet } from '../documents/index.ts'
 
@@ -72,7 +72,7 @@ export function askableGiven(given: readonly GivenTable[], taken: readonly strin
   return { askable: { tables, links: linksBetween(named), numbers: [], examples: [] }, places: new Map(named.map(({ id, table }) => [id, table.place])) }
 }
 
-export const titleOf = ({ fileName, sheet, ofSheets }: Pick<GivenTable, 'fileName' | 'sheet' | 'ofSheets'>): string => (ofSheets > 1 && sheet ? `${fileName}, sheet "${sheet}"` : fileName)
+export const titleOf = ({ fileName, sheet, ofSheets }: Pick<GivenTable, 'fileName' | 'sheet' | 'ofSheets'>): string => (ofSheets > 1 && sheet ? `${fileName}, ${isJsonName(fileName) ? 'list' : 'sheet'} "${sheet}"` : fileName)
 const descriptionOf = ({ count, notes }: GivenTable): string => [`${count.toLocaleString('en-US')} ${count === 1 ? 'row' : 'rows'} of a file that the person has added.`, ...notes].join(' ')
 
 function fieldOf({ heading, type, unit, hasGaps, values }: FoundColumn): ObjectField {
@@ -97,12 +97,18 @@ const currencyOf = (unit: string | null): string | null => (unit === null ? null
 
 /**
  * Two tables belong together by a column that is called the same in both, when each of its values stands only once in one of them: the number of a customer
- * in the list of customers and in that of orders. A person who has both in one workbook means it that way.
+ * in the list of customers and in that of orders. A person who has both in one workbook means it that way. A list inside of the rows of another one, in JSON, belongs
+ * to them by itself.
  */
 function linksBetween(named: ReadonlyArray<{ id: string; table: GivenTable }>): AskableLink[] {
   const links: AskableLink[] = []
   for (const [at, one] of named.entries()) {
     for (const other of named.slice(at + 1)) {
+      const inside = insideOf(other, one)
+      if (inside) {
+        links.push(inside)
+        continue
+      }
       for (const { name, type } of one.table.columns) {
         const same = other.table.columns.find((column) => column.name === name)
         if (same === undefined || !joins(type) || !joins(same.type) || (type === 'text') !== (same.type === 'text')) continue
@@ -114,6 +120,12 @@ function linksBetween(named: ReadonlyArray<{ id: string; table: GivenTable }>): 
     }
   }
   return links
+}
+/** The list `lines` of each order: its rows name the order themselves, whatever else is called the same in both. */
+function insideOf({ id, table: { place, within } }: { id: string; table: GivenTable }, above: { id: string; table: GivenTable }): AskableLink | null {
+  const { caseId, file, sheet } = above.table.place
+  if (!within || within.sheet !== sheet || place.file !== file || place.caseId !== caseId) return null
+  return { id: `${id}-${above.id}`, from: { table: id, fields: [within.column] }, to: { table: above.id, fields: [within.of] }, many: 'from', when: null }
 }
 const joins = (type: FoundColumn['type']): boolean => type === 'text' || type === 'whole'
 

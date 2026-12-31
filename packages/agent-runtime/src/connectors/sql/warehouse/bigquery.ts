@@ -209,6 +209,10 @@ export class BigQuery implements Warehouse {
     return { ...answer, used: { statedBytes: plan.bytes, readBytes, ms: Math.round(performance.now() - begin) } }
   }
 
+  async estimate(made: Made, label: ReadLabel, signal: AbortSignal): Promise<number | null> {
+    return (await this.planned(made, label, signal)).bytes
+  }
+
   // it leaves out the zeros at the end of a number, and an amount is 10.00 in every other database
   back({ digits }: TableColumn): ((text: string) => string) | null {
     return digits === undefined ? null : (text) => (/^-?\d+(?:\.\d+)?$/.test(text) ? `${text.split('.')[0]!}.${(text.split('.')[1] ?? '').padEnd(digits, '0')}` : text)

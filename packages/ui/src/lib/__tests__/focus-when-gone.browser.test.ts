@@ -72,6 +72,14 @@ describe.skipIf(typeof browser === 'string')('what has the focus after what had 
     expect(await focusedAfter(`by('run').focus(); by('run').disabled = true; setTimeout(() => by('form').remove(), 60)`)).toBe('tests-title')
   }, 60_000)
 
+  test('never a heading that a person writes in an editor: the editor takes the mark away again, and the focus would come and go for ever', async () => {
+    const editor = `html('<div contenteditable="true" id="editor"><h4 id="written">Acceptance criteria</h4><p>Text</p></div>')`
+    // an editor draws what it changed itself, and nothing else may
+    const keeps = `const editor = by('editor'); let drawn = 0; const watch = new MutationObserver(() => { if (++drawn < 50) { editor.replaceChildren(html('<h4 id="written">Acceptance criteria</h4>')); watch.takeRecords() } }); watch.observe(editor, { attributes: true, subtree: true });`
+    expect(await focusedAfter(`by('slot').before(${editor}); ${keeps} by('run').focus(); by('form').remove()`)).toBe('tests-title')
+    expect(await focusedAfter(`by('run').focus(); by('form').replaceWith(${editor}); ${keeps}`)).toBe('tests-title')
+  }, 60_000)
+
   test('what went wrong in its place, so that nobody hears only the heading: with "Try again" behind it, and not one that stood there before', async () => {
     const wrong = `html('<div><div role="alert" id="wrong"><h4 id="no">It did not work</h4><button id="again">Try again</button></div></div>')`
     expect(await focusedAfter(`by('run').focus(); by('form').replaceWith(${wrong})`)).toBe('wrong')

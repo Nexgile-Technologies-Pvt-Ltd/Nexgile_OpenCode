@@ -1,6 +1,6 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
 import type { TFunction } from 'i18next'
-import { BookOpen, Compass, Ellipsis, FilePen, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
+import { BookOpen, Compass, Ellipsis, FilePen, FileText, Folder, FolderOpen, Layers3, Network, SquareDashed, type LucideIcon } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { CountChip } from '../components/CountChip'
 import { DepthMark } from '../components/DepthMark'
@@ -15,6 +15,8 @@ function iconOf(node: TreeNode, isExpanded: boolean): LucideIcon | null {
   if (node.kind === 'folder') return isExpanded ? FolderOpen : Folder
   if (node.kind === 'features') return Layers3
   if (node.kind === 'changes') return FilePen
+  if (node.kind === 'place' && node.href !== null) return SquareDashed
+  if (node.kind === 'place') return isExpanded ? FolderOpen : Folder
   if (node.kind === 'feature' && node.isGroup) return isExpanded ? FolderOpen : Folder
   if (node.kind === 'item') return node.item.document ? DOCUMENT_ICONS[node.item.document.kind] : FileText
   if (node.kind === 'feature') return FileText
@@ -37,13 +39,16 @@ export function documentLook(t: TFunction, { node, expanded }: TreeRow, isCounte
   // what is in a folder or below a feature says it itself: only its own page is complete here
   const isComplete = depth?.state === 'complete'
   const cases = openCases > 0 ? openWords(openCases, t) : isComplete ? t('specs.tree.complete') : ''
+  // DGN-5: the place of a design, by its symbol and in words
+  const empty = node.kind === 'place' && node.href !== null ? t('specs.tree.notWritten') : ''
   const inside = below > 0 ? t('specs.tree.inside', { number: formatNumber(below) }) : ''
   return {
     icon: iconOf(node, expanded),
     ...(node.kind === 'more' ? { title: t('specs.tree.more', { count: node.count }) } : {}),
+    ...(empty === '' ? {} : { isEmpty: true, tip: `${node.title}: ${empty}` }),
     ...(node.kind === 'part' && node.part.number !== null ? { number: node.part.number } : {}),
     // the number on the row comes first, as somebody who speaks to their computer reads it
-    words: [inside, words, suggested, cases].filter(Boolean).join(', '),
+    words: [empty, inside, words, suggested, cases].filter(Boolean).join(', '),
     mark:
       words === '' && suggested === '' && inside === '' && cases === '' ? null
       : node.kind === 'part' ? <span aria-hidden="true" title={words} className="tree-dot" data-mine={isMine ? '' : undefined} />

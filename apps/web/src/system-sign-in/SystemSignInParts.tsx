@@ -1,6 +1,6 @@
 /** What the pages show of a person's own sign-in at a system: the button, and what there is to say while the window is open. */
 import { useTranslation } from 'react-i18next'
-import type { SystemSignInState } from '@nexgile/platform-client'
+import type { OAuthDoneResult, SystemSignInState } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { SpecsProblemNotice } from '../specs/components/parts'
 import { SYSTEM_SIGN_IN_WORDS } from './message'
@@ -29,12 +29,12 @@ export function SystemSignInButton({ mine, name, said, onSignIn, onSignOut, disa
   )
 }
 
-/** What there is to say about the sign-in that runs, or how it ended; nothing before it began. */
-export function SystemSignInNotes({ said, onStartOver }: { said: SignInSaid | null; onStartOver(): void }) {
+/** What there is to say about the sign-in that runs, or how it ended; nothing before it began. `endings`: what a page says in words of its own. */
+export function SystemSignInNotes({ said, onStartOver, endings = {} }: { said: SignInSaid | null; onStartOver(): void; endings?: Partial<Record<OAuthDoneResult, string>> }) {
   const { t } = useTranslation()
   if (!said || said.at === 'opening' || said.at === 'leaving') return null
   if (said.at === 'failed') return <SpecsProblemNotice problem={said.problem} />
-  if (said.at === 'ended') return <div data-system-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{t(SYSTEM_SIGN_IN_WORDS[said.result].text)}</Notice></div>
+  if (said.at === 'ended') return <div data-system-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{endings[said.result] ?? t(SYSTEM_SIGN_IN_WORDS[said.result].text)}</Notice></div>
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-system-sign-in-waits={said.at}>
       <span className="min-w-0 flex-1 basis-56">{t(said.at === 'blocked' ? 'web.systemSignIn.blocked' : 'web.systemSignIn.waiting')}</span>

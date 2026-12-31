@@ -114,7 +114,7 @@ Beside each entry stand its callers, how many tasks came in 30 days, when the la
 | Programs that were made with the protocol's own kits | JavaScript 1.3, Python 1.0 and 1.4, each over both ways: the card and its signature, messages, open lines, lists, cancel and refusals. Two checks of a signature fail there because of the kit: `getAgentCard` of the JavaScript kit loses the ways to sign in before it checks, so give the JSON of the card to `verifyAgentCardSignature` yourself; and Python 1.0 cannot check the longer card, because it writes 200 as 200.0 |
 | A platform of another company | Not yet |
 
-These parts of the protocol are not there: gRPC, version 0.3, the messages of before (`history` is always empty), a choice of the output by `acceptedOutputModes`, and extensions that a caller must use.
+These parts of the protocol are not there: its form for gRPC (your own programs can use [the gRPC interface of the Runtime](grpc.md)), version 0.3, the messages of before (`history` is always empty), a choice of the output by `acceptedOutputModes`, and extensions that a caller must use.
 
 To run the test tool against your own checkout (it needs a PostgreSQL of the machine):
 

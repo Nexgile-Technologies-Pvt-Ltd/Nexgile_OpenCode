@@ -269,7 +269,9 @@ async function suggest(env: ValueChangesEnv, w: Writing, documentId: string, p: 
   // one that was taken back or rejected keeps the id: the next one has another
   const id = known[0] ? Bun.randomUUIDv7() : p.id
   const { mark, right } = markOf(p, w)
-  const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: 'person' }, w.orgId, documentId, { id, write: suggestPlace(mark, right) })
+  // an agent worded the sentences that tell a rule that was decided anew
+  const isWorded = w.change.kind === 'rule' && w.change.now !== null
+  const made = await createWrittenSuggestion(env.suggestions, { userId: w.userId, source: isWorded ? 'agent' : 'person' }, w.orgId, documentId, { id, write: suggestPlace(mark, right), ...(isWorded ? { note: decidedWords(w.change) } : {}) })
   return 'skipped' in made ? isLeft(p, w, made.skipped === 'changed' ? 'in_the_way' : 'changed_meanwhile') : { ...suggested, suggestionId: id }
 }
 
@@ -381,7 +383,11 @@ async function writeTerm(env: ValueChangesEnv, w: Writing, places: readonly Plac
 
 const quoted = (words: string): string => `“${words.replace(/\s+/g, ' ').replace(/[`*_[\]<>]/g, '\\$&').slice(0, 300)}”`
 /** What a comment says of the change: nobody has to look it up. */
-const decidedWords = ({ kind, was, now }: Pick<ChangeRow, 'kind' | 'was' | 'now'>): string => (kind === 'rule' ? `The rule ${quoted(was)} was taken back.` : `It is ${quoted(now!)} now, and no longer ${quoted(was)}.`)
+function decidedWords({ kind, was, now }: Pick<ChangeRow, 'kind' | 'was' | 'now'>): string {
+  if (kind !== 'rule') return `It is ${quoted(now!)} now, and no longer ${quoted(was)}.`
+  if (now === null) return `The rule ${quoted(was)} was taken back.`
+  return now === was ? `It was decided: ${quoted(now)}` : `A rule says something else now: ${quoted(now)} It said: ${quoted(was)}`
+}
 
 /** An open comment that quotes the old value gets an answer; going back takes the answer away. */
 async function answerComment(env: ValueChangesEnv, w: Writing, p: PlaceRow): Promise<PlaceRow> {
@@ -467,7 +473,7 @@ async function unflagged(env: ValueChangesEnv, w: Writing, p: PlaceRow): Promise
   if (!p.flagId) return isOff
   const { flagId } = p
   try {
-    if (p.foundOn === 'test' || p.foundOn === 'item') await commentOn(env, w, p, w.change.kind === 'rule' ? `The rule ${quoted(w.change.was)} holds again.` : `This was taken back. It is ${quoted(w.change.was)} again.`)
+    if (p.foundOn === 'test' || p.foundOn === 'item') await commentOn(env, w, p, w.change.kind === 'rule' ? (w.change.now === w.change.was ? 'This was taken back.' : `The rule ${quoted(w.change.was)} holds again.`) : `This was taken back. It is ${quoted(w.change.was)} again.`)
     else await asPerson(env, w, 'unflag', (tx) => resolveAnsweredThread(env.comments, tx, actorOf(w), { threadId: flagId, documentId: p.documentId!, note: 'This was taken back.' }))
   } catch (err) {
     if (!(err instanceof ApiError) || err.code === 'unavailable') throw err

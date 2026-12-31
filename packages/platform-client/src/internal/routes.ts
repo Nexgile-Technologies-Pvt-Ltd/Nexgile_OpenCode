@@ -29,14 +29,22 @@
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
+ * GET  /internal/v1/runner/thread-machines  runner.threadMachines        the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/start  runner.threadMachineStart  the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/rest   runner.threadMachineRest   the session token (MCH-2)
+ * POST /internal/v1/runner/thread-machines/call   runner.threadMachineCall   the session token (MCH-2)
+ * POST /internal/v1/runner/thread-home      runner.threadHome            the session token (MCH-2)
+ * POST /internal/v1/runner/person-sources   runner.personSources         the session token (CTL-7)
+ * POST /internal/v1/runner/person-sources/states  runner.personSourceStates  the session token (CTL-7)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
+ * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
- * Bodies are at most 1 MiB. Routes that other issues add under `/internal/v1/runner/` follow the same rules.
+ * Bodies are at most 1 MiB (8 MiB between a workspace and its threads' machines). Routes that other issues add under `/internal/v1/runner/` follow the same rules.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -59,6 +67,7 @@ import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
+import { RUNNER_PREVIEWS_ROUTE, RunnerPreviewRequest, RunnerPreviewResponse } from './runner-previews.ts'
 import {
   RunnerTransferClaimedRequest,
   RunnerTransferClaimedResponse,
@@ -81,6 +90,19 @@ import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibrary
 import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
+import {
+  RunnerThreadHome,
+  RunnerThreadLineAnswer,
+  RunnerThreadMachineAnswer,
+  RunnerThreadMachineCall,
+  RunnerThreadMachineRest,
+  RunnerThreadMachines,
+  RunnerThreadMachineStart,
+  THREAD_HOME_ROUTE,
+  THREAD_LINE_MAX_BYTES,
+  THREAD_MACHINES_ROUTE,
+} from './thread-line.ts'
+import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 
@@ -248,6 +270,17 @@ export const RUNNER_ROUTES = {
     idempotency: 'supported',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // SHW-2: an address for the app of a thread whose pull request is open (internal/runner-previews.ts).
+  'runner.previews.create': defineRoute({
+    id: 'runner.previews.create',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_PREVIEWS_ROUTE}`,
+    body: RunnerPreviewRequest,
+    response: RunnerPreviewResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
   // WEB-17: the organisation's AI connections and policies for this workspace (internal/ai-settings.ts).
   'runner.aiSettings': defineRoute({
     id: 'runner.aiSettings',
@@ -360,6 +393,55 @@ export const RUNNER_ROUTES = {
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
+  // MCH-2: the line between a workspace and the machines of its threads (modules/runners/threads/line-routes.ts).
+  'runner.threadMachines': defineRoute({
+    id: 'runner.threadMachines',
+    method: 'GET',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}`,
+    response: RunnerThreadMachines,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.threadMachineStart': defineRoute({
+    id: 'runner.threadMachineStart',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/start`,
+    body: RunnerThreadMachineStart,
+    response: RunnerThreadMachineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.threadMachineRest': defineRoute({
+    id: 'runner.threadMachineRest',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/rest`,
+    body: RunnerThreadMachineRest,
+    response: RunnerThreadMachineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.threadMachineCall': defineRoute({
+    id: 'runner.threadMachineCall',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_MACHINES_ROUTE}/call`,
+    body: RunnerThreadMachineCall,
+    response: RunnerThreadLineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: THREAD_LINE_MAX_BYTES,
+  }),
+  'runner.threadHome': defineRoute({
+    id: 'runner.threadHome',
+    method: 'POST',
+    path: `/internal/v1/runner/${THREAD_HOME_ROUTE}`,
+    body: RunnerThreadHome,
+    response: RunnerThreadLineAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: THREAD_LINE_MAX_BYTES,
+  }),
   // MCH-12: the systems of the company's network that programs in the workspace reach (their connections: SYSTEMS_TUNNEL_PATH).
   'runner.systems': defineRoute({
     id: 'runner.systems',
@@ -368,6 +450,27 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
+  'runner.personSources': defineRoute({
+    id: 'runner.personSources',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_SOURCES_ROUTE}`,
+    body: RunnerPersonSourcesRequest,
+    response: RunnerPersonSources,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personSourceStates': defineRoute({
+    id: 'runner.personSourceStates',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_SOURCES_ROUTE}/states`,
+    body: RunnerPersonSourceStatesRequest,
+    response: RunnerPersonSourceStates,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CWK-5: the film of how a cloud run's change was tried out (internal/run-films.ts).
   'runner.runFilms.begin': defineRoute({

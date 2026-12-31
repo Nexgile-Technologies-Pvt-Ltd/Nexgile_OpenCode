@@ -311,18 +311,33 @@ export async function valueWorld(prefix: string) {
   const item = async (s: Scene, body: object) => (await post(`/spec-projects/${s.projectId}/work-items`, body)) as unknown as { id: string; key: string }
   const term = async (s: Scene, body: object) => post(`/spec-projects/${s.projectId}/terms`, body)
   const thread = async (documentId: string, body: object, who = P.commenter) => post(`/documents/${documentId}/comment-threads`, body, who)
-  const suggestion = async (documentId: string, exact: string, text: string, who = P.commenter) => post(`/documents/${documentId}/suggestions`, { kind: 'replace', anchor: { quote: { exact } }, text }, who)
+  const suggestion = async (documentId: string, exact: string, text: string, who = P.commenter) => post(`/documents/${documentId}/suggestions`, text === '' ? { kind: 'delete', anchor: { quote: { exact } } } : { kind: 'replace', anchor: { quote: { exact } }, text }, who)
 
+  interface MeetingPoint {
+    kind?: 'change' | 'add' | 'remove' | 'against'
+    was?: string
+    text?: string
+    documentId?: string
+    at?: string
+    second?: number
+  }
+  /** One thing more that this meeting decided, of which the suggestion was made, or the comment that says that the page and the meeting contradict each other. */
+  async function point(s: Scene, fileId: string, suggestionId: string, { kind, was, text = 'It is another one.', documentId, at, second = 0 }: MeetingPoint): Promise<void> {
+    const isPage = kind === undefined
+    await w.t.admin`
+      insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, document_id, at, was, text, short, quote, second, state, result_type, result_id, done_at)
+      select ${kind === 'against' ? Bun.randomUUIDv7() : suggestionId}, ${A}, ${s.projectId}, r.id, ${fileId}, 0, (select count(*) from spec_meeting_points p where p.reading_id = r.id) + 1, ${kind ?? 'page'}, ${isPage ? 'A limit' : null}, ${documentId ?? null},
+        ${at ?? null}, ${was ?? null}, ${text}, 'another limit', 'Let us say so.', ${second}, 'done', ${kind === 'against' ? 'comment' : 'suggestion'}, ${suggestionId}, now()
+      from spec_meeting_readings r where r.file_id = ${fileId}`
+  }
+  let meetings = 0
   /** The suggestion was made of a decision in a meeting, at this second of its recording (specs/meetings/store.ts). Answers the meeting's file. */
-  async function meeting(s: Scene, suggestionId: string, second: number): Promise<string> {
-    const reading = Bun.randomUUIDv7()
-    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Weekly.md', createdBy: P.owner.userId, chunks: [{ path: ['Weekly'], text: 'Let us say so.' }] })
+  async function meeting(s: Scene, suggestionId: string, second: number, made: MeetingPoint = {}): Promise<string> {
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: `Weekly${meetings++ === 0 ? '' : ` ${meetings}`}.md`, createdBy: P.owner.userId, chunks: [{ path: ['Weekly'], text: 'Let us say so.' }] })
     await w.t.admin`
       insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_by, started_at, updated_at)
-      values (${reading}, ${A}, ${s.projectId}, ${fileId}, 1, ${'0'.repeat(64)}, 1, 1, ${P.owner.userId}, now(), now())`
-    await w.t.admin`
-      insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote, second)
-      values (${suggestionId}, ${A}, ${s.projectId}, ${reading}, ${fileId}, 0, 1, 'page', 'A limit', 'It is another one.', 'another limit', 'Let us say so.', ${second})`
+      values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${fileId}, 1, ${'0'.repeat(64)}, 1, 1, ${P.owner.userId}, now(), now())`
+    await point(s, fileId, suggestionId, { ...made, second })
     return fileId
   }
 
@@ -351,6 +366,7 @@ export async function valueWorld(prefix: string) {
     Object.assign(breaks, { before: null, after: null, keep: null })
     Object.assign(agent, { says: () => ({ same: true, why: 'It is the limit.' }), script: () => undefined, code: () => [], costUsd: 0.002 })
     failed.length = 0
+    meetings = 0
     agent.requests.length = 0
     agent.searches.length = 0
     await w.t.admin`delete from jobs where status in ('queued', 'failed')`
@@ -376,7 +392,7 @@ export async function valueWorld(prefix: string) {
   }
   return {
     w, app, deps, P, A, B, on, breaks, log, agent, runner, registry, queue, failed, connection, gitId, REPO, sctx,
-    org, inOrg, ok, any, scene, markdownOf, until, saved, write, edit, editor, born, page, spec, post, testCase, item, term, thread, suggestion, meeting,
+    org, inOrg, ok, any, scene, markdownOf, until, saved, write, edit, editor, born, page, spec, post, testCase, item, term, thread, suggestion, meeting, point,
     list, get, only, act, done, eventsOf, run, quiet, settle, reset, close,
   }
 }

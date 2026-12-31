@@ -29,7 +29,7 @@ import {
   type RecoveryTreeSource,
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
+import { changeTree, chosenBranches, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -49,7 +49,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { CutTree } from './cut.ts'
 import { productPagesLeft } from './product-pages.ts'
-import { ratesOfRun, treeRates } from './run-estimate.ts'
+import { COSTS_WITHOUT_WORDS, ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
 import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
@@ -164,7 +164,8 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     ...(run.isNew ? { isNew: true as const, productPages: await productPagesLeft(tx, run), questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
     closed,
     count: treeCount(features, beside),
-    ...(viewer.hasWords ? treeRates((await ratesOfRun(tx, run, at)).rates) : { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS }),
+    // without words the default model does all of it, whatever somebody chooses
+    ...treeRates((await ratesOfRun(tx, run, at, viewer.hasWords ? undefined : COSTS_WITHOUT_WORDS)).rates),
     model: run.modelWord ?? 'recommended',
     mayBeWeaker: run.mayBeWeaker,
     budgetUsd: run.budgetUsd,

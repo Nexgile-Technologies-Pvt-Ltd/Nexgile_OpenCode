@@ -183,7 +183,14 @@ type Repository implements Node {
   pushedAt: DateTime
   ref(qualifiedName: String!): Ref
   pullRequest(number: Int!): PullRequest
+  pullRequestTemplates: [PullRequestTemplate!]
   pullRequests(states: [PullRequestState!], headRefName: String, baseRefName: String, labels: [String!], first: Int, last: Int, after: String, before: String, orderBy: IssueOrder): PullRequestConnection!
+}
+
+type PullRequestTemplate {
+  body: String
+  filename: String
+  repository: Repository!
 }
 
 type Ref implements Node {

@@ -425,12 +425,15 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     const keys = await store.query(`select k.conname::text as name, k.contype::text as type, a.attname::text as column, fn.nspname::text as to_dataset, fc.relname::text as to_table, fa.attname::text as to_column from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace cross join lateral unnest(k.conkey) with ordinality o(num, n) join pg_attribute a on a.attrelid = c.oid and a.attnum = o.num
       left join pg_class fc on fc.oid = k.confrelid left join pg_namespace fn on fn.oid = fc.relnamespace left join pg_attribute fa on fa.attrelid = fc.oid and fa.attnum = k.confkey[o.n] where n.nspname = $1 and c.relname = $2 and k.contype in ('p', 'f') order by k.conname, o.n`, [dataset, table])
     const kind = { v: 'VIEW', m: 'MATERIALIZED_VIEW' }[String(columns[0]?.kind)] ?? 'TABLE'
+    const [made] = kind === 'VIEW' ? await store.query("select m.text from wh.made m join pg_class c on c.oid = m.rel join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relname = $2", [dataset, table]) : []
     const [count] = kind === 'TABLE' ? await store.query(`select count(*)::text as n from ${quotedName(dataset)}.${quotedName(table)}`) : [{ n: undefined }]
     const primary = keys.filter(({ type }) => type === 'p')
     const others = Map.groupBy(keys.filter(({ type }) => type === 'f'), ({ name }) => name)
     return { status: 200, body: {
       kind: 'bigquery#table', id: `${project}:${dataset}.${table}`, tableReference: { projectId: project, datasetId: dataset, tableId: table }, type: kind, location, numBytes: String(columns[0]?.bytes ?? 0), ...(count!.n !== undefined && { numRows: count!.n }), ...(columns[0]?.about ? { description: columns[0].about } : {}),
       schema: { fields: columns.map(({ name, said, needed, note }) => ({ ...fieldOf(String(name), String(said), needed ? 'REQUIRED' : 'NULLABLE'), ...(note ? { description: note } : {}) })) },
+      // https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables#ViewDefinition
+      ...(made && { view: { query: String(made.text).replace(/^\s*create\s+view\s+\S+\s+as\s+/i, ''), useLegacySql: false } }),
       ...(keys.length > 0 && { tableConstraints: {
         ...(primary.length > 0 && { primaryKey: { columns: primary.map(({ column }) => column) } }),
         ...(others.size > 0 && { foreignKeys: [...others.entries()].map(([name, parts]) => ({ name, referencedTable: { projectId: project, datasetId: parts[0]!.to_dataset, tableId: parts[0]!.to_table }, columnReferences: parts.map(({ column, to_column }) => ({ referencingColumn: column, referencedColumn: to_column })) })) }),

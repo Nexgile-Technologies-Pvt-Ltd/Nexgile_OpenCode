@@ -51,6 +51,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'connection.secret_ends': 'studio.runtimes.trouble.connection.secret_ends',
   'content.harm': 'studio.runtimes.trouble.content.harm',
+  'content.rule': 'studio.runtimes.trouble.content.rule',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'event_address.workflow_gone': 'studio.runtimes.trouble.event_address.workflow_gone',
   'files.office_away': 'studio.runtimes.trouble.files.office_away',

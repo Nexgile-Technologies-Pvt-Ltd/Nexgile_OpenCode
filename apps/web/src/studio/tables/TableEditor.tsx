@@ -11,6 +11,7 @@ import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
 import { addColumn, changeColumn, changeFits, changeWhole, clarified, isOfNumbers, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
 import { copyTable } from '../../specs/components/copy-text'
+import { useScrollStop } from '../../specs/components/scroll-stop'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -85,6 +86,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const userId = useKnownSession().session?.user.id ?? ''
   const grid = useRef<GridHandle>(null)
   const tried = useRef<HTMLElement>(null)
+  const beside = useScrollStop<HTMLElement>()
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const first = useRef({ base: { version, ...file }, begun })
   const store = useMemo(() => new TableStore({ client, ...params, keeper: keeper ?? draftKeeper({ userId, ...params }) }, first.current.base), [client, params, userId, keeper])
@@ -508,7 +510,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
           </section>
           {hasAllWays && tryIt}
         </div>
-        <aside aria-label={t('studio.tables.beside')} className="flex min-w-0 flex-col gap-3 min-[64rem]:sticky min-[64rem]:top-0 min-[64rem]:max-h-full min-[64rem]:w-[21rem] min-[64rem]:flex-none min-[64rem]:self-start min-[64rem]:overflow-y-auto">
+        <aside ref={beside} aria-label={t('studio.tables.beside')} className="flex min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent flex-col gap-3 min-[64rem]:sticky min-[64rem]:top-0 min-[64rem]:max-h-full min-[64rem]:w-[21rem] min-[64rem]:flex-none min-[64rem]:self-start min-[64rem]:overflow-y-auto">
           {table.both.length > 0 && (
             <section className="flex min-w-0 flex-col gap-2" data-both-changed={table.both.length}>
               <h3 ref={decide} tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.both.title', { version: table.brought ?? base.version })}</h3>

@@ -69,6 +69,8 @@ export const SCOPES = {
   'machines:write': ['machine.read', 'machine.manage'],
   // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
   'wiki:read': ['repo.list'],
+  // CTL-3: the organisation's own roles, and who has them
+  'roles:write': ['role.manage'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>
 
 export const SCOPE_NAME = /^[a-z_]+:[a-z_]+$/

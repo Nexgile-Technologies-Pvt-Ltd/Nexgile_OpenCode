@@ -1,0 +1,104 @@
+/* SOU-5: why the rules are as they are: four numbers, the rules as a table, and beside it what is known of the chosen one. */
+.reasons-page { display: grid; min-width: 0; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+.reasons-head { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.reasons-head > p { min-width: 0; flex: 1 1 20rem; color: var(--text-secondary); font-size: var(--fs-label-sm); overflow-wrap: anywhere; }
+.reasons-head > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.reasons-numbers { display: grid; min-width: 0; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reasons-number {
+  display: flex;
+  min-width: 0;
+  min-height: 4.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .25rem;
+  padding: .75rem .875rem;
+  text-align: start;
+
+  & > b { font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; font-variant-numeric: tabular-nums; }
+  &:hover { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--surface-raised); }
+  &[aria-pressed=true] { border-color: var(--accent-solid); box-shadow: inset 0 0 0 1px var(--accent-solid); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+}
+.reasons-chip {
+  max-width: 100%;
+  border: 1px solid transparent;
+  border-radius: .375rem;
+  padding: 0 .4375rem;
+  background: var(--surface-sunken);
+  color: var(--foreground);
+  font-size: var(--fs-label-sm);
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+
+  &[data-reason-number] { white-space: nowrap; }
+  &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
+  &[data-tone=maybe] { background: var(--info-tint); color: var(--info-text); }
+}
+
+.reasons-columns { display: grid; min-width: 0; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 45rem) {
+  .reasons-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 60rem) {
+  .reasons-columns[data-beside] { grid-template-columns: minmax(0, 1fr) minmax(0, 38%); }
+  .reasons-card { position: sticky; top: .75rem; max-height: calc(100dvh - 6rem); overflow-y: auto; }
+}
+/* Just wide enough for both: the words of a rule need the room more than its bar does */
+@container (min-width: 60rem) and (max-width: 71.99rem) {
+  .reasons-columns[data-beside] { grid-template-columns: minmax(0, 1fr) minmax(0, 34%); }
+  .reasons-columns[data-beside] .reasons-fit { width: 4.75rem; }
+  .reasons-columns[data-beside] .reasons-bar { flex-basis: 2.25rem; }
+}
+
+.reasons-table { width: 100%; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
+.reasons-table :is(th, td) { padding: .4375rem .5rem; text-align: start; vertical-align: middle; }
+.reasons-table th { color: var(--text-secondary); font-weight: 500; }
+.reasons-table .reasons-rule { width: 44%; }
+.reasons-table :is(th, td).reasons-why { min-width: 8.5rem; }
+.reasons-table tr { border-block-end: 1px solid var(--border); }
+.reasons-table tbody tr { scroll-margin-block: 1rem 6rem; }
+.reasons-table tbody tr[data-open] { background: var(--accent-tint); }
+@media (hover: hover) {
+  .reasons-table tbody tr[data-can-open]:not([data-open]):hover { background: var(--fill-hover); }
+}
+.reasons-table [data-can-open] { cursor: pointer; }
+.reasons-tick { width: 2rem; }
+.reasons-tick input { width: 1rem; height: 1rem; vertical-align: middle; accent-color: var(--accent-solid); }
+.reasons-open { display: inline; border-radius: .25rem; text-align: start; overflow-wrap: anywhere; }
+.reasons-open:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+.reasons-fit { display: inline-flex; width: 7rem; align-items: center; gap: .5rem; }
+.reasons-fit > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.reasons-bar { height: .375rem; flex: 0 0 4.375rem; overflow: hidden; border: 1px solid transparent; border-radius: 1rem; background: var(--fill-pressed); }
+.reasons-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--success-solid); }
+.reasons-bar[data-tone=maybe] > i { background: var(--info-solid); }
+.reasons-since { white-space: nowrap; color: var(--text-secondary); }
+
+/* Under this width a row is a card: the rule, its reason below it, and how well it fits */
+@container (max-width: 39.99rem) {
+  .reasons-table, .reasons-table tbody { display: block; }
+  .reasons-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reasons-table tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .625rem; padding-block: .625rem; }
+  .reasons-table tbody tr:not(:has(.reasons-tick)) { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; }
+  .reasons-table td { display: block; padding: .0625rem 0; }
+  .reasons-table .reasons-tick { grid-row: 1 / span 3; width: 1rem; }
+  .reasons-table .reasons-wide { min-width: 0; grid-column: 2 / -1; }
+  .reasons-table td.reasons-fits { grid-column: 2; }
+  .reasons-table td.reasons-since { grid-column: 3; text-align: end; }
+  .reasons-table td:empty:not(.reasons-tick) { display: none; }
+}
+@media (pointer: coarse) {
+  .reasons-tick input { width: 1.5rem; height: 1.5rem; }
+  .reasons-table .reasons-tick { width: 1.5rem; }
+  .reasons-open { padding-block: .375rem; }
+}
+
+.reasons-facts > div { display: flex; min-width: 0; flex-wrap: wrap; justify-content: space-between; gap: .125rem 1rem; padding-block: .5rem; border-block-start: 1px solid var(--border); }
+.reasons-facts dt { font-weight: 600; }
+.reasons-facts dd { min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.reasons-quote { border-radius: .625rem; background: var(--surface-sunken); padding: .625rem .75rem; overflow-wrap: anywhere; white-space: pre-line; }
+.reasons-progress { width: 100%; height: .375rem; accent-color: var(--accent-solid); }
+@media (forced-colors: active) {
+  .reasons-bar, .reasons-chip { border-color: CanvasText; }
+  .reasons-bar > i { background: CanvasText; forced-color-adjust: none; }
+}

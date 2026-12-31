@@ -24,7 +24,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import { isPlatformPath } from './dev-proxy'
-import { headersForPath, sentryOriginOf, webHeadersTable, webSecurityHeaders, type HeadersTable, type WebSecurityOptions } from './security-headers'
+import { devHeadersForPath, headersForPath, sentryOriginOf, webHeadersTable, webSecurityHeaders, type HeadersTable, type WebSecurityOptions } from './security-headers'
 
 /** The frames origin when none is set (`src/host/frames.ts`'s `DEV_FRAMES_ORIGIN`). */
 export const DEFAULT_FRAMES_ORIGIN = 'http://127.0.0.1:5181'
@@ -173,7 +173,7 @@ export function webSecurity(pluginOptions: WebSecurityPluginOptions = {}): Plugi
       const headers = webSecurityHeaders(webSecurityOptionsFromEnv(env, { dev: true }))
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '/').split(/[?#]/)[0]!
-        if (!isPlatformPath(pathname)) for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
+        if (!isPlatformPath(pathname)) for (const [name, value] of Object.entries({ ...headers, ...devHeadersForPath(pathname) })) res.setHeader(name, value)
         next()
       })
     },

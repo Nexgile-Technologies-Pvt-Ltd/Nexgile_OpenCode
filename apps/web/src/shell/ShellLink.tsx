@@ -2,8 +2,11 @@
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { navigateShell } from './router'
 
-/** A same-origin link of the shell: a plain click moves without a reload; Ctrl, Cmd, Shift or a middle click open a tab. */
-export function ShellLink({ href, onClick, children, className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
+/**
+ * A same-origin link of the shell: a plain click moves without a reload; Ctrl, Cmd, Shift or a middle click open a tab. `state`: what the new
+ * entry of the history keeps after a plain click.
+ */
+export function ShellLink({ href, onClick, state, children, className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; state?: Record<string, unknown>; children: ReactNode }) {
   return (
     <a
       href={href}
@@ -12,7 +15,7 @@ export function ShellLink({ href, onClick, children, className = '', ...rest }: 
         onClick?.(event)
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         event.preventDefault()
-        navigateShell(href, { byLink: true })
+        navigateShell(href, { byLink: true, ...(state ? { state } : {}) })
       }}
       {...rest}
     >

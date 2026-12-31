@@ -32,6 +32,7 @@ import { useQuietRead } from '../../feature-rules/useQuietRead'
 import { useInAddress } from '../../hooks/useInAddress'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { nearOf, useFeatureTools } from '../../menu/menu-choices'
+import { useFeaturePairs } from '../../one-page/useFeaturePairs'
 import { toolsPath } from '../../paths'
 import { mayChangeFeatures, projectAllows } from '../../permissions'
 import { RetiredFeatures, retiredShown } from '../../retirement/RetiredFeatures'
@@ -112,7 +113,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   const mayEdit = mayChangeFeatures(project)
   const isStarted = nodes !== null && nodes.length > 0
   const total = numbers.status === 'ready' ? numbers.value.total : null
-  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
+  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, isOnePage: true, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
   const fact = total && isStarted && total.requirements > 0 ? t('specs.features.depth.fact', { fact: own.fact, requirements: requirementsWords(total.requirements, t), criteria: criteriaWords(total.criteria, t) }) : own.fact
 
   /** What was said about the last move is over as soon as something else is asked for. */
@@ -159,6 +160,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
     },
   }
 
+  const pairs = useFeaturePairs({ org, project, client, onChanged: () => void reload(true) })
   const setOnly = (only: readonly FeatureFilter[]) => setQuery((q) => ({ ...q, only }))
   const body = () => {
     if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
@@ -170,7 +172,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
         <div className="flex flex-col gap-4">
           <ProjectEmpty icon={Layers3} data-features-empty="">
             <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
-            <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.features.page.emptyCreate') : t('specs.features.page.emptyReadOnly')}</p>
+            <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.onePage.noFeatures') : t('specs.features.page.emptyReadOnly')}</p>
             {mayCreate && <PrimaryButton className="gap-2" onClick={() => page.open('new')} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</PrimaryButton>}
           </ProjectEmpty>
           {gone}
@@ -181,6 +183,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
     return (
       <div className="flex min-w-0 flex-col gap-3" data-features-list={nodes.length}>
         <RoomNotice of="features" room={state.room} org={org} project={project} client={client} onChanged={() => void reload(true)} />
+        {pairs.notice}
         {nodes.length >= SPEC_FEATURE_LIMITS.perProject && mayCreate && !state.room && <p className="text-label-sm text-secondary" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
         <FoundSaid isFiltered={isFiltered} words={isNothing ? t('specs.features.depth.noMatch') : t('specs.features.tree.found', { count: found!.length })} />
         <div className="in-depth" data-features-in-depth="">
@@ -211,7 +214,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       project={project}
       current="features"
       title={t('specs.features.page.title')}
-      own={{ ...own, fact }}
+      own={{ ...own, fact, entries: [...(own.entries ?? []), pairs.entry] }}
       besideTabs={
         <div className="flex min-w-0 grow items-center gap-4 max-sm:basis-full">
           {isStarted && <LineSearch id={`${ids}-find`} label={t('specs.features.depth.find')} value={query.filter} maxLength={200} placeholder={nodes.length > LONG_TREE ? t('specs.tree.findAmong', { number: formatNumber(nodes.length) }) : t('specs.features.depth.find')} onChange={(event) => setQuery((q) => ({ ...q, filter: event.target.value }))} data-feature-filter="" />}

@@ -189,6 +189,7 @@ const DOORS: Readonly<Record<string, string>> = {
   comment: 'with a comment on a pull request',
   cli: 'from the terminal',
   security: 'from the page Security',
+  preview: 'on the preview of its app',
 }
 
 /** "through the API with the token "build"", "from Slack, in #shop". */
@@ -279,6 +280,8 @@ export const outsideHeldWords = (origin: Pick<OutsideOrigin, 'door' | 'from' | '
 
 /** Whether a note that waited holds such a message: no words of a person in the app. */
 export const isOutsideHeld = (note: string): boolean => note.startsWith(NOTE_START)
+/** Whether this person sent such a message themselves, and no integration for them and nobody else. */
+export const isHeldFrom = (note: string, person: OutsideOrigin['person']): boolean => note.startsWith(`${NOTE_START}${who({ person })} sent it `)
 
 // ─── How the thread stands ──────────────────────────────────────────────────
 

@@ -44,6 +44,7 @@ import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
 import { productRun } from '../../testing/store.ts'
 import { phasesOf, readReleasePolicy, refuseBlocked, requireKnownScope, scopeTables, type WarningCounts } from './scope.ts'
 import { createRelease, lockReleases, readRelease, requirePlanned, requireRoom, type ReleaseRow, type ReleasesEnv } from './store.ts'
+import { ofToday } from '../past-work/today.ts'
 
 export interface FreezeEnv extends ReleasesEnv {
   db: Db
@@ -185,7 +186,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       select w.number as ord, jsonb_strip_nulls(jsonb_build_object('id', w.id, 'key', p.key || '-' || w.number, 'title', w.title, 'type', w.type, 'status', w.status, 'statusName', st.name, 'specId', w.spec_id,
                'requirementIds', case when cardinality(w.requirement_ids) > 0 then to_jsonb(w.requirement_ids) end)) as entry
       from work_items w join spec_projects p on p.id = w.project_id left join spec_work_item_statuses st on st.org_id = w.org_id and st.id = w.status_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${release.projectId}
+      where w.org_id = ${tx.orgId} and w.project_id = ${release.projectId} and ${ofToday(tx)}
         and (w.spec_id in (select id from scope_specs) or (${project}::boolean and w.spec_id is null))
     ),
     cases as (

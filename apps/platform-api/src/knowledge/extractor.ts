@@ -102,7 +102,7 @@ export interface KnowledgeExtractor {
   parts(bytes: Uint8Array, contentType: string, opts: { from: number; signal?: AbortSignal; password?: string }): AsyncIterable<FileReading>
   /** The file with the chosen values hidden; `CannotHide` for one whose values cannot be. */
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
-  /** The picture of a file with this key (`FilePicture.key`), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
+  /** The picture of a file with this key (`FilePicture.key`, or `pageKey` for a page of a PDF), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
   picture(bytes: Uint8Array, contentType: string, key: string, opts?: { signal?: AbortSignal }): Promise<Uint8Array | null>
   /** The files attached to a saved email that Knowledge can read, at most `KNOWLEDGE_ATTACHMENTS_MAX`. */
   attachments(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<AttachedFile[]>

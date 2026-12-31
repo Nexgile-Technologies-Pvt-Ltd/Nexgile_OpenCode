@@ -26,11 +26,16 @@ export type EvidenceOrNot = { ok: true; evidence: Evidence } | { ok: false; why:
 
 const SCHEMAS = ['public', 'dbo']
 
+/** `orders.lines[]`: a list inside of documents, whose items are rows. */
+const isInList = (written: string): boolean => /\[\](?:\.|$)/.test(written)
+const partsInList = (written: string): string[] => written.split('.').filter((part) => part !== '')
+
 /** The parts of a name as a person writes it: `finance.invoices`, `"Größen".KUNNR`, `[Lager 2].Artikel`. */
-const partsOf = (written: string): string[] => [...written.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|\[([^\]]+)\]|([^".[\]]+))/g)].map(([, quoted, inBrackets, bare]) => quoted?.replaceAll('""', '"') ?? inBrackets ?? bare!)
+const partsOf = (written: string): string[] => isInList(written) ? partsInList(written) : [...written.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|\[([^\]]+)\]|([^".[\]]+))/g)].map(([, quoted, inBrackets, bare]) => quoted?.replaceAll('""', '"') ?? inBrackets ?? bare!)
 
 /** The parts of the name of a table in the call of a read. A part with a point in it stands in quotes: `"Größen".KUNNR`. Null: it is no such name. */
 export function partsOfRead(name: string): string[] | null {
+  if (isInList(name)) return /^[^".]+(?:\.[^".]+)*$/.test(name) ? partsInList(name) : null
   const parts = [...name.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|([^".]+))/g)]
   if (parts.length === 0 || parts.length > 3 || name.startsWith('.') || parts.map(([all]) => all).join('') !== name) return null
   return parts.map(([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? bare!)
@@ -243,7 +248,9 @@ function canBeRead(shape: DataSchema, { kind, items = 'other', type }: Pick<Colu
 }
 
 /** Whether a column of this kind could hold what an object says about it. A query can turn a time into a day, so only what is far off is a no. */
-function canHold(shape: DataSchema, { kind, type }: Pick<ColumnDescription, 'kind' | 'type'>): boolean {
+function canHold(shape: DataSchema, { kind: own, type, seen }: Pick<ColumnDescription, 'kind' | 'type' | 'seen'>): boolean {
+  // one odd document among a thousand does not make the field another one
+  const kind = seen?.mostly ?? own
   if (kind === 'other' || kind === 'json' || kind === 'text') return shape.type !== 'array' || kind !== 'text'
   if (kind === 'list') return shape.type === 'array'
   if (shape.type === 'string') return shape.format !== 'decimal' || kind === 'decimal' || kind === 'integer'

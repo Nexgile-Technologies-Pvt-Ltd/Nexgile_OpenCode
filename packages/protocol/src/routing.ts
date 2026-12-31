@@ -230,6 +230,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.GET_AGENT_REACTIONS,
   RPC_CHANNELS.input.SET_AGENT_REACTIONS,
+  RPC_CHANNELS.input.GET_PROMPT_HINTS,
+  RPC_CHANNELS.input.SET_PROMPT_HINTS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
 
@@ -333,6 +335,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
+  RPC_CHANNELS.containers.STATE,
+  RPC_CHANNELS.containers.SET_ON,
+  RPC_CHANNELS.containers.RESET,
+  RPC_CHANNELS.containers.ADD_PACKAGES,
+  RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -923,6 +932,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.automations.RUN_SCHEDULE_NOW,
   RPC_CHANNELS.automations.START_TASKS,
   RPC_CHANNELS.automations.CHANGED,
+  RPC_CHANNELS.automations.GET_LIMITS,
+  RPC_CHANNELS.automations.SET_LIMITS,
+  RPC_CHANNELS.automations.RAISE_LIMITS,
+  RPC_CHANNELS.automations.LIMITS_CHANGED,
 
   // memory — memory view and settings (runs where the workspace's agents run)
   RPC_CHANNELS.memory.GET_OVERVIEW,
@@ -1018,6 +1031,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
+  RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -1129,6 +1144,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+  RPC_CHANNELS.chatContext.NAMES,
 
   // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
   RPC_CHANNELS.coworkSpecs.GET_STATUS,
@@ -1148,6 +1164,9 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeGraph.FLAG_READS,
   RPC_CHANNELS.codeGraph.UNUSED,
   RPC_CHANNELS.codeGraph.JOBS,
+  // security — SCN-2: what a repository holds, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.security.SURVEY_REPOSITORY,
+  RPC_CHANNELS.security.READ_CODE,
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
@@ -1166,12 +1185,19 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeHistory — DBR-3.2: which commits changed some lines; PAS-1: what was merged; on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
   RPC_CHANNELS.codeHistory.MERGED,
-  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; on the cloud runner, for platform-api
+  // machine — MCH-1: the workspace stands still while its volume is copied, and what of its machine is in use; MCH-2: what a workspace and the
+  // machines of its threads say to each other; on the cloud runner, for platform-api
   RPC_CHANNELS.machine.HOLD,
   RPC_CHANNELS.machine.RELEASE,
   RPC_CHANNELS.machine.LOAD,
-  // previews — SHW-1: which app answers on a port, on the cloud runner, for platform-api's previews service
+  RPC_CHANNELS.machine.THREAD,
+  RPC_CHANNELS.machine.HOME,
+  // previews — SHW-1 and SHW-2: the apps behind preview addresses, on the cloud runner, for platform-api's previews service
   RPC_CHANNELS.previews.DESCRIBE,
+  RPC_CHANNELS.previews.APPS,
+  RPC_CHANNELS.previews.START,
+  RPC_CHANNELS.previews.COMMENT,
+  RPC_CHANNELS.previews.LINK,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

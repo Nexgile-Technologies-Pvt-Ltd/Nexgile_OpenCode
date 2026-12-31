@@ -74,3 +74,27 @@ What we learned:
   broken elsewhere costs its own entry. One answer in twenty had only the first of its decisions: the product asks for the others by itself.
 - The 129 statements of six runs (90 different ones) were read by hand beside the meeting. One of them says what nobody said: it has the five seconds
   before the answer of the ledger and not after it. None has a number, a name or a reason of its own.
+
+## Which sentences still tell an old rule (SOU-4)
+
+When a meeting decided a rule anew, the other pages may tell the old one in words of their own
+([a rule that a meeting decided anew](../../../../docs/specs/value-changes.md#a-rule-that-a-meeting-decided-anew)). `old-rules.ts` takes the pages
+of an export and what was decided, picks the sentences as the product does, and prints which of them the model names and what it writes there.
+
+```sh
+DEEPSEEK_API_KEY=... bun apps/platform-api/bench/meetings/old-rules.ts --pages <run>/change --rules <what-was-decided.json> --thinking off
+```
+
+Measured on 2026-12-31 with `deepseek-flash`, the invoice product after its meeting: 13 pages, 17 decisions, 7 of them rules that other sentences may
+contradict, 120 sentences asked about. By hand, 11 of these still told an old rule: 7 of the nightly file for the ledger, 4 of the first approval that
+stays valid.
+
+| How it is asked | Seconds | Found | Wrong | Cost |
+|---|---|---|---|---|
+| each rule alone, thinking a little | 58 | 11, the seven of the ledger up to five times each | 6: what the decision only adds was added | US$0.052 |
+| all rules together, thinking a little | 67 | 11 | 0 | US$0.020 |
+| all rules together, without thinking | 2 | 10 | 2 | US$0.003 |
+| all rules together, thinking in the answer (`looked`) | 3 | 11 | 0 to 2 | US$0.004 |
+
+The product asks in the last way. What is "wrong" there are two lines that leave credit notes out already and were to go; the prompt says since that a
+place which agrees with a decision fits.

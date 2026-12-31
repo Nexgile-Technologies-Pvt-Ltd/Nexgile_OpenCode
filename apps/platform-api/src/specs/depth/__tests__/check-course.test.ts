@@ -22,6 +22,8 @@ interface Setup {
   settled?: PageNow['settled']
   known?: ReadonlyMap<string, KeptRequirement>
   notes?: SourceNote[]
+  /** What another check finds that reads the same sources now. */
+  others?: SourceNote[]
   /** What the page is after a write, when it is not what was asked for. */
   written?(markdown: string, n: number): string | null
   ask?(prompt: string, n: number): string | undefined
@@ -33,7 +35,7 @@ async function run(setup: Setup) {
   const asked: string[] = []
   const edits: RequirementEdit[][] = []
   const kept = new Map<string, readonly KeptRequirement[]>()
-  let notes: readonly SourceNote[] | null = null
+  let notes: readonly SourceNote[] | null | undefined
   const now = (key: string): PageNow => ({ key, title: key, kind: 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
   const work: DepthWork = {
     pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: CASES, language: 'English', otherPages: [],
@@ -53,10 +55,11 @@ async function run(setup: Setup) {
       return now(key)
     },
     keep: async (key, some) => void kept.set(key, structuredClone(some)),
+    othersNotes: async () => setup.others ?? null,
     keepNotes: async (some) => void (notes = some),
   })
   const kinds = Object.groupBy(asked, (p) => depthPromptKind(p)!)
-  return { end, asked, edits, notes: notes as readonly SourceNote[] | null, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
+  return { end, asked, edits, notes: notes as readonly SourceNote[] | null | undefined, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
 }
 
 const says = (course: { cases: Record<string, { is: string }> }) => Object.fromEntries(Object.entries(course.cases).map(([id, c]) => [id, c.is]))
@@ -81,7 +84,7 @@ describe('the check of depth on a page', () => {
     expect(says(course!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'question' })
     expect(course).toMatchObject({ step: 'done', rounds: 2, cases: { limits: { at: { where: '1.2' }, source: { where: 'source:handbook.md' } }, done_twice: { question: { who: 'P1', answers: [{ title: 'Refuse it' }, { title: 'Take it' }] } } } })
     // the second look is only about what is new
-    expect(got.asked.filter((p) => depthPromptKind(p) === 'look').at(-1)).not.toContain('- normal_way:')
+    expect(got.asked.filter((p) => depthPromptKind(p) === 'look').at(-1)).toMatch(/\n- R1: limits( \(|\n)/)
   })
 
   test('three rounds at most: what the reader still misses is a question then, with what both said', async () => {
@@ -249,7 +252,12 @@ describe('what the sources leave open', () => {
     const notes: SourceNote[] = [{ kind: 'open', where: 'S2', words: 'how long a voucher is good', other: null, why: 'Nobody decided it.' }]
     const got = await run({ pages, sources, play, notes })
     expect([got.count('read'), got.count('compare'), got.count('place')]).toEqual([0, 0, 1])
-    expect(got.notes).toBeNull()
+    expect(got.notes).toBeUndefined()
+    // the same when another check reads them at this moment
+    const beside = await run({ pages, sources, play, others: notes })
+    expect([beside.count('read'), beside.count('compare'), beside.count('place')]).toEqual([0, 0, 1])
+    expect(beside.courses()[0]!.findings).toHaveLength(1)
+    expect(beside.notes).toBeUndefined()
   })
 
   test('a part that nobody answered for is read again the next time: notes with a hole are used, and not kept', async () => {
@@ -283,7 +291,7 @@ describe('what a person settled', () => {
     const pages = { Vouchers: page(requirement(1, 'Redeem', [FULL[0]!, FULL[1]!])) }
     const first = await run({ pages, settled })
     expect(first.count('look')).toBe(1)
-    expect(first.asked.find((x) => depthPromptKind(x) === 'look')).not.toContain('done_twice. What happens')
+    expect(first.asked.find((x) => depthPromptKind(x) === 'look')).toMatch(/\n- R1: normal_way, limits( \(|\n)/)
     expect(first.asked.find((x) => depthPromptKind(x) === 'look')).toContain('limits. What happens')
     expect(first.edits).toEqual([])
     expect(Object.keys(first.courses()[0]!.cases)).toEqual(['normal_way', 'limits'])

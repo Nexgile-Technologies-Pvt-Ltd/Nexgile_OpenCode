@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
 import { filesIn } from './archive.ts'
-import { run } from './build.ts'
+import { gpgPath, run } from './build.ts'
 import { tokenOfRun } from './gate.ts'
 import { type Library, type RegistryId, REPOSITORY_URL, type Version } from './packages.ts'
 
@@ -249,15 +249,15 @@ const SEND: Record<RegistryId, (library: Library, version: Version, files: strin
 /** Everything that Maven Central wants, in the folders of its repository: https://central.sonatype.org/publish/publish-portal-upload/ */
 export async function bundleOf(folder: string, files: readonly string[], key: string, password = ''): Promise<Uint8Array> {
   const home = mkdtempSync(join(tmpdir(), 'nexgile-gpg-'))
-  const gpg = (...args: string[]): Promise<string> => run(['gpg', '--homedir', home, '--batch', '--yes', '--pinentry-mode', 'loopback', '--passphrase-file', join(home, 'password'), ...args], { cwd: home })
+  const gpg = (...args: string[]): Promise<string> => run(['gpg', '--homedir', gpgPath(home), '--batch', '--yes', '--pinentry-mode', 'loopback', '--passphrase-file', gpgPath(join(home, 'password')), ...args], { cwd: home })
   try {
     writeFileSync(join(home, 'password'), password, { mode: 0o600 })
     writeFileSync(join(home, 'key.asc'), key, { mode: 0o600 })
-    await gpg('--import', join(home, 'key.asc'))
+    await gpg('--import', gpgPath(join(home, 'key.asc')))
     const entries: Record<string, Uint8Array> = {}
     for (const file of files) {
       const [name, bytes, signature] = [basename(file), new Uint8Array(readFileSync(file)), join(home, 'signature.asc')]
-      await gpg('--armor', '--detach-sign', '--output', signature, file)
+      await gpg('--armor', '--detach-sign', '--output', gpgPath(signature), gpgPath(file))
       entries[`${folder}/${name}`] = bytes
       entries[`${folder}/${name}.asc`] = new Uint8Array(readFileSync(signature))
       for (const kind of ['md5', 'sha1', 'sha256', 'sha512']) entries[`${folder}/${name}.${kind}`] = new TextEncoder().encode(digest(kind, bytes))
@@ -265,7 +265,7 @@ export async function bundleOf(folder: string, files: readonly string[], key: st
     return zipSync(entries)
   } finally {
     // the agent of gpg keeps the folder open
-    Bun.spawnSync(['gpgconf', '--homedir', home, '--kill', 'all'], { stdout: 'ignore', stderr: 'ignore' })
+    Bun.spawnSync(['gpgconf', '--homedir', gpgPath(home), '--kill', 'all'], { stdout: 'ignore', stderr: 'ignore' })
     rmSync(home, { recursive: true, force: true })
   }
 }

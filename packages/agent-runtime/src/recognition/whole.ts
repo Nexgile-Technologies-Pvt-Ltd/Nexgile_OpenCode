@@ -6,7 +6,8 @@ import { pagesOf, WHY_UNREADABLE, type Cutting, type Part, type ReadFile, type U
 import { pagesOfPicture } from '@nexgile/text-recognition/picture'
 import { nameOfPage, type Paper, paperOf } from '../documents/whole/papers.ts'
 import type { WholeFile } from '../documents/whole/read-whole.ts'
-import type { OwnerOfBaseFile, OwnerOfFile, ReadPages } from './read-pages.ts'
+import type { Owner } from './owner.ts'
+import type { ReadPages } from './read-pages.ts'
 import { type PageOfFile, textOfPages } from './text.ts'
 
 /** What a program has recognised in a file. */
@@ -52,7 +53,7 @@ export const picturesOn = (papers: readonly Paper[]): number[] => papers.flatMap
  * of a page is cut into parts, when not as for an agent that reads the file.
  */
 export async function recognise(
-  reader: Pick<ReadPages, 'read'>, owner: OwnerOfFile | OwnerOfBaseFile, { id, bytes, papers }: { id: string; bytes: Uint8Array; papers: readonly Paper[] }, written: Written | null,
+  reader: Pick<ReadPages, 'read'>, owner: Owner, { id, bytes, papers }: { id: string; bytes: Uint8Array; papers: readonly Paper[] }, written: Written | null,
   { most, cutting }: { most: number; cutting?: Cutting }, signal?: AbortSignal,
 ): Promise<RecognisedFile> {
   const wanted = picturesOn(papers)

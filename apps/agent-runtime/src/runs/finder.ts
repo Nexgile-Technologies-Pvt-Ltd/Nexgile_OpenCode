@@ -2,7 +2,7 @@
  * The filter of the runs (OBS-1, #2047): its fields as they stand in an address, the times that they mean in the area, and the bars of the
  * charts. The list, the numbers above it and a view that somebody keeps all read it here, so they never mean different runs.
  */
-import { PROOFS, PROOFS_OF_RUNS } from '@nexgile/agent-spec/content-rules'
+import { PROOFS, PROOFS_OF_RUNS, SEVERITIES, type Severity } from '@nexgile/agent-spec/content-rules'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -57,7 +57,7 @@ const written = <T extends z.ZodType>(number: T) => z.preprocess((text) => (text
 const Whole = written(z.coerce.number().int().min(0).max(1e12))
 const Score = written(z.coerce.number().min(1).max(5))
 /** What can be asked the other way round. */
-export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language'] as const
+export const NEGATABLE = ['package', 'workflow', 'agent', 'release', 'state', 'who', 'startedBy', 'model', 'tool', 'error', 'tag', 'costCentre', 'proof', 'conversation', 'case', 'mark', 'channel', 'language', 'severity', 'rule'] as const
 export type Negatable = (typeof NEGATABLE)[number]
 
 /**
@@ -129,6 +129,9 @@ export const FINDER = {
   channel: several(Id).optional(),
   /** The language of that message, such as `de`. `-`: there is no message, or it was too short to tell. */
   language: several(z.string().regex(/^(?:[a-z]{2}|-)$/, 'is not a language such as de')).optional(),
+  /** A rule of the area found something this bad in it, or one of these rules did, as `<what>/<rule>`: `value/iban`, `rule/promises-return`. Whoever has only a role that a package names sees no finds, so none of their runs has one. */
+  severity: several(z.enum(SEVERITIES)).optional(),
+  rule: several(z.string().max(420).regex(/^(?:value|own|mark|topic|harm|rule|server)\/./u, 'is not a rule such as value/iban'), '\n').optional(),
   /** The names of fields of this filter that are asked the other way round: `not=agent,tag` finds the runs of all other agents that have none of these tags. */
   not: several(z.enum(NEGATABLE)).optional(),
 } as const
@@ -166,7 +169,7 @@ export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { 
   const { search, endedWithinHours, last, from, to, longerThanMs, dearerThanUsd, has = [], scoreFrom, scoreTo } = query
   const seesAll = seesAllRuns(caller, area)
   // of a tag or a mark they would learn that somebody has put it on their run, and of a score that a judge looked at it
-  const isHidden = (field: string): boolean => !seesAll && ['tag', 'mark', 'score'].includes(field)
+  const isHidden = (field: string): boolean => !seesAll && ['tag', 'mark', 'score', 'severity', 'rule'].includes(field)
   const asks: RunAsk[] = []
   const single: Partial<RunFinder> = {}
   /** One value as the store has always taken it, and everything else as what the store calls an ask. */
@@ -197,6 +200,8 @@ export function finderOf(query: FinderQuery, { caller, area, timeZone, now }: { 
   ask<string>('conversation', () => null, (any) => ({ by: 'conversation', any }))
   ask<string>('case', () => null, (any) => ({ by: 'case', any }))
   ask<'good' | 'bad'>('mark', () => null, (any) => ({ by: 'mark', any }))
+  ask<Severity>('severity', () => null, (any) => ({ by: 'severity', any }))
+  ask<string>('rule', () => null, (any) => ({ by: 'rule', any }))
   ask<string>('channel', () => null, (any) => ({ by: 'channel', any: orNone(any) }))
   ask<string>('language', () => null, (any) => ({ by: 'language', any: orNone(any) }))
   for (const { has: one, not } of has) asks.push({ ...(isHidden(one) ? { by: 'nothing' } : { by: 'has', any: [one as RunHas] }), ...(not && { not: true }) } as RunAsk)

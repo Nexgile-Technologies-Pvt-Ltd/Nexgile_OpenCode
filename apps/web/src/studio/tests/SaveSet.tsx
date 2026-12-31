@@ -27,7 +27,12 @@ export function useSaveSet(params: { orgId: string; projectId: string }, set: Pi
       <>
         {FORMS.map((as) => (
           <SecondaryButton key={as} onClick={() => save(as)} disabled={busy !== null} aria-busy={busy === as} data-save-as={as}>
-            <Download aria-hidden="true" className="me-1 inline size-4" />{t(busy === as ? 'studio.tests.saved.saving' : `studio.tests.saved.as.${as}`)}
+            <Download aria-hidden="true" className="me-1 inline size-4" />
+            {/* both in one place, so that no button moves while somebody presses the next one */}
+            <span className="inline-grid">
+              <span className={`col-start-1 row-start-1 ${busy === as ? 'invisible' : ''}`}>{t(`studio.tests.saved.as.${as}`)}</span>
+              <span className={`col-start-1 row-start-1 ${busy === as ? '' : 'invisible'}`}>{t('studio.tests.saved.saving')}</span>
+            </span>
           </SecondaryButton>
         ))}
       </>

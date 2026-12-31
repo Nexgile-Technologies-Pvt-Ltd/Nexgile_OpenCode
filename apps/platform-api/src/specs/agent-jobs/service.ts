@@ -93,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -139,6 +139,8 @@ export interface AgentJobsEnv {
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
   waitPollMs?: number
   flagPollMs?: number
+  /** How long a job that asks several times may give no sign of life (default 2 minutes, `STILL_THERE_MS` in turns.ts). */
+  stillThereMs?: number
 }
 
 let active: AgentJobsEnv | null = null
@@ -188,6 +190,8 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** PAS-1's `read_past_work`: a step of the reading of a project's history, about so many pieces of work, or items (never taken from a request body). */
   pastWork?: { pastWorkId: string; step: 'read' | 'gather' | 'phases'; works: number }
+  /** SOU-5's `match_tickets`: how many rules of a comparison (never taken from a request body). */
+  ruleReasons?: { checkId: string; rules: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
@@ -238,7 +242,7 @@ export interface CreateAgentJobInput {
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
   again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
-  /** CWK-7: how hard the person who made the automation said it is; absent: nobody was asked, and the job runs on the default model. */
+  /** CWK-7: how hard the person who made the automation, or who asks (TIM-2), said it is; absent: nobody was asked, and the job runs on the default model. */
   model?: ModelWord
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number

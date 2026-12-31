@@ -35,6 +35,7 @@ import { registerCatalogHandlers } from './catalog'
 import { registerMcpConfigHandlers } from './mcp-config'
 import { registerMcpServersHandlers } from './mcp-servers'
 import { registerSpecsHandlers } from './specs'
+import { registerRepositorySurveyHandlers } from './repository-survey'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSpecTestExecutionHandlers } from './spec-test-execution'
@@ -100,6 +101,7 @@ export function registerCoreRpcHandlers(
   registerMcpServersHandlers(server, deps)
   registerSpecsHandlers(server, deps)
   registerSpecAgentJobHandlers(server, deps)
+  registerRepositorySurveyHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
   registerSpecTestExecutionHandlers(server, deps)
   registerSteeringHandlers(server, deps)

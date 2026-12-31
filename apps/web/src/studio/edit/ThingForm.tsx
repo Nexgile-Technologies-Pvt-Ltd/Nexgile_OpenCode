@@ -190,7 +190,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('sbx') || agent.workbench !== undefined) && workbenchRow()}{gitRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
-  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
+  const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && ['template', 'content', 'blocks'].includes(String(at.at(-1)))) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
   const placesBelow = (at: StepPath) => {
     const holder = at.slice(0, -1)
     return (

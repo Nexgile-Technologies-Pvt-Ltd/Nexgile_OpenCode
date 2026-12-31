@@ -21,7 +21,8 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { pathTo } from '../asked.ts'
-import { foundMore, foundTitle, hostOf, isOfDay, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle, whyWords } from '../words.ts'
+import { foundMore, foundTitle, hostOf, isOfDay, minutesIn, placeOf, type Rule, stateOfTold, whenIn, whenMore, whenTitle } from '../words.ts'
+import { whyWords } from '../shared.ts'
 import { BackToAlerts } from './ToldList.tsx'
 
 type One = Answer<'alerts.told_one'>

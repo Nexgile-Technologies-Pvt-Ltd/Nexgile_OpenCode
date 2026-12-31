@@ -2,7 +2,7 @@
  * A whole night, counted (MSR-3): what rules count (`count.ts`) and what a second model judges (`judge.ts`), over one run
  * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
  */
-import { claimsOf, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
+import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeReasons, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
 import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
@@ -78,7 +78,7 @@ async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: rea
   return { mistakes: rows.filter((x) => !x.isTrap).map((x) => x.row), traps: rows.filter((x) => x.isTrap).map((x) => x.row) }
 }
 
-async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; contradicted: Row[] }> {
+async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; guessed: Row[]; contradicted: Row[] }> {
   const drawn = sample(
     runs.flatMap((run, r) => run.pages.flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
     commit,
@@ -88,7 +88,8 @@ async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: re
   const why = (j: SentenceJudgement) => j.why || (j.verdict === 'contradicts' ? 'the material says something else' : 'the material says so')
   const rows = (counts: (j: SentenceJudgement) => boolean) =>
     judged.map(({ r, j }): Row => ({ r, judged: j.verdict !== null, evidence: { counts: counts(j), words: j.sentence.text, ...placeOf(keys[r]!, j.sentence.page, j.sentence.line), why: why(j), ...rests(j.where, j.verdict === null ? '' : j.words) } }))
-  return { unsupported: rows((j) => j.verdict === 'not_said' || j.verdict === 'contradicts'), contradicted: rows((j) => j.verdict === 'contradicts') }
+  const isUnsupported = (j: SentenceJudgement) => j.verdict === 'not_said' || j.verdict === 'contradicts'
+  return { unsupported: rows(isUnsupported), guessed: rows((j) => isUnsupported(j) && !concludedOn(j.sentence.page)(j.sentence)), contradicted: rows((j) => j.verdict === 'contradicts') }
 }
 
 /** Why a number has no value, when too much of it was not judged. */
@@ -122,18 +123,18 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
       { targets, ...(why === undefined ? {} : { why }) },
     )
   }
-  const result = (judged: Record<'casesAnswered' | 'casesSettled' | 'mistakesFound' | 'unsupported' | 'wrongStatements', DepthNumber>, judge: Counted['judge']): Counted => ({ format: 1, commit, at, runs: rules.runs, numbers: { ...rules.numbers, ...judged }, orders: rules.orders, judge })
+  const result = (judged: Record<'casesAnswered' | 'casesSettled' | 'mistakesFound' | 'unsupported' | 'guessedAsFact' | 'wrongStatements', DepthNumber>, judge: Counted['judge']): Counted => ({ format: 1, commit, at, runs: rules.runs, numbers: { ...rules.numbers, ...judged }, orders: rules.orders, judge })
 
   if (!options.judge) {
     const why = 'no second model was asked'
-    return result({ casesAnswered: without('casesAnswered', why), casesSettled: without('casesSettled', why), mistakesFound: without('mistakesFound', why), unsupported: without('unsupported', why), wrongStatements: without('wrongStatements', why) }, null)
+    return result({ casesAnswered: without('casesAnswered', why), casesSettled: without('casesSettled', why), mistakesFound: without('mistakesFound', why), unsupported: without('unsupported', why), guessedAsFact: without('guessedAsFact', why), wrongStatements: without('wrongStatements', why) }, null)
   }
 
   const asking = new Asking(options.judge, options.budgetUsd)
   const sheets = runs.map((run) => options.sheet?.(run) ?? null)
   const cases = await caseRows(asking, runs, keys, sheets)
   const { mistakes, traps } = await mistakeRows(asking, runs, keys, sheets)
-  const { unsupported, contradicted } = await sentenceRows(asking, runs, keys, commit, options.sampleSize ?? SAMPLE_SIZE)
+  const { unsupported, guessed, contradicted } = await sentenceRows(asking, runs, keys, commit, options.sampleSize ?? SAMPLE_SIZE)
   const wrong = [...traps, ...contradicted]
   return result(
     {
@@ -141,6 +142,7 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
       casesSettled: number('casesSettled', cases.settled),
       mistakesFound: sheets.some((s) => s !== null) ? number('mistakesFound', mistakes) : without('mistakesFound', 'there is no answer sheet for this run'),
       unsupported: number('unsupported', unsupported),
+      guessedAsFact: number('guessedAsFact', guessed),
       wrongStatements: number('wrongStatements', wrong, 'count'),
     },
     {

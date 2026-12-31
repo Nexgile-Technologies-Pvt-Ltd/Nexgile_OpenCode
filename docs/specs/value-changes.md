@@ -9,13 +9,14 @@ means the same, and one press changes them all (SOU-3).
 
 It looks a few seconds after somebody changed a page: typed it, accepted a suggestion, or took what a meeting decided
 ([knowledge.md](knowledge.md#what-a-meeting-decided)). It looks at requirements, designs, tasks, features, the project's documents and its contracts, and
-notices three kinds of changes:
+notices these kinds of changes:
 
 | What changed | Examples |
 | --- | --- |
 | A value in a sentence, a table or a list | an amount, a share, a number of things, a date, a time of the day, a duration, a range ("5 to 10 days") |
 | The name of a feature, or a word of the project's list of [terms](terms.md) | "Approval" is "Release of an invoice" |
 | A rule that is gone, or says the opposite | the criterion 004.1 was deleted |
+| A rule that a [meeting](knowledge.md#what-a-meeting-decided) decided anew, and what it said is not part of the product | "each night in one file" is "at once, after the last approval" now ([below](#a-rule-that-a-meeting-decided-anew)) |
 
 Two values that change in one sentence are two changes. A value that changes back at once is none. While somebody types, it waits until the page is quiet.
 
@@ -29,11 +30,31 @@ edge, "30 days" and "a month". What it finds, it finds without an agent, in a se
 each whether it means the same as the one that changed, another thing, or that it is not sure, with a reason of a few words. It costs less than 3 cents.
 Without an AI connection, or when the agent does not answer, everything is found all the same, and you say yourself what means the same.
 
+## A rule that a meeting decided anew
+
+"Each night all approved invoices go to the ledger in one file" became "After its last approval an invoice goes to the ledger at once". No value and no name
+was exchanged, and the other pages tell the old rule in words of their own: the goal "a nightly ledger file", a journey with "the next morning", a test
+that waits for the night. Once somebody took over what the meeting decided, the program picks the sentences, headings, cells, names, test cases and work
+items that share two words with the rule, or one that few others have, those that have most of the old rule first, and an agent reads at most 120 of them. It names the ones that still tell the old
+rule, says why, and writes how each has to read then, with nothing that the decision does not say. Rules that were decided together are asked about together:
+a sentence that tells two of them is in the list of one, and its new words are right with everything that the meeting decided. It takes a few seconds and costs about a
+cent.
+
+- The list shows the rule **Before** and **Now**, and below each sentence what it **becomes**, or that it is taken out. A sentence that needs a number, a
+  name or a reason that nobody said has no new words: a person writes them.
+- **Change them** makes a [suggestion](suggestions.md) in each page, with the rule as its reason. Somebody reads and accepts it there. The name of a page, a test case and a work
+  item have no suggestions: they are changed when you press.
+- It works the same for a rule that the meeting took back, and for what it said is not part of the product, or not yet: a page that still promises it is named.
+- A rule that only got another value or name, or one thing more, asks no agent: the value and the name are found as above.
+- Only what a meeting decided is looked for in this way, not what somebody words otherwise by hand. Without an AI connection, or without an answer, only the places that have the old
+  sentence itself are in the list, and when there are none, there is no list.
+
 ## Where you see it
 
 After you accepted a suggestion, the tab **A value changed** opens beside the page, before the others. It says what is another one now, who decided it and
 when (with the place in the recording, if it was a meeting), and lists every other place with its page and its sentence. After typing in the text the tab
-opens by itself only when the side panel is open: nothing moves the lines while you write. As long as something waits, the bar above the page says
+opens by itself only when the side panel is open: nothing moves the lines while you write. A list that you ticked something in, or chose, stays when another one comes: the new
+one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
 What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list
@@ -74,7 +95,8 @@ and "five thousand euros".
 
 You see only places in pages, code and test cases that you may open. Where there are more, the list says how many, and nothing else about them. Somebody
 who has a role in a [part of the project](areas.md) only is not told that there are others: the number alone would say that a value stands in a page that
-they may not know of. For the same reason no agent reads the rest of the project in their name; their list says "not sure" until somebody else looks at it.
+they may not know of. For the same reason no agent reads the rest of the project in their name; their list says "not sure" until somebody else looks at it, and of a [rule](#a-rule-that-a-meeting-decided-anew) that they took over it has
+only the places with the old sentence itself.
 Viewers see the list and change nothing. A personal API token does not reach it: these are decisions in a browser.
 
 ## The switch

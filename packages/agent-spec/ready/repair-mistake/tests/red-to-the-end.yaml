@@ -1,0 +1,37 @@
+id: red-to-the-end
+title: After three repairs a person goes on
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input: { repository: shop/web, issue: "227" }
+start:
+  code:
+    repositories:
+      - name: shop/web
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          README.md: |
+            # Shop
+            A lamp for 100.00 net costs 190.00.
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "227", title: "Wrong tax on a lamp", text: "100.00 net are 119.00 with the tax, and the shop says 190.00." }
+        checks:
+          - { name: tests, red_first: 9, words: "The machine of the tests has no space left" }
+answers:
+  - { step: repair, by: role:dev-team, answer: "yes", after: 20m }
+expect:
+  result: for-the-team
+  actions:
+    - { action: open-pull-request, times: 1 }
+    - { action: push-repair, times: 3 }
+  output:
+    - "not is_missing(${output.repositories}) and len(where(${output.repositories}, 'checks', '==', 'red')) == 1"

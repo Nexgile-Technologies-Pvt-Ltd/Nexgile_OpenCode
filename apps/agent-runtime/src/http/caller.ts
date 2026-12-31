@@ -1,5 +1,8 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
+import { RESTED_DAYS } from '@nexgile/agent-runtime/changes'
+import { addAreaEventIn } from '@nexgile/agent-runtime/record'
 import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { hasFeature } from '../features.ts'
 import type { Runtime } from '../runtime.ts'
 import { HttpError } from './errors.ts'
 import type { Route } from './routes.ts'
@@ -16,6 +19,8 @@ export interface PersonCaller {
   signedInAt: Date
   /** The roles in each area: those of the Runtime, and those that packages name. */
   areas: ReadonlyMap<string, ReadonlySet<string>>
+  /** The access key of the program that acts in their name with a token of the sign-in service (BLD-11). Left out: they do it themselves, in a browser. */
+  through?: string
 }
 
 export interface KeyCaller {
@@ -84,7 +89,7 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
 }
 
 /** The program with this hash, when its row still holds. */
-export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store' | 'clock' | 'whole'>, hash: string): Promise<KeyCaller | null> {
+export async function callerByHash({ store, clock, whole, settings }: Pick<Runtime, 'store' | 'clock' | 'whole' | 'settings'>, hash: string): Promise<KeyCaller | null> {
   const now = clock.now()
   const found = await store.asAdministrator((tx) => findAccessKey(tx, hash, now), 'access_key')
   if (!found) return null
@@ -93,7 +98,14 @@ export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store
     whole.askForCall()
     whole.countCall()
   }
-  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
+  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) {
+    await store.asAdministrator(async (tx) => {
+      const last = found.lastUsedAt ?? found.createdAt
+      const isFirst = await touchAccessKey(tx, found.area, found.id, now, found.lastUsedAt)
+      if (!isFirst || now.getTime() - last.getTime() < RESTED_DAYS * 86_400_000 || !hasFeature(settings, found.area, 'changes_overview')) return
+      await addAreaEventIn(tx, found.area, clock, { type: 'key.used_again', v: 1, actor: { kind: 'access_key', id: found.id }, details: { id: found.id, last: last.toISOString() } })
+    }, 'access_key.used')
+  }
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, guard: found.guard, madeBy: found.createdBy }
 }
 

@@ -228,6 +228,7 @@ test('without a model the panel says so, and without the part there is none', as
   const page = await open(bench, context, 'hush', ['operator'])
   await expect(panel(page)).toContainText('Nobody can ask yet: this area has no model with the role “nobody”.')
   await expect(field(page)).toHaveCount(0)
+  await bench.asWritten('mute')
   await filled(bench, 'mute')
   await bench.signInAs(context, 'Olga', { mute: ['operator'] })
   await page.goto(`${bench.address}/areas/mute/runs`)

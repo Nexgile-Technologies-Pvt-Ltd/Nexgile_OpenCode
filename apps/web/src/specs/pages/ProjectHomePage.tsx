@@ -41,7 +41,7 @@ import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import { PageHomeContext } from '../../shell/page-home'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -71,7 +71,7 @@ import { chatStoreFor } from '../agent/chat/store'
 import { HomeOffers } from '../automations/OfferCards'
 import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
-import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
+import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, PART_PAGES_IN_DEPTH, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
@@ -330,7 +330,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (projectId && knownStandard(projectId)) void loadStandard(org.orgId, projectId, client)
   })
   // Guests and people with access to part of the project can only open certain pages.
-  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
+  const inDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : inDepth === 'off' ? PART_PAGES : PART_PAGES_IN_DEPTH) : null
   const denied = page !== null && pages !== null && !pages.has(page)
   const id = `${org.orgId}:${projectKey}`
   /** The project whose page was open here before it was gone. */

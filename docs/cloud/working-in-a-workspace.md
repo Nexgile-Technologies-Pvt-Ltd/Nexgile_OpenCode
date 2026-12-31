@@ -11,6 +11,7 @@ several people share a workspace, and what stays in the desktop app.
 - [Closing the tab](#closing-the-tab)
 - [Coming back and waking](#coming-back-and-waking)
 - [When the connection drops](#when-the-connection-drops)
+- [A hint when a task is too thin](#a-hint-when-a-task-is-too-thin)
 - [Several tabs and several people](#several-tabs-and-several-people)
 - [Viewers](#viewers)
 - [Links to a screen](#links-to-a-screen)
@@ -163,6 +164,9 @@ workspace's owner sees that list in the workspace app under **Settings > App > S
   an organisation admin can allow it under Settings > Network access, and the workspace gets it when it next starts.
   When no host of your list is allowed, the form says that commands reach no host at all.
 - **Use the workspace's list** drops your own list, and commands reach everything the workspace allows again.
+- **Systems in your company's own network**, such as a server for packages, an API or a database, are reached by their name once
+  an Owner or Admin opened them for the workspace ([Let workspaces use systems in your own network](inner-systems.md)). A command that calls
+  one that is closed says whom to ask. This is behind a switch, and off for most organisations.
 
 ## When the disk is full
 
@@ -183,6 +187,27 @@ threads. The agent knows how much memory the workspace has, and tries again with
 
 What commands write to `/tmp` is in the memory too. Each chat has its own `/tmp`. It goes when the chat's agent gives its
 memory back, and that of its dev servers and builds five minutes after the last of them has ended.
+
+## A hint when a task is too thin
+
+"fix login" can mean five things, and the agent then works on the wrong one. When a **first** message leaves out something
+important, a line under the message box asks for it when you stop typing, with an example: which code it is about, what
+goes wrong, what it should do, where, or how to check it. It is one question at a time, it goes with the next key, and the
+same text is never asked about twice. You need not answer: **Send** works as always.
+
+- **Insert** puts a small form below your text, with a line for each thing that is missing, and the cursor in the first
+  one. A line that you leave empty is not sent.
+- **Choose a repository** (in a chat without a folder: **Choose a folder**) opens that choice.
+- **Do not show again** ends the hints everywhere in this browser. **Settings > Input > Hints for a first message** brings
+  them back.
+
+The line is there in the box of the first page, in Cowork, and for the first message of a chat and of a workstream. Fixed
+rules in the page decide it, for English and German: no model is asked and nothing that you type is sent for it. A question, a single
+word, a command (`/`, `@`, `#`), a long text, a message with a file and other languages get no hint. A chat with an agent of your
+own gets none either.
+
+It is there when `cloud.prompt_hints` is on for the organisation ([switches](../runbooks/kill-switches.md)). In the desktop
+app it is off until you turn it on in the same place in the settings.
 
 ## Mentioning a file, a skill or a source
 

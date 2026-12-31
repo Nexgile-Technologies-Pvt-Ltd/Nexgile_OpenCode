@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IScreenHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
@@ -18,6 +18,7 @@ import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-c
 import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-core/handlers/rpc/code-releases'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
+import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
 import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -30,6 +31,7 @@ import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
+import { noMachine } from './containers/none.ts'
 import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
@@ -69,6 +71,8 @@ export interface RunnerHandlerOptions {
   browser: RunnerBrowserPanelHost
   /** MCH-7: the workspace's screen; without one its state is `off` and every other call says so. */
   screen?: IScreenHost | null
+  /** MCH-5: the workspace's Docker and system packages; without a sandbox for the commands there is neither. */
+  machine?: IContainersHost | null
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
@@ -113,7 +117,7 @@ export interface RunnerHandlerOptions {
    */
   recordSignIn?: ((body: SourceSignInRecordRequest) => Promise<void>) | null
   /** SHW-1: the apps behind preview addresses. */
-  previews?: Pick<RunnerPreviews, 'describe'> | null
+  previews?: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -155,6 +159,8 @@ export function registerRunnerHandlers(
   registerBrowserLiveViewHandlers(guarded, options.browser)
   // MCH-7: the workspace's screen, on the same guard (its state and picture need viewer, the rest editor)
   registerScreenHandlers(guarded, options.screen ?? noScreen())
+  // MCH-5: Docker and the system packages, on the same guard (their state needs viewer, the rest editor)
+  registerContainersHandlers(guarded, options.machine ?? noMachine())
   // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
   registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
@@ -187,7 +193,7 @@ export function registerRunnerHandlers(
   // MCH-1: machine:hold, machine:release and machine:load (platform-api's thread-machines service only)
   registerMachineHandlers(guarded, options.volumeHold ?? null)
   registerMachineLoad(guarded, options.machineLoad ?? null)
-  // SHW-1: previews:describe (platform-api's previews service only)
+  // SHW-1, SHW-2: previews:describe, apps, start, comment and link (platform-api's previews service only)
   registerPreviewHandlers(guarded, options.previews ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.

@@ -17,6 +17,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
+import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { TrustBadge } from '../knowledge/FileTrust'
@@ -25,6 +26,7 @@ import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, meetingQuestionHref, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { PartOfSource } from '../taken/PartOfSource'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { CodeLines } from './CodeLines'
@@ -162,6 +164,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {name}
         </p>
       ) : null}
+      {source.part && <PartOfSource orgId={orgId} projectId={projectId} source={source} name={name} />}
       {version !== null && (
         <p data-source-version={version}>
           {t('specs.sources.version', { version })}
@@ -249,7 +252,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       )}
       {source.quote && !source.change?.was && !source.configRow && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
-          {source.quote}
+          {isNoSourceNamed(source.quote) ? t('specs.rules.certainty.noSourceNamed') : source.quote}
         </blockquote>
       )}
       {source.said && (

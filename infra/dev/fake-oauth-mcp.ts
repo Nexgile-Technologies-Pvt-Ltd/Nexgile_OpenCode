@@ -28,7 +28,9 @@
  *   that lifetime, before Approve is pressed;
  * - `/servers/<name>/mcp`: more servers, each with a sign-in of its own, in both versions of the protocol (CNX-11, #2019;
  *   `fake-oauth-mcp/servers.ts`). `GET /servers` lists them with what to enter. These refuse what the documents of the
- *   protocol say that a server has to refuse; the one above takes more than a real one does.
+ *   protocol say that a server has to refuse; the one above takes more than a real one does;
+ * - `/tickets/mcp` and `/tickets/api/`: a ticket desk where each person signs in as themselves and sees their own tickets (CTL-7,
+ *   #2387; `fake-oauth-mcp/tickets.ts`). `GET /tickets/record` says who did what.
  *
  * Tokens are per sign-in, so one test revoking its grant never signs another out of the same shared server.
  *
@@ -45,6 +47,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { MadeUpServers } from './fake-oauth-mcp/servers.ts'
+import { TicketDesk } from './fake-oauth-mcp/tickets.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BY_HAND, KEY, type KnownBy, type MadeUpKind, MadeUpServers, type OneServer, partsShop, type ProofWay, roomsDesk, type SignInKind } from './fake-oauth-mcp/servers.ts'
@@ -95,6 +98,8 @@ export interface FakeOAuthMcp {
   url: string
   /** The servers below `/servers/`. */
   servers: MadeUpServers
+  /** The ticket desk below `/tickets/`. */
+  desk: TicketDesk
   /** Authorization headers the MCP endpoint received. */
   authorizations: string[]
   /** Authorization codes the token endpoint exchanged. */
@@ -357,6 +362,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   }
 
   const servers = new MadeUpServers(options.now)
+  const desk = new TicketDesk(options.now, () => options.browserUrl ?? null)
   const server: Server = createServer(async (req, res) => {
     const host = req.headers.host ?? '127.0.0.1'
     const base = `http://${host}`
@@ -364,6 +370,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     log(`[fake-oauth-mcp] ${req.method} ${url.pathname}`)
     try {
       if (await servers.answer(req, res, url)) return
+      if (await desk.answer(req, res, url)) return
       if (url.pathname === '/mcp') return await mcp(req, res)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
       if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)
@@ -436,6 +443,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   return {
     url,
     servers,
+    desk,
     authorizations,
     exchangedCodes,
     toolCalls,

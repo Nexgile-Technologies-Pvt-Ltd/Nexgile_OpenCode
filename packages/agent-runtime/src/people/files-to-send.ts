@@ -15,7 +15,7 @@ import { type FileFound, fileOfCase } from './case-files.ts'
 /** A longer text is not looked through before a call: a person decides about it. That are about 800 pages. */
 export const MOST_TO_LOOK_THROUGH = 2_000_000
 /** Of these, the text is the file, and no character has more than three bytes in it for each that JavaScript counts. So the size says that one is too long. */
-const PLAIN_TEXTS: readonly string[] = [TYPES.text, TYPES.csv, TYPES.markdown]
+const PLAIN_TEXTS: readonly string[] = [TYPES.text, TYPES.csv, TYPES.markdown, TYPES.json, TYPES.jsonl, TYPES.xml]
 /** A larger one lies in the memory as a whole while its text is read, and such files take turns. */
 const LARGE = 8 * 1024 * 1024
 

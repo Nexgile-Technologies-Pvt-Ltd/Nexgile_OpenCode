@@ -9,7 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { FEATURE_NUMBERS_LIMITS, type FeatureNumbers, type FeaturesNumbers, type PageDepth, type ProjectDepth } from '@nexgile/platform-client'
 import { addDepths, depthOf, depthState, treeDepths, type CaseCounts } from '@nexgile/spec-model/page-depth'
 import { allFindings, openFindingCounts } from '../comment-kinds.ts'
-import { changesOfFeatures, workOf } from '../one-page/work.ts'
+import { changesOfFeatures, featuresWithCode, workOf } from '../one-page/work.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 
@@ -42,11 +42,11 @@ async function codeOf(tx: OrgTx, projectId: string): Promise<Map<string, CodeRow
     named as (
       select s.document_id, x.path from requirement_sources s
       join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state not in ('wrong', 'gone')
-      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id in (select id from features) and s.kind = 'code' and s.removed_at is null
+      where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.document_id = any(array(select id from features)) and s.kind = 'code' and s.removed_at is null
         and s.activated_at is not null and s.anchor_gone_at is null
       union
       select l.document_id, l.target_path from spec_document_links l
-      where l.org_id = ${tx.orgId} and l.document_id in (select id from features) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
+      where l.org_id = ${tx.orgId} and l.document_id = any(array(select id from features)) and l.kind = 'code' and l.target_path is not null and l.status <> 'missing'
     )
     select document_id as "documentId", count(*)::int as count, (array_agg(path order by path))[1:${FEATURE_NUMBERS_LIMITS.paths}] as paths from named group by document_id`
   return new Map(rows.map((r) => [r.documentId, r]))
@@ -111,6 +111,8 @@ export async function featureNumbers(tx: OrgTx, projectId: string, reader: { use
   const flags = new Map((await openFindingCounts(tx, projectId)).documents.map((d) => [d.documentId, allFindings(d.counts)]))
   const changes = await changesOfFeatures(tx, projectId)
   const code = await codeOf(tx, projectId)
+  // somebody with a part of the project sees none of the code; what is built is built for them as well
+  const coded = tx.areasOf === undefined ? null : await featuresWithCode(tx, projectId, rows.map((r) => r.id))
   const tested = reader.tests ? await testedFeatures(tx, projectId) : null
   const items = rows.map((r): FeatureNumbers => {
     const depth = depthOf({ requirements: r.requirements ?? 0, criteria: r.criteria ?? 0, cases: r.cases ?? {} }, caseIds)
@@ -124,7 +126,7 @@ export async function featureNumbers(tx: OrgTx, projectId: string, reader: { use
       sentence: r.sentence,
       depth: { ...depth, state: depthState(depth) },
       flags: flags.get(r.id) ?? 0,
-      ...workOf(changes.get(r.id) ?? [], named !== undefined),
+      ...workOf(changes.get(r.id) ?? [], named !== undefined || coded?.has(r.id) === true),
       hasTests: tested && tested.has(r.id),
       isMine: r.isMine,
       code: { paths: named?.paths ?? [], count: named?.count ?? 0 },

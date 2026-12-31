@@ -62,7 +62,8 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Only a plan, no code: Gift cards. 3 files (docs/gift-cards.md) Pictures, fonts and other files without text. 271 files')
     await page.locator('[data-report-next-step="in-step"]').waitFor()
     await page.locator('[data-report-next-step="past-work"]').waitFor()
-    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
+    await page.locator('[data-report-next-step="rule-reasons"]').waitFor()
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span, button')].map((part) => part.textContent).join(' | ')))).toEqual(['Draft tests for 1,284 criteria | about $3.10 | Start', 'List the work already done | at most $3 | Start', 'Find out who asked for each requirement | at most $2.50 | Start', 'Send the 3 questions to Kim Fulfilment and Adam Orders | free | Start', 'Keep pages and code in step from now on | about $4 a month | Start'])
     expect(await text(page, '[data-report-accept]')).toBe('Accept what is not flagged, 2 pages')
     // each number leads somewhere
     expect(await page.locator('[data-report-number]').evaluateAll((all) => all.every((one) => (one as HTMLAnchorElement).getAttribute('href')!.startsWith('/o/acme-dev/specs/SHOP/')))).toBe(true)
@@ -246,6 +247,20 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
       })
   }, 60_000)
 
+  test('SOU-5: why the requirements are as they are: its button leads to the page, which asks what it may cost', () => open('', async (page) => {
+    await page.locator('[data-report-start="rule-reasons"]').click()
+    await page.waitForURL('**/o/acme-dev/specs/SHOP/requirements/reasons?start=1')
+  }), 60_000)
+
+  test('it is not offered while all are compared or a comparison is at work, nor to who may not', async () => {
+    for (const reasons of ['compared', 'running', 'refused'])
+      await open(`?reasons=${reasons}`, async (page) => {
+        await page.locator('[data-report-next-step="past-work"]').waitFor()
+        expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.ruleReasons.get').length)).toBeGreaterThan(0)
+        expect(await page.locator('[data-report-next-step="rule-reasons"]').count()).toBe(0)
+      })
+  }, 60_000)
+
   test('the pages could not be read: the rest of the report stands, and they are read again', () => open('', async (page) => {
     await page.locator('[data-report-accept]').waitFor()
     await page.evaluate(() => {
@@ -283,6 +298,51 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
         expect(await sheet(page, PAID).locator('[data-report-decide], [data-report-person]').count()).toBe(0)
       })
     }
+  }, 60_000)
+
+  test('lines that ask the same stand in the list once, with what the others say; one decision settles them, and one that is something else goes out', () => open('', async (page) => {
+    const flag = { does: 'flag' as const, threadId: '01a2273d-97a2-7000-9e62-918f72541c99', page: { title: 'Fill the basket', kind: 'feature' as const, documentId: null, name: null, isGone: false, proposal: null } }
+    await set(page, INVOICE, { ...flag, sameAs: PAID })
+    await set(page, CHARGED, { sameAs: PAID })
+    await look(page)
+    await title(page, /8 things need you/)
+    expect([await row(page, INVOICE).count(), await row(page, CHARGED).count()]).toEqual([0, 0])
+    expect(await text(page, `[data-report-line="${PAID}"] [data-report-also]`)).toBe('The same on Fill the basket')
+    await row(page, PAID).locator('[data-report-does]').click()
+    const others = sheet(page, PAID).locator('[data-report-other]')
+    expect(await others.count()).toBe(2)
+    expect(await text(page, '[data-report-others]')).toContain('A sentence on another page gets its own answer there')
+    // one of them: what it says, where the answer is given, and the way out
+    await sheet(page, PAID).locator(`[data-report-other="${CHARGED}"] a`).click()
+    await sheet(page, CHARGED).locator(`[data-report-same-as="${PAID}"]`).waitFor()
+    expect(await text(page, '[data-report-same-as] a')).toBe('May a paid order be cancelled?')
+    expect(await sheet(page, CHARGED).locator('[data-report-decide], [data-report-person], [data-report-move]').count()).toBe(0)
+    await sheet(page, CHARGED).locator('[data-report-apart]').click()
+    await row(page, CHARGED).waitFor()
+    await title(page, /9 things need you/)
+    expect(await bodies(page, 'order')).toEqual([{ line: CHARGED, version: 0, apart: true }])
+    await sheet(page, CHARGED).locator('[data-report-decide]').waitFor()
+  }), 60_000)
+
+  test('of lines that ask the same a decision counts for all, and is taken back where it was made; a reader takes none apart', async () => {
+    await open(`?sheet=line:${PAID}`, async (page) => {
+      await set(page, INVOICE, { sameAs: PAID })
+      await look(page)
+      await sheet(page, PAID).locator('[data-report-others="1"]').waitFor()
+      expect(await text(page, '[data-report-others]')).toContain('One decision settles all of these.')
+      await sheet(page, PAID).locator('[data-report-answer="paper"]').check()
+      await sheet(page, PAID).locator('[data-report-save]').click()
+      await sheet(page, PAID).locator('[data-report-back]').waitFor()
+      await sheet(page, PAID).locator(`[data-report-other="${INVOICE}"][data-report-state="decided"] a`).click()
+      await sheet(page, INVOICE).locator('[data-report-same-as]').waitFor()
+      expect(await sheet(page, INVOICE).locator('[data-report-back]').count()).toBe(0)
+    })
+    await open(`?as=viewer&sheet=line:${INVOICE}`, async (page) => {
+      await set(page, INVOICE, { sameAs: PAID })
+      await look(page)
+      await sheet(page, INVOICE).locator('[data-report-same-as]').waitFor()
+      expect(await sheet(page, INVOICE).locator('[data-report-apart]').count()).toBe(0)
+    })
   }, 60_000)
 
   test('a person gives a line another place and says what it costs', () => open(`?sheet=line:${CHARGED}`, async (page) => {
@@ -353,6 +413,17 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     await title(page, /Nothing needs you/)
     expect(await page.locator('[data-report-group] h3').allInnerTexts()).toEqual(['Your documents and the code say the same.', 'No question is open.'])
     expect(await page.locator('[data-report-start="questions"]').count()).toBe(0)
+  }), 60_000)
+
+  test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
+    expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
+    expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
+    expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
+    await page.locator('[data-recovery-models-did] summary').click()
+    expect(await text(page, '[data-recovery-models-did]')).toContain('Comparing what the documents say')
+    await page.locator('[data-report-next-step="tests"]').waitFor()
+    expect(await page.locator('[data-report-next-step]').evaluateAll((all) => all.map((one) => one.getAttribute('data-report-next-step')))).toEqual(['design', 'tests', 'questions'])
+    expect(await text(page, '[data-report-next]')).not.toMatch(/\bcode\b/i)
   }), 60_000)
 
   test('a thousand lines are there at once, and all of them on paper', () => open('?lines=1000', async (page) => {

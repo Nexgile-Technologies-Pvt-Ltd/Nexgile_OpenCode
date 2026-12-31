@@ -39,6 +39,7 @@ import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
+import { struckOf, takenMarkdown } from './asked.ts'
 import { summaryAnswer } from './conversation.ts'
 import { helperJson } from './helpers.ts'
 import { shownStepsOf, stepsOfChat, type StoredStep } from './steps.ts'
@@ -106,7 +107,7 @@ export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyM
     const message: CopiedMessage = {
       role: m.role,
       // a message that answered a Questions card holds the answers written out for the agent: the copy keeps them once
-      text: m.answers ? '' : fitText(m.text, AGENT_CHAT_LIMITS.textChars),
+      text: m.answers ? '' : fitText(m.taken ? [m.text.trim(), takenMarkdown(m.taken, struckOf(m.id, messages))].filter(Boolean).join('\n\n') : m.text, AGENT_CHAT_LIMITS.textChars),
       status,
       citations: m.citations,
       skills: m.skills.map((s) => s.title),
@@ -124,13 +125,14 @@ export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyM
       const questions = asked.get(m.answers.messageId) ?? []
       message.answers = {
         skipped: m.answers.skipped,
-        items: m.answers.answers.flatMap((a) => {
+        // DPH-8: what they left out of the lists stands at the lists
+        items: [...(m.answers.taken?.added ?? []).map((a) => ({ question: 'Added to what was taken', answer: a.text })), ...m.answers.answers.flatMap((a) => {
           const q = questions.find((x) => x.id === a.questionId)
           if (!q) return []
           const option = q.kind === 'choice' && a.optionId ? q.options.find((o) => o.id === a.optionId)?.label : undefined
           const answer = option ?? a.text ?? ''
           return answer ? [{ question: q.text, answer }] : []
-        }),
+        })],
         note: m.answers.note ?? null,
       }
     }

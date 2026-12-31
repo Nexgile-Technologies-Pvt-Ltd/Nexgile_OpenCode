@@ -1,0 +1,150 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// engineOf serves `h` as Docker's engine behind the filter and returns a client of the filter.
+func engineOf(t *testing.T, a *api, h http.Handler) (*http.Client, func() net.Conn) {
+	t.Helper()
+	folder := t.TempDir()
+	a.socket = filepath.Join(folder, "engine.sock")
+	if a.room == nil {
+		a.room = func() room { return room{workspace: -1, docker: -1} }
+	}
+	if a.portsTold == nil {
+		a.portsTold = func() {}
+	}
+	inner, err := net.Listen("unix", a.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := net.Listen("unix", filepath.Join(folder, "api.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { inner.Close(); outer.Close() })
+	go func() { _ = http.Serve(inner, h) }()
+	go serveAPI(outer, a.handler())
+	dial := func() net.Conn {
+		c, err := net.Dial("unix", outer.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	return &http.Client{Transport: &http.Transport{Dial: func(_, _ string) (net.Conn, error) { return dial(), nil }}}, dial
+}
+
+func post(t *testing.T, c *http.Client, path, body string) (int, string) {
+	t.Helper()
+	res, err := c.Post("http://docker"+path, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	var said struct{ Message string }
+	if json.Unmarshal(b, &said) == nil && said.Message != "" {
+		return res.StatusCode, said.Message
+	}
+	return res.StatusCode, string(b)
+}
+
+func TestTheFilterPassesOnWhatIsAllowed(t *testing.T) {
+	var told, asked atomic.Int32
+	free := room{workspace: -1, docker: -1}
+	client, _ := engineOf(t, &api{portsTold: func() { told.Add(1) }, room: func() room { return free }}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/containers/broken/start" {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+		_, _ = io.WriteString(w, r.Method+" "+r.URL.Path+" "+string(b))
+	}))
+	if status, got := post(t, client, "/v1.52/containers/create", `{"Image":"x"}`); status != 200 || got != `POST /v1.52/containers/create {"Image":"x"}` {
+		t.Fatalf("%d %q", status, got)
+	}
+	before := asked.Load()
+	if status, got := post(t, client, "/v1.52/containers/create", `{"HostConfig":{"Privileged":true}}`); status != 403 || !strings.HasPrefix(got, "Not allowed in a workspace: --privileged.") {
+		t.Fatalf("%d %q", status, got)
+	}
+	if status, _ := post(t, client, "/v1.52/containers/create", `"`+strings.Repeat("a", maxBody)+`"`); status != 400 {
+		t.Fatalf("too long: %d", status)
+	}
+	if asked.Load() != before {
+		t.Fatal("the engine saw a refused request")
+	}
+	if told.Load() != 0 {
+		t.Fatal("ports before a start")
+	}
+	for _, path := range []string{"/containers/x/start", "/v1.52/containers/x/restart", "/containers/broken/start", "/containers/x/stop"} {
+		post(t, client, path, "")
+	}
+	if told.Load() != 2 {
+		t.Fatalf("%d waits for ports, not 2", told.Load())
+	}
+	free = room{workspace: 5 << 20, docker: 1 << 40}
+	if status, got := post(t, client, "/images/create?fromImage=x", ""); status != 507 || !strings.Contains(got, "5 MB are left") {
+		t.Fatalf("%d %q", status, got)
+	}
+}
+
+func TestInputEndsBeforeOutput(t *testing.T) {
+	_, dial := engineOf(t, &api{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, in, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer c.Close()
+		_, _ = io.WriteString(c, "HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+		b, _ := io.ReadAll(in)
+		time.Sleep(20 * time.Millisecond)
+		_, _ = io.WriteString(c, "read "+string(b))
+	}))
+	c := dial()
+	_, _ = io.WriteString(c, "POST /v1.52/containers/x/attach?stdin=1 HTTP/1.1\r\nHost: docker\r\nConnection: Upgrade\r\nUpgrade: tcp\r\nContent-Length: 0\r\n\r\nhello")
+	if err := closeWrite(c); err != nil {
+		t.Fatal(err)
+	}
+	in := bufio.NewReader(c)
+	res, err := http.ReadResponse(in, nil)
+	if err != nil || res.StatusCode != 101 {
+		t.Fatalf("%v %v", res, err)
+	}
+	if b, _ := io.ReadAll(in); string(b) != "read hello" {
+		t.Fatalf("%q", b)
+	}
+}
+
+func TestAnEngineThatIsGone(t *testing.T) {
+	a := &api{socket: filepath.Join(t.TempDir(), "none.sock"), room: func() room { return room{-1, -1} }, portsTold: func() {}}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go serveAPI(l, a.handler())
+	for _, path := range []string{"/containers/create", "/exec/x/start"} {
+		res, err := http.Post("http://"+l.Addr().String()+path, "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 502 || !strings.Contains(string(b), "Docker does not answer") {
+			t.Fatalf("%s: %d %q", path, res.StatusCode, b)
+		}
+	}
+}

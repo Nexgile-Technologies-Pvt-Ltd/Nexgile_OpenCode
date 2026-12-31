@@ -257,7 +257,7 @@ test('while answers take long each page says that it loads, after an error it ca
   const address = `${host('slow')}/hook`
   const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
   await bench.tell('hookCalls', { area: 'beacon', webhook: id })
-  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\/(webhook|libraries)/, { times: 1 }] as const
+  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\/(webhook|libraries|grpc)/, { times: 1 }] as const
   for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
     await page.route(asked, async (route) => {
       await new Promise((done) => setTimeout(done, 1500))

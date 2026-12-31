@@ -12,7 +12,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import { openOf } from './access.ts'
-import { endLostRepairs } from './repair.ts'
+import { endLostRepairs, endWithoutChange, REPAIR_OVER_JOB } from './repair.ts'
 import { endAccepted } from './service.ts'
 import { readSettings } from './store.ts'
 import type { FindingsEnv, NewFindings } from './take.ts'
@@ -26,6 +26,7 @@ const Payload = z.strictObject({
   repositoryId: z.uuid(), why: z.enum(['taken', 'accepted_over']), by: z.uuid().nullable(), count: z.number().int().positive(), worst: z.enum(CODE_FINDING_SEVERITIES), findingId: z.uuid().nullable(),
 })
 export type TellPayload = z.infer<typeof Payload>
+const RepairOver = z.strictObject({ repairId: z.uuid() })
 
 const RANK = (severity: CodeFindingSeverity): number => CODE_FINDING_SEVERITIES.indexOf(severity)
 
@@ -89,6 +90,14 @@ export function registerSecurityFindingJobs(registry: JobRegistry, deps: AppDeps
     maxAttempts: ATTEMPTS,
     async handler(payload, ctx) {
       if (ctx.orgId && env.isOn(ctx.orgId)) await tellManagers(deps, ctx.orgId, Payload.parse(payload), ctx.jobId, ctx.attempt >= ATTEMPTS)
+    },
+  })
+  registry.register(REPAIR_OVER_JOB, {
+    samplePayload: { repairId: '01934f5e-7a1b-7c3d-8e9f-0000000000d2' },
+    maxAttempts: 5,
+    async handler(payload, ctx) {
+      const { repairId } = RepairOver.parse(payload)
+      if (ctx.orgId) await deps.db.withOrg(ctx.orgId, (tx) => endWithoutChange(tx, new Date(env.now()), repairId), { name: REPAIR_OVER_JOB })
     },
   })
   registry.register(OVER_JOB, {

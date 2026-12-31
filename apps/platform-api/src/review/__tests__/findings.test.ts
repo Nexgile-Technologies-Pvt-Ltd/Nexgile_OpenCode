@@ -12,7 +12,7 @@ const files = [
   { path: 'src/other.ts', previousPath: null, hunks: [] },
 ]
 const said = (o: Partial<ReviewFinding> = {}): ReviewFinding => ({
-  file: 'src/user/name.ts', line: 11, endLine: null, code: '  const name = user.name', severity: 'must', category: 'correctness', certainty: 'sure', title: 'A missing user crashes', reason: 'user may be undefined', failure: 'a() throws', suggestion: '  const name = user?.name ?? ""', ...o,
+  file: 'src/user/name.ts', line: 11, endLine: null, code: '  const name = user.name', severity: 'must', category: 'correctness', certainty: 'sure', title: 'A missing user crashes', reason: 'user may be undefined', failure: 'a() throws', suggestion: '  const name = user?.name ?? ""', kind: null, rule: null, ...o,
 })
 const settle = (o: Partial<ReviewFinding> = {}, isNew = () => true, mask = maskWith([])) => settleFinding(said(o), files, mask, isNew)
 const settled = (o: Partial<ReviewFinding> = {}): SettledFinding => {
@@ -97,7 +97,7 @@ describe('secrets', () => {
 })
 
 describe('the same finding again', () => {
-  const key = (o: Partial<FindingKey> = {}): FindingKey => ({ path: 'src/a.ts', anchor: 'A', category: 'correctness', title: 'A basket without a voucher crashes', ...o })
+  const key = (o: Partial<FindingKey> = {}): FindingKey => ({ path: 'src/a.ts', anchor: 'A', category: 'correctness', title: 'A basket without a voucher crashes', kind: null, ...o })
 
   test('on the same line in other words, or elsewhere in the file with the same words', () => {
     expect(isSame(key(), key({ title: 'Crash when the voucher is missing in the basket' }))).toBe(true)

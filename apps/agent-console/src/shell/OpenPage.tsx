@@ -8,14 +8,14 @@ import { Notice } from '../ui/Notice.tsx'
 
 const loaded = new Map<string, ComponentType<never>>()
 
-type Opens<Props> = Props & { /** `path`: under which it is remembered that the code is there. */ page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> } }
+type Opens<Props> = Props & { /** `path`: under which it is remembered that the code is there. */ page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> }; /** Its code is there, and it stands on the page. */ onShown?(): void }
 
 /** Another page in the same place begins anew: what was loaded for the one before is not its code. */
 export function OpenPage<Props extends object = ConsolePageProps>(props: Opens<Props>) {
   return <Opened<Props> key={props.page.path} {...props} />
 }
 
-function Opened<Props extends object>({ page, ...rest }: Opens<Props>) {
+function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) {
   const props = rest as unknown as Props
   const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(() => (loaded.get(page.path) as ComponentType<Props> | undefined) ?? null)
   const [hasFailed, setFailed] = useState(false)
@@ -35,6 +35,9 @@ function Opened<Props extends object>({ page, ...rest }: Opens<Props>) {
       isGone = true
     }
   }, [page, Loaded])
+  useEffect(() => {
+    if (Loaded) onShown?.()
+  }, [Loaded])
   if (hasFailed) return <NotLoaded />
   if (!Loaded) return <Waiting />
   return (

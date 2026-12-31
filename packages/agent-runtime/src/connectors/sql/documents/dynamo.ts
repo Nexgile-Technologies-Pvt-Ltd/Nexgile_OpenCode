@@ -295,6 +295,7 @@ class DynamoSession implements Session {
       const { documents, all } = await this.some(table, most, signal, new Set(columns.map((column) => path(column)[0]!)))
       return { rows: documents.map((document) => columns.map((column) => cellOf(at(document, path(column))).text)), all }
     },
+    '/number': () => Promise.resolve(null),
     '/found': async ({ table: { name }, columns, keys }, signal) => {
       const table = await this.tableAt(name, signal)
       const where = columns.map((column, index) => ({ column, is: 'one_of' as const, values: [...new Set(keys.flatMap((key) => key[index] ?? []))] }))
@@ -338,7 +339,7 @@ class DynamoSession implements Session {
       primaryKey: parts, uniqueKeys: [], foreignKeys: [],
       columns: fieldsIn(seen, declared),
       rows: table.ItemCount === undefined ? { count: null, how: 'unknown' } : { count: table.ItemCount, how: 'statistics' },
-      readable: true,
+      readable: true, looked: seen.length,
     }
   }
 

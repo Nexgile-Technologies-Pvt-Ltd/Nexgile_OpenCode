@@ -8,6 +8,7 @@
 import { noSheet, type RowsRead } from '@nexgile/agent-spec/data-step'
 import type { Part, ReadFile } from '@nexgile/agent-spec/documents'
 import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
@@ -141,8 +142,9 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
       if (bytes === null) return { ok: false, why: 'The file is not there any more.' }
       const type = readerTypeOf({ type: told !== null || file.ofRun ? said : (await kindOfBytes(bytes, name)).type, name })
       // of a made-up workbook only the texts of its sheets are there
-      if (told !== null) return this.reader.tables(type === TYPES.text ? type : TYPES.csv, bytes, { timeZone, isMadeUp: true })
-      return isTable(type) ? this.reader.tables(type, bytes, { timeZone }) : { ok: false, why: WHY_UNREADABLE.damaged }
+      const order = { timeZone, ...(isJsonName(name) && { json: name }) }
+      if (told !== null) return this.reader.tables(type === TYPES.text ? type : TYPES.csv, bytes, { ...order, isMadeUp: true })
+      return isTable(type) ? this.reader.tables(type, bytes, order) : { ok: false, why: WHY_UNREADABLE.damaged }
     }
     const reading = read()
     const kept = { read: reading, size: 0 }
@@ -254,6 +256,8 @@ export interface FileFound {
 }
 export async function fileOfCase(tx: AreaTx, caseId: string, id: string): Promise<FileFound | null> {
   const [ofRun, ofAnswer] = [await getFile(tx, id), await getQuestionFile(tx, id)]
+  // what came of it is for people alone
+  if (ofRun?.why === 'does_not_fit') return null
   const owner = (ofRun ?? ofAnswer)?.caseId ?? null
   return owner === caseId || (owner !== null && (await hasGoneOnFrom(tx, caseId, owner))) ? { ofRun, ofAnswer } : null
 }

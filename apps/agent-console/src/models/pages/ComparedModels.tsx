@@ -6,8 +6,8 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
-import { CATALOGUE, askedIn, byPlace, CAN, type Catalogue, comparedPackages, type ModelOfCatalogue, type Numbers, pickedIn, placeOf, queryOf, whyNot } from '../catalogue.ts'
-import { endText, knownText, labelsIn, rightIn, worksIn } from '../catalogue-words.ts'
+import { CATALOGUE, askedIn, byPlace, type Catalogue, comparedPackages, type ModelOfCatalogue, type Numbers, pickedIn, placeOf, queryOf, SHOWN, whyNot } from '../catalogue.ts'
+import { endText, knownText, labelsIn, listDayOf, rightIn, worksIn } from '../catalogue-words.ts'
 import { numberIn, secondsIn } from '../words.ts'
 import { dollarsIn } from '../../agents/words.ts'
 import type { PartOfCatalogue } from './Catalogue.tsx'
@@ -63,7 +63,7 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
     { id: 'price', name: t('models.choose.of.price'), cell: (one) => <Prices one={one} /> },
     { id: 'reads', name: t('models.choose.of.reads'), cell: (one) => <Reads one={one} /> },
     { id: 'answers', name: t('models.choose.of.answers'), cell: ({ answers }) => (answers === null ? t('models.choose.notKnown') : numberIn(language, answers)) },
-    ...CAN.map((can) => ({ id: can, name: t(`models.choose.of.${can}`), cell: (one: ModelOfCatalogue) => knownText(texts, one[can], data.list) })),
+    ...SHOWN.map((can) => ({ id: can, name: t(`models.choose.of.${can}`), cell: (one: ModelOfCatalogue) => knownText(texts, one[can], listDayOf(one, data)) })),
     { id: 'ends', name: t('models.choose.of.ends'), cell: ({ ends }) => (ends ? endText(texts, ends) : t('models.choose.of.ends.none')) },
     { id: 'roles', name: t('models.choose.of.roles'), cell: (one) => worksIn(texts, one) },
     ...packages.flatMap((one) => [

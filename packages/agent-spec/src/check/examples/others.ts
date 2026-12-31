@@ -1215,6 +1215,14 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
   },
   {
+    code: 'TAKEN_OUT_OF_PAGE', name: 'the-page-counts-its-visitors', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', '</head>', '<script>count("{{sku}}")</script>\n</head>')],
+  },
+  {
+    code: 'PICTURE_WITHOUT_WORDS', name: 'nobody-hears-of-the-sole', base: 'product-pages', at: { file: 'templates/product.html' },
+    changes: [swap('templates/product.html', ' alt="The sole of {{name}}"', '')],
+  },
+  {
     code: 'TEMPLATE_UNUSED', name: 'the-slides-are-a-text-now', base: 'supplier-claims', at: { file: 'templates/week.pptx' },
     changes: [swap(CLAIMS_OF_A_WEEK, '    template: week.pptx\n', `    as: pptx
     content: |

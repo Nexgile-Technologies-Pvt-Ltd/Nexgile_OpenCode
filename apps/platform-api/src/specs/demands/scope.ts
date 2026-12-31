@@ -19,6 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuids } from './store.ts'
+import { ofToday } from '../past-work/today.ts'
 
 const RANK: Readonly<Record<ContractScopeType, number>> = { feature: 0, spec: 1, work_item: 2 }
 const TYPES = Object.keys(RANK) as ContractScopeType[]
@@ -52,7 +53,7 @@ const outsideOf = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
     union all select 'spec', s.id from specs s
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and s.id not in (select id from asked_specs)
     union all select 'work_item', w.id from work_items w
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.spec_id is null and w.parent_id is null and w.status <> 'canceled'
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.spec_id is null and w.parent_id is null and w.status <> 'canceled' and ${ofToday(tx)}
   )`
 
 const markOf = (tx: OrgTx) => tx.fragment`
@@ -89,7 +90,7 @@ export async function contractScope(tx: OrgTx, projectId: string, { view, type, 
       order by 3, o.id desc limit ${limit + 1}
     )
     select p.type, p.id, coalesce(s.title, d.title, w.title) as title, coalesce(s.slug, d.name, sp.key || '-' || w.number, '') as ref, p.mark, p.marked_at as "markedAt",
-      case when p.type = 'spec' then (select count(*)::int from work_items i where i.org_id = ${tx.orgId} and i.spec_id = p.id and i.status not in ('done', 'canceled')) else 0 end as "openItems",
+      case when p.type = 'spec' then (select count(*)::int from work_items i where i.org_id = ${tx.orgId} and i.spec_id = p.id and i.status not in ('done', 'canceled') and ${ofToday(tx, 'i')}) else 0 end as "openItems",
       left(u.display_name, 200) as "byName", c.number as "requestNumber", c.title as "requestTitle"
     from page p
     left join specs s on p.type = 'spec' and s.org_id = ${tx.orgId} and s.id = p.id

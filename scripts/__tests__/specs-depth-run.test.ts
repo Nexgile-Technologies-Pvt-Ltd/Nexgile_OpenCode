@@ -220,6 +220,37 @@ describe('new', () => {
     expect(exportOf(result, 'new').pages.map((p) => `${p.kind}: ${p.name}`)).toEqual(['product: Product', 'feature: Approving', 'feature: Matching'])
   })
 
+  test('all features in one go: the tree is made and approved once, without what only the agent thought of, and every page is taken over (WHL-7)', async () => {
+    const whole = choice('first', 'Which features should I write first?', ['All features in one go', 'One feature first: Matching'])
+    it.answers.push(...GET_STARTED.slice(0, 2), { ...GET_STARTED[2]!, questions: [whole] }, { step: 'requirements', usd: 0.1 })
+    it.tree = ['Matching', 'Reminders']
+    it.ofNew = { ideas: ['Reminders'], questions: [{ id: 'q1', text: 'Are invoices paid here?', options: [{ label: 'Yes' }, { label: 'No' }], recommended: 1 }], needs: ['How long invoices are kept'] }
+    it.areas = [{ name: 'The product itself', pages: [{ title: 'Limits', markdown: 'At most 500.' }], usd: 0.2 }, { name: 'Matching', pages: [{ title: 'Matching', markdown: REQUIREMENTS }], usd: 0.3 }]
+    const result = await run(['new'])
+    expect(result.run.parts.new).toMatchObject({ state: 'finished', inOneGo: true })
+    expect([it.leftOut, it.approved.length, count('specs.recovery.create')]).toEqual([['Reminders'], 1, 1])
+    const value = exportOf(result, 'new')
+    expect(value.pages.map((p) => p.name)).toEqual(['Product', 'Limits', 'Matching'])
+    expect(value.questions.map((q) => q.text).slice(-2)).toEqual(['Are invoices paid here? (told: No)', 'How long invoices are kept'])
+    expect(value.requests.map((r) => [r.what, r.ended]).slice(-2)).toEqual([['Write the pages of The product itself', 'written'], ['Write the pages of Matching', 'written']])
+    expect(it.said.at(-1)!.body).toMatchObject({ answers: { answers: [{ optionId: 'first-1' }] } })
+  })
+
+  test('killed while the pages are written: the same run goes on, and nobody is asked again (WHL-7)', async () => {
+    it.answers.push(...GET_STARTED.slice(0, 2), { ...GET_STARTED[2]!, questions: [choice('first', 'Which features should I write first?', ['All features in one go', 'One feature first: Matching'])] }, { step: 'requirements' })
+    it.tree = ['Matching']
+    it.ofNew = { ideas: [], questions: [], needs: [] }
+    it.areas = [{ name: 'The product itself', pages: [{ title: 'Limits', markdown: 'At most 500.' }] }, { name: 'Matching', pages: [{ title: 'Matching', markdown: REQUIREMENTS }] }]
+    it.before = (id) => {
+      if (id === 'specs.recovery.areas') throw new Error('the program was killed')
+    }
+    expect((await run(['new'])).run.parts.new).toMatchObject({ state: 'failed', next: 'write' })
+    it.before = () => {}
+    const result = await run(['new'], { from: { part: 'new', step: 'write' } })
+    expect(result.run.parts.new!.state).toBe('finished')
+    expect([it.said.length, count('specs.recovery.create'), it.approved.length]).toEqual([4, 1, 1])
+  })
+
   test('killed after an answer: its cards are pressed and its question is answered when it goes on', async () => {
     it.answers.push(...GET_STARTED.slice(0, 3))
     let sent = 0
@@ -411,6 +442,17 @@ describe('change', () => {
     expect(count('specs.valueChanges.change')).toBe(1)
     // one suggestion and one place; the other place says why it is as it was
     expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [{ at: 'Page b: 5,000 euros', code: 'changed_meanwhile' }] })
+  })
+
+  test('a sentence that tells an old rule gets a suggestion, which is accepted, also when the agent reads for minutes (SOU-4)', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'At once.', ticked: true, page: 'Matching' }] }
+    it.reading = 9
+    it.valueChanges = [{ id: 'c1', was: 'Each night.', now: 'At once.', state: 'open', notBefore: 10, meaning: ['said'], asked: [], places: [{ id: 'a', name: 'Goals', state: 'open', means: 'same', way: 'suggest', reason: null }] }]
+    const result = await run(['new', 'change'])
+    expect(it.valueChanges[0]!.asked).toEqual(['a'])
+    expect(exportOf(result, 'change').pages.some((p) => p.markdown.includes('At once. (Goals)'))).toBe(true)
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [] })
   })
 
   test('every decision comes with its criteria, and what nobody said stays a question of its page (SOU-4)', async () => {

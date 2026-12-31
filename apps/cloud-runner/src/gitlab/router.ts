@@ -15,10 +15,12 @@
  * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`);
  * `azureRepositoryOf` and `bitbucketRepositoryOf` a repository of those hosts from its clone URL or a pull request's address.
  */
-import type { CommandRunner, PrAddress, PrToCreate, PullRequestBy, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
+import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
+import type { PrTemplate } from '@nexgile/shared/threads/pr-template'
 import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
 import { READ_ONLY_COPY_REASON, type RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { AzureRepoRef } from '../azure-devops/client.ts'
@@ -245,6 +247,20 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
   async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
     return this.of(pr).prMerge(cwd, pr, options)
+  }
+  async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {
+    const host = this.of(pr)
+    if (!host.prJobs) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prJobs(cwd, pr)
+  }
+  async prJobLog(cwd: string, pr: PrAddress, job: HostJob, lines?: LogLines): Promise<JobLog> {
+    const host = this.of(pr)
+    if (!host.prJobLog) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prJobLog(cwd, pr, job, lines)
+  }
+  async prTemplate(cwd: string, change: TemplateFor): Promise<PrTemplate | undefined> {
+    const kind = await this.kindAt(cwd)
+    return kind === 'copy' || kind === 'other' ? undefined : this.o[kind].prTemplate?.(cwd, change)
   }
   async baseFailingChecks(cwd: string, pr: PrAddress, branch: string): Promise<BaseFailures> {
     const host = this.of(pr)

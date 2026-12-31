@@ -118,7 +118,7 @@ const FILE_UPLOADS: readonly RateLimitRule[] = [
 const CHECKS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 600 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** Each reads a whole file again, as an upload does: whoever has a hundred that could not be read tries them all. */
-const RETRIES: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 3600 }
+const RETRIES: RateLimitRule[] = [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 240, windowSeconds: 3600 }]
 const PASSWORDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 const DOWNLOADS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 3600 }
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }

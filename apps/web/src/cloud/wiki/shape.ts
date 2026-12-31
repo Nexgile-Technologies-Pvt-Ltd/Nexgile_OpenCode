@@ -1,6 +1,7 @@
 /** How the text of a wiki's page is laid out: which pages stand under which, when a picture is a row of boxes, and where the lines of a sentence stand. */
 import { WIKI_LIMITS, type WikiBlock, type WikiClaim, type WikiPageEntry, type WikiSection, type WikiSpan } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { dollarsIn } from '../amount'
 
 type Picture = Extract<WikiBlock, { type: 'picture' }>
 
@@ -60,6 +61,12 @@ export function withoutEnd(spans: readonly WikiSpan[]): { spans: readonly WikiSp
   return last && end ? { spans: [...spans.slice(0, -1), { ...last, text: last.text.trimEnd().slice(0, -end.length) }], end } : { spans, end: '' }
 }
 
+/** Sentences that follow each other and are shown by the same lines name them once, behind the last one. */
+export const isShownWithNext = (claims: readonly WikiClaim[], n: number): boolean => {
+  const [own, next] = [claims[n]!.lines, claims[n + 1]?.lines]
+  return next !== undefined && own.length === next.length && own.every((line) => next.includes(line))
+}
+
 export const plainOf = (spans: readonly WikiSpan[]): string => spans.map(({ text }) => text).join('')
 
 const ROW_CHARS = 90
@@ -97,10 +104,5 @@ export function markedOf(text: string, words: string): Array<{ text: string; isF
   return text.split(found).flatMap((part, n) => (part === '' ? [] : [{ text: part, isFound: n % 2 === 1 }]))
 }
 
-/** What somebody typed as an amount of dollars: "20", "4.50", "4,50"; null when it is none, or no limit that a wiki can have. */
-export function usdIn(typed: string): number | null {
-  const plain = typed.trim().replace(/^\$\s*/, '')
-  if (!/^\d{1,5}(?:[.,]\d{1,2})?$/.test(plain)) return null
-  const usd = Number(plain.replace(',', '.'))
-  return usd >= WIKI_LIMITS.usdMin && usd <= WIKI_LIMITS.usdMax ? usd : null
-}
+/** What somebody typed as an amount of dollars; null when it is none, or no limit that a wiki can have. */
+export const usdIn = (typed: string): number | null => dollarsIn(typed, { min: WIKI_LIMITS.usdMin, max: WIKI_LIMITS.usdMax })

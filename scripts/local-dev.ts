@@ -337,6 +337,7 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
   delete env.AZURE_DEVOPS_FAKE_URL
   delete env.BITBUCKET_FAKE_URL
   delete env.OPEN_GIT_FAKE_URL
+  delete env.SOURCES_FAKE_URL
   delete env.PLATFORM_DIRECT_MODEL_FAKE_URL
   // A trial or a hosted Runtime asked for on staging's rows is made where staging makes them, never on this machine
   for (const key of Object.keys(env)) if (key.startsWith('STUDIO_TRIALS_') || key.startsWith('STUDIO_HOSTED_')) delete env[key]

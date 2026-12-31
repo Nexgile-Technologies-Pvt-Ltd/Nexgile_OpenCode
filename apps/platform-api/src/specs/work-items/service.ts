@@ -76,6 +76,7 @@ import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
 import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
+import { ofToday } from '../past-work/today.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -400,7 +401,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     returning next_item_number - 1 as number`
   const number = taken[0]?.number
   if (!number) throw new ApiError('not_found')
-  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`)) as [{ n: number }]
+  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and ${ofToday(tx, 'work_items')}`)) as [{ n: number }]
   const max = limitsOf(c).itemsPerProject
   if (n >= max) throw limitReached(c, 'work_items_per_project', max)
 

@@ -12,6 +12,7 @@ import type { AgentChat, AgentChatMessage, AgentModels } from '@nexgile/platform
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
 import { choiceOfValue, createModelsSource, MODELS_FRESH_MS, modelGroups, modelValue, offersChoice, pickerShape, sameChoice, type ModelsClient, type ModelsState } from '../chat-models'
+import { ChatModelChoice, type ModelOffer } from '../ChatModelChoice'
 import { ModelPicker } from '../ModelPicker'
 import { chatProblem, historyProblem, modelProblem, sendProblem } from '../model'
 import { createChatStore, type ChatClient, type ChatState } from '../store'
@@ -301,11 +302,121 @@ describe('an answer', () => {
     expect(view([done({ status: 'streaming', text: '', model: null, finishedAt: null })])).not.toContain('data-answer-model')
   })
 
+  test('with specs.full_depth the name stands under Details, which are closed', () => {
+    const html = view([done({ id: `${CHAT}`, modelFallback: true, answerModel: { word: 'recommended', kind: 'strong', model: 'deepseek-chat' } })], { withText: true })
+    expect(textOf(html)).toContain('Details')
+    expect(textOf(html)).not.toContain('deepseek-chat')
+    expect(html).not.toContain('data-answer-model')
+  })
+
   test('the picker sits in the question box while offered, and not without it', () => {
-    const offer = { state: ready(), value: null, changing: false, load: () => {} }
+    const offer = { state: ready(), value: null, words: null, word: null, changing: false, load: () => {} }
     expect(view([], { models: offer, onChooseModel: () => {} })).toContain('data-chat-model=""')
     expect(view([], { models: null, onChooseModel: () => {} })).not.toContain('data-chat-model=""')
     expect(view([], { models: offer, onChooseModel: () => {} }, { busy: true })).toMatch(/<select[^>]*disabled=""[^>]*data-chat-model=""/)
     expect(view([], { models: { ...offer, changing: true }, onChooseModel: () => {} })).toMatch(/<select[^>]*disabled=""[^>]*data-chat-model=""/)
+  })
+})
+
+describe('a word in place of a name (TIM-2)', () => {
+  const ID = '01a2273d-97a2-7000-9e62-0000000000b'
+  const message = (n: number, over: Partial<AgentChatMessage>): AgentChatMessage => ({ id: `${ID}${n}`, chatId: CHAT, role: 'agent', text: '', status: 'streaming', errorCode: null, seq: 0, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: null, ...over })
+  const chat = (over: Partial<AgentChat> = {}): AgentChat => ({ id: CHAT, projectId: PROJECT, title: '', context: null, automation: null, messageCount: 0, streaming: false, needsInput: false, unread: false, pinnedAt: null, archivedAt: null, model: null, createdAt: AT, updatedAt: AT, ...over })
+  const sent = { question: message(1, { role: 'person', status: 'done', text: 'Q' }), answer: message(2, {}), messageId: `${ID}2` }
+  const fast = { connection: 'fast', model: 'deepseek-chat' }
+
+  function setup(create: (body: Record<string, unknown>) => unknown, wordsOn: () => boolean = () => true, update: (body: unknown) => unknown = () => ({ chat: chat() })) {
+    const bodies: unknown[] = []
+    const client = {
+      async call(route: string, { body }: { body?: unknown }) {
+        if (route === 'specs.agentChats.create' || route === 'specs.agentChats.update') bodies.push(body)
+        const out = route === 'specs.agentChats.create' ? create(body as Record<string, unknown>) : route === 'specs.agentChats.update' ? update(body) : route === 'specs.agentChats.send' ? sent : { items: [], nextCursor: null }
+        if (out instanceof Error) throw out
+        return out
+      },
+      events: async () => new Response(new ReadableStream({ start: () => {} })),
+    } as unknown as ChatClient
+    return { bodies, store: createChatStore({ client, orgId: ORG, projectId: PROJECT, setTimer: () => 0, clearTimer: () => {}, visible: () => false, wordsOn }) }
+  }
+  const ask = async (store: ReturnType<typeof createChatStore>) => {
+    store.setDraft('Q')
+    return store.send()
+  }
+
+  test('the chat starts with the word, never with the name behind it, and a name chosen later takes its place', async () => {
+    const { store, bodies } = setup(({ modelWord }) => ({ chat: chat({ modelWord: modelWord as 'strong' }) }))
+    await store.chooseModel(fast)
+    await store.chooseWord('strong')
+    expect([store.snapshot().model, store.snapshot().modelWord]).toEqual([null, 'strong'])
+    expect(await ask(store)).toBe(true)
+    expect(bodies).toEqual([{ modelWord: 'strong' }])
+    expect(store.snapshot().current?.modelWord).toBe('strong')
+    await store.open(null)
+    // the next new chat begins as this one did, until something else is chosen
+    expect(store.snapshot().modelWord).toBe('strong')
+    await store.chooseModel(fast)
+    expect([store.snapshot().model, store.snapshot().modelWord]).toEqual([fast, null])
+    store.stop()
+  })
+
+  test('nobody chose: the chat starts without a word, which is Recommended', async () => {
+    const { store, bodies } = setup(() => ({ chat: chat() }))
+    expect(await ask(store)).toBe(true)
+    expect(bodies).toEqual([{}])
+    store.stop()
+  })
+
+  test('while a chat has no words, a word chosen before is left out; switched off a moment ago, the question goes all the same', async () => {
+    let isOn = false
+    const off = setup(() => ({ chat: chat() }), () => isOn)
+    await off.store.chooseWord('quick')
+    expect(await ask(off.store)).toBe(true)
+    expect(off.bodies).toEqual([{}])
+    off.store.stop()
+    isOn = true
+    const late = setup((body) => (body.modelWord ? refusal(403, 'feature_disabled', { flag: 'specs.full_depth' }) : { chat: chat() }), () => isOn)
+    await late.store.chooseWord('quick')
+    expect(await ask(late.store)).toBe(true)
+    expect(late.bodies).toEqual([{ modelWord: 'quick' }, {}])
+    late.store.stop()
+  })
+
+  test('for an open chat it is a change of the chat; refused, it says why, and the chat is as it was', async () => {
+    let answer: unknown = { chat: chat({ modelWord: 'quick' }) }
+    const { store, bodies } = setup(() => ({ chat: chat() }), () => true, () => answer)
+    await ask(store)
+    expect(await store.chooseWord('quick')).toEqual({ ok: true, problem: null })
+    expect(bodies.at(-1)).toEqual({ modelWord: 'quick' })
+    answer = refusal(403, 'feature_disabled', { flag: 'specs.full_depth' })
+    expect(await store.chooseWord('strong')).toEqual({ ok: false, problem: { key: 'specs.agent.chat.model.off' } })
+    expect(store.snapshot().current?.modelWord).toBe('quick')
+    store.stop()
+  })
+
+  // ---- what is seen ----
+
+  const words = { canChoose: true, isSet: true, words: { recommended: { model: 'mid-1', insteadOf: null }, strong: { model: 'big-1', insteadOf: null }, quick: { model: 'small-1', insteadOf: null } }, of: 'agent' as const }
+  const box = (over: Partial<ModelOffer>) => render(<ChatModelChoice offer={{ state: ready(), value: null, words: { words, isComing: false }, word: null, changing: false, load: () => {}, ...over }} work="other" disabled={false} onChoose={() => {}} />)
+
+  test('the box has one word and no name of a model; a chat with a named model shows that one', () => {
+    expect([null, 'recommended', 'strong', 'quick'].map((word) => textOf(box({ word: word as 'strong' })))).toEqual(['Model Recommended', 'Model Recommended', 'Model Strong', 'Model Quick'])
+    expect(box({ word: 'strong' })).not.toMatch(/big-1|mid-1|small-1|claude|deepseek|<select/)
+    expect(textOf(box({ value: fast }))).toBe('Model deepseek-chat')
+  })
+
+  test('a named model that is no longer allowed says so, and who answers meanwhile', () => {
+    const html = box({ value: { connection: 'fast', model: 'gone' } })
+    expect(textOf(html)).toContain('Recommended answers until you choose another.')
+    expect(html).toContain('data-invalid="true"')
+  })
+
+  test('nothing to choose: no picker. The words cannot be read: none either. While they are read its place is held', () => {
+    expect(box({ words: { words: { ...words, canChoose: false }, isComing: false } })).toBe('')
+    expect(box({ words: { words: null, isComing: false } })).toBe('')
+    expect(box({ words: { words: null, isComing: true } })).toContain('data-chat-model-wait')
+  })
+
+  test('without the words it is the list of names, as before', () => {
+    expect(box({ words: null })).toContain('data-chat-model=""')
   })
 })

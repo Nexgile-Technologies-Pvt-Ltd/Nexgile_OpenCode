@@ -64,10 +64,13 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
     extras: [{ what: 'Paid twice', result: 'does_not_hold', sentence: 'Two orders came.' }],
     phone: true, refused: ['fonts.example.test'], recordingSeconds: 90, at: '2026-12-02T12:09:00.000Z',
   },
+  'session.committed': { repositoryId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', as: 'bot', why: 'schedule', commits: [{ sha: 'c'.repeat(40), at: '2026-12-31T12:09:00.000Z' }] },
   'task_start.changed': {
     startId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', taskId: 'a1b2c3', threadId: 'thr_abc123', projectId: 'prj_1', sessionId: '261230-calm-river', state: 'finished',
     nothingNew: true, spentUsd: 0.0421, at: '2026-12-30T12:09:00.000Z',
   },
+  'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
+  'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

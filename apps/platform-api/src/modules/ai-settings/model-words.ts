@@ -10,7 +10,8 @@
  *   that fits (`fitting`), with the name of the one it stands in for.
  *
  * Nobody chose: `chosen` is null. Recommended then names no model at all, so a run, a job and an answer take the model they took before;
- * Strong and Quick take what is suggested.
+ * Strong and Quick take what is suggested. TIM-2, with `specs.full_depth`: for the project's agent what is suggested stands behind all three
+ * (`suggests`), so that Recommended decides by the work there too, whatever small model the organisation has as its default.
  *
  * Nothing here reads a key: names, slugs and model ids only.
  */
@@ -21,6 +22,7 @@ import { modelCapabilityRank, modelFamily, newerModelFirst } from '@nexgile/shar
 import { orgConnectionTakesModelDetails } from '@nexgile/shared/config/org-ai-connections'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { chatModelsOf, offeredModels as knownModels } from './cowork-models.ts'
+import type { PricedConnection } from './model-price.ts'
 
 export interface OfferedModel extends ModelBehindWord {
   connectionName: string
@@ -35,6 +37,11 @@ export interface Offer {
   models: OfferedModel[]
   /** The default model of the default connection, or its first one. */
   default: ModelBehindWord | null
+}
+
+export interface PricedOffer extends Offer {
+  /** By the name of the connection: where the prices of its models come from (`priceOfModel`). */
+  connections: ReadonlyMap<string, PricedConnection>
 }
 
 interface OfferRow {
@@ -55,7 +62,7 @@ const OTHER_USE = /(^|[^a-z])(embed\w*|audio|image|tts|transcribe|realtime|moder
  * The models that the organisation shares and its policy allows, by connection. `workspaceId`: only those that reach this workspace (a
  * connection for chosen workspaces reaches no other); absent: all of them.
  */
-export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<Offer> {
+export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<PricedOffer> {
   const rows = await tx.named('ai_settings.model_words.offer')<OfferRow>`
     select c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.model_details
     from org_ai_connections c
@@ -66,8 +73,10 @@ export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<O
     select allowed_models, default_connection_slug from org_ai_policies where org_id = ${tx.orgId}`
   const allowed = (model: string) => isModelAllowed(policy?.allowed_models ? { allowedModels: policy.allowed_models } : {}, model)
   const models: OfferedModel[] = []
+  const connections = new Map<string, PricedConnection>()
   let first: ModelBehindWord | null = null
   for (const row of rows) {
+    connections.set(row.slug, { presetId: row.preset_id, baseUrl: row.base_url, details: row.model_details })
     const usable = namesOf(row).filter(allowed)
     const isOwnServer = orgConnectionTakesModelDetails({ presetId: row.preset_id, baseUrl: row.base_url })
     for (const model of usable) {
@@ -78,7 +87,7 @@ export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<O
     const model = row.default_model && allowed(row.default_model) ? row.default_model : usable[0]
     first = model ? { connection: row.slug, model } : null
   }
-  return { models, default: first }
+  return { models, default: first, connections }
 }
 
 function namesOf(row: OfferRow): string[] {
@@ -163,23 +172,32 @@ export const canChoose = (offer: Offer): boolean => offer.models.filter((m) => !
 /** What the choice at an item, a run or an automation says of the words: whether there is something to choose, and what each stands for. */
 export async function wordsNow(tx: OrgTx): Promise<ProjectModelWords> {
   const { words: chosen } = await chosenWords(tx)
-  const offer = await offerOf(tx)
+  return wordsOf(await offerOf(tx), chosen)
+}
+
+export function wordsOf(offer: Offer, chosen: ModelsBehindWords | null, { suggests = false }: { suggests?: boolean } = {}): ProjectModelWords {
   const now = Object.fromEntries(
     MODEL_KINDS.flatMap((kind) => {
       const one = standing(kind, offer, chosen)
       return one ? [[MODEL_WORD_OF_KIND[kind], { model: one.model, insteadOf: one.insteadOf }]] : []
     }),
   )
-  return { canChoose: canChoose(offer), isSet: chosen !== null, words: Object.keys(now).length === MODEL_KINDS.length ? (now as NonNullable<ProjectModelWords['words']>) : null }
+  return { canChoose: canChoose(offer), isSet: suggests || chosen !== null, words: Object.keys(now).length === MODEL_KINDS.length ? (now as NonNullable<ProjectModelWords['words']>) : null }
+}
+
+/** `may`: only these, where not every model can be named. `suggests`: nobody chose, and Recommended takes what is suggested (TIM-2). */
+export interface ForWork {
+  may?: ((model: ModelBehindWord) => boolean) | undefined
+  suggests?: boolean
 }
 
 /**
  * The model of one piece of work that is no run (an answer, a job), by the word that a person chose for it. Null where it takes the model
- * it took before. `workspaceId`: the project's agent workspace, null while there is none. `may`: only these, where not every model can be named.
+ * it took before. `workspaceId`: the project's agent workspace, null while there is none.
  */
-export async function modelForWork(tx: OrgTx, workspaceId: string | null, word: ModelWord, work: ModelWork, may?: (model: ModelBehindWord) => boolean): Promise<Standing | null> {
+export async function modelForWork(tx: OrgTx, workspaceId: string | null, word: ModelWord, work: ModelWork, { may, suggests = false }: ForWork = {}): Promise<Standing | null> {
   const { words } = await chosenWords(tx)
-  if (word === 'recommended' && !words) return null
+  if (word === 'recommended' && !words && !suggests) return null
   const offer = await offerOf(tx, workspaceId)
   return standing(modelKindFor(word, work), may ? { ...offer, models: offer.models.filter(may) } : offer, words)
 }

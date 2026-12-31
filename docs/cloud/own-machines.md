@@ -7,8 +7,7 @@ everywhere until the steps that need a real machine and a real key for releases 
 
 > **State.** Tried with real containers of the runner image on one Linux machine, behind a made-up company proxy with a certificate of its own, and with a key for
 > releases made for the tests. What needs a machine of a customer, a small virtual machine for each workspace, a graphics card, or our real key for releases was not
-> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). The page for machines is
-> [#2335](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2335); until it is there, a key is made over the API.
+> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 
 1. [What stays on the machine, and what passes through us](#what-stays-on-the-machine-and-what-passes-through-us)
 2. [What the machine needs](#what-the-machine-needs)
@@ -69,14 +68,15 @@ cannot stop one workspace from filling it. A machine whose disk is 95 % full, or
 
 ## Set it up
 
-An Owner or Admin makes a key: it works once, for an hour, and looks like `NXM-7F2K-9QWD-3MXA-V8TR`.
+An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
+`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. It says so as soon as the machine is there.
 
 ### As a service of Linux
 
 ```sh
-curl -fsSLO https://app.nexgileaidynamics.com/api/v1/machines/programs/nexgile-machine-linux-x64
-chmod +x nexgile-machine-linux-x64
-sudo ./nexgile-machine-linux-x64 pair NXM-…
+curl -fsSLo nexgile-machine "https://app.nexgileaidynamics.com/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)"
+chmod +x nexgile-machine
+sudo ./nexgile-machine pair NXM-…
 ```
 
 `pair` looks at the machine, exchanges the key for a certificate, writes `/etc/nexgile-machine/settings.json`, copies the program to `/usr/local/bin/nexgile-machine`, and
@@ -94,18 +94,18 @@ for a machine that starts its services in another way: what has to run is `nexgi
 
 ### As a container
 
-The program can run in a container beside the ones that it makes. Write the settings first ([below](#the-settings), at least `{"server": "https://…"}`), then:
+The program can run in a container beside the ones that it makes. As root:
 
 ```sh
-install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+install -d /etc/nexgile-machine && install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+[ -f /etc/nexgile-machine/settings.json ] || echo '{ "server": "https://app.nexgileaidynamics.com" }' > /etc/nexgile-machine/settings.json
 docker run -d --name nexgile-machine --restart unless-stopped --network host \
   --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock \
   -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro nexgile/machine:1.0.0
 docker exec nexgile-machine nexgile-machine pair NXM-…
-docker restart nexgile-machine
 ```
 
-The state folder has the same path inside and outside, because Docker is told of files in it. `--network host` is how the program reaches the workspaces on this machine's own
+It waits until it is paired, and then works. The state folder has the same path inside and outside, because Docker is told of files in it. `--network host` is how the program reaches the workspaces on this machine's own
 address (127.0.0.1); it opens no port. On a machine with AppArmor (Debian, Ubuntu, SUSE) the container cannot load the profile of the workspaces, so do it once, and after each
 start of the machine: `sudo bash /var/lib/nexgile-machine/security/load-apparmor.sh`. The service does it by itself.
 
@@ -156,6 +156,9 @@ listens on no port, and the ports of the workspaces are published on 127.0.0.1 o
 A host must be on both. Then its address is looked at: an address of your own network counts only when it lies in `network.reach`. So a Git server at `git.acme.test`
 (10.20.4.7) needs `git.acme.test` on the organisation's list, and `10.20.0.0/16` or `10.20.4.7/32` here. Whatever the lists say, a workspace never reaches this machine itself, its
 Docker, another workspace on it, or the address with a cloud's credentials (169.254.169.254).
+
+Systems that a [relay offers to workspaces](inner-systems.md) are for the workspaces in our cloud. A workspace on this machine does not get them: these two lists say
+what it reaches.
 
 A service on this machine that workspaces should reach has to be reached by the machine's address in your network, on both lists, like every other host.
 
@@ -266,7 +269,7 @@ keys, tokens or anything that a workspace wrote.
 | --- | --- |
 | The machine sleeps, or its network is away | Workspaces go on. It is connected again within seconds of the network being back, also from another address. |
 | Its clock is wrong | More than a minute off it gets no new workspace, because tokens end by the clock. `status` says by how much. Set up the time service of the system. |
-| Its disk is full | It gets no new workspace. Delete workspaces that nobody needs, or give Docker's folder a larger disk. |
+| Its disk is full | It gets no new workspace. Give Docker's folder a larger disk, or delete workspaces that nobody needs: the disk of a deleted one goes seven days later, as in our cloud. |
 | It was cloned | The copy is refused. Take `/var/lib/nexgile-machine` off the copy and pair it with a key of its own. |
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
@@ -291,8 +294,8 @@ disks until somebody types `remove`.
 - Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
 - We see no figures and no logs of its runner beyond its state.
 - A person's own workspace of Cowork and the workspaces of agents of a project run in our cloud.
-- Systems inside your network that the relay names ([inner-systems.md](inner-systems.md)) are reached as from every workspace, through the relay. From a machine that stands in the same network the
-  direct way of `network.reach` is shorter.
+- Systems inside your network that a relay names ([inner-systems.md](inner-systems.md)) are not reached through us: `network.reach` and `network.only` of the machine say what is, and nothing goes around
+  them.
 
 ## Releasing a version
 

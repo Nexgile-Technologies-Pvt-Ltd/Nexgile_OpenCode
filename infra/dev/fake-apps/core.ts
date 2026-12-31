@@ -86,7 +86,7 @@ export interface AppService {
   readonly commands: Readonly<Record<string, Command>>
   /** Messages for the page `/_dev`, oldest first. */
   messages?(): readonly ShownMessage[]
-  /** What it holds at the beginning of a world, in place of what it starts with. Throws `BadCommand`. Without it, nobody can say it. */
+  /** What it holds at the beginning of a world, in place of what it starts with. Throws `BadCommand`. Without it, a world begins with what people `did` there: its commands, one after the other. */
   begin?(start: unknown): void
   /** The access of a person as a sign-in service gives it, for a test that runs for this person: `{ access_token, refresh_token?, expires_in? }`. */
   account?(person: Person): Record<string, unknown>

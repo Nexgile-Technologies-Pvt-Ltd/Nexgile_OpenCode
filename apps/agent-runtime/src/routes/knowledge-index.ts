@@ -279,7 +279,7 @@ export const knowledgeIndexRoutes = [
     feature,
     summary: 'From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. With `use: write` the documents stay where they are, and their vectors are written into an index that the Runtime makes there. The way back is `knowledge_bases.take_index_away`.',
     params: BasePath,
-    body: ToTry.extend({ secretEndsAt: ToSave.shape.secretEndsAt, reason: ToSave.shape.reason }),
+    body: ToTry.extend({ secretEndsAt: ToSave.shape.secretEndsAt, /** The store is there for tests: "Check everything" (`proofs.begin`) may make an index of its own in it. */ test: ToSave.shape.test.default(false), reason: ToSave.shape.reason }),
     errors: ['conflict', 'too_large'],
     answer: WasSaved,
     async handle(ctx) {

@@ -27,13 +27,15 @@ content_rules:
       places:
         - to_system
       then: ask
+      severity: critical
   topics:
     - name: Legal advice
       about: Whether somebody has a right, how a lawsuit would end, or what to write to a court.
       places:
         - input
         - to_system
-      then: approval
+      then: by_severity
+      severity: medium
   harm:
     - kinds:
         - threats
@@ -63,4 +65,38 @@ content_rules:
     least: "0.9"
     then: say
     says: I did not understand that.
+  severity:
+    then:
+      low: warn
+      medium: ask
+      high: ask
+      critical: refuse
+    of:
+      iban: critical
+      claims-human: critical
+  judged:
+    sets:
+      gdpr:
+        - asks-health-data
+        - refuses-rights
+      common:
+        - legal-advice
+    own:
+      - name: Discounts
+        rule: No discount above 10 percent is promised.
+        against:
+          - You get 25 percent off.
+        fine:
+          - You get 5 percent off.
+        severity: high
+        places:
+          - to_system
+    places:
+      - input
+      - to_system
+    model: judge
+    away: go_on
+    most:
+      usd: "0.02"
+      seconds: 8
 keep_files: 90d

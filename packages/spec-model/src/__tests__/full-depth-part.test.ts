@@ -40,7 +40,7 @@ describe('the part for requirements in full depth', () => {
 
   it('says what a list of cases is for, what to do with an open question, and what the page of a feature is like, in a few words', () => {
     const part = fullDepthPartOf(textOf(REQUIREMENTS))!;
-    for (const words of ["the project's list of cases", 'open question', 'two or three possible answers', 'names its source', 'A number has its unit, a time its limit', '`## Requirements`', 'only a person asks for the new form', 'keep it short', 'written in parts']) expect(part).toContain(words);
+    for (const words of ["the project's list of cases", 'open question', 'two or three possible answers', 'names its source', 'A number has its unit, a time its limit', '`## Requirements`', 'only a person asks for the new form', 'keep it short', 'written in parts', 'named as concluded, with why', 'as a criterion of the requirement it limits']) expect(part).toContain(words);
     // it comes with every answer that writes requirements, beside the list of cases: together about 1,500 tokens
     expect(part.length).toBeLessThan(1_800);
   });

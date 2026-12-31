@@ -10,7 +10,7 @@
  * Every page that says how many people are behind a theme counts them with `personKey` and `isReportOf`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { feedbackKey, THEME_ANSWER_LIMITS, type FeedbackKind, type FeedbackMetadata, type FeedbackSource, type FeedbackStatus, type ThemeCover, type ThemeOften, type ThemeReports } from '@nexgile/platform-client'
+import { feedbackKey, THEME_ANSWER_LIMITS, type FeedbackAround, type FeedbackAroundQuery, type FeedbackKind, type FeedbackMetadata, type FeedbackSource, type FeedbackStatus, type ThemeCover, type ThemeOften, type ThemeReports } from '@nexgile/platform-client'
 import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
 import { ApiError } from '../http/errors.ts'
 import { livesOf } from './lives.ts'
@@ -242,4 +242,32 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
     total: counted?.n ?? 0,
     nextCursor: rows.length > q.limit && last ? encodeCursor(last.words !== null, last.number) : null,
   }
+}
+
+/** EAS-3: where an item stands in what was said in a theme, and what stands around it, in the order of `reportsOfTheme`. */
+export async function reportsAround(tx: OrgTx, projectId: string, themeId: string, q: Pick<FeedbackAroundQuery, 'at' | 'each'>): Promise<FeedbackAround> {
+  const at = Number(q.at.slice(q.at.indexOf('-') + 1))
+  type Row = { id: string; number: number; title: string; total: number; ahead: number; isIn: boolean; isAhead: boolean }
+  const rows = await tx.named('feedback.theme_reports_around')<Row>`
+    with reports as (
+      select i.id, i.number, i.title, exists (select from feedback_quotes q where q.org_id = i.org_id and q.theme_id = t.id and q.item_id = i.id) as quoted
+      from feedback_themes t join feedback_items i on ${isReportOf(tx)}
+      where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.id = ${themeId}
+    ), placed as (
+      select r.*, r.number = ${at}::int as is_it, (r.quoted, r.number) > (exists (
+        select from feedback_quotes q join feedback_items i on i.org_id = q.org_id and i.id = q.item_id
+        where q.org_id = ${tx.orgId} and q.theme_id = ${themeId} and i.project_id = ${projectId} and i.number = ${at}::int), ${at}::int) as "isAhead"
+      from reports r
+    ), counted as (
+      select count(*)::int as total, (count(*) filter (where "isAhead"))::int as ahead, coalesce(bool_or(is_it), false) as "isIn" from placed
+    ), near as (
+      select id, number, title, "isAhead", row_number() over (partition by "isAhead" order by case when "isAhead" then quoted end, case when "isAhead" then number end, quoted desc, number desc) as n
+      from placed where not is_it
+    )
+    select c.total, c.ahead, c."isIn", near.id, near.number, near.title, near."isAhead"
+    from counted c left join near on near.n <= ${q.each}
+    order by near.n`
+  const refs = (isAhead: boolean) => rows.filter((row) => row.id !== null && row.isAhead === isAhead).map(({ id, number, title }) => ({ id, key: feedbackKey(number), title }))
+  const { total, ahead, isIn } = rows[0]!
+  return { total, ahead, isIn, previous: refs(true), next: refs(false) }
 }

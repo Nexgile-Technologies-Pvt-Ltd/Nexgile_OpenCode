@@ -8,7 +8,18 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MACHINE_PLATFORM_URL, type MachineSpec } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
-import { BOOTSTRAP_MOUNT, dockerCall, DockerRunnerProvider, instanceIdOf, VOLUME_PREFIX, type DockerEgress, type DockerExec } from '../../platform-api/src/modules/runners/providers/docker.ts'
+import {
+  BOOTSTRAP_MOUNT,
+  dockerCall,
+  DockerRunnerProvider,
+  instanceIdOf,
+  layerVolumeName,
+  VOLUME_LAYERS,
+  VOLUME_PREFIX,
+  volumeName,
+  type DockerEgress,
+  type DockerExec,
+} from '../../platform-api/src/modules/runners/providers/docker.ts'
 import { DockerVolumeSnapshots, type DockerVolumeSnapshotsOptions } from '../../platform-api/src/modules/runners/providers/docker-snapshots.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../../platform-api/src/modules/runners/provider.ts'
 import { SnapshotError, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
@@ -65,8 +76,14 @@ class OwnRunners implements RunnerProvider {
     return instanceIdOf(ref) !== null && (await this.owned('container', ref)) === 'ours'
   }
 
+  /** A disk is one volume and the layers it is made of. Whoever was stopped while it was taken away left the layers: they are of this machine as well. */
+  private async whoseDisk(workspaceId: string): Promise<'ours' | 'other' | 'absent'> {
+    const found = await Promise.all([volumeName(workspaceId), ...VOLUME_LAYERS.map((layer) => layerVolumeName(workspaceId, layer))].map((name) => this.owned('volume', name)))
+    return found.includes('other') ? 'other' : found.includes('ours') ? 'ours' : 'absent'
+  }
+
   private async diskIsFree({ workspaceId }: RunnerSpec): Promise<void> {
-    if ((await this.owned('volume', `${VOLUME_PREFIX}${workspaceId}`)) === 'other') throw new Refusal('refused', 'a disk of that name is here, and it is not of this machine')
+    if ((await this.whoseDisk(workspaceId)) === 'other') throw new Refusal('refused', 'a disk of that name is here, and it is not of this machine')
   }
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
@@ -102,7 +119,7 @@ class OwnRunners implements RunnerProvider {
   }
 
   async deleteVolume(ref: string): Promise<void> {
-    if (ref.startsWith(VOLUME_PREFIX) && (await this.owned('volume', ref)) === 'ours') await this.docker.deleteVolume(ref)
+    if (ref.startsWith(VOLUME_PREFIX) && (await this.whoseDisk(ref.slice(VOLUME_PREFIX.length))) === 'ours') await this.docker.deleteVolume(ref)
   }
 
   status = async (ref: string): Promise<RunnerStatus> => ((await this.isOurs(ref)) ? this.docker.status(ref) : { phase: 'absent' })

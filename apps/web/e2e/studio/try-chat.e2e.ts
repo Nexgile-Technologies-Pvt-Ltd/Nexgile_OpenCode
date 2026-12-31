@@ -21,7 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { ASK, FOUR_MODELS, REAL_AREA, triesPath, tryArea, TryRuntime, value, type ToldStep, type TryOrder } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -403,9 +403,9 @@ test('another model or another person begins a new conversation, and the one bef
   await page.goto(triesPath(org, project, { chat: 'new' }))
   await page.locator('[data-another-model]').click()
   await page.locator('[data-another-model]').click()
-  // three at the most
   await expect(page.locator('[data-chat-model]')).toHaveCount(3)
-  await expect(page.locator('[data-another-model]')).toHaveCount(0)
+  // three at the most, and one more with the models of the Runtime
+  await expect(page.locator('[data-another-model]')).toHaveCount(ALL_ON ? 1 : 0)
   await page.locator('[data-without-model="small"]').click()
   await page.locator('[data-chat-model="large"]').selectOption('other')
   await send(page, 'Hello')

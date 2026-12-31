@@ -24,6 +24,7 @@
  *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
  *   '<KEY>/requirements'                 the project's specs (SHL-1)
+ *   '<KEY>/requirements/reasons'         why the rules are as they are (SOU-5): the tickets and change requests that fit each of them
  *   '<KEY>/tools'                        All tools (SHL-1): the places that do not stand in the side menu
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
@@ -290,6 +291,7 @@ export type SpecsRoute =
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
+  | { page: 'ruleReasons'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
   | { page: 'differences'; key: string }
@@ -456,7 +458,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
-  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : third === 'reasons' && fourth === undefined ? { page: 'ruleReasons', key } : NOT_FOUND
   if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
@@ -1141,8 +1143,8 @@ export function askPath(orgSlug: string, key: string, chatId?: string | null): s
 }
 
 /** The pages that the agent wrote in a chat (or in one answer of it) or in a long run; with `page` one of them, open to be read (BIG-2). */
-export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string }, page?: { messageId: string; proposalId: string } | null): string {
-  const from = 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
+export function takeOverPath(orgSlug: string, key: string, of: { chat: string; answer?: string | null } | { run: string } | { sent: true }, page?: { messageId: string; proposalId: string } | null): string {
+  const from = 'sent' in of ? 'sent=1' : 'run' in of ? `run=${enc(of.run)}` : `chat=${enc(of.chat)}${of.answer ? `&answer=${enc(of.answer)}` : ''}`
   return `${projectPath(orgSlug, key)}/take-over?${from}${page ? `&page=${enc(`${page.messageId}.${page.proposalId}`)}` : ''}`
 }
 
@@ -1195,6 +1197,11 @@ export function odditiesPath(orgSlug: string, key: string, search = ''): string 
   return `${projectPath(orgSlug, key)}/oddities${search}`
 }
 
+/** SOU-5: why the rules are as they are: the ticket or change request that fits each of them best; `ruleId` opens what is known of one. */
+export function ruleReasonsPath(orgSlug: string, key: string, ruleId: string | null = null, { start = false }: { start?: boolean } = {}): string {
+  return `${projectPath(orgSlug, key)}/requirements/reasons${ruleId === null ? (start ? '?start=1' : '') : `?sheet=rule-reason:${enc(ruleId)}`}`
+}
+
 /** RUL-3: the rules that wait for the reader's word, one at a time. */
 export function ruleChecksPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/checks`
@@ -1225,8 +1232,9 @@ export function differencePath(orgSlug: string, key: string, number: number): st
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */
-export function openPointPath(orgSlug: string, key: string, number: number): string {
-  return `${openPointsPath(orgSlug, key)}/OP-${number}`
+/** `search`: the list that it is gone through in (EAS-3, `open-points/walk.ts`). */
+export function openPointPath(orgSlug: string, key: string, number: number, search = ''): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}${search}`
 }
 
 /** The project's sources to check (TRC-2), or those of one document. */
@@ -1695,9 +1703,9 @@ export function feedbackPath(orgSlug: string, key: string, search = ''): string 
   return `${projectPath(orgSlug, key)}/feedback${search}`
 }
 
-/** A feedback item (`FB-12`). */
-export function feedbackItemPath(orgSlug: string, key: string, itemKey: string): string {
-  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}`
+/** A feedback item (`FB-12`); `search` says which list it is gone through in (EAS-3, `feedback/walk.tsx`), without it all that are new. */
+export function feedbackItemPath(orgSlug: string, key: string, itemKey: string, search = ''): string {
+  return `${feedbackPath(orgSlug, key)}/${enc(itemKey)}${search}`
 }
 
 /** Connect (BTN-3): where feedback comes from; `search` says which sender is shown and what is open (`feedback/connect/model.ts`). */

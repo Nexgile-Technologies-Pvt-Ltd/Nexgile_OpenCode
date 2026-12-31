@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState, RecoveryRunWay } from '@nexgile/platform-client'
-import type { DesignPageKind } from '@nexgile/spec-model/design-pages'
+import type { SystemPageKind } from '@nexgile/spec-model/design-pages'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
@@ -77,9 +77,15 @@ export interface AreaBranch {
   product?: string[]
 }
 
-/** `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview). */
+/** What a row writes that is no area of code: a page of the system's design (DGN-2), or the designs of the features of one area (`features`, DGN-3). */
+export type RunPageKind = SystemPageKind | 'features'
+
+/**
+ * `key`: of a part on the run's map (`OVERVIEW_KEY` for the overview); of `features` the area (`designsKey`). `name`: the file name of the page's document;
+ * a row of `features` writes several, so its name is that of none.
+ */
 export interface AreaPage {
-  kind: DesignPageKind
+  kind: RunPageKind
   key: string
   name: string
 }
@@ -277,6 +283,24 @@ export async function countAreas(tx: OrgTx, runIds: readonly string[]): Promise<
   return tx.named('specs.recovery.counts')<{ runId: string; state: RecoveryAreaState; areas: number; files: number; pages: number }>`
     select run_id as "runId", state, count(*) filter (where page is null)::int as areas, sum(files)::int as files, count(page)::int as pages
     from recovery_areas where org_id = ${tx.orgId} and run_id = any(${uuidArray(runIds)}::uuid[]) group by run_id, state`
+}
+
+/**
+ * DGN-3: how many rows for the designs of features are still to be made (feature-designs.ts), by run: one for each area that is still to be written, and for each
+ * that proposed features and no design. An area whose features are there already may turn out to need none.
+ */
+export async function countDesignsToCome(tx: OrgTx, runIds: readonly string[]): Promise<Map<string, number>> {
+  if (runIds.length === 0) return new Map()
+  const rows = await tx.named('specs.recovery.designs_to_come')<{ runId: string; n: number }>`
+    select a.run_id as "runId", count(*)::int as n from recovery_areas a
+    where a.org_id = ${tx.orgId} and a.run_id = any(${uuidArray(runIds)}::uuid[]) and a.page is null
+      and (a.state in ('waiting', 'running') or (a.state in ('done', 'failed')
+        and exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'feature')
+        and not exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'system_design')))
+      and not exists (select 1 from recovery_areas p where p.org_id = a.org_id and p.run_id = a.run_id and p.page_key = 'designs:' || a.id)
+      and (a.branch is null or exists (select 1 from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid where not f.later))
+    group by a.run_id`
+  return new Map(rows.map((r) => [r.runId, r.n]))
 }
 
 /** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */

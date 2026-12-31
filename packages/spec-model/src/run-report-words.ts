@@ -50,7 +50,14 @@ export function missingWords(m: { what: string; count: number; names: readonly s
 }
 
 /** What is no part of the documents, and why: "Tools and build scripts: Scripts that build the shop". The number of files is `leftOutFiles`. */
-export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text].filter(Boolean).join(': ');
+export const leftOutWords = (l: { why: string; text: string | null }, { t }: ReportSay): string => [t(`${K}.leftOut.why.${l.why}`), l.text?.replace(/[\s.。]+$/, '')].filter(Boolean).join(': ');
+
+/** The heading of a part of the report. Of a product that nobody had built only the documents can differ (`newProduct`). */
+export function groupWords(group: 'differs' | 'nobody', o: { newProduct?: boolean; all: number; count: number }, { t, number }: Pick<ReportSay, 't' | 'number'>): string {
+  if (group === 'nobody') return o.all === 0 ? t(`${K}.group.nobodyNone`) : t(`${K}.group.nobody`, { count: o.count, formatted: number(o.count) });
+  if (o.all === 0) return t(o.newProduct ? `${K}.group.differsNewNone` : `${K}.group.differsNone`);
+  return t(o.newProduct ? `${K}.group.differsNew` : `${K}.group.differs`, { count: o.count, formatted: number(o.count) });
+}
 export const leftOutFiles = (files: number, { t, number }: ReportSay): string => t(`${K}.leftOut.files`, { count: files, formatted: number(files) });
 
 /** A kind that a comment, a page and the tree have too is called there and here the same (`specs.pieces.kind`). */
@@ -86,11 +93,11 @@ const STEPS: Readonly<Record<string, string>> = {
 };
 
 /** Which model did which step, one line for each step in the order of the work: "Writing the pages: large (12), small instead of large (3)". */
-export function modelLines(did: ReadonlyArray<{ step: string; model: string; insteadOf: string | null; count: number }>, { t, number }: Pick<ReportSay, 't' | 'number'>): string[] {
+export function modelLines(did: ReadonlyArray<{ step: string; model: string; insteadOf: string | null; count: number }>, { t, number }: Pick<ReportSay, 't' | 'number'>, newProduct = false): string[] {
   const steps = [...new Set(did.map((d) => d.step))].filter((step) => Object.hasOwn(STEPS, step));
   return steps.map((step) =>
     t('specs.recovery.models.didLine', {
-      step: t(STEPS[step]!),
+      step: t(newProduct && step === 'compare' ? 'specs.recovery.models.did.compareNew' : STEPS[step]!),
       models: did
         .filter((d) => d.step === step)
         .map((d) => (d.insteadOf ? t('specs.recovery.models.didInstead', { model: d.model, insteadOf: d.insteadOf, number: number(d.count) }) : t('specs.recovery.models.didOne', { model: d.model, number: number(d.count) })))

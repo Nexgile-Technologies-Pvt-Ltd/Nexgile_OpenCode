@@ -65,7 +65,8 @@ export async function readWhole(file: Uint8Array, type: ReadableContentType, cut
   }
   const { text, places } = withoutUnseen(whole.markdown)
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
-  const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : [])]
+  const inPage = type === 'text/html' ? picturesInPage(file) : 0
+  const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(inPage > 0 ? [{ code: 'pictures' as const, count: inPage, places: [] }] : [])]
   return told(blocksOf(text, modern.contentType), noticed, holds, cutting)
 }
 
@@ -86,6 +87,9 @@ function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['ho
 }
 
 const isOfficeType = (type: string): boolean => type.startsWith('application/vnd.openxmlformats-officedocument.')
+/** Pictures whose bytes stand in a page itself, as in one that the Runtime has written (BLD-5): nobody reads what they show. */
+const picturesInPage = (page: Uint8Array): number => new TextDecoder('latin1').decode(page).match(/data:image\//gi)?.length ?? 0
+
 /** Charts of an Office file: drawings of their own, beside the pictures. */
 function chartsIn(bytes: Uint8Array): number {
   return new ZipParts(bytes).names.filter((name) => /^(?:xl|ppt|word)\/charts\/chart(?:Ex)?\d*\.xml$/i.test(name)).length

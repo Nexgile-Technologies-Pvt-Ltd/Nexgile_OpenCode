@@ -116,6 +116,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
   // PAS-1: the history of the code is read into phases and finished items
   'specs.past_work.changed': 'specs.project.activity.pastWorkChanged',
+  'specs.rule_reasons.changed': 'specs.project.activity.ruleReasonsChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
   'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   'specs.word_change.changed': 'specs.project.activity.wordChangeChanged',
@@ -199,6 +200,9 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.restored': 'specs.project.activity.projectDocRestored',
   // DOC-2.1: a feature moved in the feature tree
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
+  // DPH-7: a feature and its second page
+  'specs.feature.joined': 'specs.project.activity.featureJoined',
+  'specs.feature.join_taken_back': 'specs.project.activity.featureJoinTakenBack',
   // DGN-4: where a feature lives on the map
   'specs.feature.placed': 'specs.project.activity.featurePlaced',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
@@ -756,6 +760,16 @@ const PAST_WORK_KEYS: Readonly<Record<string, string>> = {
   taken_back: 'specs.project.activity.pastWorkTakenBack',
 }
 
+/** SOU-5: what somebody did with the reasons of the requirements; without a person it is the service. */
+const RULE_REASONS_KEYS: Readonly<Record<string, string>> = {
+  started: 'specs.project.activity.ruleReasonsStarted',
+  stopped: 'specs.project.activity.ruleReasonsStopped',
+  done: 'specs.project.activity.ruleReasonsDone',
+  kept: 'specs.project.activity.ruleReasonsKept',
+  refused: 'specs.project.activity.ruleReasonsRefused',
+  taken_back: 'specs.project.activity.ruleReasonsTakenBack',
+}
+
 /** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
   const cut = (name: string) => apart(cutName(name))
@@ -839,6 +853,10 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (entry.verb === 'specs.past_work.changed') {
     const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
     return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
+  }
+  if (entry.verb === 'specs.rule_reasons.changed') {
+    const said = typeof entry.data.change === 'string' && Object.hasOwn(RULE_REASONS_KEYS, entry.data.change) ? RULE_REASONS_KEYS[entry.data.change] : undefined
+    return { key: said ?? key, values: { ...values, rules: formatNumber(Number(entry.data.rules) || 0) } }
   }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }

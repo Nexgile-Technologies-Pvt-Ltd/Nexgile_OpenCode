@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, FileText } from 'lucide-react'
+import { Check, CircleCheck, FileText } from 'lucide-react'
 import type { PagesToTake, PageToTake } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -14,10 +14,13 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { askPath, recoveryPath, takeOverPath } from '../paths'
-import { flagWords, groupsOf, madePath, mayReadPage, pageKey, typeWords, waits, type PagesOf } from './model'
+import { changeWords, flagWords, groupsOf, isForOnePress, madePath, mayReadPage, maySend, pageKey, typeWords, waits, writtenWords, type PagesOf } from './model'
 import { useKeptWords, wordsOf } from './kept-words'
-import { PageFacts, SaidLine, WhoMay, type PagePlace } from './parts'
+import { PageFacts, SaidLine, SentLine, SentWords, WhoMay, type PagePlace } from './parts'
+import { TakeBar } from './TakeBar'
 import type { Pages } from './use-pages'
+import type { SendPages } from './use-send'
+import { isAtWork, type ManyPages } from './use-take'
 
 /** Rows that are drawn at once: a product has hundreds of pages. */
 export const ROWS = 100
@@ -29,6 +32,7 @@ function whyOf(page: PageToTake, t: (key: string, values?: Record<string, unknow
   if (page.flag) return flagWords(page.flag, t)
   if (page.state === 'writing') return t('specs.takeOver.writing')
   if (page.state === 'not_yours') return page.of?.name ? t('specs.takeOver.notYours', { name: page.of.name }) : t('specs.takeOver.notYoursGone')
+  if (page.change) return changeWords(page, t)!
   return page.under ? t('specs.takeOver.under', { type: typeWords(page, t), parent: page.under }) : typeWords(page, t)
 }
 
@@ -39,14 +43,15 @@ interface RowProps {
   mayTake: boolean
   isChanged: boolean
   pages: Pages
+  sending: SendPages
   onTake(page: PageToTake): void
 }
 
-function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowProps) {
+function WaitingRow({ page, of, place, mayTake, isChanged, pages, sending, onTake }: RowProps) {
   const { t } = useTranslation()
   const key = pageKey(page)
   const isBusy = pages.busy.has(key)
-  const problem = pages.problems.get(key) ?? null
+  const problem = pages.problems.get(key) ?? (sending.problem?.key === key ? sending.problem.problem : null)
   const canRead = mayReadPage(page)
   const read = canRead ? takeOverPath(place.orgSlug, place.projectKey, of, page) : madePath(place.orgSlug, place.projectKey, page)
   const canTake = mayTake && waits(page)
@@ -56,13 +61,16 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
       <div className="flex min-w-0 flex-col gap-0.5">
         <h4 className="text-label-sm font-semibold wrap-anywhere"><span dir="auto">{page.title}</span></h4>
         <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto" data-page-why="">{whyOf(page, t)}</p>
-        {page.state === 'text_waits' && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-text-waits="">{t('specs.takeOver.textWaits')}</p>}
+        {page.change && page.flag && <p className="text-label-sm text-foreground/70" data-page-is-change="">{changeWords(page, t)}</p>}
+        {page.state === 'text_waits' && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-text-waits="">{t(page.change ? 'specs.takeOver.change.textWaits' : 'specs.takeOver.textWaits')}</p>}
         {page.checking > 0 && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checking', { count: page.checking, n: formatNumber(page.checking) })}</p>}
         {page.isLookedAt && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-looked-at="">{t('specs.takeOver.lookedAt')}</p>}
+        {page.oneByOne && waits(page) && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-alone="">{t('specs.takeOver.oneByOne')}</p>}
+        <SentWords page={page} isBusy={sending.busy.has(key)} onTakeBack={mayTake && maySend(page) ? (p) => void sending.takeBack(p) : null} />
         {isChanged && <p className="text-label-sm font-medium" data-page-changed="">{t('specs.takeOver.changed')}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap gap-x-3 text-label-sm text-foreground/70 empty:hidden @xl:flex-col @xl:items-end @xl:text-end @xl:empty:flex">
-        {(page.criteria > 0 || page.flag) && <PageFacts page={page} />}
+        {(page.criteria > 0 || (page.flag && !page.change)) && <PageFacts page={page} />}
         {page.flags > 0 && <span>{t('specs.takeOver.flags', { count: page.flags, n: formatNumber(page.flags) })}</span>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2 @xl:flex-nowrap">
@@ -131,7 +139,19 @@ function useNextRow(keys: readonly string[], box: RefObject<HTMLElement | null>)
   }
 }
 
-export function PagesList({ list, of, place, owner, pages }: { list: PagesToTake; of: PagesOf; place: PagePlace; owner: string; pages: Pages }) {
+interface ListProps {
+  list: PagesToTake
+  of: PagesOf
+  place: PagePlace
+  owner: string
+  pages: Pages
+  many: ManyPages
+  sending: SendPages
+  /** Opens **Send to somebody** for these. */
+  onAsk(pages: readonly PageToTake[]): void
+}
+
+export function PagesList({ list, of, place, owner, pages, many, sending, onAsk }: ListProps) {
   const { t } = useTranslation()
   useKeptWords()
   const box = useRef<HTMLDivElement>(null)
@@ -143,36 +163,52 @@ export function PagesList({ list, of, place, owner, pages }: { list: PagesToTake
   const n = (count: number) => ({ count, n: formatNumber(count) })
   const row = (page: PageToTake) => (
     <WaitingRow
-      key={pageKey(page)} page={page} of={of} place={place} mayTake={list.mayTake} pages={pages} isChanged={wordsOf(owner, pageKey(page)) !== null}
+      key={pageKey(page)} page={page} of={of} place={place} mayTake={list.mayTake} pages={pages} sending={sending} isChanged={wordsOf(owner, pageKey(page)) !== null}
       onTake={(p) => {
         leave(pageKey(p))
         void pages.take(p)
       }}
     />
   )
-  const from = 'run' in of ? recoveryPath(place.orgSlug, place.projectKey, of.run) : askPath(place.orgSlug, place.projectKey, of.chat)
-  const back = <ShellLink href={from} className={`${SPECS_LINK} text-accent`}>{'run' in of ? t('specs.takeOver.fromRun') : list.title ? t('specs.takeOver.fromChat', { title: list.title }) : t('specs.takeOver.fromAnyChat')}</ShellLink>
+  const isSent = 'sent' in of
+  const from = isSent ? askPath(place.orgSlug, place.projectKey) : 'run' in of ? recoveryPath(place.orgSlug, place.projectKey, of.run) : askPath(place.orgSlug, place.projectKey, of.chat)
+  const back = <ShellLink href={from} className={`${SPECS_LINK} text-accent`}>{isSent ? t('specs.takeOver.toAgent') : 'run' in of ? t('specs.takeOver.fromRun') : list.title ? t('specs.takeOver.fromChat', { title: list.title }) : t('specs.takeOver.fromAnyChat')}</ShellLink>
   if (all === 0)
     return (
       <ProjectEmpty icon={FileText} data-take-over-none="">
-        <p className="text-label-sm text-muted-foreground">{t('specs.takeOver.none')}</p>
+        <p className="text-label-sm text-muted-foreground">{t(isSent ? 'specs.takeOver.send.noneHere' : 'specs.takeOver.none')}</p>
         <p className="text-label-sm">{back}</p>
       </ProjectEmpty>
     )
   const first = waiting[0]
-  const firstRead = waiting.find((p) => p.of === null && p.chatId !== null)
+  const atOnce = list.mayTake ? clean.filter((p) => isForOnePress(p, wordsOf(owner, pageKey(p)) !== null)) : []
+  const isBusy = many.busy === 'begin' || isAtWork(many.take)
+  const firstRead = waiting.find(mayReadPage)
+  const toSend = list.mayTake ? list.items.filter(maySend) : []
   return (
     <div ref={box} className="@container flex min-w-0 flex-col gap-4" data-take-over-list={list.items.length}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{t('specs.takeOver.written', n(all))}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none" data-take-over-title="">{writtenWords(list.items, list.more, t)}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-sum="">
-            {first ? [t('specs.takeOver.withoutFlag', n(clean.length)), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {back}
+            {first ? [t('specs.takeOver.withoutFlag', n(clean.length)), ...(flagged.length > 0 ? [t('specs.takeOver.needYou', n(flagged.length))] : [])].join(' ') : others.length === 0 ? t('specs.takeOver.allTaken') : t('specs.takeOver.noneWaits')} {isSent ? t('specs.takeOver.send.whatHere') : back}
           </p>
         </div>
-        {firstRead && <ShellLink href={takeOverPath(place.orgSlug, place.projectKey, of, firstRead)} className={SECONDARY_BUTTON_CLASS} data-take-over-read="">{t('specs.takeOver.readAll')}</ShellLink>}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {firstRead && <ShellLink href={takeOverPath(place.orgSlug, place.projectKey, of, firstRead)} className={SECONDARY_BUTTON_CLASS} data-take-over-read="">{t('specs.takeOver.readAll')}</ShellLink>}
+          {toSend.length > 0 && <SecondaryButton onClick={() => onAsk(toSend)} data-take-over-send={toSend.length}>{t('specs.takeOver.send.button')}</SecondaryButton>}
+          {atOnce.length > 0 && !isAtWork(many.take) && (
+            <PrimaryButton className="gap-1.5" disabled={isBusy} aria-describedby="take-over-means" onClick={() => void many.begin(atOnce)} data-take-over-all-clean={atOnce.length}>
+              <Check aria-hidden="true" className="size-4" />
+              {many.busy === 'begin' ? t('specs.takeOver.accepting') : t('specs.takeOver.all.accept', n(atOnce.length))}
+            </PrimaryButton>
+          )}
+        </div>
       </div>
+      {atOnce.length > 0 && <p id="take-over-means" className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-take-over-means="">{t('specs.takeOver.all.means')}</p>}
+      <TakeBar many={many} place={place} />
       <SaidLine said={pages.said} place={place} />
+      <SentLine said={sending.said} />
       <WhoMay pages={list} />
       <div className="grid min-w-0 grid-cols-1 gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-4">

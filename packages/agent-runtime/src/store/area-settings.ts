@@ -3,6 +3,7 @@
  * holds. Whether a row is one of ours, its seal says (`../area-settings/seal.ts`): here nothing is believed or refused.
  */
 import type { Json } from '../contracts/json.ts'
+import { changesWhere, type WhichChanges } from './changes-overview.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 export interface SettingRow {
@@ -79,24 +80,22 @@ export async function getNewestSetting(tx: AreaTx, name: string): Promise<Settin
   return row && toSetting(row)
 }
 
-export interface SettingsQuery {
-  /** This name alone. */
-  name?: string
-  /** A part of the name, of the reason, or of the name or the address of a person who made or approved it. */
-  search?: string
+export interface SettingsQuery extends WhichChanges {
+  /** Those before this number. */
   before?: number
   limit?: number
 }
 
+/** Whole changes in their order, from the one after the number `after` on. */
+export async function listSettingsFrom(tx: AreaTx, after: number, limit?: number): Promise<SettingRow[]> {
+  return (await sqlOf(tx)<Raw>`select ${columnsOf(tx)} from area_settings where area_id = ${tx.area} and number > ${after} order by number limit ${pageSize(limit, 1000)}`).map(toSetting)
+}
+
 /** The changes, the newest first, without their values. */
-export async function listSettingChanges(tx: AreaTx, { name, search, before, limit }: SettingsQuery): Promise<Array<Omit<SettingRow, 'value' | 'seal' | 'keyId'>>> {
-  const part = partOf(tx)
-  const like = search === undefined ? undefined : `%${search.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`
+export async function listSettingChanges(tx: AreaTx, { before, limit, ...which }: SettingsQuery): Promise<Array<Omit<SettingRow, 'value' | 'seal' | 'keyId'>>> {
   return all(await sqlOf(tx)<Omit<SettingRow, 'value' | 'seal' | 'keyId'>>`
     select s.number, s.name, s.replaces, s.back_to as "backTo", s.by_id as by, s.approved_by as "approvedBy", s.at, s.reason from area_settings s
-    where s.area_id = ${tx.area} ${name === undefined ? part`` : part`and s.name = ${name}`} ${before === undefined ? part`` : part`and s.number < ${before}`}
-      ${like === undefined ? part`` : part`and (lower(s.name) like ${like} or lower(s.reason) like ${like}
-        or exists (select 1 from people p where p.id in (s.by_id, s.approved_by) and (lower(p.name) like ${like} or lower(p.email) like ${like})))`}
+    where ${changesWhere(tx, which)} ${before === undefined ? partOf(tx)`` : partOf(tx)`and s.number < ${before}`}
     order by s.number desc limit ${pageSize(limit, 501)}`)
 }
 

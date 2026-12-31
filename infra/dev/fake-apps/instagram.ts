@@ -141,7 +141,7 @@ export function createInstagram(around: Around): AppService {
   let [posts, comments, messages, containers]: [Post[], Comment[], Message[], Container[]] = [[], [], [], []]
   /** When each long access was given: it can be renewed after a day. */
   let given = new Map<string, number>()
-  let [count, worksFor, behind, isFlat, left, breaks]: [number, number, number, boolean, number | null, string | null] = [0, 0, 0, false, null, null]
+  let [count, worksFor, picturesFor, holdsFor, behind, isFlat, left, breaks, publishFails]: [number, number, number, number, number, boolean, number | null, string | null, string | null] = [0, 0, 0, DAY, 0, false, null, null, null]
   let restricted = new Set<string>()
   const published = new Map<string, number[]>()
 
@@ -166,7 +166,7 @@ export function createInstagram(around: Around): AppService {
   function reset(): void {
     signIn.reset()
     ;[posts, comments, messages, containers, given, restricted] = [[], [], [], [], new Map(), new Set()]
-    ;[count, worksFor, behind, isFlat, left, breaks] = [0, 0, 0, false, null, null]
+    ;[count, worksFor, picturesFor, holdsFor, behind, isFlat, left, breaks, publishFails] = [0, 0, 0, DAY, 0, false, null, null, null]
     published.clear()
     const start = now().getTime()
     const [ours, service, globex] = ['fabrikam_lamps', 'fabrikam_service', 'globex_shop'] as const
@@ -316,12 +316,12 @@ export function createInstagram(around: Around): AppService {
       made = { ...base, kind, pieces: [{ id: nextId('17960'), kind: 'VIDEO', bytes: bytes.length, type: 'video/mp4', shows: null }], readyAt: now().getTime() + worksFor, fails: isVideo(bytes) ? breaks : '2207026' }
     } else if (picture !== undefined) {
       if (kind !== undefined) throw ofMedia(100, 2207023, 'Unknown media type', `The media type ${kind} is unknown.`)
-      made = { ...base, kind: 'IMAGE', pieces: [await pictureAt(picture, shows)], readyAt: now().getTime() }
+      made = { ...base, kind: 'IMAGE', pieces: [await pictureAt(picture, shows)], readyAt: now().getTime() + picturesFor }
     } else throw wrong('The parameter image_url is required')
     containers.push(made)
     return { status: 200, body: { id: made.id } }
   }
-  const stateOf = (one: Container): string => (one.post !== null ? 'PUBLISHED' : one.made < now().getTime() - DAY ? 'EXPIRED' : one.readyAt > now().getTime() ? 'IN_PROGRESS' : one.fails !== null ? 'ERROR' : 'FINISHED')
+  const stateOf = (one: Container): string => (one.post !== null ? 'PUBLISHED' : one.made < now().getTime() - holdsFor ? 'EXPIRED' : one.readyAt > now().getTime() ? 'IN_PROGRESS' : one.fails !== null ? 'ERROR' : 'FINISHED')
   async function publish(call: AppCall, who: Who): Promise<Answer> {
     needs(who, 'instagram_business_content_publish')
     mayPublish(who)
@@ -330,6 +330,7 @@ export function createInstagram(around: Around): AppService {
     // Not documented: what the second call for the same container gets. It can make no second post, because the container is gone
     if (!one || ['PUBLISHED', 'EXPIRED'].includes(stateOf(one))) throw ofMedia(24, 2207008, 'Media expired', `The media builder with creation id = ${field('creation_id') ?? ''} does not exist or has been expired.`)
     if (stateOf(one) === 'IN_PROGRESS') throw ofMedia(9007, 2207027, 'Media not ready', 'The media is not ready for publishing, please wait for a moment')
+    if (publishFails !== null) throw ofMedia(publishFails === '2207027' ? 9007 : -1, Number(publishFails), 'Not published', 'The post could not be published. Please try again.')
     if (one.fails !== null) throw ofMedia(-1, 2207032, 'Create media failed', 'Create media fail, please try to re-create media')
     const [mine, most] = [recent(who), left ?? 100]
     if (left === null ? mine.length >= most : left <= 0) throw ofMedia(9, 2207042, 'Too many posts', 'You reached maximum number of posts that is allowed to be published by Content Publishing API.')
@@ -512,7 +513,7 @@ export function createInstagram(around: Around): AppService {
     if (what === 'replies' && method === 'GET') {
       onlyAsks(call, 'fields', 'limit', 'after')
       const wanted = wantedIn(call, 'timestamp', 'text', 'id')
-      return { status: 200, body: listed(comments.filter(({ answers, isGone }) => answers === one.id && !isGone).toSorted((a, b) => a.made - b.made), pageIn(call, 25, 50, `/${one.id}/replies`), (each) => commentShown(each, wanted, who)) }
+      return { status: 200, body: listed(comments.filter(({ answers, isGone, made }) => answers === one.id && !isGone && made <= now().getTime() - behind).toSorted((a, b) => a.made - b.made), pageIn(call, 25, 50, `/${one.id}/replies`), (each) => commentShown(each, wanted, who)) }
     }
     if (what === 'replies' && method === 'POST') {
       const message = (await fieldsOf(call, 'message'))('message') ?? ''
@@ -682,6 +683,9 @@ export function createInstagram(around: Around): AppService {
       },
       delete_post: { takes: '{ "post": number } a person deletes a post in the app', run(input: Input) { onlyFields(input, 'post'); const gone = postOf(input.post); posts = posts.filter((one) => one !== gone) } },
       works_on_videos_for: { takes: '{ "seconds": 30 } so long Instagram works on a video before it can be posted', run: (input: Input) => { worksFor = seconds(input) } },
+      works_on_pictures_for: { takes: '{ "seconds": 20 } the same for a picture', run: (input: Input) => { picturesFor = seconds(input) } },
+      holds_for: { takes: '{ "seconds": 0 } so long a post that was made ready can be published. Usually a day', run: (input: Input) => { holdsFor = seconds(input) - 1 } },
+      publish_fails: { takes: '{ "with": "2207001" } what everybody hears who publishes from now on: a code of a failure. Without it, it works', run: (input: Input) => { onlyFields(input, 'with'); publishFails = maybeText(input, 'with') ?? null } },
       videos_break: { takes: '{ "with": "2207026" } what comes of every video from now on: a code of a failure. Without it, they are good', run: (input: Input) => { onlyFields(input, 'with'); breaks = maybeText(input, 'with') ?? null } },
       lists_are_behind: { takes: '{ "seconds": 20 } so long a new post, comment or message is in no list', run: (input: Input) => { behind = seconds(input) } },
       flat_answers: { takes: '{ "on": true } the access and the account stand in the answer as they are, and not in a list', run: (input: Input) => { onlyFields(input, 'on'); isFlat = input.on === true } },

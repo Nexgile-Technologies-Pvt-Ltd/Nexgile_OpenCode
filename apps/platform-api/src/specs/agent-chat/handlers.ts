@@ -49,7 +49,8 @@ import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBackProposal, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
-import { modelsToChoose } from './models.ts'
+import { chatWordsOn, modelsToChoose, pricedWords } from './models.ts'
+import { keepTakenPictures } from '../taken/keep.ts'
 import { changeWaiting } from './in-line.ts'
 import { removeQueued } from './queue.ts'
 import { answerForGuest, helperForGuest } from './guest-limit.ts'
@@ -125,13 +126,15 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       },
     },
 
-    // CWK-7: what Recommended, Strong and Quick stand for, for the choice at an item, a run, an automation and a skill
+    // CWK-7: what Recommended, Strong and Quick stand for, for the choice at an item, a run, an automation and a skill; TIM-2: and what each costs
     'specs.modelWords.get': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        return wordsNow(orgScope(ctx).tx)
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const isOn = query.for !== undefined && chatWordsOn(envOf().flagEnabled, { orgId: params.orgId, userId: actorOf(ctx).userId })
+        return isOn ? pricedWords(tx, params.projectId, query.for!, envOf().hostedModel ?? null) : wordsNow(tx)
       },
     },
 
@@ -186,6 +189,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SENDS,
       audit: { none: CHAT_AUDIT },
       async handle(ctx, { params, body }) {
+        if (body.answers) await keepTakenPictures(deps, params.orgId, actorOf(ctx), params.chatId, body.answers, ctx.log)
         const sent = await sendMessage(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text ?? '', {
           context: body.context,
           references: body.references,
@@ -267,7 +271,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       async handle(ctx, { params, body }) {
         const userId = actorOf(ctx).userId
         const modelsOn = envOf().flagEnabled('specs.agent_chat_models', { orgId: params.orgId, userId })
-        const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn }, params.orgId, userId, params.chatId, body)
+        const wordsOn = chatWordsOn(envOf().flagEnabled, { orgId: params.orgId, userId })
+        const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn, wordsOn }, params.orgId, userId, params.chatId, body)
         traceProject(ctx, chat.projectId)
         return { chat: chatJson(chat) }
       },

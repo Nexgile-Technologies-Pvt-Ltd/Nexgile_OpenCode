@@ -1,0 +1,9 @@
+/** A page that a model or somebody else wrote, for a frame of the Console: it runs nothing, reaches nothing, and has no address of its own (docs/agents/sheets.md, "Pages"). */
+import { PAGE_POLICY } from '@nexgile/agent-runtime/sheets'
+import { savedAs } from '../inbox/given-file.ts'
+
+/** `name`: whoever opens the address by itself saves the page under it, because in a window of its own its words would stand under the address of the Console. */
+export function closedPage(request: Request, html: string, name: string): Response {
+  const isFrame = ['iframe', 'empty', null].includes(request.headers.get('sec-fetch-dest'))
+  return new Response(html, { headers: { ...(isFrame ? {} : savedAs(name)), 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
+}

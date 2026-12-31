@@ -89,7 +89,7 @@ describe('the first run', () => {
       expect(message).not.toContain('src/stock')
       expect(message).not.toContain('schema.sql')
     }
-    expect(w.asked.filter((one) => one.kind === 'page').every((one) => one.message.includes('Readers: Support. Write in German (de).'))).toBe(true)
+    expect(w.asked.filter((one) => one.kind === 'page').every((one) => one.message.includes('Readers: Support. Write in German (de), also about files that are written in another language.'))).toBe(true)
     expect((await w.wiki(id)).file).toEqual({ says: ['audience', 'language', 'leftOut', 'pages'], audience: 'Support', language: 'de', leftOut: ['src/stock/', '*.sql'], mistakes: [] })
   })
 
@@ -304,12 +304,67 @@ describe('when something fails', () => {
     const { id } = await w.repository(madeUpRepository(30))
     w.model.answer = (asked) => {
       if (asked.kind === 'page') return 'The shop takes orders. [[README.md:3]] The shop sells cars. [[README.md:3]] It starts with npm. [[README.md:7]]'
-      if (asked.kind === 'check') return JSON.stringify({ wrong: [...asked.message.matchAll(/^(\d+)\. The shop sells cars/gm)].map(([, n]) => Number(n)) })
+      if (asked.kind === 'check') return JSON.stringify({ statements: [...asked.message.matchAll(/^(\d+)\. (.*)/gm)].map(([, n, words]) => ({ n: Number(n), right: !words!.startsWith('The shop sells cars') })) })
       return undefined
     }
     await w.write(id)
     const [first] = await w.pages(id)
     expect(first!.text).toBe('The shop takes orders. [[README.md:3]] It starts with npm. [[README.md:7]]')
+  })
+
+  const TWO_SHOPS = {
+    'README.md': '# Two shops\n', 'products/tea/README.md': '# Tea\n\nSells tea.\n', 'products/tea/src/pay.ts': 'export const pay = () => 1\n', 'products/tea/src/main.ts': 'export const tea = 1\n',
+    'products/ink/README.md': '# Ink\n\nSells ink.\n', 'products/ink/src/mail.ts': 'export const mail = () => 1\n', 'products/ink/src/main.ts': 'export const ink = 1\n',
+  }
+
+  test('a path that a model writes from the folder of its product is found, and one that could be two files is not', async () => {
+    const { id } = await w.repository(TWO_SHOPS)
+    w.model.answer = (asked) => (asked.kind === 'page' ? 'The tea is paid. [[src/pay.ts:1]] It begins here. [[src/main.ts:1]] It mails. [[shops/products/ink/src/mail.ts:1]]' : undefined)
+    await w.write(id)
+    const texts = (await w.pages(id)).map((page) => page.text).join('\n')
+    expect(texts).toContain('The tea is paid. [[products/tea/src/pay.ts:1]]')
+    expect(texts).toContain('It mails. [[products/ink/src/mail.ts:1]]')
+    expect(texts).not.toContain('It begins here.')
+  })
+
+  test('a first page that leaves out a product is asked for again, once, and the better answer stays', async () => {
+    const both = '| Program | Folder |\n| --- | --- |\n| Tea | `products/tea` [[products/tea/README.md:3]] |\n| Ink | `products/ink` [[products/ink/README.md:3]] |'
+    const asked: string[] = []
+    // the second answer is shorter, and names all of them
+    const one = 'Tea is in `products/tea`. [[products/tea/README.md:3]] It sells tea. [[products/tea/README.md:3]] It is a shop. [[README.md:1]]'
+    for (const [answers, kept] of [[[one, both], 'products/ink'], [[one, 'NOTHING'], 'It is a shop.'], [[both, one], 'products/ink']] as const) {
+      const { id } = await w.repository(TWO_SHOPS)
+      asked.length = 0
+      w.model.answer = (question) => {
+        if (question.kind !== 'page' || !question.message.includes('The first page.')) return undefined
+        asked.push(question.message)
+        return answers[asked.length - 1]!
+      }
+      await w.write(id)
+      const [first] = await w.pages(id)
+      expect(first!.text).toContain(kept)
+      expect(asked).toHaveLength(answers[0] === both ? 1 : 2)
+      if (asked[1]) expect(asked[1]).toContain('the page does not name them: products/ink. Name each')
+    }
+  })
+
+  test('a page that lost much in the check is asked for again, once, with what its lines did not show', async () => {
+    const { id } = await w.repository(madeUpRepository(30))
+    const asked: string[] = []
+    w.model.answer = (question) => {
+      if (question.kind === 'page') {
+        asked.push(question.message)
+        return question.message.includes('Thrown away') ? 'The shop takes orders. [[README.md:3]] It starts with npm. [[README.md:7]]' : 'The shop takes orders. [[README.md:3]] The shop sells 20 cars. [[README.md:3]]'
+      }
+      if (question.kind === 'check') return JSON.stringify({ statements: [...question.message.matchAll(/^(\d+)\. (.*)/gm)].map(([, n, words]) => (words!.startsWith('The shop sells 20 cars') ? { n: Number(n), beyond: 'that it sells cars', right: false } : { n: Number(n), beyond: '', right: true })) })
+      return undefined
+    }
+    await w.write(id)
+    const again = asked.filter((message) => message.includes('- The shop sells 20 cars. (not shown: that it sells cars)'))
+    const pages = await w.pages(id)
+    expect(again.length).toBeGreaterThan(0)
+    expect(again).toHaveLength(pages.length)
+    for (const page of pages) expect(page.text).toBe('The shop takes orders. [[README.md:3]] It starts with npm. [[README.md:7]]')
   })
 
   test('stopped by a person: at once when it waits, and within seconds when it works', async () => {

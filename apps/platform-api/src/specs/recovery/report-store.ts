@@ -16,6 +16,8 @@ export interface ReportLineRow {
   reason: string | null
   weighedBy: 'agent' | 'person' | null
   isMoved: boolean
+  /** The line that asks the same; its own key: a person said that it is something else. */
+  sameAs: string | null
   pointId: string | null
   askedAt: Date | null
   choice: RecoveryReportChoice | null
@@ -32,7 +34,7 @@ export interface ReportLineRow {
 /** What was said of the lines of a project's reports, by `same`. */
 export async function readReportLines(tx: OrgTx, projectId: string): Promise<Map<string, ReportLineRow>> {
   const rows = await tx.named('specs.recovery.report_lines')<ReportLineRow>`
-    select id, same_key as same, score, costs, reason, weighed_by as "weighedBy", is_moved as "isMoved", point_id as "pointId", asked_at as "askedAt", choice, decision, why, decided_by as "decidedBy", decided_in as "decidedIn", decided_at as "decidedAt", change_job_id as "changeJobId", version
+    select id, same_key as same, score, costs, reason, weighed_by as "weighedBy", is_moved as "isMoved", same_as as "sameAs", point_id as "pointId", asked_at as "askedAt", choice, decision, why, decided_by as "decidedBy", decided_in as "decidedIn", decided_at as "decidedAt", change_job_id as "changeJobId", version
     from recovery_report_lines where org_id = ${tx.orgId} and project_id = ${projectId}`
   return new Map(rows.map((r) => [r.same, r]))
 }
@@ -45,7 +47,7 @@ export async function lockReport(tx: OrgTx, projectId: string): Promise<void> {
 /** So many of them are kept: a question rests on every file that its answer read. */
 const FILES = 500
 
-const NEW: Omit<ReportLineRow, 'id' | 'same' | 'version'> = { score: null, costs: [], reason: null, weighedBy: null, isMoved: false, pointId: null, askedAt: null, choice: null, decision: null, why: null, decidedBy: null, decidedIn: null, decidedAt: null, changeJobId: null }
+const NEW: Omit<ReportLineRow, 'id' | 'same' | 'version'> = { score: null, costs: [], reason: null, weighedBy: null, isMoved: false, sameAs: null, pointId: null, askedAt: null, choice: null, decision: null, why: null, decidedBy: null, decidedIn: null, decidedAt: null, changeJobId: null }
 
 /** Which line, and the files of Knowledge that it rests on. */
 export interface LineRef {
@@ -59,9 +61,9 @@ export async function writeReportLine(tx: OrgTx, projectId: string, { same, file
   const r = { ...(before ?? NEW), ...change }
   const step = isOrder ? 1 : 0
   await tx.named('specs.recovery.report_line_write')`
-    insert into recovery_report_lines as l (id, org_id, project_id, same_key, files, score, costs, reason, weighed_by, is_moved, point_id, asked_at, choice, decision, why, decided_by, decided_in, decided_at, change_job_id, version, created_at, updated_at)
-    values (${before?.id ?? Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${same}, ${uuidArray(files.slice(0, FILES))}::uuid[], ${r.score}, ${textArray(r.costs)}::text[], ${r.reason}, ${r.weighedBy}, ${r.isMoved}, ${r.pointId}::uuid, ${r.askedAt}, ${r.choice}, ${r.decision}, ${r.why}, ${r.decidedBy}::uuid, ${r.decidedIn}::uuid, ${r.decidedAt}, ${r.changeJobId}::uuid, ${1 + step}, ${at}, ${at})
-    on conflict (org_id, project_id, same_key) do update set files = excluded.files, score = excluded.score, costs = excluded.costs, reason = excluded.reason, weighed_by = excluded.weighed_by, is_moved = excluded.is_moved, point_id = excluded.point_id, asked_at = excluded.asked_at,
+    insert into recovery_report_lines as l (id, org_id, project_id, same_key, files, score, costs, reason, weighed_by, is_moved, same_as, point_id, asked_at, choice, decision, why, decided_by, decided_in, decided_at, change_job_id, version, created_at, updated_at)
+    values (${before?.id ?? Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${same}, ${uuidArray(files.slice(0, FILES))}::uuid[], ${r.score}, ${textArray(r.costs)}::text[], ${r.reason}, ${r.weighedBy}, ${r.isMoved}, ${r.sameAs}, ${r.pointId}::uuid, ${r.askedAt}, ${r.choice}, ${r.decision}, ${r.why}, ${r.decidedBy}::uuid, ${r.decidedIn}::uuid, ${r.decidedAt}, ${r.changeJobId}::uuid, ${1 + step}, ${at}, ${at})
+    on conflict (org_id, project_id, same_key) do update set files = excluded.files, score = excluded.score, costs = excluded.costs, reason = excluded.reason, weighed_by = excluded.weighed_by, is_moved = excluded.is_moved, same_as = excluded.same_as, point_id = excluded.point_id, asked_at = excluded.asked_at,
       choice = excluded.choice, decision = excluded.decision, why = excluded.why, decided_by = excluded.decided_by, decided_in = excluded.decided_in, decided_at = excluded.decided_at, change_job_id = excluded.change_job_id, version = l.version + ${step}, updated_at = excluded.updated_at`
 }
 
@@ -69,6 +71,8 @@ export interface Weighed extends LineRef {
   score: number
   costs: RecoveryReportCost[]
   reason: string
+  /** The line that asks the same, by its key. */
+  sameAs: string | null
 }
 
 /** What the agent said of these; what a person said, or put somewhere, stays. */
@@ -76,10 +80,10 @@ export async function writeWeights(tx: OrgTx, projectId: string, weights: readon
   if (weights.length === 0) return
   const rows = weights.map((w) => ({ ...w, files: w.files.slice(0, FILES), id: Bun.randomUUIDv7() }))
   await tx.named('specs.recovery.report_weights')`
-    insert into recovery_report_lines as l (id, org_id, project_id, same_key, files, score, costs, reason, weighed_by, created_at, updated_at)
-    select w.id, ${tx.orgId}, ${projectId}, w.same, array(select jsonb_array_elements_text(w.files)::uuid), w.score, array(select jsonb_array_elements_text(w.costs)), w.reason, 'agent', ${at}, ${at}
-    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as w(id uuid, same text, files jsonb, score double precision, costs jsonb, reason text)
-    on conflict (org_id, project_id, same_key) do update set files = excluded.files, score = case when l.is_moved then l.score else excluded.score end, costs = excluded.costs, reason = excluded.reason, weighed_by = 'agent', updated_at = excluded.updated_at
+    insert into recovery_report_lines as l (id, org_id, project_id, same_key, files, score, costs, reason, weighed_by, same_as, created_at, updated_at)
+    select w.id, ${tx.orgId}, ${projectId}, w.same, array(select jsonb_array_elements_text(w.files)::uuid), w.score, array(select jsonb_array_elements_text(w.costs)), w.reason, 'agent', w."sameAs", ${at}, ${at}
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as w(id uuid, same text, files jsonb, score double precision, costs jsonb, reason text, "sameAs" text)
+    on conflict (org_id, project_id, same_key) do update set files = excluded.files, score = case when l.is_moved then l.score else excluded.score end, costs = excluded.costs, reason = excluded.reason, weighed_by = 'agent', same_as = coalesce(l.same_as, excluded.same_as), updated_at = excluded.updated_at
       where l.weighed_by is distinct from 'person'`
 }
 

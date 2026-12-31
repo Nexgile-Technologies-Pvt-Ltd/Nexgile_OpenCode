@@ -66,10 +66,10 @@ describe('a push', () => {
 describe('a pull request', () => {
   const pr = { id: 12, source: 'feature/x', target: 'main', status: 'active' as const, iterations: [{ head: A, base: M }], mergeCommit: null }
 
-  test('its number, state, source branch and head; the merge commit only once it is completed', () => {
+  test('its number, state, both branches and head; the merge commit only once it is completed', () => {
     const base = { repositoryId: '278d5cd2-584d-4b63-824a-2ba458937249', defaultBranch: 'main' }
-    expect(azureEventOf('git.pullrequest.created', azurePullRequestEvent('created', repository, pr))).toEqual({ ...base, pullRequest: { number: 12, state: 'active', branch: 'feature/x', headSha: B, mergeCommitSha: null } })
-    expect(azureEventOf('git.pullrequest.updated', azurePullRequestEvent('updated', repository, { ...pr, status: 'completed', mergeCommit: M }))).toEqual({ ...base, pullRequest: { number: 12, state: 'completed', branch: 'feature/x', headSha: A, mergeCommitSha: M } })
+    expect(azureEventOf('git.pullrequest.created', azurePullRequestEvent('created', repository, pr))).toEqual({ ...base, pullRequest: { number: 12, state: 'active', branch: 'feature/x', headSha: B, mergeCommitSha: null, target: 'main' } })
+    expect(azureEventOf('git.pullrequest.updated', azurePullRequestEvent('updated', repository, { ...pr, status: 'completed', mergeCommit: M }))).toEqual({ ...base, pullRequest: { number: 12, state: 'completed', branch: 'feature/x', headSha: A, mergeCommitSha: M, target: 'main' } })
     // Azure DevOps makes a merge commit to try the merge while the pull request is open: that is not on the target branch
     expect(azureEventOf('git.pullrequest.updated', azurePullRequestEvent('updated', repository, { ...pr, mergeCommit: M }))?.pullRequest?.mergeCommitSha).toBeNull()
   })

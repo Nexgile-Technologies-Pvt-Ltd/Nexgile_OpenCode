@@ -16,7 +16,8 @@ import { listed } from './common.ts'
 
 /** `{{customer}}`, also with blanks inside. */
 const PLACE = /\{\{\s*(?!\s)([^{}\n]{0,199}[^{}\s])\s*\}\}/g
-const MARK = 'nexgile_call'
+/** Stands among the properties of a file that a try before this one has made. */
+export const MARK = 'nexgile_call'
 
 /** All texts, each paragraph on its own: a place that goes over the end of one is none. */
 function textsIn(value: Json | undefined, found: string[] = []): string[] {
@@ -79,7 +80,7 @@ const fillTemplate: AppFunction = async (parts) => {
   return { file, name, link: `https://docs.google.com/${isDocument ? 'document' : 'presentation'}/d/${file}/edit` }
 }
 /** The copy that the try before this one has made. */
-async function copyWith(parts: Asks, uuid: string): Promise<string | null> {
+export async function copyWith(parts: Asks, uuid: string): Promise<string | null> {
   const { all } = await listed<{ id: string }>(parts, '/files', 'files', 1, { at: 'drive', query: { ...EVERYWHERE, includeItemsFromAllDrives: true, corpora: 'allDrives', q: `appProperties has { key=${quoted(MARK)} and value=${quoted(uuid)} } and trashed = false`, fields: 'nextPageToken,files(id)' } })
   return all[0]?.id ?? null
 }

@@ -30,7 +30,7 @@ import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
 import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
 import { type Workbench, WorkbenchSchema } from './workbench.ts'
-import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
+import { type AmountsAs, AmountsAsSchema, type JsonLayout, JsonLayoutSchema, kindOfTemplate, KINDS_OF_WAY, type PageRules, PageRulesSchema, TemplateNameSchema, WRITTEN_KINDS, type WrittenBlock, WrittenBlocksSchema, type WrittenColumn, WrittenColumnsSchema, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
   /** All attempts, with the first one. */
@@ -146,27 +146,33 @@ export interface ScriptStep extends Failing {
   limits?: ScriptLimits
   retry?: Retry
 }
-/** One column of a table that a step writes. Above it stands the heading, or the name of the field when nothing is written. */
-export interface WrittenColumn { field: string; heading?: string }
-/** Writes a file into the case: from a template of the package, from a text in Markdown, or from a list. It changes nothing outside. */
+/** Writes a file into the case: from a template of the package, from a text in Markdown or from blocks, from a list, or JSON from a value. It changes nothing outside. */
 export interface WriteFileStep extends Failing {
   kind: 'write-file'
   /** Its name, without the ending. In one case, a file with the name of an earlier one is the next version of it. */
   name: string
-  /** Exactly one of these three. */
+  /** Exactly one of these five. */
   template?: string
   content?: string
+  blocks?: WrittenBlock[]
   rows?: string
+  value?: Json
   /** Of `rows`: which fields, in this order. */
   columns?: WrittenColumn[]
-  /** What the places of a template or of a text are filled with. */
+  /** Of `value`: what the next program expects. A value that does not fit is not written. */
+  shape?: DataSchema
+  amounts?: AmountsAs
+  layout?: JsonLayout
+  /** What the places of a template, of a text or of blocks are filled with. */
   with?: StepInput
   as?: WrittenKind
+  /** Of a page of HTML. */
+  html?: PageRules
   language?: string
   retry?: Retry
 }
 /** The ways in which a step `write-file` makes a file. */
-export const WRITING_WAYS = ['template', 'content', 'rows'] as const
+export const WRITING_WAYS = ['template', 'content', 'blocks', 'rows', 'value'] as const
 export type WritingWay = (typeof WRITING_WAYS)[number]
 /** The way of a step, or null when it has none or several, as a half-written one. */
 export function wayOfWriting(step: Pick<WriteFileStep, WritingWay>): WritingWay | null {
@@ -662,25 +668,18 @@ const STEP_SCHEMAS = [
     .strictObject({
       ...head('write-file'),
       name: TemplateSchema.describe('What the file is called, without its ending: "Letter to ${input.supplier}". In one case, a file with the name of an earlier one is the next version of it.'),
-      template: TemplateNameSchema.describe('A file in templates/: "claim.docx", "differences.xlsx" or "report.pptx". Its places, such as {{invoice.number}}, are filled from "with".').optional(),
+      template: TemplateNameSchema.describe('A file in templates/: "claim.docx", "differences.xlsx", "report.pptx", "product.html" or "order.xml". Its places, such as {{invoice.number}}, are filled from "with".').optional(),
       content: text({ max: PACKAGE_LIMITS.writtenContent }).describe('In place of a template: the document itself, as Markdown. It has the same places as a template.').optional(),
+      blocks: WrittenBlocksSchema.describe('In place of a template: the document as a list of blocks: headings, texts, figures, tables and pictures. Their words have the same places as a template.').optional(),
       rows: ExpressionSchema.describe('In place of a template: a list, "${steps.compare.output.differences}". It becomes a table with a row for each entry.').optional(),
-      columns: z
-        .array(z.strictObject({
-          field: FieldNameSchema.describe('A field of an entry.'),
-          heading: text({ max: 255, lines: 'one' }).describe('What stands above the column. The name of the field when nothing is written.').optional(),
-        }))
-        .min(1)
-        .max(PACKAGE_LIMITS.resultFields)
-        .superRefine((columns, ctx) => {
-          columns.forEach(({ field }, index) => {
-            if (columns.findIndex((one) => one.field === field) < index) ctx.addIssue({ code: 'custom', message: `The column "${field}" is there twice.`, path: [index, 'field'] })
-          })
-        })
-        .describe('Of "rows": which fields of an entry are written, in this order. Without it, all of them.')
-        .optional(),
+      columns: WrittenColumnsSchema.describe('Of "rows": which fields of an entry are written, in this order. Without it, all of them.').optional(),
+      value: JsonSchema.describe('In place of a template: what stands in a file of JSON, "${steps.sum.output}" or an object with such values.').optional(),
+      shape: DataSchemaSchema.describe('Of "value": the shape that the next program expects. Its fields come in this order, and what it does not name is left out. A value that does not fit is not written.').optional(),
+      amounts: AmountsAsSchema.optional(),
+      layout: JsonLayoutSchema.optional(),
       with: z.record(FieldNameSchema, JsonSchema).describe('What the places are filled with: { invoice: "${steps.read.output.invoice}" }.').optional(),
-      as: z.enum(WRITTEN_KINDS).describe('The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, and a list one of Excel. With "pdf" there is a PDF, and the file that it was made of.').optional(),
+      as: z.enum(WRITTEN_KINDS).describe('The kind of the file. Without it, a template stays what it is, a text becomes a file of Word, blocks a page of HTML, a list a file of Excel, and a value JSON. "jsonl" is JSON with one entry of a list in each line. With "pdf" there is a PDF, and the file that it was made of.').optional(),
+      html: PageRulesSchema.describe('Of a page of HTML: what it may have beside its words.').optional(),
       language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28.').optional(),
       retry: RetrySchema.omit({ errors: true }).describe('Trying again when a PDF could not be made. All other files are written by the Runtime itself, and what does not fit into a template will not fit the next time.').optional(),
       on_failure,
@@ -688,13 +687,22 @@ const STEP_SCHEMAS = [
     .superRefine((value, ctx) => {
       const given = WRITING_WAYS.filter((way) => value[way] !== undefined)
       if (given.length !== 1) {
-        ctx.addIssue({ code: 'custom', message: `A "write-file" has exactly one of "template", "content" and "rows". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
+        ctx.addIssue({ code: 'custom', message: `A "write-file" has exactly one of "template", "content", "blocks", "rows" and "value". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
         return
       }
       const kinds = kindsToWrite(value)
-      if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From ${{ template: `the template "${value.template}"`, content: 'a text', rows: 'a list' }[given[0]!]} comes a file of the kind ${kinds.map((kind) => `"${kind}"`).join(', ').replace(/, ([^,]*)$/, ' or $1')}, and not "${value.as}".`, path: ['as'] })
+      if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From ${{ template: `the template "${value.template}"`, content: 'a text', blocks: 'blocks', rows: 'a list', value: 'a value' }[given[0]!]} comes a file of the kind ${kinds.map((kind) => `"${kind}"`).join(', ').replace(/, ([^,]*)$/, ' or $1')}, and not "${value.as}".`, path: ['as'] })
       if (value.columns !== undefined && value.rows === undefined) ctx.addIssue({ code: 'custom', message: '"columns" belongs to "rows".', path: ['columns'] })
       if (value.with !== undefined && value.rows !== undefined) ctx.addIssue({ code: 'custom', message: 'A list has no places that would be filled. Take "with" out, or write a template with a part {{#lines}} … {{/lines}}.', path: ['with'] })
+      const [way, kind] = [given[0]!, kindToWrite(value)]
+      if (value.with !== undefined && way === 'value') ctx.addIssue({ code: 'custom', message: 'A value has no places that would be filled. Write what belongs into the file under "value".', path: ['with'] })
+      if (way === 'value' && value.shape === undefined) ctx.addIssue({ code: 'custom', message: 'Say which shape the next program expects: "shape".', path: ['shape'] })
+      if (kind === 'jsonl' && value.shape !== undefined && value.shape.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A file of the kind "jsonl" has one line for each entry of a list, so its shape is a list: "type: array".', path: ['shape', 'type'] })
+      for (const field of ['shape', 'amounts', 'layout'] as const) if (value[field] !== undefined && way !== 'value') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to "value".`, path: [field] })
+      if (value.layout !== undefined && kind === 'jsonl') ctx.addIssue({ code: 'custom', message: 'Each entry stands in one line of a file of the kind "jsonl". Take "layout" out.', path: ['layout'] })
+      if (value.language !== undefined && (way === 'value' || kind === 'xml')) ctx.addIssue({ code: 'custom', message: `A program reads a file of the kind "${kind}", so numbers and dates stand there as in the data. Take "language" out.`, path: ['language'] })
+      if (value.html !== undefined && kind !== 'html') ctx.addIssue({ code: 'custom', message: `"html" belongs to a file of the kind "html", and this is one of the kind "${kind}".`, path: ['html'] })
+      else if (value.html?.scripts !== undefined && way !== 'template') ctx.addIssue({ code: 'custom', message: 'Only a template of the package can bring scripts.', path: ['html', 'scripts'] })
       if (value.retry !== undefined && kindToWrite(value) !== 'pdf') ctx.addIssue({ code: 'custom', message: '"retry" belongs to a PDF. What else a step writes comes out the same each time.', path: ['retry'] })
     }),
   z.strictObject({

@@ -24,9 +24,13 @@ registerOrgSettingsPage({ id: 'guests', group: 'people', titleKey: 'web.settings
 registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })
 // MCH-3: what a repository needs, built ahead. Every member sees it (`environment.read`); owners and admins change it (`environment.manage`)
 registerOrgSettingsPage({ id: 'environments', group: 'agents', titleKey: 'web.settings.environments.title', flag: 'cloud.environments', load: () => import('./EnvironmentsPage') })
+// MCH-9: the organisation's own machines, on which workspaces can run. Owners and admins; a personal space can have some too
+registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', minRole: 'admin', flag: 'cloud.own_machines', load: withSpecsStrings(i18n, () => import('./MachinesPage')) })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.
 registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
+// PRQ-2: the settings, numbers and rules of the automatic review, opened from the Git page. Every member reads the numbers of the repositories that they may open
+registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git', titleKey: 'web.settings.review.title', order: 41, flag: 'cloud.auto_review', load: () => import('./automatic-review/ReviewPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
@@ -34,6 +38,8 @@ registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
+// SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share
+registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.settings.previews.title', order: 60, action: 'org.update', minRole: 'admin', flag: 'cloud.previews', load: () => import('./PreviewsPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).

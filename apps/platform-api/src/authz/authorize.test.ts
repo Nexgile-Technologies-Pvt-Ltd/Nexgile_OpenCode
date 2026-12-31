@@ -37,7 +37,9 @@ function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[
       queries.push(name)
       const text = strings.join('?')
       if (!text.includes('from memberships m join organizations o')) throw new Error(`unexpected query ${text}`)
-      const [org, userId] = values as [string, string]
+      // the first value is whether the organisation has own roles (CTL-3; own-roles.integration.ts): not here
+      const [ownRoles, org, userId] = values as [boolean, string, string]
+      if (ownRoles !== false) throw new Error('own roles count only where their switch is on')
       const role = org === orgId ? members[userId] : undefined
       return Promise.resolve(role ? [{ role }] : [])
     }) as unknown as OrgTx['sql']
@@ -65,7 +67,7 @@ describe('decide()', () => {
   const tx = memTx(ORG, { [ALICE]: 'editor' })
 
   test('a member whose role has the action is allowed, with that role', async () => {
-    expect(await decide(tx, user(ALICE), 'workspace.create', { orgId: ORG })).toEqual({ allow: true, role: 'editor' })
+    expect(await decide(tx, user(ALICE), 'workspace.create', { orgId: ORG })).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
   })
 
   test("a member whose role does not have it gets 403 'role'", async () => {
@@ -99,7 +101,7 @@ describe('decide()', () => {
 
   test("an API token needs a scope that covers the action ('scope', 403), on top of its owner's role", async () => {
     const t = memTx(ORG, { [ALICE]: 'admin' })
-    expect(await decide(t, token(ALICE, ['org:read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin' })
+    expect(await decide(t, token(ALICE, ['org:read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin', standing: { role: 'admin' } })
     expect(await decide(t, token(ALICE, ['org:read']), 'org.update', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
     // an action name is not a scope
     expect(await decide(t, token(ALICE, ['org.read']), 'org.read', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
@@ -122,7 +124,7 @@ describe('decide()', () => {
   test('a resource grant gives the action; no grant is 403; a resource the organisation does not have is 404', async () => {
     const g = grants(workspaces({ w1: { org: ORG, grants: { [ALICE]: ['workspace.connect'] } }, w2: { org: OTHER, grants: { [ALICE]: ['workspace.connect'] } } }))
     const ref = (id: string, orgId = ORG) => ({ orgId: ORG, resource: { type: 'workspace', id, orgId } })
-    expect(await decide(tx, user(ALICE), 'workspace.connect', ref('w1'), g)).toEqual({ allow: true, role: 'editor' })
+    expect(await decide(tx, user(ALICE), 'workspace.connect', ref('w1'), g)).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
     expect(await decide(tx, user(ALICE), 'workspace.secret.manage', ref('w1'), g)).toEqual({ allow: false, reason: 'resource', status: 403 })
     expect(await decide(tx, user(ALICE), 'workspace.connect', ref('nope'), g)).toEqual({ allow: false, reason: 'resource', status: 404 })
     // the resolver reads in this organisation's transaction: another organisation's workspace is not found
@@ -131,7 +133,7 @@ describe('decide()', () => {
     expect(await decide(tx, user(ALICE), 'workspace.connect', ref('w1', OTHER), g)).toEqual({ allow: false, reason: 'resource', status: 404 })
     // a role that has the action does not need the grant (workspace.manage for an admin)
     const admin = memTx(ORG, { [ALICE]: 'admin' })
-    expect(await decide(admin, user(ALICE), 'workspace.manage', ref('nope'), g)).toEqual({ allow: true, role: 'admin' })
+    expect(await decide(admin, user(ALICE), 'workspace.manage', ref('nope'), g)).toEqual({ allow: true, role: 'admin', standing: { role: 'admin' } })
     // a non-member is refused before the resolver
     expect(await decide(tx, user(BOB), 'workspace.connect', ref('w1'), g)).toMatchObject({ reason: 'not_member', status: 404 })
   })
@@ -143,7 +145,7 @@ describe('decide()', () => {
     expect(await decide(tx, user(BOB), 'workspace.secret.manage', ref, grants())).toMatchObject({ reason: 'not_member', status: 404 })
     // an admin's role still gives what the role has, resolver or not
     const admin = memTx(ORG, { [ALICE]: 'admin' })
-    expect(await decide(admin, user(ALICE), 'workspace.manage', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).toEqual({ allow: true, role: 'admin' })
+    expect(await decide(admin, user(ALICE), 'workspace.manage', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).toEqual({ allow: true, role: 'admin', standing: { role: 'admin' } })
   })
 })
 
@@ -182,7 +184,7 @@ describe('dbAuthorizer()', () => {
     const out = await a.inOrg(user(ALICE), 'org.update', { orgId: ORG }, async (scope) => ({ role: scope.role, org: scope.orgId, tx: scope.tx.orgId }), { name: 'route.orgs.update' })
     expect(out).toEqual({ allowed: true, value: { role: 'admin', org: ORG, tx: ORG } })
     expect(calls).toEqual([{ orgId: ORG, userId: ALICE, name: 'route.orgs.update' }])
-    expect(seen).toEqual([['org.update', { allow: true, role: 'admin' }]])
+    expect(seen).toEqual([['org.update', { allow: true, role: 'admin', standing: { role: 'admin' } }]])
   })
 
   test('denied: fn does not run, and the decision comes back', async () => {
@@ -212,7 +214,7 @@ describe('dbAuthorizer()', () => {
   test('check() decides on a transaction already open', async () => {
     const { db } = memDb({})
     const a = dbAuthorizer(db)
-    expect(await a.check(memTx(ORG, { [ALICE]: 'owner' }), user(ALICE), 'billing.manage', { orgId: ORG })).toEqual({ allow: true, role: 'owner' })
+    expect(await a.check(memTx(ORG, { [ALICE]: 'owner' }), user(ALICE), 'billing.manage', { orgId: ORG })).toEqual({ allow: true, role: 'owner', standing: { role: 'owner' } })
   })
 })
 
@@ -235,7 +237,7 @@ describe('authorize(ctx) and orgScope(ctx)', () => {
     const tx = memTx(ORG, { [ALICE]: 'editor' })
     const ctx = ctxOf({ orgId: ORG, role: 'editor', tx })
     bindAuthorizer(ctx, dbAuthorizer(memDb({}).db))
-    expect(await authorize(ctx, 'workspace.create', { orgId: ORG })).toEqual({ allow: true, role: 'editor' })
+    expect(await authorize(ctx, 'workspace.create', { orgId: ORG })).toEqual({ allow: true, role: 'editor', standing: { role: 'editor' } })
     expect(await authorize(ctx, 'member.remove', { orgId: ORG })).toEqual({ allow: false, reason: 'role', status: 403 })
     await expect(authorize(ctx, 'org.read', { orgId: OTHER })).rejects.toThrow('another organisation')
     expect(orgScope(ctx).tx).toBe(tx)

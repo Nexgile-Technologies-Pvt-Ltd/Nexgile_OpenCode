@@ -107,7 +107,7 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   const answers = asked.flatMap(({ base, got }): Array<AnswerOfBase & { answer: SearchAnswer }> => (got?.answer ? [{ base, answer: got.answer, by: got.by, meaning: settingsOf.get(base)!.meaning }] : []))
   // the base that gives the most says how many parts there are when the read does not
   const limit = own.limit ?? Math.max(...toAsk.map(({ settings }) => settings?.limit ?? USUAL_PARTS), 1)
-  let joined = joinBases(question, answers)
+  let joined = joinBases(question, answers, new Map(chosen.asked.map(({ base, score }) => [base, score])))
   let [sortedBy, notSorted]: [string | null, NotSorted | null] = [null, null]
   if (joined.length > 1 && parts.again?.isThere(areaId)) {
     const read = await parts.again.read({ areaId, ...(forRelease !== undefined && { forRelease }) }, question, joined, isTry, signal)

@@ -46,7 +46,7 @@ describe('why a file is not taken', () => {
 describe('a file of a case', () => {
   const [PDF, JPEG] = ['application/pdf', 'image/jpeg']
   const read = (pages: number, words: number, unsure = 0, unread = 0) => ({ pages, words, unsure, unread })
-  const file = { type: JPEG, size: 177_221, read: null, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true }
+  const file = { type: JPEG, size: 177_221, read: null, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: true, madeBy: null }
 
   test('has something for a person to do, or was read, or neither is known', () => {
     expect([null, read(1, 55, 1), read(1, 55), read(0, 0, 0, 1), read(0, 0)].map((recognised) => standingOf({ recognised, read: null, state: 'ready' }))).toEqual([null, 'look', 'read', 'look', 'read'])
@@ -71,6 +71,8 @@ describe('a file of a case', () => {
     expect(aboutFileOfCase(en, { ...file, type: PDF, hasPassword: true })).toBe('PDF · 177 kB · opens only with a password')
     expect(aboutFileOfCase(en, { ...file, hasPictures: false })).toBe('Picture · 177 kB')
     expect(aboutFileOfCase(en, { ...file, state: 'refused' })).toBe('Was refused. Nobody gets it.')
+    // nobody has to be afraid of what our own step has made: it does not fit
+    expect(aboutFileOfCase(en, { ...file, state: 'refused', madeBy: { agent: null, step: 'write', template: null, drawn: null } })).toBe('What came does not fit its shape, so it was not written.')
     expect(aboutFileOfCase(en, { ...file, state: 'waiting' })).toBe('Is being looked at')
     expect(aboutFileOfCase(en, { ...file, recognised: read(1, 55) })).toBe('Text recognised')
   })
@@ -81,7 +83,7 @@ describe('what an agent got of a file', () => {
   const [PPTX, ZIP, PDF] = ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip', 'application/pdf']
   const holds = (all: Record<string, number>) => Object.entries(all).map(([what, count]) => ({ what, count }))
   const noticed = (all: Partial<Record<NoteCode, number>>) => Object.entries(all).map(([code, count]) => ({ code, count }))
-  const file = { size: 48_000, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: false }
+  const file = { size: 48_000, recognised: null, hasPassword: false, state: 'ready' as const, hasPictures: false, madeBy: null }
 
   test.each([
     ['a workbook', XLSX, { why: null, holds: holds({ sheets: 4, rows: 212, formulas: 30 }), noticed: [] }, 'read', '4 sheets, 212 rows, formulas read as values', '4 Blätter, 212 Zeilen, Formeln als Werte gelesen'],

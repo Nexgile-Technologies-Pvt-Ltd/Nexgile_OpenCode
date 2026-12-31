@@ -137,7 +137,7 @@ const PersonalSchema = z
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
-  includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
+  includes: z.array(line(500)).max(40).describe('Smaller rights that this one has in it.').optional(),
   of_program: line(500).nullable().describe('What the same right is called for a program that signs in without a person, when it has another name there. Null: only a person can have it.').optional(),
   by_vendor: link.describe('The vendor gives it to a program only after it has looked at that program: the page on which one applies for it. Until then the system says no.').optional(),
   by_administrator: z.literal(true).describe('A person cannot agree to it alone: over there an administrator has to do it, also for the account of a person.').optional(),
@@ -299,6 +299,7 @@ export const ActionDescriptionSchema = z
     told_of: z.record(FieldNameSchema, FieldNameSchema).describe('A field with pictures, and the field that says what they show for people who cannot see them. A package that gives the first one alone gets a warning.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
+    right_too: NeededSchema.describe('What it uses beside its own right when the connection has it anyway, because something else that the area allows needs it. Nobody is asked for it because of this action, and without it the action does the same and only says less. Only for one with "code".').optional(),
     when_named: z.literal(true).describe('What it reads or does is more private than the rest, so a connection that allows everything does not allow this: the settings of the area have to name it in "actions".').optional(),
     person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
@@ -761,6 +762,10 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   const rightsWith = (path: Array<string | number>, { right_with: all = {} }: Pick<ActionDescription, 'right_with'>) => {
     for (const [field, right] of Object.entries(all)) rights([...path, 'right_with', field], right)
+  }
+  for (const [id, action] of Object.entries(app.actions)) if (action.right_too !== undefined) {
+    rights(['actions', id, 'right_too'], action.right_too)
+    if (action.code === undefined) say(['actions', id, 'right_too'], 'A request needs what it needs. Only a function can do without it.')
   }
   const isSoap = (one: unknown): boolean => typeof one === 'object' && one !== null && (('as' in one && one.as === 'soap' && 'method' in one) || Object.values(one).some(isSoap))
   const requests = (path: Array<string | number>, one: unknown, mayBeMissing = false) => {

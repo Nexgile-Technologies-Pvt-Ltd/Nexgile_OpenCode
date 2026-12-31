@@ -60,11 +60,15 @@ export interface SystemFor {
   lastSeenAt: Date | null
 }
 
-/** Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, or for a repository that it works in. */
+/**
+ * Whether `s` is open for the workspace: somebody opened it as it is now, for all, for this one, or for a repository that it works in. Several
+ * connections can list one repository, so it is known by its address.
+ */
 const isOpenFor = (tx: OrgTx, workspace: SqlFragment): SqlFragment => tx.fragment`(s.gone_at is null and s.open_for <> 'nobody' and s.opened_as = s.digest and (s.open_for = 'all' or exists (
   select 1 from relay_system_openings o where o.org_id = s.org_id and o.system_id = s.id and (o.workspace_id = ${workspace} or exists (
-    select 1 from workspace_repositories wr join repositories re on re.id = wr.repository_id and re.removed_at is null
-    where wr.org_id = o.org_id and wr.workspace_id = ${workspace} and wr.repository_id = o.repository_id and not wr.reading)))))`
+    select 1 from repositories ro join repositories re on re.org_id = ro.org_id and re.removed_at is null and re.clone_url = ro.clone_url
+      join workspace_repositories wr on wr.org_id = re.org_id and wr.repository_id = re.id
+    where ro.org_id = o.org_id and ro.id = o.repository_id and ro.removed_at is null and wr.workspace_id = ${workspace} and not wr.reading)))))`
 
 /** What all relays of the organisation offer, and what of it is open for this workspace. The relay that was added first comes first. */
 export const systemsFor = (tx: OrgTx, workspaceId: string): Promise<SystemFor[]> =>

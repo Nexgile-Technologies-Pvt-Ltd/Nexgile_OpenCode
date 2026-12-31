@@ -96,6 +96,31 @@ let github: FakeGitHub
 let watcher: ThreadPrWatcher
 let nowMs: number
 
+/** The program starts: a runner and a watcher over what is on the disk. */
+function start() {
+  const resolve = (_ws: string, idOrSlug: string) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!
+  runner = new ThreadRunner(
+    { sessions: sessions.api, settings: () => DEFAULT_THREADS_SETTINGS, changed: () => {}, isFolderTrusted: () => true },
+    resolve,
+  )
+  watcher = new ThreadPrWatcher(
+    {
+      projects: () => [{ workspaceId: 'ws', projectId }],
+      resolve,
+      pollMinutes: () => 2,
+      place: (project, thread) => runner.prPlaceOf(project, thread),
+      notifyThread: (ws, pid, tid, text) => runner.notifyFromGitHub(ws, pid, tid, text),
+      turnStarted: tid => runner.turnStarted(tid),
+      resolveThread: (ws, pid, tid) => runner.resolveThread(ws, pid, tid, 'coordinator'),
+      endMergeGrant: (thread) => runner.endMergeGrant(thread.sessionId),
+      changed: () => {},
+      now: () => new Date(nowMs),
+    },
+    github,
+    { setInterval: () => 1, clearInterval: () => {} },
+  )
+}
+
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'thr16-')))
   root = join(dir, 'workspace')
@@ -105,28 +130,9 @@ beforeEach(() => {
   slug = project.slug
   projectId = project.id
   sessions = new FakeSessions()
-  const resolve = (_ws: string, idOrSlug: string) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!
-  runner = new ThreadRunner(
-    { sessions: sessions.api, settings: () => DEFAULT_THREADS_SETTINGS, changed: () => {}, isFolderTrusted: () => true },
-    resolve,
-  )
   github = new FakeGitHub()
   nowMs = Date.parse('2026-11-10T12:00:00.000Z')
-  watcher = new ThreadPrWatcher(
-    {
-      projects: () => [{ workspaceId: 'ws', projectId }],
-      resolve,
-      pollMinutes: () => 2,
-      place: (project, thread) => runner.prPlaceOf(project, thread),
-      notifyThread: (ws, pid, tid, text) => runner.notifyFromGitHub(ws, pid, tid, text),
-      resolveThread: (ws, pid, tid) => runner.resolveThread(ws, pid, tid, 'coordinator'),
-      endMergeGrant: (thread) => runner.endMergeGrant(thread.sessionId),
-      changed: () => {},
-      now: () => new Date(nowMs),
-    },
-    github,
-    { setInterval: () => 1, clearInterval: () => {} },
-  )
+  start()
 })
 
 afterEach(() => {
@@ -182,6 +188,79 @@ describe('watching a thread\'s pull request', () => {
     await watcher.tick()
     await runner.settled()
     expect(told()).toHaveLength(1) // told once, across reads
+  })
+
+  it('brings the lines around the failure on a host whose logs the thread cannot read with a command, and names the jobs on the card (PRQ-8)', async () => {
+    const th = threadWithPr({ url: 'https://gitlab.com/acme/shop/-/merge_requests/7' })
+    const url = 'https://gitlab.com/acme/shop/-/jobs/41'
+    github.view = { ...github.view, url: th.pr!.url, statusCheckRollup: [{ name: 'test / unit', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: url, ofRun: { id: '9921', jobs: 6 } }] }
+    let reads = 0
+    Object.assign(github, {
+      prJobs: async () => { reads++; return { jobs: [{ id: '41', name: 'unit', stage: 'test', state: 'failed', hasLog: true, url }] } },
+      prJobLog: async () => ({ part: { text: '✗ login keeps the session', lines: 1, isWhole: true }, tests: [] }),
+    })
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toStartWith('GitLab: a check fails on merge request !7.')
+    expect(told()[0]).toContain('Read why each one fails (the logs below, and more of them with the tool failed_checks)')
+    expect(told()[0]).toEndWith('test / unit (job 41):\n<log of="GitLab">\n✗ login keeps the session\n</log>')
+    expect(get(th.id).pr).toMatchObject({ checks: 'failing', failing: { of: 6, count: 1, jobs: [{ name: 'test / unit', url }] } })
+    // the same failure is not read and not told again; once it is repaired the card names nothing
+    endTurn()
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    expect([reads, told().length]).toEqual([1, 1])
+    github.view.statusCheckRollup = [{ name: 'pipeline', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://gitlab.com/acme/shop/-/pipelines/9922' }]
+    nowMs += 3 * 60_000
+    await watcher.poll('ws', projectId, th.id)
+    expect(get(th.id).pr).not.toHaveProperty('failing')
+  })
+
+  it('killed at 30 places while it reads the logs of three pull requests: each failure is told once (PRQ-8)', async () => {
+    const all: string[] = []
+    for (let at = 0; at < 30; at++) {
+      sessions.sent.clear()
+      updateThreads(root, slug, threads => { threads.length = 0 })
+      rmSync(join(root, 'projects', slug, 'pr-watch.json'), { force: true })
+      github = new FakeGitHub()
+      start()
+      for (const n of [1, 2, 3]) {
+        const url = `https://gitlab.com/acme/shop/-/merge_requests/${n}`
+        const th = threadWithPr({ number: n, url })
+        updateThreads(root, slug, threads => { threads.find(t => t.id === th.id)!.sessionId = `s${n}` })
+        github.others.set(n, { ...github.view, number: n, url, statusCheckRollup: [{ name: 'test / unit', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: `https://gitlab.com/acme/shop/-/jobs/${n}` }] })
+      }
+      Object.assign(github, {
+        prJobs: async (_cwd: string, pr: { number: number }) => ({ jobs: [{ id: String(pr.number), name: 'unit', stage: 'test', state: 'failed', hasLog: true, url: `https://gitlab.com/acme/shop/-/jobs/${pr.number}` }] }),
+        prJobLog: async () => ({ part: { text: '✗ login keeps the session', lines: 1, isWhole: true }, tests: [] }),
+      })
+      const real = github
+      let calls = 0
+      let isDead = () => {}
+      const dead = new Promise<void>(resolve => { isDead = resolve })
+      // the call before which, or after whose answer, the program is gone: nothing goes on behind it
+      github = new Proxy(real, { get: (target, key) => {
+        const value = Reflect.get(target, key)
+        if (typeof value !== 'function') return value
+        return async (...args: unknown[]) => {
+          const isLast = calls++ === at >> 1
+          if (isLast && at % 2 === 0) { isDead(); await new Promise(() => {}) }
+          const answer = await value.apply(target, args)
+          if (isLast) { isDead(); await new Promise(() => {}) }
+          return answer
+        }
+      } })
+      start()
+      await Promise.race([watcher.tick(), dead])
+      github = real
+      for (const n of [1, 2, 3]) sessions.end(`s${n}`)
+      start()
+      for (let i = 0; i < 2; i++) { nowMs += 3 * 60_000; await watcher.tick() }
+      await runner.settled()
+      all.push([1, 2, 3].map(n => (sessions.sent.get(`s${n}`) ?? []).filter(m => m.includes('a check fails')).length).join())
+    }
+    expect(all).toEqual(Array.from({ length: 30 }, () => '1,1,1'))
   })
 
   it('marks GitHub\'s news as from GitHub, for an idle thread it runs and for a working one', async () => {
@@ -484,6 +563,26 @@ describe('a thread\'s other repositories, the base branch and the interval (THR-
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     expect(told()[0]).not.toContain('also fails')
+  })
+
+  it('killed while it merges: the comment that the thread was told before is not told again', async () => {
+    threadWithPr({ mergeWhenReady: true })
+    github.view = ready(github.view)
+    github.inline = [{ id: 5, user: { login: 'maintainer' }, author_association: 'MEMBER', body: 'A word about the name.', path: 'a.ts', line: 1 }]
+    const merge = github.prMerge.bind(github)
+    let isDead = () => {}
+    const dead = new Promise<void>(resolve => { isDead = resolve })
+    github.prMerge = async () => { isDead(); await new Promise(() => {}) }
+    await Promise.race([watcher.tick(), dead])
+    expect(told()).toHaveLength(1)
+    endTurn()
+    github.prMerge = merge
+    start()
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    await runner.settled()
+    expect(told().filter(m => m.includes('A word about the name.'))).toHaveLength(1)
+    expect(github.merged).toEqual([7])
   })
 
   it('Merge when ready merges the other repository\'s PR first, then its own, and resolves the thread once both are merged', async () => {

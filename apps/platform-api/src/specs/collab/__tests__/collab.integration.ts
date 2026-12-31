@@ -24,6 +24,7 @@ import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember,
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { ProjectEventStreams, retryMs } from '../events.ts'
+import { LateCopies } from '../jobs.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, docOf, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
@@ -734,6 +735,48 @@ describe('the Markdown copy, versions and server changes', () => {
     expect((await row(doc.id)).revision).toBe(before.revision + 1)
     expect((await loadDocument(w.t.db, A, doc.id))!.uncopied).toEqual([])
     a.destroy()
+  })
+
+  test('and when nobody opens it, the job writes the copy: once, a minute after the change, and tries again what failed (WLK-4)', async () => {
+    const doc = docs[8]!
+    const stored = async (text: string, mark = false) => {
+      await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+      const copy = docOf((await loadDocument(w.t.db, A, doc.id))!)
+      const from = Y.encodeStateVector(copy)
+      if (mark) copy.getMap('of nobody').set('mark', text)
+      else append(copy, doc.kind, text)
+      await storeUpdates(w.t.db, A, doc.id, [{ update: Y.encodeStateAsUpdate(copy, from), actorUserId: P.editor.userId, source: 'person' }], [])
+    }
+    const warned: string[] = []
+    const log = { warn: (_: string, fields?: { event?: string }) => void warned.push(fields?.event ?? '') } as unknown as Parameters<LateCopies['run']>[3]
+    const minute = () => Date.now() + 61_000
+    const job = new LateCopies()
+    await job.run(w.t.db, service, minute(), log)
+    await stored('Typed, and then the server was killed.')
+    const before = await row(doc.id)
+    expect(before.markdown).not.toContain('Typed, and then')
+    // the room that stored it may still write the copy
+    expect(await job.run(w.t.db, service, Date.now(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    // a copy that cannot be written is tried again, not forgotten
+    const down = { writeCopy: () => Promise.reject(new Error('the database is away')) }
+    expect(await job.run(w.t.db, down, minute(), log)).toEqual({ looked: 1, written: 0, failed: 1 })
+    expect(warned).toEqual(['specs.collab.copy_failed'])
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 1, written: 1, failed: 0 })
+    const after = await row(doc.id)
+    expect(after.markdown).toContain('Typed, and then the server was killed.')
+    expect(after.revision).toBe(before.revision + 1)
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    // a change that leaves the words as they are is compared once
+    await stored('m', true)
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 1, written: 0, failed: 0 })
+    expect(await job.run(w.t.db, service, minute(), log)).toEqual({ looked: 0, written: 0, failed: 0 })
+    expect((await row(doc.id)).revision).toBe(after.revision)
+    // it gives up after five tries, and a new process looks at everything that is stored
+    await stored('Typed a second time.')
+    for (let i = 0; i < 5; i++) expect((await job.run(w.t.db, down, minute(), log)).failed).toBe(1)
+    expect((await job.run(w.t.db, down, minute(), log)).looked).toBe(0)
+    expect((await new LateCopies().run(w.t.db, service, minute(), log)).written).toBe(1)
+    expect((await row(doc.id)).markdown).toContain('Typed a second time.')
   })
 
   test('a document over SPECS_MAX_DOCUMENT_BYTES keeps its last Markdown, and the next growing update closes with 4413', async () => {

@@ -129,7 +129,7 @@ export const ValueChangeSummary = z.object({
   id: Id,
   kind: z.enum(VALUE_CHANGE_KINDS),
   was: z.string(),
-  /** Null: the rule is gone. */
+  /** Null: the rule is gone. Of a rule that says something else since it was decided, its new words; the same as `was`: it is new, and other places say something else. */
   now: z.string().nullable(),
   state: z.enum(VALUE_CHANGE_STATES),
   documentId: Id,

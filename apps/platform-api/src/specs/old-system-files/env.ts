@@ -2,6 +2,7 @@
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
 import { RULE_DECISIONS_FLAG } from '../open-points/behaviour.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
@@ -21,7 +22,7 @@ export const oldSystemFilesEnv = (deps: AppDeps): OldSystemFilesEnv => ({
   notifier: createSpecsNotifier(deps.notifier),
   enabled: (who) => deps.flags.isEnabled(OLD_SYSTEM_FILES_FLAG, who),
   // what a switch turns off is in no file either
-  parts: (who) => ({ handbook: deps.flags.isEnabled(OLD_SPECS_FLAG, who), sample: deps.flags.isEnabled(RULE_SAMPLES_FLAG, who), decisions: deps.flags.isEnabled(OPEN_POINTS_FLAG, who) && deps.flags.isEnabled(RULE_DECISIONS_FLAG, who) }),
+  parts: (who) => ({ handbook: deps.flags.isEnabled(OLD_SPECS_FLAG, who), sample: deps.flags.isEnabled(RULE_SAMPLES_FLAG, who), decisions: deps.flags.isEnabled(OPEN_POINTS_FLAG, who) && deps.flags.isEnabled(RULE_DECISIONS_FLAG, who), reasonsFor: deps.flags.isEnabled(FULL_DEPTH_FLAG, who) ? who.userId : null }),
 })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

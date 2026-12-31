@@ -39,3 +39,20 @@ test('what each picture shows for people who cannot see it stays with its part, 
   expect(view.parts).toEqual([{ to: null, title: null, text: 'Two', files: ['f-1', 'f-2'], described: ['A lamp', null] }, { to: null, title: null, text: 'None', files: ['f-3'] }])
   expect(ShownBeforeView.parse(view)).toEqual(view)
 })
+
+test('words that take the place of others: more of them are whole than of letters, and one without a heading is known by how it begins', () => {
+  const changes = (count: number, more: { before?: string; text?: string } = {}): ComesOfIt => ({ parts: Array.from({ length: count }, (_, at) => ({ before: `Old ${at + 1}`, text: `New ${at + 1}`, ...more })) })
+  const view = shownBefore(changes(30))
+  expect([view.parts.length, view.others.length, view.parts[29]]).toEqual([30, 0, { to: null, title: null, text: 'New 30', before: 'Old 30', files: [] }])
+  expect(ShownBeforeView.parse(view)).toEqual(view)
+  const many = shownBefore(changes(230))
+  expect([many.parts.length, many.others.length, many.others[0]]).toEqual([200, 30, 'Old 201'])
+  // both sides count, and one is always there as a whole
+  expect(shownBefore(changes(4, { before: 'x'.repeat(60_000), text: 'y'.repeat(30_000) })).parts).toHaveLength(2)
+  expect(shownBefore(changes(1, { before: 'x'.repeat(300_000), text: '' })).parts[0]!.before).toHaveLength(300_000)
+  // nothing stood there before
+  expect(shownBefore(changes(201, { before: '', text: `  Two\n words ${'😀'.repeat(200)}` })).others).toEqual([`Two words ${'😀'.repeat(90)}…`])
+  expect(shownBefore(changes(1, { before: '' })).parts[0]).toMatchObject({ before: '', text: 'New 1' })
+  // paragraphs that go have a text and no name
+  expect(shownBefore({ parts: Array.from({ length: 21 }, (_, at) => ({ text: `Paragraph ${at + 1}` })) }).others).toEqual(['Paragraph 21'])
+})

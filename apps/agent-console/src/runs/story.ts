@@ -7,7 +7,7 @@
  * items are one line that can be opened.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { madeBy } from './made.ts'
+import { goneDrafts, madeBy } from './made.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, startedRun, type Tone } from './sentence.ts'
@@ -201,6 +201,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
 
   const waitingSteps = new Set<string>()
   const receiptOf = receiptsOf(events, index, words)
+  const gone = goneDrafts(events)
   for (const view of events) {
     const { event } = view
     if (event.type === 'newer') {
@@ -215,7 +216,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const waits = isWaiting(event, index)
     if (waits && step) waitingSteps.add(step.key)
     const tone = waits === undefined ? sentence.tone : waits ? 'waiting' : 'plain'
-    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view) })
+    ;(step ? listFor(step) : top).push({ kind: 'line', number: view.number, at: view.at, ...sentence, tone, values: view.values, ...(view.bytes !== undefined && { bytes: view.bytes }), ...receiptOf(event), ...madeBy(view, gone) })
   }
 
   // what is going on now stands at the end of its place, unless it is told already what it waits for

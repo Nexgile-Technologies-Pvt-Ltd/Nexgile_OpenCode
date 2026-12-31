@@ -43,6 +43,12 @@ export function personGitRunnerHandlers(deps: AppDeps): {
     ctx.responseHeaders.set('Cache-Control', 'no-store')
     return { orgId: p.orgId, workspaceId: p.homeWorkspaceId, userId: userId.toLowerCase() }
   }
+  /** An address as the runner reaches it: the local stack's own are others in a container. */
+  const reachableFor = (ctx: RequestContext) => {
+    const { orgId, ownMachineId = null } = runnerPrincipal(ctx)
+    const provider = deps.runners.providerOf({ orgId, ownMachineId })
+    return (url: string): string => provider?.reachableFromRunner(url) ?? url
+  }
   const placeOf = async (who: Worker, repositoryId: string): Promise<PersonRepository> => {
     const repository = await db.withOrg(who.orgId, (tx) => repositoryFor(people, tx, who, repositoryId.toLowerCase(), deps.now()), { userId: who.userId, name: 'git.person.runner_place' })
     if (!repository) throw new ApiError('not_found', 'Nothing is done in this person\'s name here now.', { details: { reason: 'not_here' } })
@@ -64,8 +70,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         const p = runnerPrincipal(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = body.userId?.toLowerCase() ?? null
-        const reachable = (url: string) => deps.runners.provider?.reachableFromRunner(url) ?? url
-        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable }, tx, p.homeWorkspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
+        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable: reachableFor(ctx) }, tx, p.homeWorkspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
       },
     },
     'runner.personGitPush': {
@@ -115,7 +120,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
           { userId: who.userId, name: 'git.person.pull_audit' },
         )
         ctx.log.info('Pull request opened in the name of a person', { event: 'git.person_pull_opened', org_id: who.orgId, workspace_id: who.workspaceId, user_id: who.userId, provider: repository.provider })
-        return opened
+        return { ...opened, url: reachableFor(ctx)(opened.url) }
       },
     },
   }

@@ -3,10 +3,10 @@
  * asked for with each number beside the phases, how a refused correction is said, and the parts of the page as a person sees them.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PastWork, type PastWorkItem, type PastWorkPhase, type PastWorkSource } from '@nexgile/platform-client'
+import { PlatformApiError, type PastWork, type PastWorkItem, type PastWorkPhase, type PastWorkSource, type PastWorkYears } from '@nexgile/platform-client'
 import { PAST_WORK_LEFT_OUT, PAST_WORK_PAUSES, PAST_WORK_STATES } from '@nexgile/platform-client'
 import { en, i18n, PROJECT_ID, render, textOf } from '../../../__tests__/fixtures'
-import { budgetOffered, countOf, isAtWork, LEFT_OUT_KEYS, mayCorrect, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
+import { budgetOffered, countOf, everyYear, isAtWork, LEFT_OUT_KEYS, mayCorrect, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
 import { PhaseSection } from '../PhaseSection'
 import type { ItemsPlace } from '../PastItems'
 import { ReadingState } from '../ReadingState'
@@ -132,8 +132,8 @@ describe('the parts of the page', () => {
     expect(draw(phase(2, { phaseId: id(77) }))).not.toContain('aria-haspopup="menu"')
   })
 
-  const side = (of: PastWork, criteria = 0, canMake = true) =>
-    render(<SidePanels past={of} show="commits" onShow={nothing} left={{ status: 'ready', data: { criteria, requirements: 1, items: criteria ? [{ id: id(3), name: 'CHK-1', text: 'Pay', feature: { id: id(800), name: 'Checkout' }, criteria: 4, without: 2 }] : [] } } as never} canMake={canMake} onMake={nothing} />)
+  const side = (of: PastWork, criteria = 0, canMake = true, years: PastWorkYears['years'] = []) =>
+    render(<SidePanels past={of} show="commits" onShow={nothing} years={{ status: 'ready', data: { years } } as never} left={{ status: 'ready', data: { criteria, requirements: 1, items: criteria ? [{ id: id(3), name: 'CHK-1', text: 'Pay', feature: { id: id(800), name: 'Checkout' }, criteria: 4, without: 2 }] : [] } } as never} canMake={canMake} onMake={nothing} />)
   test('beside them: how sure it is, what is left to build and what is not told; a number that is shown is pressed', () => {
     const markup = side(past(), 2)
     expect([...markup.matchAll(/data-past-panel="([^"]+)"/g)].map(([, name]) => name)).toEqual(['gives', 'sure', 'left', 'not-told'])
@@ -143,6 +143,27 @@ describe('the parts of the page', () => {
     expect(side(past(), 2, false)).not.toContain('data-past-make')
     expect(side(past())).not.toContain('data-past-panel="left"')
     expect(side(past({ works: { ...past().works, leftOut: 0 } }))).not.toContain('data-past-panel="not-told"')
+  })
+
+  test('the features by year: a bar for each year, the most fills the room, and its number is said in words', () => {
+    const draw = (years: PastWorkYears['years']) => side(past(), 0, true, years)
+    const markup = draw([{ year: 2021, features: 1 }, { year: 2022, features: 1_200 }, { year: 2024, features: 300 }])
+    expect([...markup.matchAll(/data-past-year="(\d+)"/g)].map(([, year]) => year)).toEqual(['2021', '2022', '2023', '2024'])
+    expect([...markup.matchAll(/past-year-bar" style="width:([\d.]+)%"/g)].map(([, width]) => Math.round(Number(width)))).toEqual([0, 100, 25])
+    expect([...markup.matchAll(/<span class="sr-only">(\d[^<]*)</g)].map(([, words]) => words)).toEqual(['2021: 1 feature', '2022: 1,200 features', '2023: 0 features', '2024: 300 features'])
+    expect(textOf(markup)).toContain('From the code’s history.')
+    // one year is no chart, and a history without a feature has none
+    const one = draw([{ year: 2024, features: 9 }])
+    expect(textOf(one)).toContain('9 features, all from 2024.')
+    expect(one).not.toContain('past-year-bar')
+    expect(draw([])).not.toContain('data-past-panel="years"')
+  })
+
+  test('years between that brought nothing stand among them; a commit from 1970 draws no fifty empty lines and more', () => {
+    expect(everyYear([])).toEqual([])
+    expect(everyYear([{ year: 2020, features: 2 }, { year: 2023, features: 5 }])).toEqual([{ year: 2020, features: 2 }, { year: 2021, features: 0 }, { year: 2022, features: 0 }, { year: 2023, features: 5 }])
+    const far = [{ year: 1901, features: 1 }, { year: 2024, features: 5 }]
+    expect(everyYear(far)).toEqual(far)
   })
 
   const state = (of: PastWork) => render(<ReadingState past={of} projectId={PROJECT_ID} orgSlug="acme" projectKey="SHOP" busy={false} onStart={nothing} onStop={nothing} />)

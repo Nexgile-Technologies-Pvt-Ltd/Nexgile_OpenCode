@@ -115,7 +115,7 @@ export async function seeCase({ store, record, files, content }: SeenOptions, { 
     return [own, ...inner]
   }
 
-  const given = await store.inArea(areaId, async (tx) => [...(await listGivenFilesOfCase(tx, caseId)), ...(await listFilesOfCase(tx, caseId))].map(({ id, name }) => ({ id, name })), 'case_tests.files')
+  const given = await store.inArea(areaId, async (tx) => [...(await listGivenFilesOfCase(tx, caseId)).filter(({ state }) => state === 'ready'), ...(await listFilesOfCase(tx, caseId))].map(({ id, name }) => ({ id, name })), 'case_tests.files')
   const texts = new Map<string, SeenFile>()
   for (const { id, name } of given) {
     const file = await files.read({ areaId, caseId }, id, signal)

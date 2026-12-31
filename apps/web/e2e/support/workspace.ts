@@ -258,7 +258,7 @@ export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
-  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[]; resourceClass?: 'small' | 'medium' | 'large' } = {},
+  options: { name?: string; repository?: string; files?: Record<string, string>; others?: { repository: string; files: Record<string, string> }[]; resourceClass?: 'small' | 'medium' | 'large'; runsOn?: 'cloud' | 'own_machines' } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
   const { repository = 'hello-world', others = [] } = options
   const installed = await deps.fakeGithub.installApp(org, { repositories: [repository, ...others.map(o => o.repository)] })
@@ -267,7 +267,7 @@ export async function createReadyWorkspace(
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}) },
+      body: { name: options.name ?? repository, repositoryIds: installed.repositories.map(r => r.id), ...(options.resourceClass ? { resourceClass: options.resourceClass } : {}), ...(options.runsOn ? { runsOn: options.runsOn } : {}) },
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),

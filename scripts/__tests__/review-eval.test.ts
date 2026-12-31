@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CASES, type Case } from '../review-eval/cases.ts'
-import { atTheMistake, filesOf, lineOf, longerFilesOf, numbersOf, p95, type Found, type Result } from '../review-eval/judge.ts'
+import { atTheMistake, filesOf, lineOf, longerFilesOf, namesTheRule, numbersOf, p95, rulesOf, type Found, type Result } from '../review-eval/judge.ts'
+import { RULE_CASES, RULE_FILES } from '../review-eval/rules.ts'
 
 const found = (path: string, line: number, startLine: number | null = null): Found => ({ path, line, startLine, severity: 'must', certainty: 'sure', title: 'Something', reason: 'Because.' })
 const result = (id: string, findings: Found[], status = 'completed', seconds = 10): Result => ({ id, status, findings, seconds, costUsd: 0.01 })
@@ -66,5 +67,25 @@ describe('the judge', () => {
     expect(p95(Array.from({ length: 60 }, (_, i) => i + 1))).toBe(57)
     expect(p95([4])).toBe(4)
     expect(p95([])).toBe(0)
+  })
+})
+
+describe('the made-up pull requests that measure the rules of the team', () => {
+  test('six break a rule that stands in the file they name, two keep to all, and each fits the small programs', () => {
+    expect(RULE_CASES.filter((c) => c.breaks)).toHaveLength(6)
+    expect(RULE_CASES).toHaveLength(8)
+    for (const change of RULE_CASES) {
+      expect(Object.keys(filesOf(change)).length).toBeGreaterThan(0)
+      if (change.breaks) expect(RULE_FILES[change.breaks.path]).toContain(change.breaks.words)
+      expect(`${change.title} ${change.body}`).not.toMatch(/rule|REVIEW/i)
+    }
+  })
+
+  test('the judge wants the rule itself: another rule, or the same words from another file, is none', () => {
+    const [change, keeps] = [RULE_CASES.find((c) => c.id === 'rule-java-optional')!, RULE_CASES.find((c) => !c.breaks)!]
+    const named = (path: string, text: string): Found => ({ ...found('java/src/shop/money/Offers.java', 20), rule: { path, text } })
+    const right = named('java/REVIEW.md', 'No `Optional` as a parameter of a method.')
+    expect(namesTheRule(change, { findings: [right, named('REVIEW.md', 'No `Optional`'), named('java/REVIEW.md', 'Two methods'), found('README.md', 1)] })).toEqual([right])
+    expect(rulesOf([change, keeps], [result(change.id, [right, named('REVIEW.md', 'Never use `eval`.')]), result(keeps.id, [found('README.md', 1)])])).toEqual({ breaking: 1, named: 1, keeping: 1, onKeeping: 1, otherRules: 1 })
   })
 })

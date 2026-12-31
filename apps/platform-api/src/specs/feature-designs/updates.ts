@@ -25,6 +25,7 @@ import { draftFeatures } from '../one-page/work.ts'
 import { createProjectDoc, lockProject } from '../project-docs.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { DESIGN_UPDATE_JOB, DESIGN_UPDATE_MAX_ATTEMPTS } from './finish.ts'
+import { namesForDesign } from './places.ts'
 import { DESIGN_UPDATE_KIND, finishedSpecs, isNotIn, isQueued, isUnwritten, readDesign, writeNotUpdated, writeStarted, type DesignDocument } from './store.ts'
 
 /** What a job of the kind `design_update` is asked for (never taken from a request body). */
@@ -173,22 +174,13 @@ export interface WriteDesignsEnv {
 /** Refusals that are about one design; every other one holds for the next feature as well. */
 const OF_ONE_DESIGN: ReadonlySet<string> = new Set(['phase_approved', 'document_too_large', 'job_running', 'name_taken', 'export_path_taken'])
 
-/** A name for the design of a feature that no design document of the project has, deleted ones included. */
-async function freeName(tx: OrgTx, projectId: string, wanted: string): Promise<string> {
-  const names = [wanted, ...Array.from({ length: 99 }, (_, i) => `${wanted.slice(0, 60)}-${i + 2}`)]
-  const taken = await tx.named('specs.feature_designs.names_taken')<{ name: string }>`
-    select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'system_design' and spec_id is null and name = any(${`{${names.join(',')}}`}::text[])`
-  const used = new Set(taken.map((row) => row.name))
-  return names.find((name) => !used.has(name)) ?? wanted
-}
-
 async function writeDesign(tx: OrgTx, env: WriteDesignsEnv, actor: SpecsChangeActor, projectId: string, featureId: string): Promise<WrittenFeatureDesign> {
   await lockProject(tx, projectId)
   const [feature] = await tx.named('specs.feature_designs.feature')<{ name: string; title: string; designId: string | null }>`
     select f.name, f.title, d.id as "designId" from spec_documents f left join spec_documents d on d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.id = ${featureId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null`
   if (!feature) throw new ApiError('not_found')
-  const documentId = feature.designId ?? (await createProjectDoc(tx, env.specs, actor, projectId, { kind: 'system_design', scope: 'feature', featureId, name: await freeName(tx, projectId, feature.name), title: feature.title })).id
+  const documentId = feature.designId ?? (await createProjectDoc(tx, env.specs, actor, projectId, { kind: 'system_design', scope: 'feature', featureId, name: (await namesForDesign(tx, projectId, { id: featureId, name: feature.name }))[0] ?? feature.name, title: feature.title })).id
   const running = await activeJobOfDocument(tx, documentId)
   if (running) return running.kind === DESIGN_UPDATE_KIND ? { featureId, documentId, jobId: running.id, reason: null } : { featureId, documentId, jobId: null, reason: 'job_running' }
   const design = await readDesign(tx, documentId)

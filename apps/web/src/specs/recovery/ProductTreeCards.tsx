@@ -6,19 +6,20 @@ import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BookOpen, Circle, CircleCheck, CircleHelp, CodeXml, FileText, LoaderCircle, MessageSquare, Mic, NotebookText, Plus, SquareCheckBig, Text, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { type ProjectModelWords, type RecoveryTree, type RecoveryTreeRead } from '@nexgile/platform-client'
+import type { RecoveryTree, RecoveryTreeRead } from '@nexgile/platform-client'
 import type { ProductTreeEstimate } from '@nexgile/spec-model/product-tree'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { mayChooseModel } from '../model-words/model-words'
+import { mayChooseModel, type PriceByWord } from '../model-words/model-words'
+import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Field } from '../parity/parts'
 import { AmountInput } from './dialogs'
 import { costRange, money, readWords, roughly, sourceTitle, timeRoughly, todoKey, todoOf, type FoundDifference, type ModelChoice, type TreePlan } from './product-tree'
 import { wordHint } from './work-model'
-import { WeakerTick, WordSegments } from './WorkModel'
+import { WeakerTick, WorkWord } from './WorkModel'
 
 export const TREE_CARD = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 /** What many sources or differences show of themselves before somebody asks for all of them. */
@@ -145,8 +146,8 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
     ['pages', t('specs.recovery.tree.will.pages'), formatNumber(e.pages)],
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
-    // how it is built is decided once somebody builds it
-    ...(tree.isNew ? [] : [['designs', t('specs.recovery.tree.will.designs'), isWhole && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)] as [string, string, string]]),
+    // the map is drawn from code
+    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]
@@ -184,13 +185,15 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   )
 }
 
-export function HowItWorks({ helpers, words, model, onModel, weaker = false, onWeaker = null }: { helpers: number; words: ProjectModelWords | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
+export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { helpers: number; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
   const { t } = useTranslation()
   const isChoice = mayChooseModel(words)
+  const many = t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
   return (
     <Card title={t('specs.recovery.tree.how.title')} data-tree-card="how">
-      {isChoice && <WordSegments words={words} value={model} onChange={onModel} />}
-      <p className="text-label-sm text-secondary" aria-live="polite">{isChoice && `${t(wordHint(model))} `}{t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })}</p>
+      {isChoice
+        ? <WorkWord words={words} value={model} prices={prices} hint={`${t(wordHint(model))} ${many}`} onChange={onModel} />
+        : <p className="text-label-sm text-secondary">{many}</p>}
       {isChoice && onWeaker && <WeakerTick value={weaker} onChange={onWeaker} />}
     </Card>
   )

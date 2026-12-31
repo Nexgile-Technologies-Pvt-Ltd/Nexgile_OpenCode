@@ -233,14 +233,12 @@ test('the network changes while files are sent: they are sent again, and each is
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
   const { context, page, base } = await ownTab(shop)
-  /** The addresses that took bytes, each as often as it was asked; the first time the request is lost. */
-  const asked = new Map<string, number>()
+  /** How often bytes were sent; the first time those of both files are lost. The page asks for new addresses then. */
+  let sent = 0
   await page.route((url) => !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/assets/'), (route) => {
     const request = route.request()
     if (request.method() !== 'PUT') return route.fallback()
-    const times = (asked.get(request.url()) ?? 0) + 1
-    asked.set(request.url(), times)
-    return times === 1 ? route.abort('connectionreset') : route.fallback()
+    return ++sent <= 2 ? route.abort('connectionreset') : route.fallback()
   })
   await openStill(page, `${base}/knowledge`)
   const names = ['prices of the shop.md', 'opening hours.md']
@@ -248,7 +246,7 @@ test('the network changes while files are sent: they are sent again, and each is
   await expect(page.locator('[data-knowledge-added]')).toHaveAttribute('data-knowledge-added', '2', { timeout: 60_000 })
   await expect(page.locator('[data-knowledge-added-reading]')).toHaveCount(0, { timeout: 60_000 })
   await expect(page.locator('[data-specs-problem]').filter({ visible: true })).toHaveCount(0)
-  expect([...asked.values()]).toEqual([2, 2])
+  expect(sent).toBe(4)
   await context.close()
 })
 
@@ -592,7 +590,7 @@ test('a project that is full says of what, how many there can be and what to do;
     ['/items', '[data-new-item-open]', 'work_items_per_project', 50_000, 'specs.refusals.limits.workItems'],
     // of all kinds of documents together, for one of them
     ['/product', '[data-new-project-doc]', 'documents_per_project', 5_000, 'specs.refusals.limits.documents'],
-    ['/features', '[data-new-feature]', 'features_per_project', 200, 'specs.features.errors.tooManyFeatures'],
+    ['/features', '[data-new-feature]', 'features_per_project', 1_000, 'specs.features.errors.tooManyFeatures'],
   ] as const
   await Promise.all(ways.map(isFull))
 })

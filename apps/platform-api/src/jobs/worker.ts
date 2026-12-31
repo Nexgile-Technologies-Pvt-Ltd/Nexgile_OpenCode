@@ -7,12 +7,13 @@
  * its jobs `running`; another claims them when the lock passes. At shutdown it stops claiming and waits for the
  * jobs it is running (the shutdown hook has the rest of PLATFORM_SHUTDOWN_GRACE_MS). Kinds with `places` of their own
  * (registry.ts) are claimed after the others, or before them with `isFirst`, and never hold more than those places.
+ * A job queued with `isSoon` is claimed at once: the database tells every worker of it.
  *
  * Log events: `worker_started`, `worker_stopped`, `job_failed` (kind, id, attempt), `job_dead` (the last attempt),
- * `worker_poll_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
+ * `worker_poll_failed`, `worker_listen_failed`. Metrics: `jobs_claimed_total{kind}`, `jobs_failed_total{kind}`, `jobs_dead_total{kind}`,
  * `jobs_queue_depth{kind}` (sampled every 30 s).
  */
-import { createJobQueue, isDbUnavailable, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, JOBS_SOON_CHANNEL, scheduleKey, type ClaimedJob, type Db, type JobQueue } from '@nexgile/db'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { JobsConfig } from '../config.ts'
@@ -249,6 +250,16 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   logger.info('Worker started', { event: 'worker_started', worker_id: workerId, kinds: registry.names, concurrency, poll_ms: pollMs, lock_seconds: lockSeconds })
   schedulePoll(0)
 
+  // While the worker looks already, `freed` lets it look again soon: that look may have begun before the job was there
+  const lookNow = () => {
+    if (ticking) freed = true
+    else schedulePoll(0)
+  }
+  const listening = Promise.resolve().then(() => db.listen(JOBS_SOON_CHANNEL, lookNow)).catch((err: unknown) => {
+    logger.warn('Worker cannot listen for jobs that somebody waits for; it finds them at its next look', { event: 'worker_listen_failed', err })
+    return null
+  })
+
   let stopped: Promise<void> | null = null
   const handle: WorkerHandle = {
     get running() {
@@ -263,6 +274,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         stopping = true
         if (pollTimer) clearTimeout(pollTimer)
         clearInterval(depthTimer)
+        void listening.then((subscription) => subscription?.unlisten()).catch(() => {})
         const waiting = running.size
         await Promise.allSettled([...running.values()])
         logger.info('Worker stopped', { event: 'worker_stopped', worker_id: workerId, jobs_finished_at_stop: waiting })

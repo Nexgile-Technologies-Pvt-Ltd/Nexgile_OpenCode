@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, validate } from 'graphql'
@@ -288,6 +288,33 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     expect(merged).not.toBe(stale)
     expect(fake.state.pull(REPO, own.number)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: merged })
     expect((await threads.prForBranch(cwd, MERGE_BRANCH))?.state).toBe('merged')
+  }, 60_000)
+
+  // PRQ-11 (#2325): GitHub gives a repository without a template those of its owner's public repository `.github`
+  test("prTemplate: none, the owner's, and the repository's own before it", async () => {
+    const change = { title: 'Fix greet', head: BRANCH }
+    expect(await threads.prTemplate(cwd, change)).toBeUndefined()
+
+    const shared = fake.state.createRepository({ owner: 'acme-dev', name: '.github', template: null, private: false, grant: true })
+    const http = new URL(fake.webUrl)
+    const owners = join(dir, 'owners')
+    await git(dir, 'clone', '--quiet', `http://x-access-token:${fake.state.createInstallationToken(1001).token}@${http.host}/${shared.fullName}.git`, owners)
+    mkdirSync(join(owners, 'PULL_REQUEST_TEMPLATE'))
+    writeFileSync(join(owners, 'PULL_REQUEST_TEMPLATE', 'bug_fix.md'), '## What was wrong\n')
+    writeFileSync(join(owners, 'PULL_REQUEST_TEMPLATE', 'feature.md'), '## What is new\n')
+    await git(owners, 'add', '-A')
+    await git(owners, 'commit', '--quiet', '-m', 'Templates')
+    await git(owners, 'push', '--quiet', 'origin', `HEAD:${shared.defaultBranch}`)
+    expect(await threads.prTemplate(cwd, change)).toEqual({ text: '## What was wrong\n', from: '.github/PULL_REQUEST_TEMPLATE/bug_fix.md of acme-dev/.github', isChosen: true })
+    expect(await threads.prTemplate(cwd, { ...change, title: 'Add a farewell' })).toMatchObject({ text: '## What is new\n' })
+
+    await git(cwd, 'checkout', '--quiet', '-b', 'template', 'origin/main')
+    writeFileSync(join(cwd, 'pull_request_template.md'), '## Ours\n')
+    await git(cwd, 'add', '-A')
+    await git(cwd, 'commit', '--quiet', '-m', 'Template')
+    await git(cwd, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await git(cwd, 'checkout', '--quiet', BRANCH)
+    expect(await threads.prTemplate(cwd, change)).toEqual({ text: '## Ours\n', from: 'pull_request_template.md' })
   }, 60_000)
 
   test('the recorded requests hold no GraphQL error', async () => {

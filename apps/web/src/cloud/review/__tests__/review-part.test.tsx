@@ -47,6 +47,24 @@ describe('the part under a card', () => {
     expect(standKey(reviewOf())).toBeNull()
   })
 
+  test('PRQ-2: which rules it followed, the rule that the change breaks, and what it cost of what it may', () => {
+    const rule = (text: string) => ({ text, path: 'REVIEW.md' })
+    const files = (...states: Array<[string, 'read' | 'cut' | 'link' | 'empty']>) => reviewOf({ rules: { branch: 'main', files: states.map(([path, state]) => ({ path, state })) } })
+    const says = (over: Parameters<typeof answerOf>[0]) => plain(part(answerOf(over)))
+    expect(says({ review: files(['REVIEW.md', 'read']), findings: [findingOf({ rule: rule('Prices are rounded once, at the end') })], spentUsd: 0.34, limitUsd: 2 })).toContain('Follows REVIEW.md Rule “Prices are rounded once, at the end” · $0.34 of $2.00')
+    expect(says({ review: files(['REVIEW.md', 'read'], ['web/REVIEW.md', 'cut']), findings: [findingOf({ rule: rule('A') }), findingOf({ rule: rule('A') }), findingOf({ rule: rule('B') })] })).toContain('Follows REVIEW.md and 1 more file Rule “A” and 1 more A file with rules was not read, or not to its end.')
+    // a rule that is not broken any more is not named, an empty file is none, and without rules there is only the cost
+    expect(says({ review: files(['REVIEW.md', 'empty']), findings: [findingOf({ status: 'solved', rule: rule('A') })], spentUsd: 0.004, limitUsd: 2 })).toContain('at 9f3ab21. $0.0040 of $2.00')
+    // a platform of the release before
+    expect(part(answerOf())).not.toContain('data-review-followed')
+  })
+
+  test('PRQ-2: why a review was left out', () => {
+    const says = (reason: string) => plain(part(answerOf({ review: reviewOf({ status: 'skipped', reason }), findings: [] })))
+    expect(['author_left_out', 'fork_left_out', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit'].map(says).filter((s) => s.includes('did not come to its end'))).toEqual([])
+    expect(says('repository_month_limit')).toContain('Not reviewed: the repository reached its limit for this month.')
+  })
+
   test('who only reads, and a pull request that is merged, get no buttons', () => {
     expect(part(answerOf(), { mayWrite: false, canStart: false })).not.toContain('data-review-again')
     expect(part(answerOf(), { isOpen: false })).not.toContain('data-review-again')
@@ -70,6 +88,11 @@ describe('a finding', () => {
     expect(html).toContain(`href="${PR_URL}#discussion_r7"`)
     expect(html).toContain('rel="noopener noreferrer"')
     expect(html).toContain('aria-label="Proposed change"')
+  })
+
+  test('PRQ-2: names the rule of the team that it breaks, and where it stands', () => {
+    expect(plain(card(findingOf({ rule: { text: 'Never use eval', path: 'web/REVIEW.md' } })))).toContain('Breaks the rule “Never use eval” in web/REVIEW.md.')
+    expect(card(findingOf({ status: 'closed', rule: { text: 'Never use eval', path: 'REVIEW.md' } }))).not.toContain('data-finding-rule')
   })
 
   test('only what this person can do, and only where it can be done', () => {

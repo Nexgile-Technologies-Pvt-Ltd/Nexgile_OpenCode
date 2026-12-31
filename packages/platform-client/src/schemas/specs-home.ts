@@ -395,6 +395,7 @@ export const PROJECT_WAIT_KINDS = [
   'blocked_item',
   'automation_call',
   'question_set',
+  'sent_page',
   'rule_check',
   'rule_sample',
   'expert_question',
@@ -489,6 +490,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('blocked_item'), key: z.string().max(40), reason: z.string().max(300) }),
   z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
   z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),
+  /** BIG-3: pages of an answer that `person` sent to them, to read and to take over. */
+  z.strictObject({ ...WaitFields, kind: z.literal('sent_page'), waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('rule_check'), waiting: z.number().int().min(1) }),
   /** OLD-5: rules of a sample to grade, on the page of the old system. `title` is its name. */
   z.strictObject({ ...WaitFields, kind: z.literal('rule_sample'), systemId: Id, waiting: z.number().int().min(1), /** Of so many that are to be graded in all. */ size: Count.optional() }),

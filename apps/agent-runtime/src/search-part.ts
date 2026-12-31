@@ -75,7 +75,7 @@ export interface SearchInProgram {
   /** Finds what agents remember. */
   memory: MemorySearch
   /** An entry was written: somebody reads it now, and not only at the next round. */
-  memoryWritten(): void
+  memoryWritten(areaId: string): void
   models: VectorModels
   /** The connections to models of an area that can make vectors, for whoever says which of them made those of an index. */
   connectionsOf(areaId: string): string[]
@@ -186,7 +186,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     search,
     indexer,
     memory,
-    memoryWritten: () => memories().length > 0 && reader.ring(),
+    memoryWritten: (areaId) => memories().length > 0 && reader.ring(areaId),
     models,
     connectionsOf: (areaId) => Object.entries(areaSettings.of(areaId, 'modelConnections')).flatMap(([name, { kind }]) => (kind === 'anthropic' ? [] : [name])).sort(),
     forModel,

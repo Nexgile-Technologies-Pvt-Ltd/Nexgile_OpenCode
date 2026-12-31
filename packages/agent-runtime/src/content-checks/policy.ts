@@ -3,10 +3,15 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
-import { AllowedTopicSchema, FIT_AWAY, FIT_RULES, type FitWords, LanguageKey, MARK_RULES, type MarkRule, type OnlyTopics, onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SHAPES_FOR_PEOPLE, type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES } from '@nexgile/agent-spec/content-rules'
+import {
+  AllowedTopicSchema, BY_SEVERITY, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
+  onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, SHAPES_FOR_PEOPLE,
+  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES,
+} from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
+import { withTable } from './follows.ts'
 import type { OwnRule } from './own-rules.ts'
 
 export { type MarkRule, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule }
@@ -18,6 +23,10 @@ export interface Topic {
   about: string
   places: readonly ContentPlace[]
   then: TopicRule
+  /** Left out: nobody has said how bad it is. */
+  severity?: Severity
+  /** The table of severities says what follows. */
+  bySeverity?: true
 }
 
 export interface ContentPolicy {
@@ -42,6 +51,10 @@ export interface ContentPolicy {
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
   sense: SenseRule | null
+  /** How bad a find is, and what follows from it (GRD-4). Null: as usual, and nothing hangs on it but what says so. */
+  severity: SeverityRules | null
+  /** What a model of the area judges in a text (GRD-4). Null: nothing. */
+  judged: JudgedRules | null
 }
 
 /**
@@ -66,6 +79,8 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   sources: null,
   onlyTopics: [],
   sense: null,
+  severity: null,
+  judged: null,
 }
 
 /** What the rules of an organisation leave to its areas: everything that they do not name (SAF-1). */
@@ -90,8 +105,8 @@ export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_P
  * Whether the area keeps something from its models. Then a picture that nobody can read is kept from them too: a number of an account could stand
  * in it.
  */
-export const keepsFromModels = ({ places, own, topics, harm }: ContentPolicy): boolean =>
-  CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) ||
+export const keepsFromModels = ({ places, own, topics, harm, judged }: ContentPolicy): boolean =>
+  CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) || judgedIn('to_model', judged) ||
   (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
 /**
  * What the rules of an area do to a file that goes to a system. `holds_back`: one refuses something there, or lets a person decide about it, so a file
@@ -99,11 +114,13 @@ export const keepsFromModels = ({ places, own, topics, harm }: ContentPolicy): b
  * can stand, so somebody looks into it, and a person decides when there is something. `nothing`: nobody looks into it.
  */
 export type RulesForFiles = 'nothing' | 'hides' | 'holds_back'
-export function rulesForFiles({ places, own, topics, harm }: ContentPolicy): RulesForFiles {
+export function rulesForFiles({ places, own, topics, harm, judged }: ContentPolicy): RulesForFiles {
   const rules = [...CONTENT_SHAPES.map((kind) => places.to_system[kind]), ...own.map((rule) => rule.places.to_system), ...(harm === null ? [] : Object.values(harm.places.to_system).flatMap((levels) => Object.values(levels)))]
-  if (rules.some(holdsBack) || topics.some((topic) => topic.places.includes('to_system'))) return 'holds_back'
+  if (rules.some(holdsBack) || topics.some((topic) => topic.places.includes('to_system')) || judgedIn('to_system', judged)) return 'holds_back'
   return rules.some(changes) ? 'hides' : 'nothing'
 }
+/** Whether a model looks for sentences against a rule there. */
+const judgedIn = (place: ContentPlace, judged: JudgedRules | null): boolean => judged !== null && [...judged.questions, ...judged.own].some(({ places }) => places.includes(place))
 const holdsBack = (rule: ContentRule | HarmRule): boolean => rule === 'ask' || rule === 'refuse'
 const changes = (rule: ContentRule | HarmRule): boolean => rule !== 'let_through' && rule !== 'note'
 
@@ -116,7 +133,7 @@ const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? val
 /** `otherwise`: what holds for a kind, a mark and an outside check that `stored` does not name. */
 export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolicy, 'places' | 'marks' | 'outsideCheckFails'> = DEFAULT_CONTENT_POLICY): ContentPolicy {
   const pick = <T extends string>(value: unknown, known: readonly T[], missing: T): T => (known.includes(value as T) ? (value as T) : missing)
-  return {
+  return withTable({
     places: Object.fromEntries(
       CONTENT_PLACES.map((place) => [
         place,
@@ -124,18 +141,28 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
       ]),
     ) as ContentPolicy['places'],
     marks: Object.fromEntries(ORDER_MARKS.map((mark) => [mark, pick(own(own(stored, 'marks'), mark), MARK_RULES, otherwise.marks[mark])])) as ContentPolicy['marks'],
-    own: list(own(stored, 'own')).map((rule): OwnRule => ({
-      name: String(own(rule, 'name')),
-      words: list(own(rule, 'words')).map(String),
-      pattern: own(rule, 'pattern') === undefined ? null : String(own(rule, 'pattern')),
-      places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, pick(own(own(rule, 'places'), place), CONTENT_RULES, pick(own(rule, 'then'), CONTENT_RULES, 'hide'))])) as OwnRule['places'],
-    })),
-    topics: list(own(stored, 'topics')).map((topic): Topic => ({
-      name: String(own(topic, 'name')),
-      about: String(own(topic, 'about')),
-      places: own(topic, 'places') === undefined ? USUAL_TOPIC_PLACES : CONTENT_PLACES.filter((place) => list(own(topic, 'places')).includes(place)),
-      then: pick(own(topic, 'then'), TOPIC_RULES, 'refuse'),
-    })),
+    own: list(own(stored, 'own')).map((rule): OwnRule => {
+      const severity = SEVERITIES.find((one) => one === own(rule, 'severity'))
+      const hangs = severity !== undefined && own(rule, 'then') === BY_SEVERITY
+      const bySeverity = hangs ? CONTENT_PLACES.filter((place) => !CONTENT_RULES.some((one) => one === own(own(rule, 'places'), place))) : []
+      return {
+        name: String(own(rule, 'name')),
+        words: list(own(rule, 'words')).map(String),
+        pattern: own(rule, 'pattern') === undefined ? null : String(own(rule, 'pattern')),
+        places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, pick(own(own(rule, 'places'), place), CONTENT_RULES, pick(own(rule, 'then'), CONTENT_RULES, 'hide'))])) as OwnRule['places'],
+        ...(severity && { severity }), ...(bySeverity.length > 0 && { bySeverity }),
+      }
+    }),
+    topics: list(own(stored, 'topics')).map((topic): Topic => {
+      const severity = SEVERITIES.find((one) => one === own(topic, 'severity'))
+      return {
+        name: String(own(topic, 'name')),
+        about: String(own(topic, 'about')),
+        places: own(topic, 'places') === undefined ? USUAL_TOPIC_PLACES : CONTENT_PLACES.filter((place) => list(own(topic, 'places')).includes(place)),
+        then: pick(own(topic, 'then'), TOPIC_RULES, 'refuse'),
+        ...(severity && { severity }), ...(severity && own(topic, 'then') === BY_SEVERITY && { bySeverity: true as const }),
+      }
+    }),
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
@@ -144,7 +171,29 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     sources: sourcesIn(own(stored, 'sources')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
-  }
+    severity: severityIn(own(stored, 'severity')),
+    judged: (Array.isArray(own(stored, 'judged')) ? list(own(stored, 'judged')) : [own(stored, 'judged')]).map(judgedOf).reduce(joinJudged, null),
+  })
+}
+
+/** A word that cannot be read is as if nobody had written it, and the others stay. */
+function severityIn(value: unknown): SeverityRules | null {
+  if (value === undefined || value === null) return null
+  const then = Object.fromEntries(SEVERITIES.flatMap((one) => FOLLOWS.filter((follow) => follow === own(own(value, 'then'), one)).map((follow) => [one, follow])))
+  const of = Object.fromEntries(Object.entries(record(own(value, 'of'))).filter((entry): entry is [string, Severity] => SEVERITIES.some((one) => one === entry[1])))
+  const asks = own(value, 'asks')
+  return severityRulesOf({ then: isTableInOrder(then) ? then : {}, of, ...(typeof asks === 'string' && { asks }) })
+}
+function judgedOf(value: unknown): JudgedRules | null {
+  if (value === undefined || value === null) return null
+  const sets = Object.fromEntries(QUESTION_SETS.map((set) => [set, list(own(own(value, 'sets'), set)).filter((id): id is string => typeof id === 'string').filter(isQuestionId).filter((id) => questionOf(id).sets[set] !== undefined)]))
+  const rules = list(own(value, 'own')).flatMap((rule) => {
+    const read = OwnJudgedSchema.safeParse(rule)
+    return read.success ? [read.data] : []
+  })
+  const places = CONTENT_PLACES.filter((place) => list(own(value, 'places')).includes(place))
+  const [model, away, most] = [ModelRole.safeParse(own(value, 'model')), JUDGED_AWAY.find((one) => one === own(value, 'away')), JudgedMostSchema.safeParse(own(value, 'most'))]
+  return judgedRulesOf({ sets, own: rules, ...(places.length > 0 && { places }), ...(model.success && { model: model.data }), ...(away && { away }), ...(most.success && { most: most.data }) })
 }
 
 /** The same for the topics: one that cannot be read lets nothing through, and the others stay. */

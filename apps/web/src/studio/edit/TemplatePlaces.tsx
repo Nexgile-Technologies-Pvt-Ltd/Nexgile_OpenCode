@@ -11,7 +11,7 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, partOfPath, type StepPath } from '@nexgile/agent-spec/schema'
-import { kindOfTemplate, placesAt, proposalsFor, type Needed } from '@nexgile/agent-spec/template-places'
+import { isOfficeKind, kindOfTemplate, placesAt, proposalsFor, type Needed } from '@nexgile/agent-spec/template-places'
 import { formatList } from '../../format'
 import { FOCUS } from '../changes/parts'
 import { InAndOut } from '../files/NoText'
@@ -42,6 +42,9 @@ export function howUsed(t: TFunction, { is, inside }: Needed): string | null {
   if (is === 'part') return names === null ? t('studio.edit.places.whenThere') : t('studio.edit.places.eachOf', { names })
   return names === null ? null : t('studio.edit.places.with', { names })
 }
+
+/** A page and a file of XML are texts, which the view "Code" opens. The others need their program. */
+export const howToChange = (template: string) => (isOfficeKind(kindOfTemplate(template) ?? '') ? 'studio.edit.places.change' as const : 'studio.edit.places.changeText' as const)
 
 /** Nobody fills it, or what fills it has not all that the template takes of it. */
 const isOpenPlace = ({ state, lacks }: Needed): boolean => state === 'missing' || lacks.length > 0
@@ -113,7 +116,7 @@ export function TemplatePlaces({ files, file, path, systems, groupsOn, titles, d
       )}
       {bytes && typeof template === 'string' && (
         <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-secondary">{t('studio.edit.places.change')}</p>
+          <p className="text-secondary">{t(howToChange(template))}</p>
           <InAndOut path={filePath('templates', template)} words={wordsOf(bytes)} accept={`.${kindOfTemplate(template)}`} onReplace={disabled ? undefined : (words) => onReplace(template, words)} />
         </div>
       )}

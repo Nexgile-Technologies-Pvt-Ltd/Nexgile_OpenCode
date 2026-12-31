@@ -109,8 +109,10 @@ import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/p
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
+import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
+import { depthOfCard } from '../../specs/agent-chat/page-depth.ts'
 import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, withNextPiece, type PageSoFar } from '../../specs/agent-chat/page-pieces.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
@@ -148,6 +150,7 @@ import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { raiseFlags } from '../../specs/flags/raise.ts'
 import { flagsOfProposal, type ProposalFlag, type WithFlags } from '../../specs/flags/stored.ts'
+import { rulesWithoutSource } from '../../specs/requirement-sources.ts'
 import { featureTemplateOf } from '../../specs/templates.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { readFolders } from '../../specs/folders/store.ts'
@@ -167,7 +170,8 @@ import { decidedMeanwhile } from '../../specs/recovery/decided.ts'
 import { findPages, settledPage } from '../../specs/recovery/branch-pages.ts'
 import { withPageLinks } from '../../specs/recovery/page-links.ts'
 import { claimDocument, proposedAgain, type RecoveryDocumentKind } from '../../specs/recovery/work-store.ts'
-import { asPage, checkPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
+import { asPage, checkPage, isSystemPage, linesNote, pageAddresses, pageWorkOf, refuseWhenThere, type PageWork } from './design-page.ts'
+import { asFeatureDesign, refuseWhenDesigned, saidOfDesign } from './feature-design.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
@@ -185,7 +189,7 @@ import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { askedFlags, FLAGS_OFF_NOTE, flagsNote } from './named-flags.ts'
-import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { askedByNobody, checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, noteLinesWritten, reasonWithoutSource, restsOnNothing, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, unnamedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -339,6 +343,9 @@ export function refuseKeysOfPrototype(text: string): void {
 }
 
 type ProposeDocumentInput = SpecsMcpToolInput<'propose_document'>
+/** What the sources of a proposal are kept as, with how many of each kind. */
+type KeptSources = Pick<DocumentProposal, 'sources' | 'sourceCount' | 'evidenceCount' | 'concludedCount'>
+
 /** TIM-1: the page as it was before the call, and how the call joined it: as it asked to, or because its text was the next piece; null: it takes its place. */
 interface WrittenSoFar {
   page: PageSoFar | null
@@ -388,6 +395,12 @@ async function askedDocument(
   /** The rules with evidence, and those it says it concluded. */
   const accounted = new Set<string>()
   let folderSaid = ''
+  /** DPH-4: the rules for which it names nothing, so that the page says so beside each. */
+  let unnamed: string[] = []
+  /** Those of which the answer need not say that they have no evidence: said already, or on a page without any code, where a file says them. */
+  let told: string[] = []
+  /** DPH-8: which of the lines of pictures and notes have a criterion now. */
+  let linesSaid = ''
   const mostChars = () => (so.joined ? AGENT_CHAT_LIMITS.pageMarkdownChars : SPECS_MCP_LIMITS.proposalMarkdownChars)
   return {
     async check(tx) {
@@ -405,9 +418,9 @@ async function askedDocument(
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > mostChars()) throw new McpToolFailure('invalid_input', `markdown: is longer than ${mostChars()} characters once its rules have ids of their own. Shorten it.`)
       }
-      return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
+      return { ...made, markdown: ruleIds.markdown, ...(await markedSources(tx, made, ruleIds.markdown)), ...(await keptFlags(tx, made, ruleIds.markdown)) }
     },
-    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
+    said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + linesSaid + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
     written: () => so,
   }
 
@@ -487,8 +500,23 @@ async function askedDocument(
     return page.markdown
   }
 
+  /** DPH-4: what `askedSources` answers, and in full depth beside each rule of a feature that rests on nothing that no source was named for it. */
+  async function markedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<KeptSources> {
+    const kept = await askedSources(tx, made, markdown)
+    unnamed = told = []
+    if (made.documentType !== 'feature') return kept
+    const reason = await reasonWithoutSource(deps, ctx, tx, place.projectId)
+    if (reason === null) return kept
+    // a piece that names a source for a rule of an earlier one says more than that mark
+    const named = (kept.sources ?? []).filter((s) => !('concluded' in s && isNoSourceNamed(s.concluded)))
+    const without = rulesWithoutSource(markdown, sourceAnchorsOf(markdown, 'feature'), new Set(named.map((s) => s.anchor))).slice(0, AGENT_CHAT_LIMITS.ruleStatesPerDocument * AGENT_CHAT_LIMITS.piecesPerPage)
+    unnamed = without.map((a) => a.id)
+    told = [...unnamed, ...(named.some((s) => 'code' in s) ? [] : named.map((s) => s.anchor))]
+    return without.length === 0 && named.length === (kept.sources?.length ?? 0) ? kept : sourcesOfPieces(named, without.map((a) => ({ anchor: a.id, anchorText: a.text, concluded: reason })))
+  }
+
   /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. RUL-2: and the rules it concluded. */
-  async function askedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<{ sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number }> {
+  async function askedSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<KeptSources> {
     if (input.type === 'note' && input.sources?.length) throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
     const named = namedSourcesOn(deps, ctx, place.org.id) ? (input.sources ?? []) : []
     const pieces = evidenceKept ? evidence : []
@@ -513,6 +541,7 @@ async function askedDocument(
     const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(anchors[index]!, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
     if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces, concluded }, missing)
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
+    linesSaid = await noteLinesWritten(tx, place.turn.chatId, named.flatMap((s, i) => (s.taken ? [{ line: s.taken, anchor: found[i]!.id }] : [])), { title: made.title, documentId: null })
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     if (place.turn.recovery?.withSources) {
       const told = found.slice(0, named.length).map((anchor) => anchor!.id)
@@ -524,7 +553,7 @@ async function askedDocument(
       await sourcesNamedInRun(tx, ctx, place.projectId, words.map((checked, i) => ({ checked, comment: named[i]!.comment ?? null, withCode: withCode.has(told[i]!) })), new Date(deps.app.now()))
     }
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point !== undefined ? { point: s.point } : s.cell !== undefined ? { cell: s.cell } : s.written !== undefined ? { written: writtenOf(words[i]!) } : s.taken !== undefined ? { taken: { chatId: place.turn.chatId, line: s.taken } } : s.ticket !== undefined ? { ticket: s.ticket, ...(s.comment === undefined ? {} : { comment: s.comment }), quote: s.quote ?? '' } : { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]
@@ -616,8 +645,8 @@ async function askedDocument(
   function evidenceSaid(): string {
     const changed = renumberedNote(ruleIds.renumbered)
     const n = states.concluded.length
-    const concluded = states.kept ? concludedNote(n) : STATES_OFF_NOTE
-    const others = input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted) : ''
+    const concluded = (states.kept ? concludedNote(n) : STATES_OFF_NOTE) + unnamedNote(unnamed.length, unnamed)
+    const others = input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted, told) : ''
     if (evidence.length === 0) return changed + concluded + (evidenceOn(deps, ctx, place.org.id) ? others : '')
     if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE + concluded
     const goes = evidence.length === 1 ? ' Its piece of evidence goes with the suggestion that holds its rule.' : ` Its ${evidence.length} pieces of evidence go with the suggestions that hold their rules.`
@@ -842,16 +871,26 @@ async function asBranchPage(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
   })
 }
 
+/** The call of an answer that writes a page of the design or the designs of features: `[[Title]]` is a link to that page there too, wherever an agent writes it. */
+async function withLinksToPages(deps: McpToolDeps, ctx: McpToolContext, place: TurnPlace, page: PageWork, given: ProposeDocumentInput): Promise<ProposeDocumentInput> {
+  if (![given.markdown, ...(given.open ?? []).flatMap((o) => [o.today, o.otherwise])].some((text) => text.includes('[['))) return given
+  const find = await inOrg(deps, ctx, place.org, 'propose_document', (tx) => findPages(tx, { id: page.runId, projectId: page.projectId, isNew: page.isNew }, issuerOf(deps.app.config.publicUrl)))
+  const linked = (text: string) => withPageLinks(text, find)
+  return { ...given, markdown: linked(given.markdown), ...(given.open ? { open: given.open.map((o) => ({ ...o, today: linked(o.today), otherwise: linked(o.otherwise) })) } : {}) }
+}
+
 /** TIM-1: what the answer has written of the page is noted for its person and for its next part; the page leaves the earlier answer that began it. */
-async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, place: TurnPlace, made: AgentChatProposal, so: WrittenSoFar, outline: readonly string[] | undefined): Promise<string> {
+async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, place: TurnPlace, made: AgentChatProposal, so: WrittenSoFar, { outline, cases }: Pick<ProposeDocumentInput, 'outline' | 'cases'>): Promise<string> {
   if (made.kind !== 'document' || made.change) return ''
   const { page, joined } = so
   if (page && page.messageId !== place.turn.messageId) await takeFromEarlier(tx, place.turn.chatId, page)
   const kind = kindOfPage(made)
-  const noted = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+  const isDeep = fullDepthOn(deps.app.flags, place.org.id, ctx.principal.userId)
+  const noted = isDeep
     ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, whole: true, outline: outline ?? page?.page?.planned })
     : null
-  return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : [])
+  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases }, page?.proposal.markdown ?? null) : ''
+  return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : []) + shallow
 }
 
 export const proposeDocumentTool = defineSpecsTool(
@@ -861,20 +900,22 @@ export const proposeDocumentTool = defineSpecsTool(
     const { text: markdown, said: markers } = await documentText(deps, ctx, 'propose_document', place, given.markdown, given.type === 'note')
     // DGN-2: the page of the system's design that this answer writes
     const page = pageWorkOf(place.turn)
-    const { input, featureId, isLater } = page ? { input: asPage({ ...given, markdown }, page), featureId: undefined, isLater: false } : await asBranchPage(deps, ctx, place, { ...given, markdown })
+    if (given.open !== undefined && (!page || isSystemPage(page))) throw new McpToolFailure('invalid_input', 'open: only an answer that writes the designs of features names what is open about them. Leave it out.')
+    const asIs = page ? await withLinksToPages(deps, ctx, place, page, { ...given, markdown }) : { ...given, markdown }
+    const { input, featureId, isLater } = page ? { input: isSystemPage(page) ? asPage(asIs, page) : await asFeatureDesign(deps, place.org.id, ctx.principal.userId, page, asIs), featureId: undefined, isLater: false } : await asBranchPage(deps, ctx, place, asIs)
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input, isLater)
     let pageSaid = ''
     const check = async (tx: OrgTx) => {
-      if (page) await refuseWhenThere(tx, page)
+      if (page) await (isSystemPage(page) ? refuseWhenThere(tx, page) : refuseWhenDesigned(tx, page, ctx.principal.userId, input.name!))
       const made = await asked.check(tx)
-      if (page) pageSaid = await checkPage(tx, page, made.markdown, given.goesOn === true || given.outline !== undefined)
+      if (page) pageSaid = await (isSystemPage(page) ? checkPage(tx, page, made.markdown, given.goesOn === true || given.outline !== undefined) : saidOfDesign(tx, page, ctx.principal.userId, made))
       return made
     }
     const proposed = await propose(deps, ctx, 'propose_document', place, check, async (tx, made) => {
       await keepInCommonList(deps, tx, place.turn, made, featureId)
       const decided = place.turn.recovery?.kind === 'area' ? await decidedMeanwhile(tx, place.turn.recovery, { messageId: place.turn.messageId, proposalId: made.id, userId: ctx.principal.userId }) : ''
-      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given.outline)) + decided
+      return asked.said() + pageSaid + markers + (await notedPage(deps, tx, ctx, place, made, asked.written(), given)) + decided
     }, undefined, () => {
       const { page } = asked.written()
       return page?.messageId === place.turn.messageId ? page.proposal.id : undefined

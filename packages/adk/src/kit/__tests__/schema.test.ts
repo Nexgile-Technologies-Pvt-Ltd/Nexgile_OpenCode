@@ -45,6 +45,7 @@ import servers from './packages/servers.ts'
 import knowledge from './packages/knowledge.ts'
 import targets from './packages/targets.ts'
 import tasks from './packages/tasks.ts'
+import productPages from './packages/product-pages.ts'
 import turnover from './packages/turnover.ts'
 import waitingOrders from './packages/waiting-orders.ts'
 
@@ -150,6 +151,8 @@ function placesIn(part: string, root: Schema, value: unknown): Set<string> {
     if (Array.isArray(schema.enum) && schema.enum.includes(value)) seen.add(valueOf(at, schema.enum, value))
     if (Array.isArray(value)) return value.forEach((item) => schema.items && visit(schema.items, `${at}/items`, item))
     if (typeof value !== 'object' || value === null) return
+    // the names of a record can be fixed values too: the questions of a law stand under its name
+    if (typeof schema.propertyNames === 'object') for (const key of Object.keys(value)) visit(schema.propertyNames, `${at}/propertyNames`, key)
     for (const [key, inner] of Object.entries(value)) {
       if (schema.properties && key in schema.properties) {
         seen.add(`${part}#${at}/properties/${key}`)
@@ -212,7 +215,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, claims, credit, creditCheck, dataDelivery, smallRepair, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judgedDesk, judges, severeDesk, talks, lending, letters, closedTickets, offer, openingHours, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
+const PACKAGES = [everything, productPages, claims, credit, creditCheck, dataDelivery, smallRepair, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, judgedDesk, judges, severeDesk, talks, lending, letters, closedTickets, offer, openingHours, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

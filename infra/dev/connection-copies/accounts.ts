@@ -75,7 +75,7 @@ async function officeFinds(apps: Apps): Promise<Record<string, string>> {
 const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words.en)![0]
 
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
-  asana: { secret: asanaToken('eddie'), fields: { workspace: DEV_ASANA.workspace } },
+  asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },

@@ -1,7 +1,8 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
 import type { BenchImage, PackageKind } from './benches.ts'
 import type { ComputerReason } from './computers.ts'
@@ -29,11 +30,14 @@ export type RunEvent =
   | FileDeleted
   | FileMade
   | FileWritten
+  | FileNotWritten
   | SheetMade
   | FileRead
   | FileReadWhole
   | FileRows
   | FileCorrected
+  | FilePageRead
+  | FilePieceCorrected
   | FileShown
   | StepStarted
   | StepFinished
@@ -311,6 +315,19 @@ interface FileWritten2 extends Omit<FileWritten1, 'v'> {
 
 type FileWritten = FileWritten1 | FileWritten2
 
+/** A file of JSON was not written, because what it was to hold does not fit the shape that the package says (BLD-5). What came is kept for people to look at, and nothing gets it. */
+interface FileNotWritten {
+  type: 'file.not_written'
+  v: 1
+  step: string
+  /** What came, with all that does not fit. The next one of this step with the same name takes its place. */
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  /** So many values do not fit, up to 50. */
+  misfits: number
+}
+
 /** An agent has put something beside a chat, or made its next version (TLK-1). What stands in it lies with the conversation, and the record names it alone. */
 interface SheetMade {
   type: 'sheet.made'
@@ -383,6 +400,41 @@ interface FileCorrected {
   word: number
   was: string
   now: string
+}
+
+/** A person has looked at a thing that was found on a page (BLD-4): agents read it as it is `now`. Null: nothing stands there. */
+interface FilePieceCorrected {
+  type: 'file.piece_corrected'
+  v: 1
+  file: string
+  page: number
+  /** Its place in the list of the page. The first one is 1. */
+  piece: number
+  /** `handwriting`, `table`, `formula`, `chart`, `stamp`, `signature`, `picture`, `tick` or `print`. */
+  kind: string
+  was: JsonObject
+  now: JsonObject | null
+}
+
+/**
+ * Everything on a page that is a picture was looked for (BLD-4): what is written by hand, charts, stamps and more. `reader`: `here` for the small models of
+ * this machine, so nothing left it. Else the role of the model in the settings of the area, and the picture of the page went to `model`.
+ */
+interface FilePageRead {
+  type: 'file.page_read'
+  v: 1
+  file: string
+  page: number
+  reader: string
+  /** The connection and the name of the model or of the service. Null: `here`. */
+  model: string | null
+  /** So many things were found, and so many of them a person should look at. */
+  pieces: number
+  unsure: number
+  /** `too_much`, `broken`, `not_allowed` or `away`. Null: it was read. */
+  why: string | null
+  /** With what was paid for an answer that nobody could use. */
+  costUsd: Decimal
 }
 
 /** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
@@ -1507,6 +1559,9 @@ interface DatabaseAsked {
   example?: string
   /** Those of `tables` of which the person may see only some rows. Not there: every row of each of them, or it was written before #1965. */
   partly?: string[]
+  /** Of documents (KNW-6): the steps of the query in one short line, and what each of them did. Not there: it is SQL, or it was written before #2160. */
+  brief?: string
+  way?: WayStep[]
 }
 
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
@@ -1563,8 +1618,10 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
-  /** What servers of the company said, with their reasons. */
+  /** What servers of the company said, with their reasons, and what a model found against rules in words. */
   checks?: CheckFinding[]
+  /** Of the model that judges rules in words: its cost is a part of the cost of the run. */
+  judging?: Judging
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */
@@ -1676,10 +1733,13 @@ export const RUN_EVENTS = {
   'file.deleted': [1],
   'file.made': [1],
   'file.written': [1, 2],
+  'file.not_written': [1],
   'sheet.made': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
+  'file.page_read': [1],
+  'file.piece_corrected': [1],
   'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],

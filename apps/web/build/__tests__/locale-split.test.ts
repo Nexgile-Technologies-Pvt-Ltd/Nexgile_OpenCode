@@ -206,15 +206,17 @@ describe('shellModules', () => {
       .toEqual([...SETTINGS_BOUNDARIES].sort())
   })
 
-  test('Security and the wikis are loaded with their strings, and no other page of the shell loads a module of them or names a text of them', () => {
+  test('Security, the searches, the wikis and the card of Share are loaded with their strings, and no other page of the shell loads a module of them or names a text of them', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
-    const loads = [...routes.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    // The card of Share is loaded by its button (SHW-2)
+    const share = readFileSync(resolve(src, 'cloud/previews/ShareApp.tsx'), 'utf8').replace("import('./", "import('../cloud/previews/")
+    const loads = [...`${routes}${share}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
-    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|wiki)\//.test(name) && !name.includes('__tests__'))
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|wiki)\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
-      return /['"`]web\.(?:security|wiki)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|wiki)\//m.test(code)
+      return /['"`]web\.(?:security|searches|wiki)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|searches|wiki)\//m.test(code)
     })
     expect(wrong).toEqual([])
   })

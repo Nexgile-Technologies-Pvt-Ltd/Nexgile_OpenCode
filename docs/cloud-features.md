@@ -15,12 +15,12 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-983 channels.
+1006 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 776 | 0 |
-| Served by web host | 56 | 0 |
+| Served by runner | 797 | 0 |
+| Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
 
@@ -1013,7 +1013,7 @@ Works in the cloud:
 
 ### input
 
-13 channels: 13 work.
+15 channels: 15 work.
 
 Works in the cloud:
 
@@ -1030,6 +1030,8 @@ Works in the cloud:
 | `input:setPromptSuggestions` | Served by runner | owner and up | As on the desktop. |
 | `input:getAgentReactions` | Served by runner | viewer and up | As on the desktop. |
 | `input:setAgentReactions` | Served by runner | owner and up | As on the desktop. |
+| `input:getPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
+| `input:setPromptHints` | Served by web host | any signed-in member | Kept per browser by the web app: how a person types is not the workspace's. |
 | `input:getVoiceEngines` | Served by runner | viewer and up | Voice engines of the workspace's AI connections. |
 | `input:transcribeVoice` | Served by runner | editor and up | Voice transcription on the workspace's AI connections. |
 
@@ -1300,7 +1302,7 @@ Works in the cloud:
 
 ### chatContext
 
-4 channels: 4 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1310,6 +1312,7 @@ Works in the cloud:
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:names` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### codebaseIndex
 
@@ -1338,6 +1341,17 @@ Works in the cloud:
 | `codeGraph:flagReads` | Served by runner | platform services only | DBR-5: where the code reads feature flags, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:unused` | Served by runner | platform services only | DBR-8: code that is probably never used, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:jobs` | Served by runner | platform services only | DBR-6: the batch jobs of the code with the data files they read and write, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+
+### security
+
+2 channels: 2 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `security:surveyRepository` | Served by runner | platform services only | SCN-2: where data comes into a repository, its dangerous places and what changed, as paths, line numbers and names, for the search for weaknesses, from platform-api's specs-agent service (runner only). |
+| `security:readCode` | Served by runner | platform services only | SCN-2: files of the commit that is searched for weaknesses, so that what an agent says of a line is held against the code, from platform-api's specs-agent service (runner only). |
 
 ### codeReading
 
@@ -1390,7 +1404,7 @@ Works in the cloud:
 
 ### machine
 
-3 channels: 3 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
@@ -1399,16 +1413,22 @@ Works in the cloud:
 | `machine:hold` | Served by runner | platform services only | MCH-1: stops the programs of the workspace for the moment in which its volume is copied for a thread, from platform-api's thread-machines service (runner only). |
 | `machine:release` | Served by runner | platform services only | MCH-1: lets the programs of the workspace go on, from platform-api's thread-machines service (runner only). |
 | `machine:load` | Served by runner | platform services only | MCH-1: how much of the processors, the memory and the disk of a thread's machine is in use, for its card, from platform-api's thread-machines service (runner only). |
+| `machine:thread` | Served by runner | platform services only | MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api's thread-machines service (runner only). |
+| `machine:home` | Served by runner | platform services only | MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api's thread-machines service (runner only). |
 
 ### previews
 
-1 channels: 1 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `previews:describe` | Served by runner | platform services only | SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api's previews service (runner only). |
+| `previews:apps` | Served by runner | platform services only | SHW-2: every app that answers in the workspace, for the list to share one from, from platform-api's previews service (runner only). |
+| `previews:start` | Served by runner | platform services only | SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api's previews service (runner only). |
+| `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
+| `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
 
 ### workbench
 
@@ -1555,6 +1575,21 @@ Works in the cloud:
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
+### containers
+
+6 channels: 6 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `containers:state` | Served by runner | viewer and up | Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added. |
+| `containers:set-on` | Served by runner | editor and up | The switch of this workspace; off ends Docker and its containers. The organisation's own switch stands above it. |
+| `containers:reset` | Served by runner | editor and up | Deletes all images, containers and volumes of the workspace. |
+| `containers:add-packages` | Served by runner | editor and up | Installs system packages for every command of the workspace, as `apt-get install` does there. |
+| `containers:remove-packages` | Served by runner | editor and up | Removes system packages that were added. |
+| `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
+
 ### browserCookies
 
 2 channels: 0 work, 2 not offered.
@@ -1678,7 +1713,7 @@ Works in the cloud:
 
 ### automations
 
-13 channels: 13 work.
+17 channels: 17 work.
 
 Works in the cloud:
 
@@ -1697,6 +1732,10 @@ Works in the cloud:
 | `automations:runScheduleNow` | Served by runner | editor and up | Runs a scheduled task now; its schedule stays put. |
 | `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+| `automations:getLimits` | Served by runner | viewer and up | AUT-5: what a task may use at most, and what it used in this hour, today and in this month. |
+| `automations:setLimits` | Served by runner | owner and up | AUT-5: the limits of a task. An editor starts a task by hand, within them. |
+| `automations:raiseLimits` | Served by runner | owner and up | AUT-5: "Raise for today", until midnight in the workspace's time zone, or the end of it. |
+| `automations:limitsChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### hooks
 
@@ -1781,7 +1820,7 @@ Works in the cloud:
 
 ### threads
 
-69 channels: 67 work, 2 not offered.
+71 channels: 69 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1827,6 +1866,8 @@ Works in the cloud:
 | `threads:rememberInsights` | Served by runner | editor and up | As on the desktop. |
 | `threads:prAction` | Served by runner | editor and up | As on the desktop. |
 | `threads:setPrSwitch` | Served by runner | editor and up | As on the desktop. |
+| `threads:getPrJobLog` | Served by runner | viewer and up | The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace's connection, secrets hidden (PRQ-8). |
+| `threads:getPrText` | Served by runner | viewer and up | The description of a pull request on a card, read from the Git host with the workspace's connection, and the template that it follows (PRQ-11). |
 | `threads:answerBudget` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerAsk` | Served by runner | editor and up | As on the desktop. |
 | `threads:answerFolderRequest` | Served by runner | editor and up | As on the desktop. |

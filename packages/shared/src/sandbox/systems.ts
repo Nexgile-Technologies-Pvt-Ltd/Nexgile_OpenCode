@@ -61,6 +61,8 @@ export interface SystemsBridge {
   listeners: { address: string; port: number; host: string; kind: string }[];
   /** Variables that a command gets unless it has them. */
   env: Record<string, string>;
+  /** What the runner's own process has for some of them. A command with the same value has it only from there, and gets ours, whose file holds that one too. */
+  inherited: Record<string, string>;
   /** Added in front of the command's own `JAVA_TOOL_OPTIONS`, unless it names a trust store. */
   java: string;
 }

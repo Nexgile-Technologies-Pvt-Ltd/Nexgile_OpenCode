@@ -405,16 +405,16 @@ export class SettingsDesk {
   private async add(tx: AreaTx, areaId: string, { named, write }: Checked, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>, knew: readonly string[]): Promise<void> {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
-    if (kind.keyed && kind.apply) {
-      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), number: row.number, by: row.approvedBy ?? row.by, at: row.at })
-    }
+    const [before, after] = [this.before(areaId, named, newest), this.held(areaId, named, row)]
+    if (kind.keyed && kind.apply) await kind.apply(tx, { areaId, key: key!, before, after, number: row.number, by: row.approvedBy ?? row.by, at: row.at })
+    const allowsMore = kind.looser !== undefined && before !== undefined && after !== undefined && kind.looser(before, after).length > 0
     // another copy of the program can have done it a moment ago, and what stands there since then is newer
     if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)
     await addAreaEvent(tx, this.options.clock, {
       type: 'setting.changed',
       v: 1,
       actor: actorOfChange(row.approvedBy ?? row.by),
-      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
+      details: { number: row.number, name: row.name, value: settingDigest(row.value), ...asSwitch(row.value), replaces: row.replaces, reason: row.reason, ...(allowsMore && { allowsMore }), ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
     })
   }
 

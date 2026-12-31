@@ -31,7 +31,7 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
-import type { PersonGitHost } from '@nexgile/shared/git/person-git'
+import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 import type { WentOn } from '../sessions/session-manager/budget-end'
@@ -55,6 +55,8 @@ export interface SessionActivityEvent {
   input?: Record<string, unknown>
   /** Set for a call inside a sub-agent of the engine's own. */
   parentToolUseId?: string
+  /** Of a `usage_update`: the request that was counted, where one is told more than once. */
+  requestId?: string
   result?: string
   isError?: boolean
   shellId?: string
@@ -198,6 +200,8 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
+  pullRequestName?(by: OpenedFor, pull: { url: string; head: string; isBots?: boolean }): PullRequestName | undefined
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
@@ -260,6 +264,8 @@ export interface ISessionManager {
   setSessionSupervised(sessionId: string, enabled: boolean): void
   /** What the chat may cost, in US dollars; null takes the limit away. */
   setSessionCostLimit(sessionId: string, usd: number | null): void
+  /** AUT-5: whether `usd` lets a chat that a task started cost more than now. */
+  isAboveTaskLimit?(sessionId: string, usd: number | null): boolean
   continueSessionInNewSession(sessionId: string, codingMode: boolean): Promise<{ sessionId: string }>
   /** Coding mode: PRs pinned to a session (chat-header PR carousel, in addedAt order). */
   getSessionBoundPrs(sessionId: string): BoundPr[]
@@ -354,6 +360,12 @@ export interface ISessionManager {
    * when the session is working or has no agent running.
    */
   releaseSessionAgent?(sessionId: string, reason: string): Promise<boolean>
+  /**
+   * Makes the agent of a session whose first message comes in a moment and starts its program, which takes seconds, beside what is left
+   * to do before that. Resolves once the message may be sent, and never rejects: the turn starts what could not be started here, and
+   * says what is wrong.
+   */
+  warmAgent?(sessionId: string): Promise<void>
   /** What a background task of the session has written so far, digested; null when there is nothing to read. */
   getBackgroundTaskOutput(sessionId: string, taskId: string, kind?: 'agent' | 'shell' | 'workflow'): Promise<BackgroundTaskOutput | null>
   /** Stop one background task (shell, agent or workflow) of the session through its live agent. */
@@ -625,18 +637,29 @@ export interface ISessionManager {
    * AUT-1: starts the runs that things from outside asked for (`TaskStart[]`, as the platform hands them over), in their order and each
    * start once. A start that has no result in the answer is not settled yet: the platform hands it over again.
    */
-  startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]>
+  startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer>
+  /** AUT-5: what a task may use at most and what it used; null when it is gone. */
+  getTaskLimits?(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null>
+  setTaskLimits?(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  raiseTaskLimits?(workspaceId: string, taskId: unknown, raised: unknown, by?: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView>
+  /** AUT-5: whether the owner's **Test** of a task may run now: it counts as any other start. Null: the automation has no limits. */
+  admitTaskTest?(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-ledger').Admission | null>
+  /** AUT-5: threads of a project changed: its tasks may have room again. */
+  threadsOfTasksChanged?(workspaceId: string, projectId: string): void
 }
 
 export interface RunScheduledTaskInput {
   workspaceId: string
   taskId: string
-  trigger: 'run_now' | 'wake_link' | 'github' | 'start'
+  /** `schedule`: its time came while the task was full, and it waited (AUT-5). */
+  trigger: 'schedule' | 'run_now' | 'wake_link' | 'github' | 'start'
   /** A wake link's text from the script. */
   text?: string
   event?: import('@nexgile/shared/threads/github-events').GitHubEvent
   /** AUT-1: what came in from outside, for a `start` run */
   start?: import('@nexgile/shared/threads/task-starts').TaskStart
+  /** AUT-5: the id of a start that waited for the task's limits */
+  waited?: string
 }
 
 export interface RunScheduledTaskResult {
@@ -645,6 +668,8 @@ export interface RunScheduledTaskResult {
   projectId?: string
   sessionId?: string
   skipped?: string
+  /** AUT-5: `skipped` because of a limit of the task. `waits`: the start is kept, and begins by itself when there is room. */
+  limit?: { by: import('@nexgile/shared/automations/task-limits').TaskLimitName; until: string | null; waits: boolean }
   /** The run went to a thread that was there before */
   continued?: true
   /** The same start had its run already */
@@ -679,6 +704,12 @@ export interface ExecutePromptAutomationInput {
   chainDepth?: number
   /** AUT-1: the platform's id of what came in and started it. With `waitForCompletion: false` the call then returns once the prompt is on the disk. */
   startId?: string
+  /** AUT-5: the start that waited for the limits of the task; as with `startId` the chat has its task when this returns. */
+  waited?: string
+  /** AUT-5: what the run may cost, in US dollars. */
+  costLimitUsd?: number
+  /** The session is made; its prompt is not sent yet. */
+  onCreated?: (sessionId: string) => void
   /**
    * Working directory of the new session (hooks run their agent action in the
    * hook's project root). Workspace default when omitted.

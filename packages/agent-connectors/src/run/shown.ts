@@ -19,6 +19,8 @@ export interface ShownPart {
   title?: string
   /** The finished text, with every value in its place. */
   text?: string
+  /** For words that take the place of others: those that stand there now. */
+  before?: string
   /** Files of the case that go with it, by the numbers that stand in the input. */
   files?: string[]
   /** What each of its pictures shows, for people who cannot see it, in the same order. Null: nobody has written that, and whoever says yes is told so. */

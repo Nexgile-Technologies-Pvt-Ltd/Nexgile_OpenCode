@@ -126,8 +126,11 @@ export interface SpendFields {
 
 /** The budgets of the organisation, while it has some (CTL-1). */
 export interface MeteredSpending {
-  /** Null while the platform keeps no budgets. `costUsd`: what the engine says. */
-  fieldsOf(use: { agent: string; sessionId?: string; connectionSlug?: string; model?: string; tokens: UsedTokens; costUsd: number }): SpendFields | null
+  /**
+   * Null while the platform keeps no budgets. `costUsd`: what the engine says. `isBeside`: a request that the chat's own agent made beside its turn, so that
+   * what was measured of the agent is not this request alone.
+   */
+  fieldsOf(use: { agent: string; isBeside?: boolean; sessionId?: string; connectionSlug?: string; model?: string; tokens: UsedTokens; costUsd: number }): SpendFields | null
   /** The turn `note` of this chat is over, and its report comes once the chat is saved: what was measured until now belongs to it, and to no later turn. */
   turnIsOver(agent: string, note: string): void
   /** What the report of this turn holds that was reported before it, of a turn that was broken off. */
@@ -512,7 +515,7 @@ export class UsageMeter {
     const spend = side.left
       ? side.left.fields
       : side.agent
-        ? this.options.spending?.fieldsOf({ agent: side.agent, ...(side.sessionId ? { sessionId: side.sessionId } : {}), ...(side.connectionSlug ? { connectionSlug: side.connectionSlug } : {}), ...(side.model ? { model: side.model } : {}), tokens: side.tokens, costUsd: delta.costUsd })
+        ? this.options.spending?.fieldsOf({ agent: side.agent, isBeside: side.agent === side.sessionId, ...(side.sessionId ? { sessionId: side.sessionId } : {}), ...(side.connectionSlug ? { connectionSlug: side.connectionSlug } : {}), ...(side.model ? { model: side.model } : {}), tokens: side.tokens, costUsd: delta.costUsd })
         : null
     if (side.isByTime && !spend) return
     const event: RunnerEventEntry = {

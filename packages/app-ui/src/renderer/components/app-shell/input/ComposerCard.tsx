@@ -18,13 +18,15 @@ import { COMPOSER_CARD, COMPOSER_CARD_EDGE, COMPOSER_LIFT, COMPOSER_TOOLBAR_ROW 
  *
  * "+" and Send keep to the words' last line; the choices sit on a row under the card.
  */
-export function ComposerCard({ leading, trailing, children, toolbarStart, toolbarEnd, toolbarOverlay, toolbarTestId, active = true, className }: {
+export function ComposerCard({ leading, trailing, children, hint, toolbarStart, toolbarEnd, toolbarOverlay, toolbarTestId, active = true, className }: {
   /** At the card's left (the "+" that attaches files: ComposerAttachButton) */
   leading?: React.ReactNode
   /** At the card's right (SendButton) */
   trailing?: React.ReactNode
   /** The words (ComposerTextarea), with what goes with them above (attached files) */
   children: React.ReactNode
+  /** A line right under the card (PromptHintLine) */
+  hint?: React.ReactNode
   /** The row under the card: its left end (the folder) and its right end (model, effort) */
   toolbarStart?: React.ReactNode
   toolbarEnd?: React.ReactNode
@@ -44,6 +46,7 @@ export function ComposerCard({ leading, trailing, children, toolbarStart, toolba
         {/* Keep Send inside the input, clear of the native scrollbar on the far right. */}
         {trailing && <div className="absolute right-5 bottom-[11px]">{trailing}</div>}
       </div>
+      {hint}
       {(toolbarStart || toolbarEnd || toolbarOverlay) && (
         // data-composer-detached: the chat's row rules (index.css) — its buttons in regular weight
         <div className={cn('relative', COMPOSER_TOOLBAR_ROW)} data-composer-detached="" data-testid={toolbarTestId}>

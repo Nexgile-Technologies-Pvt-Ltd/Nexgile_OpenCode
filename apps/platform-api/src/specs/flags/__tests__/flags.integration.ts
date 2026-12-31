@@ -98,6 +98,15 @@ describe('what a proposal takes', () => {
     expect([code(wrong), said(wrong)]).toEqual(['source_refused', expect.stringContaining('quote is not in REQ-ORD-')])
   })
 
+  test('words that a rule says are flagged at the rule, not over the section it stands in; a heading without such words may have one', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const wide = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { at: '#requirements' })])
+    expect([code(wide), said(wide)]).toEqual(['source_refused', expect.stringMatching(/#requirements is a heading: name the rule that says these words, REQ-ORD-001\./)])
+    const whole = await s.propose(turn, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId, { kind: 'missing', at: '#requirements', quote: undefined, other: undefined, answers: undefined, recommended: undefined, question: 'What about an order that is paid twice?' })])
+    expect([code(whole), said(whole)]).toEqual([null, expect.stringContaining('Its flag stands at its line')])
+  })
+
   test('what does not hold refuses the page and names each; nothing is kept', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
@@ -469,6 +478,22 @@ describe('who may', () => {
     const list = await s.tool(await s.turn(projectId), 'list_document_comments', { document: documentId })
     expect(JSON.stringify(list)).not.toContain(SECRET)
     expect(JSON.stringify(await s.tool(await s.turn(projectId, { who: 'owner' }), 'list_document_comments', { document: documentId }))).toContain(SECRET)
+  })
+
+  test('a guest of the page gets no words of a file, hears of no other page, and decides nothing', async () => {
+    const { projectId } = await shop()
+    const secret = await s.file(projectId, 'Contract.md', `The ${SECRET} contract says 45 minutes.`)
+    const flags = () => [flagOf(secret, { says: `The ${SECRET} contract has 45 minutes.`, other: { fileId: secret, quote: `The ${SECRET} contract says 45 minutes.` } }), { at: 'REQ-ORD-001', kind: 'missing', says: 'Nobody says who is told.', question: 'Who is told?' }]
+    const [before, other] = [await s.page(projectId, 'Cancel an order', pageOf(cancelRule), flags()), await s.page(projectId, 'Change an order', pageOf(cancelRule), flags())]
+    const guest = await s.guestOf(projectId, before)
+    const seen = await s.deep.call(guest, 'GET', `${s.org()}/documents/${before}/comment-threads?status=open`)
+    expect(seen.status).toBe(200)
+    expect(seen.text).not.toContain(SECRET)
+    expect(seen.text).not.toContain('45 minutes')
+    expect(seen.text).not.toContain(other)
+    const thread = flagged(await s.threads(before, 'owner'))[0]!
+    expect((await s.deep.call(guest, 'POST', `${s.org()}/documents/${before}/comment-threads/${thread.id}/decide`, { madeAt: thread.flag!.question!.madeAt, n: 1 })).status).toBe(404)
+    expect((await s.deep.call(guest, 'GET', `${s.org()}/documents/${other}/comment-threads?status=open`)).status).toBe(404)
   })
 })
 

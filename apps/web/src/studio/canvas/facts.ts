@@ -2,12 +2,13 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, type WriteFileStep, WRITING_WAYS, type WritingWay, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word, writes } from '../changes/values'
+import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word } from '../changes/values'
+import { block, pageRules, writes } from '../changes/written'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -146,8 +147,9 @@ const amountOf = (value: unknown): string => (textOf(value) ? numberWords(textOf
 
 /** What a file is made of, and of which kind it is then. */
 function fileWords({ t, titles }: Context, value: Fields): string {
-  // only texts count: a file with mistakes can hold anything in these fields
-  const given = Object.fromEntries(WRITING_WAYS.flatMap((way) => (textOf(value[way]) ? [[way, textOf(value[way])]] : [])))
+  // a file with mistakes can hold anything in these fields: blocks are a list, a value is whatever is there, and only texts count in the others
+  const isGiven = (way: WritingWay): boolean => (way === 'blocks' ? Array.isArray(value.blocks) : way === 'value' ? value.value !== undefined : textOf(value[way]) !== '')
+  const given = Object.fromEntries(WRITING_WAYS.filter(isGiven).map((way) => [way, value[way]])) as Pick<WriteFileStep, WritingWay>
   const way = wayOfWriting(given)
   if (way === null) return '…'
   const kind = WRITTEN_KINDS.find((one) => one === value.as) ?? kindToWrite(given)
@@ -336,6 +338,14 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     say('name', t('studio.canvas.row.fileName'), templateWords(t, textOf(value.name), titles))
     say('content', t('studio.canvas.row.content'), textOf(value.content))
     if (Array.isArray(value.columns)) say('columns', t('studio.canvas.row.columns'), columnsOf(value.columns as Json))
+    if (Array.isArray(value.blocks)) say('blocks', t('studio.canvas.row.fileBlocks'), value.blocks.map((one) => block(one as Json, saying)))
+    if (value.value !== undefined) say('value', t('studio.canvas.row.fileValue'), isFields(value.value) ? Object.entries(value.value).map(([name, one]) => `${name}: ${plain(context, one)}`) : plain(context, value.value))
+    if (isFields(value.shape)) say('shape', t('studio.canvas.row.fileShape'), shapeLines(value.shape as Json, saying))
+    if (value.value !== undefined) {
+      say('amounts', t('studio.canvas.row.fileAmounts'), word('amounts')((value.amounts ?? 'text') as Json, saying))
+      if (value.as !== 'jsonl') say('layout', t('studio.canvas.row.fileLayout'), word('layout')((value.layout ?? 'readable') as Json, saying))
+    }
+    if (isFields(value.html)) say('html', t('studio.canvas.row.filePage'), pageRules(value.html as Json, saying))
     if (textOf(value.language)) say('language', t('studio.canvas.row.fileLanguage'), formatLanguageName(textOf(value.language)))
   }
   if (step.known === 'keep-in-knowledge') {

@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
-  ARRIVING_MEETING_LIMITS as L, ARRIVING_MEETING_REFUSALS, ARRIVING_MEETING_STATES, KNOWLEDGE_CONNECTION_STATES, MEETING_CONNECTION_KINDS, MeetingChoiceBody, PlatformApiError, SYSTEM_SIGN_IN_STATES,
+  ARRIVING_MEETING_LIMITS as L, ARRIVING_MEETING_REFUSALS, ARRIVING_MEETING_STATES, ARRIVING_PLACE_PROBLEMS, KNOWLEDGE_CONNECTION_STATES, MEETING_CONNECTION_KINDS, MeetingChoiceBody, PlatformApiError, SYSTEM_SIGN_IN_STATES,
   type ArrivingMeeting, type ArrivingMeetingPlace, type ArrivingMeetings, type KnowledgeFile, type MeetingChoice,
 } from '@nexgile/platform-client'
 import { formatList } from '../../../../format'
@@ -16,6 +16,7 @@ import {
   arrivalsProblem, canChoose, canDisconnect, canSignIn, choiceBody, choiceName, choiceSaid, entryWords, isMoving, isOutside, meetingSaid, outsideWords, placeTrouble, wordsOf,
   type ChoiceForm, type Words,
 } from '../model'
+import { SystemSignInNotes } from '../../../../system-sign-in/SystemSignInParts'
 import { FileMeeting } from '../FileMeeting'
 import { WaitingMeeting } from '../WaitingMeeting'
 
@@ -51,6 +52,45 @@ describe('a place', () => {
       expect([canSignIn(place({ state, signIn: 'needed' }), false), canChoose(place({ state }), false)]).toEqual([false, false])
       expect([canDisconnect(place({ state })), canDisconnect(place({ state, signIn: 'ended' })), canDisconnect(place({ state, signIn: 'needed', choices: 1 })), canDisconnect(place({ state, signIn: 'needed' }))]).toEqual([true, true, true, false])
     }
+  })
+})
+
+// the ways of failing themselves are played in apps/platform-api (arriving-meetings-failing.integration.ts)
+describe('SWI-3: a place that says no', () => {
+  const said = (over: Partial<ArrivingMeetingPlace>) => en(placeTrouble(place(over))!, { place: 'Zoom' })
+  test('each reason has a sentence of its own that says what to do, or that nothing has to be done', () => {
+    const sentences = Object.fromEntries(ARRIVING_PLACE_PROBLEMS.map((problem) => [problem, said({ problem })]))
+    expect(new Set(Object.values(sentences)).size).toBe(ARRIVING_PLACE_PROBLEMS.length)
+    expect(sentences).toMatchObject({
+      unreachable: expect.stringContaining('asked again by itself'),
+      too_many_requests: expect.stringContaining('asked again by itself'),
+      rights_missing: expect.stringContaining('Sign in again, and allow everything'),
+      policy_blocked: expect.stringContaining('Whoever looks after Zoom in your company can allow it'),
+      api_disabled: expect.stringContaining('finds in the guide which two to turn on'),
+      account_lacks: expect.stringContaining('Sign in with your account at work'),
+      app_refused: expect.stringContaining('enters a new secret in Settings, Connections'),
+    })
+    // the sign-in goes first: nothing is known of a place where the reader is not signed in
+    expect(said({ signIn: 'ended', problem: 'unreachable' })).toContain('Sign in again')
+    expect(said({ state: 'paused', problem: 'rights_missing' })).toContain('It is paused')
+  })
+  test('the button to sign in stands beside the reasons that it mends, and beside no other', () => {
+    const mends = ARRIVING_PLACE_PROBLEMS.filter((problem) => canSignIn(place({ problem }), true))
+    expect(mends).toEqual(['rights_missing', 'account_lacks'])
+    for (const problem of mends) expect([canSignIn(place({ problem, state: 'paused' }), true), canSignIn(place({ problem }), false)]).toEqual([false, false])
+  })
+  test('how a sign-in ended is said in the words of the page, and in the usual ones where it has none', () => {
+    const notes = (result: 'ok' | 'denied' | 'error') => textOf(render(<SystemSignInNotes said={{ at: 'ended', result }} onStartOver={() => undefined} endings={{ denied: en('specs.knowledge.arrivals.place.denied', { place: 'Microsoft Teams' }), error: en('specs.knowledge.arrivals.place.signInFailed', { place: 'Zoom' }) }} />))
+    expect(notes('denied')).toBe('Microsoft Teams did not let Nexgile in. Sign in again and allow everything that is asked for there: without it no meeting can come. If it says that an administrator has to agree first, ask yours.')
+    expect(notes('error')).toContain('tell whoever connected Zoom here')
+    expect(notes('ok')).toBe('You are signed in there. Nexgile can now look there for you.')
+  })
+  test('what keeps one meeting away says who can mend it', () => {
+    const why = (reason: ArrivingMeeting['reason']) => say(meetingSaid(meeting({ state: 'refused', reason })))
+    expect(why('not_allowed_there')).toContain('Once its administrator allows it, this one comes by itself')
+    expect(why('closed_there')).toContain('Ask whoever held the meeting to let you')
+    expect(why('unreadable')).toContain('It is tried again for two weeks')
+    expect(why('gone')).toMatch(/deleted/i)
   })
 })
 
@@ -107,7 +147,7 @@ describe('a meeting', () => {
     expect(say(meetingSaid(meeting({ state: 'taken' })))).toBe('On its way')
     expect(say(meetingSaid(meeting({ state: 'taken', fileId: ID })))).toBe('Here')
     expect(say(meetingSaid(meeting({ state: 'left' })))).toBe('You left it out')
-    expect(say(meetingSaid(meeting({ state: 'none' })))).toBe('There was no transcript')
+    expect(say(meetingSaid(meeting({ state: 'none' })))).toBe('There was no transcript. Somebody has to turn it on in the meeting.')
     expect(say(meetingSaid(meeting({ state: 'waiting' })))).toBe('Waits for its transcript')
     for (const state of ARRIVING_MEETING_STATES) expect(say(meetingSaid(meeting({ state })))).toMatch(/^[A-Z]/)
     const refused = ARRIVING_MEETING_REFUSALS.map((reason) => say(meetingSaid(meeting({ state: 'refused', reason }))))

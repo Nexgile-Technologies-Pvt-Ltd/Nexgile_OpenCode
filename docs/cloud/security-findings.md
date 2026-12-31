@@ -1,6 +1,6 @@
 # Security findings of the code
 
-What is weak in the code of an organisation comes from many places: our own search, the review of a pull request, other scanners. Cowork keeps
+What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, other scanners. Cowork keeps
 one list of it (SCN-1), with one entry for each weakness however often it is found, a state, and the way to its repair.
 
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a
@@ -53,7 +53,8 @@ A finding is known again by its code, not by its line:
   it, and to put all into one pull request into that branch. What was found comes along as text that asks for nothing, because a scanner or a stranger
   may have written it. What the person writes under "What should the agent know?" is part of the task.
 - **The finding follows the thread:** in repair while it works, and after that while its pull request is open. Merged, it is repaired. Closed, or ended
-  without a pull request, it is open again, and the page says why. An agent never merges.
+  without a pull request, it is open again, and the page says why. A thread that says it is done gets a minute for its pull request, because the
+  platform hears of it a moment later. An agent never merges.
 - **One repair at a time.** Whoever asks while one works gets that one.
 - A person can still say something else in the middle ("Not a problem"). That stays, whatever the thread does; the thread goes on until somebody stops it.
 
@@ -84,7 +85,8 @@ spreadsheet of a German computer). At most 20,000 findings are in one file. Each
 
 - The name of the tool is the source. The branch is the one of the address, else of the file, else the default branch.
 - `whole=true` says that the file is the whole result: what this tool found before and does not find now is gone. A tool that says it broke off
-  closes nothing.
+  closes nothing, and neither does a file without a list of results or with something in it that is no result. `results` that are no list are
+  refused (400).
 - The same file again adds nothing. A file that we wrote adds nothing either: its findings are known by their number, and no state changes.
 - Paths of a build server (`file:///home/…/work/shop/src/a.ts`) are cut down to the file in the repository, when there is one.
 - The lines of code are read at the Git host at the commit of the file, because the fingerprint needs them. When the host gives no answer, the

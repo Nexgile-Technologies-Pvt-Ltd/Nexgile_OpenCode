@@ -65,6 +65,9 @@ describe('Set up folders', () => {
     expect(view({ onAskAgent: () => {} })).toContain('data-set-up-ask')
     expect(view()).not.toContain('data-set-up-ask')
     expect(requestOf.propose(0, en)).toBe(en('specs.agent.starters.new.request'))
+    // DPH-7: where a feature has one page, nobody asks for specs of a product of which nothing is written
+    expect(requestOf.propose(0, en, true)).toBe(en('specs.onePage.starter.request'))
+    expect(requestOf.propose(12, en, true)).toBe(en('specs.agent.starters.order.request'))
     expect(requestOf.propose(12, en)).toBe(en('specs.agent.starters.order.request'))
     expect(requestOf.divide('Orders\nand returns', en)).toContain('"Orders and returns"')
     expect(requestOf.review(['Shop', 'Checkout'], en)).toContain('"Shop / Checkout"')

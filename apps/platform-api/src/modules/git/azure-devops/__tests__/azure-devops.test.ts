@@ -255,6 +255,31 @@ describe('what is missing at the organisation', () => {
   })
 })
 
+// PRQ-8: the page of the connection says whether the logs of a failed check can be read
+describe('may it read builds?', () => {
+  test('with the right, without it, and when nobody can say; the connection itself is good each time', async () => {
+    const seen = () => w.server.seen.filter((s) => s.path.includes('/_apis/build/builds')).length
+    expect([(await inspect()).scopes, seen()]).toEqual([['code:read', 'build:read'], 1])
+    w.org.noBuilds.add(APP)
+    const without = await inspect()
+    expect([without.scopes, without.repositories.length, without.canPush]).toEqual([['code:read'], 1, true])
+    w.org.noBuilds.delete(APP)
+    w.server.fail({ path: '/_apis/build/builds' }, { kind: 'status', status: 500 })
+    expect([(await inspect()).scopes, (await inspect()).canPush]).toEqual([[], true])
+  })
+
+  test('a personal token needs the scope and the person the permission', async () => {
+    w.org.user('olivia@fabrikam.test', { projects: { Shop: 'contributor' } })
+    w.org.token('a-token-for-code', { person: 'olivia@fabrikam.test', scopes: ['vso.code_write'] })
+    w.org.token('a-token-for-builds-too', { person: 'olivia@fabrikam.test', scopes: ['vso.code_write', 'vso.build'] })
+    const scopesOf = async (token: string) => (await inspect({ token })).scopes
+    expect([await scopesOf('a-token-for-code'), await scopesOf('a-token-for-builds-too')]).toEqual([['code:read'], ['code:read', 'build:read']])
+    // the scope alone is not enough: the person must be allowed to see builds as well
+    w.org.noBuilds.add('olivia@fabrikam.test')
+    expect(await scopesOf('a-token-for-builds-too')).toEqual(['code:read'])
+  })
+})
+
 describe('repositories and branches', () => {
   test('sorted by project and name; push per repository; public projects; a disabled one is listed as archived', async () => {
     w.org.project('Älteres')

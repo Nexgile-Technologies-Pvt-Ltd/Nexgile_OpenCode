@@ -39,6 +39,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
 import { filesAreHere } from '@/lib/file-place'
+import { localPort } from '@/lib/local-port'
 import { navigate, routes } from '@/lib/navigate'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, BrowserPanelMenuAction, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
@@ -55,7 +56,7 @@ import { livePanelState } from './live-status'
 import { panelMenuItems } from './panel-menu'
 import { savedFiles, stepArtifactFile } from './step-artifact'
 import { BROWSER_SWITCH_RETRY_MS, isBrowserSwitchedOff } from './browser-switch'
-import { featureOnNow, hostOffersMethod, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
+import { featureOnNow, hostOffersMethod, previewsOfHost, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
@@ -194,6 +195,7 @@ export function BrowserDock(props: BrowserDockProps) {
   const [pageInset, setPageInset] = React.useState<number | null>(null)
   // The web app draws the runner's browser itself (WEB-08): no native view to place
   const stream = useBrowserPageView() === 'stream'
+  const Share = previewsOfHost()?.Share
   const streamRef = React.useRef(stream)
   streamRef.current = stream
   /** Takes a tab's native views out of this pane; nothing to take out of a live view */
@@ -276,7 +278,7 @@ export function BrowserDock(props: BrowserDockProps) {
       setInfos(Object.fromEntries(list.map(info => [info.id, info])))
       const alive = new Set(list.map(info => info.id))
       updateDock(d => d.tabs.reduce((next, id) => (alive.has(id) || id === boundIdRef.current ? next : withoutTab(next, id)), d))
-    })
+    }, () => { /* the connection went away: the row stays as it is */ })
     const offState = window.electronAPI.browserPane.onStateChanged((info) => {
       setInfos(prev => ({ ...prev, [info.id]: info }))
     })
@@ -946,6 +948,9 @@ export function BrowserDock(props: BrowserDockProps) {
         <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
         </PaneButton>
+
+        {/* SHW-2: the app on the screen, or one of those that run, for others */}
+        {Share && !switchedOff && <Share port={localPort(activeUrl)} {...(props.sessionId !== undefined && { sessionId: props.sessionId })} look="icon" />}
 
         {nativeMenu ? (
           <button

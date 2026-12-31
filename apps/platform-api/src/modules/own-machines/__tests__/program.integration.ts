@@ -4,14 +4,15 @@
  * what a runner asks the platform, the program's end and its return, and a machine that is removed.
  *
  * The runner that starts is the stand-in of the Docker provider's tests, put into the real image: the sandbox and the network gateway are the real ones, and it goes on
- * without a platform that knows it. With the real runner, from the web app's routes to a terminal: walk.integration.ts.
+ * without a platform that knows it. With the real runner, from the web app to a pull request: apps/web/e2e/machines.e2e.ts. Killed at random moments: kills.integration.ts.
  *
  * Skipped with a printed reason without Docker or without the image (`RUNNER_TEST_IMAGE`, default `nexgile/cloud-runner:dev`; `bun run runner:image`).
  */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { contractSpec, runProviderContract } from '../../runners/provider-contract.ts'
-import { VOLUME_PREFIX, containerName } from '../../runners/providers/docker.ts'
+import { containerName, layerVolumeName, VOLUME_LAYERS, VOLUME_PREFIX } from '../../runners/providers/docker.ts'
 import type { OwnMachineRunnerProvider } from '../../runners/providers/own-machines.ts'
 import { volumeSpec, type RunnerSpec } from '../../runners/provider.ts'
 import { runSnapshotContract } from '../../runners/volume-snapshots-contract.ts'
@@ -183,12 +184,38 @@ describe('the program with a real container', () => {
     const began = JSON.parse((await docker('container', 'inspect', ref)).stdout)[0].State.StartedAt
     for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
       await r.program.stop(signal)
+      const before = r.program.lines.length
       r.program.start()
+      // killed, the part that works goes on for a moment until it sees that it is alone: that one is not meant
+      await heard(r.program, until(() => r.program.lines.slice(before).some((l) => l.event === 'line.connected'), 40_000, `the program is connected after ${signal}`))
       await heard(r.program, until(async () => (await healthOf(r.provider, ref).catch(() => null)) === 200, 40_000, `the runner is reached after ${signal}`))
     }
     expect(JSON.parse((await docker('container', 'inspect', ref)).stdout)[0].State.StartedAt).toBe(began)
     const jwks = await until(async () => (await inside(ref, 'curl -s -m 5 "$1"', `${r.provider.runnerPlatformUrl}/internal/v1/jwks.json`)).stdout.includes('"keys"'), 20_000, 'the runner reaches the platform again')
     expect(jwks).toBe(true)
+  })
+
+  test('killed between the gateway of a workspace and its runner: what the same work makes next reaches the platform', async () => {
+    const r = await mustReal()
+    if (!r) return
+    const gateway = `nexgile-egress-${spec.workspaceId}`
+    const idOf = async () => (await docker('container', 'inspect', '--format', '{{.Id}}', gateway)).stdout.trim()
+    for (const [moment, isKept] of [['the gateway ran', true], ['the gateway was made, and on no network of the workspace yet', false]] as const) {
+      const before = await idOf()
+      expect(before).toMatch(/^[0-9a-f]{64}$/)
+      await r.program.kill('all')
+      expect((await docker('container', 'rm', '-f', ref)).code).toBe(0)
+      if (!isKept) {
+        expect((await docker('container', 'stop', '-t', '1', gateway)).code).toBe(0)
+        expect((await docker('network', 'disconnect', gateway, gateway)).code).toBe(0)
+      }
+      r.program.start()
+      // the platform does not know what was done, and asks for the same runner again
+      ref = (await heard(r.program, until(() => r.provider.wake(ref, spec).catch(() => null), 40_000, `the program does the work: ${moment}`, 250))).providerRef
+      await heard(r.program, until(async () => (await healthOf(r.provider, ref).catch(() => null)) === 200, 40_000, `the runner is reached: ${moment}`))
+      expect([moment, (await idOf()) === before]).toEqual([moment, isKept])
+      await until(async () => (await inside(ref, 'curl -s -m 5 "$1"', `${r.provider.runnerPlatformUrl}/internal/v1/jwks.json`)).stdout.includes('"keys"'), 20_000, `the runner reaches the platform: ${moment}`)
+    }
   })
 
   test('what is not of this machine is not touched, whatever the platform names', async () => {
@@ -217,6 +244,32 @@ describe('the program with a real container', () => {
     }
   })
 
+  test('a disk whose removal was cut off in the middle goes at the next try, and what lies beside it stays', async () => {
+    const r = await mustReal()
+    if (!r) return
+    const image = await imageId()
+    const layers = (workspaceId: string) => VOLUME_LAYERS.map((layer) => layerVolumeName(workspaceId, layer))
+    const here = async (names: string[]) => (await Promise.all(names.map(async (name) => ((await docker('volume', 'inspect', name)).code === 0 ? [name] : [])))).flat()
+    const cut = contractSpec(image)
+    const { volumeRef } = await r.provider.ensureVolume(cut)
+    expect(await here(layers(cut.workspaceId))).toEqual(layers(cut.workspaceId))
+    // the program was killed after the disk and before the layers, which hold the files
+    expect((await docker('volume', 'rm', volumeRef)).code).toBe(0)
+    await r.provider.deleteVolume(volumeRef)
+    expect(await here(layers(cut.workspaceId))).toEqual([])
+    await r.provider.deleteVolume(volumeRef)
+
+    const foreign = Bun.randomUUIDv7()
+    try {
+      expect((await docker('volume', 'create', layers(foreign)[1]!)).code).toBe(0)
+      await r.provider.deleteVolume(`${VOLUME_PREFIX}${foreign}`)
+      expect(await here(layers(foreign))).toEqual([layers(foreign)[1]!])
+      await expect(r.provider.ensureVolume({ ...contractSpec(image), workspaceId: foreign })).rejects.toThrow()
+    } finally {
+      await docker('volume', 'rm', layers(foreign)[1]!)
+    }
+  })
+
   test('status and check say how it is; a second program with the folder does not start', async () => {
     const r = await mustReal()
     if (!r) return
@@ -230,6 +283,37 @@ describe('the program with a real container', () => {
     const second = await r.program.run('work')
     expect(JSON.parse(second.text)).toMatchObject({ event: 'program.cannot_work', message: expect.stringContaining('Another nexgile-machine runs') })
     expect(second.code).toBe(78)
+  })
+
+  test('it may run before the machine is paired, as in a container: it waits, and goes on by itself; paired again, it takes the new certificate without a hand on it', async () => {
+    const r = await mustReal()
+    if (!r) return
+    const early = new Program(r.m.network.url, { image: STUB_IMAGE, name: 'early' })
+    try {
+      early.start()
+      await heard(early, until(() => early.lines.some((l) => l.event === 'machine.not_paired'), 20_000, 'it says that it waits'))
+      const waits = await early.run('status')
+      expect([waits.code, waits.text]).toEqual([1, expect.stringContaining('This machine is not paired yet')])
+      const kept = await early.run('remove', '--yes')
+      expect([kept.code, kept.text]).toEqual([78, expect.stringContaining('It runs. Stop it first')])
+
+      const pair = async () => {
+        const paired = await early.run('pair', (await r.m.key()).key)
+        expect([paired.code, paired.text]).toEqual([0, expect.stringContaining('✓ Connected outwards')])
+        return JSON.parse(readFileSync(join(early.folder, 'machine.json'), 'utf8')) as { machineId: string; certificate: { id: string } }
+      }
+      const first = await pair()
+      expect((await r.m.shown(first.machineId)).state).toBe('works')
+      expect((await early.run('status')).text).toContain('"early" of ')
+      const second = await pair()
+      expect(second.certificate.id).not.toBe(first.certificate.id)
+      expect((await r.m.shown(second.machineId)).state).toBe('works')
+      // one start each time: it did not end and begin again and again until somebody had paired it
+      expect(early.lines.filter((l) => l.event === 'program.started').length).toBe(2)
+    } finally {
+      await early.stop()
+      rmSync(early.folder, { recursive: true, force: true })
+    }
   })
 
   test('a removed machine stops its runners, keeps the disks, and takes everything away when it is told to', async () => {

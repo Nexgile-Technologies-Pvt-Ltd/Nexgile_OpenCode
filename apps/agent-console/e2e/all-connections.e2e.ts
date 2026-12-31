@@ -6,7 +6,7 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
@@ -62,6 +62,7 @@ interface Systems {
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
+  git: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -77,7 +78,11 @@ async function open(bench: Bench, context: BrowserContext, area: string, path = 
     systems: (await bench.tell('systems')) as Systems,
     /** What an agent of the area gets over it. */
     reads: (connection: string, operation: object, input = {}): Promise<unknown> => bench.tell('reads', { area, connection, operation, input }),
-    get: async (path: string) => (await page.request.get(`${route}/${path}`)).json(),
+    get: async (path: string) => {
+      const answer = await page.request.get(`${route}/${path}`)
+      expect([answer.status(), answer.ok() ? '' : await answer.text()]).toEqual([200, ''])
+      return answer.json()
+    },
   }
 }
 
@@ -216,6 +221,26 @@ const KINDS: Record<string, Kind> = {
     answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
     read: { operation: { search: '${input.words}', limit: 2 }, input: { words: 'customs opening hours Hamburg' }, found: expect.arrayContaining([expect.objectContaining({ address: expect.stringMatching(/^https:\/\/customs\.example\.test\//) })]) },
     secret: { part: 'Key', right: ({ web }) => web.key, hasTwo: true },
+    refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
+  },
+  'a Git server': {
+    name: 'code',
+    press: [['link', 'Git server']],
+    form: 'New connection: Git server',
+    async fill(page, { git }) {
+      await field(page, 'Which server').selectOption('GitHub')
+      await field(page, 'Repositories').fill('acme/shop')
+      await secret(page, 'Token').fill(git.key)
+      // nobody takes a server that was tried with a copy only for one that was tried with an account
+      await expect(main(page)).toContainText('This was tried with made-up servers that keep to the documents of the makers, and not yet with a real account.')
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Address').fill(git.url)
+    },
+    kind: 'Git server',
+    state: 'Answers',
+    answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
+    read: { operation: { git: 'issue' }, input: { repository: 'acme/shop', issue: '214' }, found: expect.objectContaining({ number: '214', title: 'The price of a lamp is far too high' }) },
+    secret: { part: 'Token', right: ({ git }) => git.key, hasTwo: true },
     refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
   },
   'a program of the company': {
@@ -1239,7 +1264,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   const app = async () => (await get('starts')).starts.find((one: { app: { connection: string } | null }) => one.app?.connection === 'mails')?.app
   await expect.poll(async () => (await app())?.askedAt ?? null, { timeout: 20_000 }).not.toBeNull()
   const starts = await context.newPage()
-  await starts.goto(`${bench.address}/areas/coppersmith/starts`)
+  await starts.goto(`${bench.address}/areas/coppersmith/starts${ALL_ON ? '/systems' : ''}`)
   const start = main(starts).getByRole('listitem').filter({ hasText: 'mails' })
   await expect(start).toContainText('Microsoft 365: A mail came. The connection is “mails”.')
   await expect(start).toContainText('The Runtime asks Microsoft 365 every minute what is new.')

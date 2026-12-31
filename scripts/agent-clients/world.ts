@@ -8,7 +8,7 @@ import { createServer, type AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { DEV_OIDC_PROGRAM } from '../../apps/platform-api/scripts/dev-oidc.ts'
 import { DEV_LEDGERLY } from '../../infra/dev/fake-business/ledgerly.ts'
-import { AGENTS_PORTS, type AgentsPorts, type PortName, RELEASE_KEY_FILE, RUNTIME_DATABASE, runAgentsDev } from '../agents-dev.ts'
+import { AGENTS_PORTS, type AgentsPorts, portFree, type PortName, portsOf, RELEASE_KEY_FILE, RUNTIME_DATABASE, runAgentsDev } from '../agents-dev.ts'
 
 const REPOSITORY = resolve(import.meta.dir, '../..')
 /** Each run begins with an empty one. */
@@ -52,11 +52,30 @@ export interface ClientsWorld {
 interface Kept { ports: AgentsPorts; cookies: Record<PersonOf, string>; keys: ClientsWorld['keys'] }
 const KEPT_FILE = join(WORLD_FOLDER, 'world.json')
 
-async function freePorts(count: number): Promise<number[]> {
-  const servers = Array.from({ length: count }, () => createServer())
-  const ports = await Promise.all(servers.map((server) => new Promise<number>((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))))
-  await Promise.all(servers.map((server) => new Promise((done) => server.close(done))))
-  return ports
+async function freePort(): Promise<number> {
+  const server = createServer()
+  const port = await new Promise<number>((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
+  await new Promise((done) => server.close(done))
+  return port
+}
+
+/**
+ * A port for each part, and for a part that takes more than one, those behind its own too. macOS gives free ports one after the other, so the next one that
+ * it gives is often behind that of another part.
+ */
+export async function portsForAll(next = freePort, isFree = portFree): Promise<AgentsPorts> {
+  const ports: Partial<AgentsPorts> = {}
+  const taken = new Set<number>()
+  for (const name of NAMES) {
+    for (let tries = 0; ports[name] === undefined; tries++) {
+      if (tries === 1_000) throw new Error('This machine has no free ports for agents:dev')
+      const wanted = portsOf(name, { [name]: await next() })
+      if (wanted.some((port) => taken.has(port) || port > 65_535) || !(await Promise.all(wanted.map(isFree))).every(Boolean)) continue
+      ports[name] = wanted[0]!
+      for (const port of wanted) taken.add(port)
+    }
+  }
+  return ports as AgentsPorts
 }
 
 /** Signs somebody in as a browser does it, and gives what each further request shows. */
@@ -133,8 +152,7 @@ export async function startWorld(say: (line: string) => void, isKept = false): P
     const kept = JSON.parse(readFileSync(KEPT_FILE, 'utf8')) as Kept
     if (await fetch(`http://127.0.0.1:${kept.ports.runtime}/health/ready`).then(({ ok }) => ok, () => false)) return worldOf(kept)
   }
-  const free = await freePorts(NAMES.length)
-  const ports = Object.fromEntries(NAMES.map((name, index) => [name, free[index]!])) as AgentsPorts
+  const ports = await portsForAll()
   const said: string[] = []
   const dev = devWith(ports, said)
   // what an earlier run left behind, also one that was cut off

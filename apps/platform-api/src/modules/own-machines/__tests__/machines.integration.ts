@@ -6,13 +6,17 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MACHINE_LIMITS, type MachineSelf } from '@nexgile/platform-client'
+import { MACHINE_LIMITS, MACHINE_PROTOCOL, type MachineSelf } from '@nexgile/platform-client'
 import { newKey, signedWith } from '../../../../../own-machine/src/identity.ts'
+import { relayedServerUrl } from '../../../relay/workspace-git.ts'
+import { importsBaseUrl } from '../../../specs/code-imports/token.ts'
+import { insertToken } from '../../api-tokens/store.ts'
+import { personPushBase } from '../../git/person/workspace.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { MachineAwayError, MachineCallError } from '../calls.ts'
 import { machineOfRequest } from '../origin.ts'
 import { peerAddress } from '../peers.ts'
-import { LINE_PATH, signedText } from '../wire/messages.ts'
+import { LINE_PATH, MACHINE_PLATFORM_URL, PROTOCOLS, signedText } from '../wire/messages.ts'
 import { signRelease, type Release } from '../wire/release.ts'
 import { FAST, machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -61,8 +65,10 @@ describe('a key', () => {
 
     const paired = await pair(pairBody(key))
     expect([paired.status, paired.body.name, paired.body.organisation]).toEqual([200, 'press-shop', m.ctx.orgA.name])
-    expect((await m.list()).keys.map((k) => k.id)).not.toContain(info.id)
-    expect(await m.shown(paired.body.machineId)).toMatchObject({ name: 'press-shop', state: 'away', system: 'linux', facts: SELF.facts, labels: SELF.labels, workspaces: 0, running: 0, pairedBy: { userId: m.ctx.members.A.admin.userId } })
+    // the page on which the key was made says so
+    const after = await m.list()
+    expect([after.keys.map((k) => k.id).includes(info.id), after.pairings.find((p) => p.keyId === info.id)]).toEqual([false, { keyId: info.id, machineId: paired.body.machineId }])
+    expect(await m.shown(paired.body.machineId)).toMatchObject({ name: 'press-shop', state: 'away', isReady: false, system: 'linux', facts: SELF.facts, labels: SELF.labels, workspaces: 0, running: 0, pairedBy: { userId: m.ctx.members.A.admin.userId } })
     expect((await rows('machine.key_made', info.id)).length).toBe(1)
     const [row] = await rows('machine.paired', paired.body.machineId)
     expect(row).toMatchObject({ outcome: 'success', details: { version: '1.0.0', system: 'linux', again: false, pairing_id: info.id } })
@@ -196,6 +202,47 @@ describe('who may do what', () => {
     const answers = []
     for (const [method, path, body] of asks) answers.push((await call(m.ctx.members.A.owner, method, path, body)).status)
     expect(answers).toEqual([200, 200, 201, 200, 204, 204, 204])
+  })
+
+  test('a token does what its scopes and its person may: without the scope it is refused with its name, and a service token of an admin does the same', async () => {
+    const program = await m.program({ name: 'tokens', start: false })
+    const [machines, places] = ['machines', 'workspace-places'].map((what) => `/api/v1/orgs/${A()}/${what}`) as [string, string]
+    const { admin, editor } = m.ctx.members.A
+    const mint = async (of: Person | 'service', ...scopes: string[]) => {
+      const at = new Date(m.w.clock.now)
+      const isService = of === 'service'
+      const { token } = await m.w.t.db.withOrg(A(), (tx) => insertToken(tx, {
+        kind: isService ? 'service' : 'personal', userId: isService ? null : of.userId, serviceRole: isService ? 'admin' : null, createdBy: isService ? admin.userId : of.userId,
+        name: `machines ${Bun.randomUUIDv7()}`, scopes, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000),
+      }))
+      return (method: string, path: string, body?: unknown) => call(null, method, path, body, { authorization: `Bearer ${token}` })
+    }
+    const one = `${machines}/${program.identity.machineId}`
+    for (const who of [admin, 'service'] as const) {
+      const [other, reads, writes] = [await mint(who, 'workspaces:write'), await mint(who, 'machines:read'), await mint(who, 'machines:write')]
+      const refused = async (as: typeof other, scopes: string[], method: string, path: string, body?: unknown) => {
+        const res = await as(method, path, body)
+        expect([method, path, res.status, res.body.error.details]).toEqual([method, path, 403, { requiredScopes: scopes }])
+      }
+      for (const path of [machines, one]) {
+        await refused(other, ['machines:read', 'machines:write'], 'GET', path)
+        expect((await reads('GET', path)).status).toBe(200)
+      }
+      for (const as of [other, reads]) {
+        await refused(as, ['machines:write'], 'POST', `${machines}/keys`, {})
+        await refused(as, ['machines:write'], 'PATCH', one, { paused: true })
+        await refused(as, ['machines:write'], 'PUT', `${one}/people/${editor.userId}`)
+        await refused(as, ['machines:write'], 'DELETE', one, { confirmName: 'tokens' })
+      }
+      expect((await other('GET', places)).status).toBe(200)
+      const made = await writes('POST', `${machines}/keys`, {})
+      expect(made.status).toBe(201)
+      expect((await writes('DELETE', `${machines}/keys/${made.body.info.id}`)).status).toBe(204)
+      for (const paused of [true, false]) expect((await writes('PATCH', one, { paused })).body.machine.state).toBe(paused ? 'paused' : 'away')
+    }
+    // the scope alone is not the right: an editor's token stays an editor
+    const editors = await mint(editor, 'machines:write')
+    expect([(await editors('GET', machines)).status, (await editors('POST', `${machines}/keys`, {})).status]).toEqual([403, 403])
   })
 
   test('with the switch off nothing is there', async () => {
@@ -395,11 +442,32 @@ describe('the connection', () => {
     await right.stop()
   })
 
-  test('an older program stays connected, gets no new workspace, and the page says so', async () => {
-    const program = await m.program({ name: 'newer', self: { protocol: 2 }, start: false })
-    program.line.start()
-    await until(() => program.refusals.includes('too_new'), 5_000, 'the refusal')
-    await program.stop()
+  test('an older program than the platform wants stays connected, is told so and gets no new workspace; a newer one is sent away', async () => {
+    const wants = PROTOCOLS as { min: number }
+    const before = wants.min
+    const program = await m.program({ name: 'older' })
+    const id = program.identity.machineId
+    const others = (await call(m.ctx.members.A.owner, 'GET', `/api/v1/orgs/${A()}/machines`)).body.items as Array<{ id: string; state: string }>
+    expect([program.welcomes[0]!.outdated, others.filter((o) => o.state === 'works').map((o) => o.id)]).toEqual([false, [id]])
+    wants.min = SELF.protocol + 1
+    try {
+      // as it is when the platform is new and its program is not: it connects, so that it can take the new version
+      await program.stop()
+      const again = await m.program({ identity: program.identity })
+      expect(again.welcomes[0]!.outdated).toBe(true)
+      expect((await m.shown(id)).state).toBe('outdated')
+      const places = await call(m.ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/workspace-places`)
+      expect(places.body.items).toContainEqual({ kind: 'own_machines', problem: 'outdated' })
+      wants.min = before
+      expect((await m.shown(id)).state).toBe('works')
+      await again.stop()
+    } finally {
+      wants.min = before
+    }
+    const newer = await m.program({ name: 'newer', self: { protocol: MACHINE_PROTOCOL + 1 }, start: false })
+    newer.line.start()
+    await until(() => newer.refusals.includes('too_new'), 5_000, 'the refusal')
+    await newer.stop()
   })
 })
 
@@ -516,6 +584,16 @@ describe('requests of a runner through the connection', () => {
       expect([path, (await ask(program, 'GET', path)).status]).toEqual([path, 404])
     }
     expect(machineOfRequest(new Request('http://x.test/'))).toBeNull()
+
+    // each address of this service that a runner is told: the application answers, in its own words, and not the door
+    const { config } = first.app
+    const provider = first.machines.runners.providerFor({ orgId: A(), machineId: program.identity.machineId })
+    for (const url of [`${importsBaseUrl(config)}/x.git/info/refs`, `${personPushBase(config)}/x.git/info/refs`, `${relayedServerUrl(config, 'x')}/x.git/info/refs`, config.specsAgent.mcpUrl]) {
+      const seen = provider.reachableFromRunner(url)
+      expect(seen.slice(0, MACHINE_PLATFORM_URL.length)).toBe(MACHINE_PLATFORM_URL)
+      const answer = await ask(program, 'GET', seen.slice(MACHINE_PLATFORM_URL.length))
+      expect([url, answer.text]).not.toEqual([url, 'Not found.'])
+    }
   })
 })
 
@@ -576,6 +654,8 @@ test('the release that this installation serves: whole, or without what is there
     const whole = await fetch(`http://127.0.0.1:${copy.servers.public.port}/api/v1/machines/programs/${name}`)
     expect([whole.status, await whole.text(), whole.headers.get('content-type'), whole.headers.get('content-disposition')]).toEqual([200, '0123456789', 'application/octet-stream', `attachment; filename="${name}"`])
     expect((await get(`/api/v1/machines/programs/${name}?from=7`)).text).toBe('789')
+    // one command for every processor: with the word that the machine has for its own
+    expect((await get('/api/v1/machines/programs/nexgile-machine-linux-x86_64')).text).toBe('0123456789')
     for (const [path, status] of [[`${name}?from=10`, 404], [`${name}?from=-1`, 400], [`${name}?from=1.5`, 400], ['other.txt', 400], ['release.json', 400], ['nexgile-machine-linux-arm64', 404], ['..%2f..%2fetc%2fpasswd', 400]] as const) expect([path, (await get(`/api/v1/machines/programs/${path}`)).status]).toEqual([path, status])
     // a file that is not what the release says is not served
     writeFileSync(join(dir, name), '01234')

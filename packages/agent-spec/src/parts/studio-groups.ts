@@ -74,7 +74,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   qua: {
     title: 'Judges and simulated users',
-    does: 'Marks for what agents write, before a release and in real work, simulated users that talk with an agent, and proposals for what to improve.',
+    does: 'Marks for what agents write, before a release and in real work, simulated users that talk with an agent, proposals for what to improve, looks at the real work that begin by themselves, and one page for the findings of all agents with messages about them.',
     needs: A_RUNTIME, parts: ['quality'],
     leaves: 'A test out of a real case comes to Studio only where an administrator of the Runtime allows it, without the names of people.',
     tried: { with: 'account', on: '2026-12-29', how: 'The judges, the simulated users and the proposals with two models of a vendor, over a real account.' },
@@ -83,7 +83,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   obs: {
     title: 'All Runtimes on one page',
-    does: 'What all your agents do and cost, who answers for each one, and an email on Monday for whoever wants it.',
+    does: 'What all your agents do and cost, who answers for each one, who builds them, and an email on Monday for whoever wants it.',
     needs: A_RUNTIME, parts: ['runs', 'usage', 'alerts'],
     leaves: 'Numbers and names of agents come from the Runtimes to Studio. No text of a case does.',
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and real Runtimes on one machine.' },

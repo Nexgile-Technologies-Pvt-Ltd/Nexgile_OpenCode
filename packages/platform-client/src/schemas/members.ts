@@ -25,6 +25,8 @@ export const MemberItem = z.strictObject({
   studioApprover: z.literal(true).optional(),
   /** Present when an administrator lets them read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
   auditor: z.literal(true).optional(),
+  /** CTL-3: the names of the organisation's own roles that count for them, by themselves or through a group, by name. Absent: none. */
+  ownRoles: z.array(z.string().max(200)).max(200).optional(),
   /**
    * Present once they deleted their account: they cannot sign in any more, and stay a member for the few days in which support can bring
    * the account back. Nothing can be given to them.

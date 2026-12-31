@@ -1,5 +1,5 @@
 /**
- * One question of the automatic review to an agent (PRQ-1): `specs:runAgentJob` on the runner of the review's workspace, with the newest commit of
+ * One question to an agent that only reads (PRQ-1; the searches of repositories, SCN-2, ask here too): `specs:runAgentJob` on the runner of the review's workspace, with the newest commit of
  * the pull request checked out. The session only reads: no source, no secret, no write (packages/server-core, spec-agent-jobs.ts).
  *
  * The number of the question is the same however often it is put: a runner that knows it goes on with the turn it has, or gives the answer that
@@ -38,6 +38,10 @@ export interface Question {
   startingMs: number
   repositoryPath: string
   ref: string
+  /** This commit of the ref, and not its newest one (SCN-2). */
+  commit?: string
+  /** In whose name it is asked; left out: the automatic review. */
+  actingFor?: PlatformCallActingFor
   /** Aborted: nobody waits for the answer here any more. */
   signal: AbortSignal
   /** Whether the runner should stop the turn then: not when another copy of the service goes on with it. */
@@ -130,7 +134,7 @@ export async function ask(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { pau
 
 async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: number }, q: Question): Promise<{ reply: string; commit: string | null; usage: Usage | null }> {
   const { target, signal } = q
-  const by = { service: SERVICE, actingFor: REVIEW_AUTOMATION } as const
+  const by = { service: SERVICE, actingFor: q.actingFor ?? REVIEW_AUTOMATION } as const
   const { id: workspace } = await runnerWorkspaceId(env.runnerCalls, target, { ...by, startingMs: q.startingMs, signal })
   if (signal.aborted) throw new NotWanted()
 
@@ -155,7 +159,7 @@ async function put(env: Pick<ReviewEnv, 'runnerCalls' | 'logger'> & { lateMs?: n
     const answer = await env.runnerCalls.callRunner<Partial<SpecAgentJobStop> | null>(target, 'specs:cancelAgentJob', [workspace, q.jobId], { ...by, wake: false, timeoutMs: 10_000 }).catch(() => null)
     return usageOf(answer?.usage)
   }
-  const request: SpecAgentJobRequest = { jobId: q.jobId, prompt: q.prompt, maxCostUsd: q.maxCostUsd, timeoutMs: q.timeoutMs, checkout: { repositoryPath: q.repositoryPath, ref: q.ref } }
+  const request: SpecAgentJobRequest = { jobId: q.jobId, prompt: q.prompt, maxCostUsd: q.maxCostUsd, timeoutMs: q.timeoutMs, checkout: { repositoryPath: q.repositoryPath, ref: q.ref, ...(q.commit ? { commit: q.commit } : {}) } }
   const begun = env.runnerCalls.callRunner<SpecAgentJobStart | null>(target, 'specs:runAgentJob', [workspace, request], { ...by, timeoutMs: CHECKOUT_CALL_TIMEOUT_MS })
   begun.catch(() => {})
   try {

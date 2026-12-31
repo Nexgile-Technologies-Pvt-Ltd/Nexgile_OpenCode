@@ -225,7 +225,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     return { ...example, request: size.in === 'body' ? { ...request, body: withPage(request.body, { [size.as]: entries }) } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
   }
   /** The same for a request of a function, which names its address itself. */
-  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
+  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, Object.keys(addresses).find((at) => seen.path.startsWith(`${baseOf(addresses[at]!, seen.path)}/`)) ?? 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const all = exchangesOf(example)
@@ -613,6 +613,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           return
         }
         const shown = example.look
+        const itsLook = (): ToolCall => call({}, shown?.known as JsonObject | undefined)
         if (!shown) throw new Error(`"${id}" needs an example of "look".`)
         const parts = [{ request: shown.request, status: shown.status, answer: shown.answer }, ...(shown.then ?? [])]
         /** With another answer at the end. */
@@ -622,19 +623,19 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           return wrong === null ? { status, body: count % parts.length === 0 ? answer : usual } : { status: 400, body: { message: wrong } }
         }
         if (look.code !== undefined) {
-          expect(await connect(play(parts.at(-1)!.answer), example, parts.map(({ request }) => request)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
+          expect(await connect(play(parts.at(-1)!.answer), example, parts.map(({ request }) => request)).connector.findWrite!(itsLook())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
           // what a deletion took away is not there: then it was done
-          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(exchangesOf(example).some(({ request }) => request.method === 'DELETE') ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
+          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(exchangesOf(example).some(({ request }) => request.method === 'DELETE') ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(itsLook()))!.kind)
           return
         }
         if (shown.answer === undefined) throw new Error(`"${id}" needs an answer in "look".`)
-        expect(await connect(play(shown.answer)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
+        expect(await connect(play(shown.answer)).connector.findWrite!(itsLook())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
         if (look.answer.list !== undefined) {
           const entry = listIn(shown.answer, look.answer)!.find((one) => look.mark === undefined || [valueAt(one, look.mark)].flat().some((mark) => mark === RUN.attempt || mark === RUN.uuid))
-          expect(await connect(play(withAt(shown.answer, look.answer.list, []))).connector.findWrite!(call())).toEqual({ kind: 'not_found' })
-          expect(await connect(play(withAt(shown.answer, look.answer.list, [entry!, entry!]))).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 2 })
-        } else expect(await connect(() => ({ status: 404 })).connector.findWrite!(call())).toEqual({ kind: 'not_found' })
-        expect((await connect(() => ({ status: 500 })).connector.findWrite!(call()))?.kind).toBe('not_known')
+          expect(await connect(play(withAt(shown.answer, look.answer.list, []))).connector.findWrite!(itsLook())).toEqual({ kind: 'not_found' })
+          expect(await connect(play(withAt(shown.answer, look.answer.list, [entry!, entry!]))).connector.findWrite!(itsLook())).toMatchObject({ kind: 'found', times: 2 })
+        } else expect(await connect(() => ({ status: 404 })).connector.findWrite!(itsLook())).toEqual({ kind: 'not_found' })
+        expect((await connect(() => ({ status: 500 })).connector.findWrite!(itsLook()))?.kind).toBe('not_known')
       })
     }
 

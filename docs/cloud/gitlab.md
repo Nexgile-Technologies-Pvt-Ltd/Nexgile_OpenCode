@@ -36,7 +36,7 @@ Choose the role **Developer**. **Reporter** is enough when Nexgile is only to re
 | Scope | Why it is needed |
 | --- | --- |
 | `read_repository` | To clone the projects. Nothing works without it. |
-| `read_api` | To list the projects and to read files, branches and merge requests. Not needed with `api`. |
+| `read_api` | To list the projects and to read files, branches, merge requests, and the jobs of a pipeline with their logs. Not needed with `api`. |
 | `write_repository` | So that workspaces push branches |
 | The whole `api` | To open merge requests, for exports and from workspaces, and to write the result of a drift check. GitLab has no smaller scope for it. |
 
@@ -119,6 +119,13 @@ person's name to a protected branch, also when this person could: a merge reques
   rules work as well.
 - A workspace opens these projects: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   merge request and shows its state.
+- **Your team's template.** The description of a merge request that Nexgile opens follows your team's template: the description template of the project's settings, else `.gitlab/merge_request_templates/Default.md`
+  in the repository, else a template of the project's groups. GitLab gives the settings only to a token with the role **Maintainer**.
+- **Why a job failed.** The card of a merge request names the failed jobs of its newest pipeline, with a link to each, and **Show log**
+  opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log. Jobs that
+  are allowed to fail are left out; the jobs of a child pipeline count when the job that started it failed. Passwords, tokens and keys
+  that Nexgile knows by their form are hidden. The token needs `read_api` or `api`, and the role **Reporter** or higher. Without the
+  right, the card names it, and the rest works as before.
 - **Work items follow their merge requests.** A merge request that names a work item, such as `SHOP-12`, is linked to it, and the item
   moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a merge request with the specs that it is linked to. The result is a commit status with the name **Nexgile

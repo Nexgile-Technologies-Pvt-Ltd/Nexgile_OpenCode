@@ -30,6 +30,7 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.attachment  the owner
  * DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId    specs.agentChats.deleteAttachment  the owner, before a question took it (204)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file  specs.agentChats.readAttachment  the owner (302 to the file)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page  specs.agentChats.attachmentPage  the owner (a page of a PDF as a picture)
  *
  * Chats are personal: nobody else, not even an Admin, can list, open, stream or apply another person's chat (404).
  *
@@ -126,6 +127,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
@@ -146,6 +148,7 @@ import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUS
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { FindingCounts } from './specs-comments.ts'
 import { RaisedFlags } from './specs-flags.ts'
+import { AgentChatTaken, AgentChatTakenAnswer } from './specs-taken.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
@@ -1112,6 +1115,8 @@ export const AgentChatAnswers = z.strictObject({
     .max(AGENT_CHAT_LIMITS.noteChars * 2)
     .refine((t) => [...t].length <= AGENT_CHAT_LIMITS.noteChars, { message: `must be at most ${AGENT_CHAT_LIMITS.noteChars} characters` })
     .optional(),
+  /** DPH-8: what the person made of the lists of what was taken from pictures and notes: absent for a card without any, and when it was skipped. */
+  taken: AgentChatTakenAnswer.optional(),
 })
 export type AgentChatAnswers = z.infer<typeof AgentChatAnswers>
 
@@ -1171,6 +1176,8 @@ export const AgentChatMessage = z.strictObject({
   references: z.array(AgentChatMessageReference).max(AGENT_CHAT_LIMITS.referencesPerMessage).optional(),
   /** GRN-2: an answer's Questions card (absent when it asked nothing). */
   questions: AgentChatQuestions.optional(),
+  /** DPH-8: what the answer took from pictures and notes, before it writes (absent when it showed no such list). */
+  taken: AgentChatTaken.optional(),
   /** GRN-2: a person's message that answered or skipped a card: the answers as given (absent on any other). */
   answers: AgentChatAnswers.optional(),
   /**
@@ -1193,6 +1200,8 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /** TIM-2: how the answer came to its model, when a word stood for it (absent: a named model, the default, or an answer from before the words). */
+  answerModel: AnswerModel.optional(),
   /**
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
@@ -1292,6 +1301,8 @@ export const AgentChat = z.strictObject({
   archivedAt: Timestamp.nullable(),
   /** AGT-7: the model the chat's answers use, or null for the default. */
   model: AgentChatModelChoice.nullable(),
+  /** TIM-2: Recommended, Strong or Quick, as its person chose it: the word is kept, never the model behind it. Null or absent: nobody chose, which works as Recommended. */
+  modelWord: ModelWordChoice.nullable().optional(),
   createdAt: Timestamp,
   /** The last question or answer (renaming, pinning and archiving leave it). */
   updatedAt: Timestamp,
@@ -1355,6 +1366,10 @@ const ChatTitle = z
   .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
   .refine((t) => [...t.trim()].length <= AGENT_CHAT_LIMITS.titleChars, { message: `must be at most ${AGENT_CHAT_LIMITS.titleChars} characters` })
 
+/** TIM-2: a chat has a word or a named model, never both. */
+const oneWayToChoose = (b: { model?: unknown; modelWord?: unknown }): boolean => !b.model || !b.modelWord
+const ONE_WAY_TO_CHOOSE = { message: 'a chat has a word or a named model, not both', path: ['modelWord'] }
+
 /**
  * AGT-5: Rename, Pin and Archive of the chat's menu, one or more at once. Archiving unpins; pinning an archived chat
  * brings it back from the archive. `pinned: true` with `archived: true` is refused (400).
@@ -1366,18 +1381,25 @@ export const UpdateAgentChatBody = z
     archived: z.boolean().optional(),
     /** AGT-7: the model of the chat's next answers (null: the default). */
     model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the next answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
     /** LIV-6: the person does not want to go on in a new chat: the offer is not made again in this one. */
     goOnDeclined: z.literal(true).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'names nothing to change' })
   .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
-export const CreateAgentChatBody = z.strictObject({
-  context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
-  /** AGT-7: the model of the chat's answers (absent or null: the default). */
-  model: AgentChatModelChoice.nullable().optional(),
-})
+export const CreateAgentChatBody = z
+  .strictObject({
+    context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
+    /** AGT-7: the model of the chat's answers (absent or null: the default). */
+    model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the chat's answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
+  })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
 export const SendAgentChatMessageBody = z
@@ -1708,6 +1730,8 @@ export const AgentModelOption = z.strictObject({
   connection: AiConnectionSlug,
   connectionName: z.string().max(100),
   model: AiModelId,
+  /** DPH-8: whether it can look at a picture; absent when nobody knows. */
+  seesPictures: z.boolean().optional(),
 })
 export type AgentModelOption = z.infer<typeof AgentModelOption>
 
@@ -1718,7 +1742,7 @@ export const AgentModels = z.strictObject({
    * allowed, else its first allowed one; null when none of its models is listed or allowed, and the runner picks).
    * Null when there is no default connection that reaches the project's agent.
    */
-  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable() }).nullable(),
+  default: z.strictObject({ connection: AiConnectionSlug, connectionName: z.string().max(100), model: AiModelId.nullable(), seesPictures: z.boolean().optional() }).nullable(),
   /** Every model a chat may name, by connection name then in the connection's order (at most 50 connections × 100). */
   models: z.array(AgentModelOption).max(5000),
 })
@@ -1730,6 +1754,7 @@ const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const ItemShareParams = z.strictObject({ orgId: Id, key: WorkItemRef, shareId: Id })
 const AttachmentParams = z.strictObject({ orgId: Id, chatId: Id, attachmentId: Id })
+const AttachmentPageParams = AttachmentParams.extend({ page: z.coerce.number().int().min(1).max(99_999) })
 const AttachmentAnswer = z.strictObject({ attachment: AgentChatAttachment })
 
 export const SPECS_AGENT_CHAT_ROUTES = {
@@ -2041,6 +2066,16 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: AttachmentParams,
     response: { kind: 'redirect' },
     status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** DPH-8: a page of an attached PDF as a picture: what a criterion of a page rests on is marked on it. */
+  'specs.agentChats.attachmentPage': defineRoute({
+    id: 'specs.agentChats.attachmentPage',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/pages/:page',
+    params: AttachmentPageParams,
+    response: { kind: 'stream', contentTypes: ['image/png'] },
     auth: 'session',
     scope: 'org',
   }),

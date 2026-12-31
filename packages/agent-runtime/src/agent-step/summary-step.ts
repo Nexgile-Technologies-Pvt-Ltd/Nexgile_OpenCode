@@ -4,7 +4,7 @@
  * the last messages and the numbers alone, and the record says so.
  */
 import type { Actor, ContentChecks, ContentRequest, DurableContext, Json, ModelMessage, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
-import { type ContentNote, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, keptNote, saysSomething } from '../content-checks/note.ts'
 import { markAsData, wholeCharacters } from './data-text.ts'
 import { type ChatSummary, isEmptySummary, joined, keptOf, lengthOf, LONGEST_POINTS, NOTHING_KEPT, type OlderMessage, readPoints, type SummaryPoint, textOfPoints, textOfSummary } from './older-messages.ts'
 import { TOOL_OPTIONS } from './steps.ts'
@@ -102,8 +102,8 @@ async function keepChecked(key: string, summary: ChatSummary, upTo: number, keep
   return kept as unknown as Pick<StoredSummary, 'number' | 'digest' | 'holds'> | { refused: true }
 }
 
-const noteOf = (key: string, { verdict, found, harms, checks, marks, gaps, raisesApproval }: ContentNote): { eventKey: string; event: RunEvent } => ({
-  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval },
+const noteOf = (key: string, note: ContentNote): { eventKey: string; event: RunEvent } => ({
+  eventKey: `content.checked:${key}`, event: { type: 'content.checked', v: 1, step: key, requestKey: null, place: 'to_model', ...keptNote(note) },
 })
 
 /** In their order, as many as fit into each call. */

@@ -78,7 +78,7 @@ export async function recall(call: MemoryCall): Promise<ToolOutcome> {
     async (): Promise<Json> => {
       const started = performance.now()
       const words = typeof call.input.words === 'string' && call.input.words.trim() !== '' ? call.input.words : null
-      const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words)
+      const { memory, entries, all, how } = await call.memory.recall(placeOf(call), words, { requestKey: call.key })
       const told = entries.map(({ program, ...entry }) => ({ number: `${program?.name ?? ''}${numberOf(entry)}`, text: entry.text, day: entry.at.slice(0, 10), ...(program && { from: program.source }) }))
       const programs = Object.fromEntries(entries.flatMap(({ program }) => (program ? [[program.name.slice(0, -1), program.memory]] : [])))
       const found = how && { found: how.found, ...(how.without !== null && { only_words: how.without }), ...(how.model !== null && { model: how.model }) }

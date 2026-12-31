@@ -16,7 +16,7 @@
  * - `locale-en-specs-<hash>.js`: every other key a module of the Specs area names. The area's page and these strings load
  *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
  * - `locale-en-studio-<hash>.js`: the same for the Studio area (STU-1, `loadStudioStrings`).
- * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1) and the wikis of repositories (WIS-3; `withCoworkStrings`).
+ * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3) and the card that shares an app (SHW-2; `withCoworkStrings`).
  * - `locale-en-settings-<hash>.js`: the same for the settings of an organisation and the account, a quarter of the shell's strings
  *   on 31 Dec 2026 (`withSettingsStrings`).
  * - `locale-en-app-<hash>.js`: every other key, and those of the areas that the shared app may show too: all but the
@@ -72,6 +72,7 @@ export const SPECS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/specs/automations/OrgAutomationsPage.tsx',
   '/apps/web/src/settings/pages/ConnectionsPage.tsx',
   '/apps/web/src/settings/pages/UnreadFilesPage.tsx',
+  '/apps/web/src/settings/pages/MachinesPage.tsx',
   '/apps/web/src/dev/PiecesPage.tsx',
 ]
 /** The Studio area (STU-1), and its pages among the settings of an organisation, loaded the same way (`withStudioStrings`). */
@@ -80,8 +81,8 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/parts/PartsPage.tsx',
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
-/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), and the wikis of repositories (WIS-3). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx']
+/** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the searches (SCN-2) and the wikis (WIS-3) of repositories, and the card that shares an app (SHW-2). */
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx']
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would
@@ -107,6 +108,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/AuditPage.tsx',
   '/apps/web/src/settings/pages/SsoPage.tsx',
   '/apps/web/src/settings/pages/ActivityPage.tsx',
+  '/apps/web/src/settings/pages/PreviewsPage.tsx',
 ]
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
 const AREA_PREFIXES = ['specs.', 'studio.', 'web.']

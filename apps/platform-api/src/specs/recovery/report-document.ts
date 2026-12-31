@@ -5,7 +5,7 @@
  */
 import type { RecoveryReport, RecoveryReportLine } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
-import { decidedWords, kindWords, leftOutFiles, leftOutWords, missingWords, modelLines, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
+import { decidedWords, groupWords, kindWords, leftOutFiles, leftOutWords, missingWords, modelLines, reportHead, sideWords, type ReportSay } from '@nexgile/spec-model/run-report-words'
 import type { JSONContent } from '@tiptap/core'
 
 export interface ReportWords extends ReportSay {
@@ -45,12 +45,13 @@ function stateWords(line: RecoveryReportLine, words: ReportWords): Line[] {
   ]
 }
 
-function linesOf(all: readonly RecoveryReportLine[], words: ReportWords): JSONContent {
+/** `others`: lines that ask the same as one of these, and stand with it. */
+function linesOf(all: readonly RecoveryReportLine[], others: readonly RecoveryReportLine[], words: ReportWords): JSONContent {
   const { t } = words
   return table(
     [t(`${F}.columns.what`), t(`${F}.columns.says`), t(`${F}.columns.state`)],
     all.map((l) => [
-      [[text(kindWords(l.kind, words), true)], [text(l.title)], ...(l.page ? [[text(t('specs.recovery.report.onPage', { page: l.page.title }))]] : []), ...(l.reason ? [[text(l.reason)]] : [])],
+      [[text(kindWords(l.kind, words), true)], [text(l.title)], ...(l.page ? [[text(t('specs.recovery.report.onPage', { page: l.page.title }))]] : []), ...(l.reason ? [[text(l.reason)]] : []), ...others.filter((o) => o.sameAs === l.id).map((o) => [text(`${t('specs.recovery.report.same.also')} `, true), text(o.page && o.page.title !== l.page?.title ? `${t('specs.recovery.report.onPage', { page: o.page.title })}: ${o.title}` : o.title)])],
       [...l.sides.map((s) => sideLine(s, words)), ...(l.now ? [[text(`${t('specs.recovery.report.forNow')} `, true), text(l.now)]] : [])],
       stateWords(l, words),
     ]),
@@ -70,10 +71,11 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
   const missingPart = missing.length > 0 ? [heading(1, t('specs.recovery.report.missing.title')), bullets(missing)] : []
   if (report.early) content.push(...missingPart)
   for (const group of ['differs', 'nobody'] as const) {
-    const own = all.filter((l) => l.group === group)
+    const own = all.filter((l) => l.group === group && l.sameAs === null)
     const n = counts[group].open + counts[group].asked + counts[group].decided
-    content.push(heading(1, t(`specs.recovery.report.group.${group}`, { count: n, formatted: number(n) })))
-    content.push(own.length === 0 ? paragraph(text(t(`specs.recovery.report.group.${group}None`))) : linesOf(own, words))
+    const none = groupWords(group, { newProduct: report.newProduct, all: 0, count: 0 }, words)
+    content.push(heading(1, groupWords(group, { newProduct: report.newProduct, all: 1, count: n }, words)))
+    content.push(own.length === 0 ? paragraph(text(none)) : linesOf(own, all.filter((l) => l.sameAs !== null), words))
   }
   if (report.more > 0) content.push(paragraph(text(t('specs.recovery.report.more', { count: report.more, formatted: number(report.more) }))))
   if (report.closed > 0) content.push(paragraph(text(t('specs.recovery.report.closed', { count: report.closed, formatted: number(report.closed) }))))
@@ -93,8 +95,8 @@ export function reportDocument(report: RecoveryReport, words: ReportWords): JSON
       ].map(([key, value]) => [[[text(t(`specs.recovery.report.numbers.${key}`))]], [[text(value!)]]]),
     ),
   )
-  if (report.models) content.push(heading(1, t('specs.recovery.models.didTitle')), bullets(modelLines(report.models, words)))
+  if (report.models) content.push(heading(1, t('specs.recovery.models.didTitle')), bullets(modelLines(report.models, words, report.newProduct)))
   if (!report.early) content.push(...missingPart)
-  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map((l) => `${leftOutWords(l, words)}. ${leftOutFiles(l.files, words)}${l.names.length > 0 ? ` (${l.names.join(', ')})` : ''}`)))
+  if (report.leftOut.length > 0) content.push(heading(1, t('specs.recovery.report.leftOut.title')), bullets(report.leftOut.map((l) => `${leftOutWords(l, words)}${report.newProduct ? '' : `. ${leftOutFiles(l.files, words)}`}${l.names.length > 0 ? ` (${l.names.join(', ')})` : ''}`)))
   return { type: N.doc, content }
 }

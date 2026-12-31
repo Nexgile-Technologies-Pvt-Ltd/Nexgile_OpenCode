@@ -76,12 +76,14 @@ export interface FakeGithubHelpers {
   /** Every file of `owner/repo` on `ref`, path → text, read the same way. */
   readFiles(repo: string, ref: string): Promise<Record<string, string>>
   /** Open and closed pull requests of `owner/repo`. */
-  pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string; sha: string }; base: { ref: string } }>>
+  pullRequests(repo: string): Promise<Array<{ number: number; title: string; body?: string | null; state: string; head: { ref: string; sha: string }; base: { ref: string } }>>
   /**
    * WEB-05's nightly journey, asked as a client asks GitHub: `GET /repos/:owner/:repo/pulls?head=<owner>:<branch>&state=open`,
    * the open pull requests from one branch.
    */
-  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string } }>>
+  openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string }; user: { login: string } }>>
+  /** `GET /repos/:owner/:repo/commits?sha=<branch>`: the commits of a branch, newest first. */
+  commits(repo: string, branch: string): Promise<Array<{ sha: string; commit: { message: string; author: { name: string; email: string }; committer: { name: string; email: string } } }>>
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
@@ -312,6 +314,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async openPullRequestsFrom(repo, branch) {
       return get(repo, `/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+    },
+    async commits(repo, branch) {
+      return get(repo, `/commits?per_page=100&sha=${encodeURIComponent(branch)}`)
     },
     async pullRequestFiles(repo, number) {
       return get(repo, `/pulls/${number}/files?per_page=100`)

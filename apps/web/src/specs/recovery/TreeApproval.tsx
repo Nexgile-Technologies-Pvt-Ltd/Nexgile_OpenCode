@@ -27,12 +27,13 @@ import { SPECS_FIELD, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { refusalText } from '../features/FeatureTree'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import type { PriceByWord } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, money, newOf, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, builtCount, builtOf, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, ideasOf, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, middleOf, money, newOf, planOf, refusedBefore, releasesOf, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type BuiltState, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatNobodyWrote, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
@@ -87,7 +88,13 @@ export function TreeApproval({ org, project, client, params, run, userId, seq, i
 
   if (!tree) return problem ? <SpecsProblemNotice problem={problem} onRetry={readAgain} /> : <SkeletonRows rows={6} label={t('specs.recovery.tree.loading')} />
   const shared = { org, project, client, params, tree, features, store }
-  return isReading ? <TreeCard {...shared} isReading /> : <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
+  if (isReading) return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {tree.questions && <TreeQuestions questions={tree.questions} mayAnswer={false} isAsked={false} onAnswer={(answer) => store.answerQuestion(answer)} onRead={readAgain} isSettled />}
+      <TreeCard {...shared} isReading />
+    </div>
+  )
+  return <Asked {...shared} run={run} userId={userId} isSaving={isSaving} stuck={stuck} problem={problem} onApproved={onApproved} onReadRun={onReadRun} onDiscard={onDiscard} />
 }
 
 interface TreeProps {
@@ -112,7 +119,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   const may = (action: RecoveryTree['allowed'][number]) => tree.allowed.includes(action)
   const mayApprove = tree.allowed.includes('approve') || (may('change') && features.length > 0)
   const isRest = run.state === 'paused'
-  const words = useModelWords(client, org.orgId, project.id)
+  const words = useModelWords(client, org.orgId, project.id, 'agent')
   const isUnpriced = useWithoutPrice(project.id)
   const [model, setModel] = useState<ModelChoice | null>(null)
   const [weaker, setWeaker] = useState<boolean | null>(null)
@@ -144,6 +151,11 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
   // what stands in the tree by now, of what somebody ticked
   const picked = useMemo(() => (chosen === null ? null : new Set([...chosen].filter((one) => features.some((f) => f.id === one && isWaiting(f))))), [chosen, features])
   const plan = useMemo(() => planOf(tree, features, picked, word, fault === null ? budget : null), [tree, features, picked, word, budget, fault])
+  // TIM-2: the middle of what it may cost, by each word
+  const prices = useMemo((): PriceByWord => {
+    const of = (by: ModelChoice) => (isUnpriced ? null : middleOf(planOf(tree, features, picked, by, null).estimate))
+    return { recommended: of('recommended'), strong: of('strong'), quick: of('quick') }
+  }, [tree, features, picked, isUnpriced])
   const pages = plan.estimate.pages
   const found = useMemo(() => differencesOf(features), [features])
 
@@ -280,7 +292,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
             {canPart && chosen === null && <SecondaryButton onClick={() => setChosen(new Set(firstChoice(tree, features, word)))} data-tree-choose="">{t('specs.recovery.tree.part.start')}</SecondaryButton>}
             {mayApprove && <div className="flex min-w-0 flex-col pointer-coarse:[&>button]:min-h-11 gap-2 @3xl:hidden">{whyNot !== null && <p aria-hidden="true" className="text-label-sm text-secondary wrap-anywhere">{whyNot}</p>}{approveButton('below')}</div>}
           </WhatItWillBe>
-          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
+          {!isFree && <HowItWorks helpers={tree.rates.helpers} words={words} prices={prices} model={word} onModel={may('approve') ? setModel : null} weaker={weaker ?? tree.mayBeWeaker} onWeaker={may('approve') ? setWeaker : null} />}
           <WhereTheyDiffer found={found} isKept={isFree} onShow={(one) => openSheet(featureSheet(one))} />
           <WhatNobodyWrote needs={tree.needs ?? []} />
           <FirstWeek lines={firstWeek} chosen={automations} busy={approval.busy} onChoose={setAutomations} />

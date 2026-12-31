@@ -9,9 +9,11 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   ARRIVING_MEETING_LIMITS,
+  ARRIVING_PLACE_PROBLEMS,
   type ArrivingMeeting,
   type ArrivingMeetingAnswer,
   type ArrivingMeetings,
+  type ArrivingPlaceProblem,
   isMeetingKind,
   type MeetingChoice,
   type MeetingChoiceBody,
@@ -129,6 +131,14 @@ const meetingJson = (a: ArrivalRow): ArrivingMeeting => ({
   fileId: a.fileId,
 })
 
+const PROBLEMS: ReadonlySet<string> = new Set(ARRIVING_PLACE_PROBLEMS)
+/** The word that the page has for what a look or a check stored. */
+function problemOf(code: string | null): ArrivingPlaceProblem | null {
+  if (code === null || code === 'sign_in') return null
+  if (code === 'credential_refused') return 'app_refused'
+  return PROBLEMS.has(code) ? (code as ArrivingPlaceProblem) : 'unreachable'
+}
+
 export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller, projectId }: Asked, role: OrgRole): Promise<ArrivingMeetings> {
   const may = await mayIn(tx, caller, projectId)
   const { userId, orgId } = caller
@@ -146,7 +156,8 @@ export async function arrivingMeetings(tx: OrgTx, deps: ConnectionDeps, { caller
     // whoever could bring some once and no longer can sees where they are signed in, to end it; so does everybody at a place that was turned off
     places: connections.filter((c) => (canBring && isOn(deps, orgId, c.kind as MeetingConnectionKind)) || mineAt(c.id) !== 'needed').map((c): ArrivingMeetingPlace => {
       const mine = counts.get(c.id)
-      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0, ...(!isOn(deps, orgId, c.kind as MeetingConnectionKind) && { isOff: true as const }) }
+      const problem = mineAt(c.id) === 'done' ? problemOf(stateOf(c, now) === 'failing' ? c.lastErrorCode : (mine?.problem ?? null)) : null
+      return { id: c.id, name: c.name, kind: c.kind as MeetingConnectionKind, state: stateOf(c, now), signIn: mineAt(c.id), ...(problem && { problem }), lookedAt: iso(mine?.lookedAt ?? null), choices: mine?.choices ?? 0, files: mine?.files ?? 0, ...(!isOn(deps, orgId, c.kind as MeetingConnectionKind) && { isOff: true as const }) }
     }),
     choices: (await choicesOf(tx, userId, { projectId })).map((c) => choiceJson(c, brought.get(c.id) ?? 0)),
     waiting: waiting.map(meetingJson),

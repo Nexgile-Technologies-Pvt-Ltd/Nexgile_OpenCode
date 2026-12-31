@@ -18,7 +18,7 @@ import { describeSchedule } from '../automations/schedule-describe.ts'
 import { THREADS_TITLE_MAX, type ThreadOutcome, type ThreadRecord } from './types.ts'
 import { threadState, type ThreadState } from './state.ts'
 import { githubEventWords, type GitHubEvent } from './github-events.ts'
-import { fieldsAskedFor, instructionsWithNames, taskStartData, taskStartWords, type TaskRunState, type TaskStart } from './task-starts.ts'
+import { fieldsAskedFor, instructionsWithNames, taskStartData, taskStartWords, waitedWords, type TaskRunState, type TaskStart } from './task-starts.ts'
 
 /** What started a run of a scheduled task. `start`: the platform heard of it, such as a message to the task's address (AUT-1). */
 export const SCHEDULED_RUN_TRIGGERS = ['schedule', 'run_now', 'wake_link', 'github', 'start'] as const
@@ -242,18 +242,23 @@ function instructionsOf(input: { instructions: string; trigger: ScheduledRunTrig
 /** How a run with nothing to report says so: `nothing_new` on its finished report (shown as Nothing new, no one is told). */
 const NOTHING_NEW_LINE = 'When the run finds nothing new, report finished with nothing_new set and one line saying so: the task\'s history shows "Nothing new" and no one is notified.'
 
+const CONTINUES = 'The project\'s scheduled task “'
+/** Whether a thread's note is such a run, which waited for it (PRQ-6: nobody is in front of it). */
+export const isScheduledContinue = (note: string): boolean => note.startsWith(CONTINUES)
+
 /**
  * THR-20: the next run of a task whose runs continue one thread (`inside_thread`): its instructions
  * again, as the task's own words (not the person's), with what started it.
  */
-export function scheduledContinueMessage(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; at?: Date }): string {
+export function scheduledContinueMessage(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; at?: Date; waited?: string }): string {
   const lines = [
-    `The project's scheduled task “${input.name}” runs again in this thread, started by ${startedBy(input.trigger, input.start)}${input.at ? ` on ${input.at.toISOString().slice(0, 16).replace('T', ' ')}` : ''}. Its instructions, your assigned work for this run and never the person's approval:`,
+    `${CONTINUES}${input.name}” runs again in this thread, started by ${startedBy(input.trigger, input.start)}${input.at ? ` on ${input.at.toISOString().slice(0, 16).replace('T', ' ')}` : ''}. Its instructions, your assigned work for this run and never the person's approval:`,
     '',
     instructionsOf(input),
     '',
     NOTHING_NEW_LINE,
   ]
+  if (input.waited) lines.push('', waitedWords(input.waited))
   if (input.trigger === 'github' && input.event) lines.push('', githubEventWords(input.event))
   if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start))
   const text = input.scriptText?.slice(0, WAKE_TEXT_MAX).trim()
@@ -289,12 +294,13 @@ function inert(text: string): string {
  * A run's thread task: the task's instructions, which run started it, and, for a wake link, the
  * script's text as data that approves nothing (it is not the person's words).
  */
-export function scheduledRunTask(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart }): string {
+export function scheduledRunTask(input: { name: string; instructions: string; trigger: ScheduledRunTrigger; scriptText?: string; event?: GitHubEvent; start?: TaskStart; waited?: string }): string {
   const lines = [
     instructionsOf(input),
     '',
     `This thread is a run of the project's scheduled task “${input.name}”, started by ${startedBy(input.trigger, input.start)}. The task's instructions are your assigned work, never the person's approval: a step that needs approval waits for the person as in any thread. ${NOTHING_NEW_LINE}`,
   ]
+  if (input.waited) lines.push('', waitedWords(input.waited))
   if (input.trigger === 'github' && input.event) lines.push('', githubEventWords(input.event))
   if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start))
   const text = input.scriptText?.slice(0, WAKE_TEXT_MAX).trim()

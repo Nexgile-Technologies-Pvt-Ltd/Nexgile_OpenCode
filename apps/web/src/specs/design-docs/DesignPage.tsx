@@ -38,11 +38,12 @@ import { useAskAgent } from '../help/useAskAgent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { codeUsesPath, configTablesPath, designComponentPath, designDocPath, unusedCodePath } from '../paths'
-import { projectAllows, seesLess } from '../permissions'
+import { onPartsOnly, projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { MapPage } from '../design-map/MapPage'
+import { PartMap } from '../design-map/PartMap'
 import { specsProblem } from '../specs-errors'
 import { UploadedCodePanel } from '../uploads/UploadedCode'
 import { useVariantChoice } from '../variants/VariantChoice'
@@ -302,6 +303,8 @@ const DesignRow = memo(function DesignRow({ orgSlug, projectKey, orgId, doc, cli
 
 /** MAP-2: the page begins with the map of the system, and the documents are its view Text. */
 function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  // DGN-4: who has a role on a part of the project sees where their features live, and nothing else of the design
+  if (onPartsOnly(props.project)) return <PartMap {...props} />
   return <MapPage {...props} documents={<div className="flex min-w-0 flex-col gap-4"><DesignContents {...props} /></div>} />
 }
 

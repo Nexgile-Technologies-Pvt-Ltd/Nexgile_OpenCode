@@ -1,5 +1,5 @@
 /**
- * Test sets of Studio's projects in the database (EVL-4; the migrations 0362_studio_tests.sql and 0648_studio_sets_of_runs.sql say what each
+ * Test sets of Studio's projects in the database (EVL-4; the migrations 0362_studio_tests.sql and 0652_studio_sets_of_runs.sql say what each
  * column is for). The rules are in service.ts, and what only sets out of real runs need is in runs/store.ts. Every function runs in the caller's
  * organisation transaction.
  *

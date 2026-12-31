@@ -12,9 +12,11 @@
  * - A run has the rights of the person who made the address, or who pressed "Start again". When they may not start tasks in the workspace
  *   any more, their messages wait too: whoever makes the address new takes them over. The others go on. So it is with whoever has a budget in
  *   money that is used up (CTL-1).
+ * - A task that reached a limit of its own (AUT-5) wakes no workspace: its messages are skipped here, or wait for the next hour, the next day
+ *   or the end of one of its runs, as its workspace said. The workspace decides, and counts what was skipped here when it is up.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TASK_START_LIMITS, type TaskWaitReason } from '@nexgile/platform-client'
+import { TASK_LIMITED_BY, TASK_START_LIMITS, type TaskWaitReason } from '@nexgile/platform-client'
 import { TASK_STARTS_PER_CALL, type TaskStart, type TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -30,7 +32,8 @@ import { forgetRunnerWorkspace, runnerWorkspaceId } from '../../specs/agent-jobs
 import { isOn, TASKS_START_FLAG, type TaskStartsEnv } from './env.ts'
 import { runFields, type Content } from './message.ts'
 import { runStarted, TASK_STARTS_SERVICE } from './started.ts'
-import { countOf, dropOldContents, iso, lockMessages, settingsOf } from './store.ts'
+import { planLimitNotice } from './limit-notices.ts'
+import { countOf, countSkipped, dropOldContents, dropOldSkipped, FULL, fullNow, iso, lockMessages, setFull, settingsOf, skippedBy, type Full, type FullColumns, type SaidFull } from './store.ts'
 
 export const START_JOB = 'cowork.start_tasks'
 /** Four times within the time after which another server takes over. */
@@ -40,8 +43,8 @@ const FIRST_WAIT_MS = 30_000
 const MOST_WAIT_MS = 15 * 60_000
 const CALL_MS = 60_000
 const HOUR_MS = 3_600_000
-/** Messages that are looked at together. */
-const LOOKED_AT = 200
+/** Messages that are looked at together: the oldest of each task, so that a task whose messages wait holds up no other. */
+const LOOKED_AT = 2_000
 
 export const waitMs = (tries: number): number => Math.min(FIRST_WAIT_MS * 2 ** Math.min(tries, 10), MOST_WAIT_MS)
 
@@ -68,11 +71,16 @@ interface WaitingRow {
   settings: unknown
   madeBy: string | null
   againBy: string | null
+  full: FullColumns
+  toldAt: Date | null
+  limitSkipped: number
+  limitBy: string | null
 }
 
 type Next =
   | { kind: 'none' }
-  | { kind: 'rest'; reason: TaskWaitReason }
+  /** `until`: when there is room again, for a limit of the task. */
+  | { kind: 'rest'; reason: TaskWaitReason; until?: Date }
   | { kind: 'again' }
   | { kind: 'go'; userId: string; starts: TaskStart[]; rows: Map<string, WaitingRow> }
 
@@ -99,12 +107,14 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
     select w.state in ('deleting', 'deleted') or w.desired_state = 'deleted' as gone from workspaces w where w.id = ${workspaceId} and w.org_id = ${tx.orgId}`
   const waiting = await tx.named('cowork.task_starts_waiting')<WaitingRow>`
     select m.id, m.task_id as "taskId", m.number, m.received_at as "receivedAt", m.title, m.content, m.in_name_of as "inNameOf", m.again_of as "againOf",
-      t.gone_at is not null as gone, t.enabled, t.uses, s.settings, s.made_by as "madeBy",
+      t.gone_at is not null as gone, t.enabled, t.uses, s.settings, s.made_by as "madeBy", ${FULL(tx)}, t.limit_told_at as "toldAt", t.limit_skipped::float8 as "limitSkipped", t.limit_by as "limitBy",
       case when m.again_of is null then null else (select u.display_name from users u where u.id = m.in_name_of) end as "againBy"
-    from cowork_task_messages m
+    from (
+        select w.*, row_number() over (partition by w.task_id order by w.received_at, w.number) as place from cowork_task_messages w
+        where w.org_id = ${tx.orgId} and w.workspace_id = ${workspaceId} and w.state = 'waiting') m
       join cowork_tasks t on t.org_id = m.org_id and t.workspace_id = m.workspace_id and t.task_id = m.task_id
       left join cowork_task_starts s on s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id and s.kind = 'address'
-    where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting'
+    where m.place <= ${TASK_STARTS_PER_CALL}
     order by m.received_at, m.number limit ${LOOKED_AT}`
   if (waiting.length === 0) {
     // the row first: a message that is written at this moment waits for this transaction, or this one for it
@@ -122,6 +132,14 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   await settle(gone, 'refused', 'task_gone')
   await settle(off, 'skipped', 'task_off')
   if (gone.length + off.length > 0) return { kind: 'again' }
+  const full = new Map<string, Full>()
+  for (const m of waiting) {
+    const limit = full.has(m.taskId) ? null : fullNow(m.full, nowMs)
+    if (limit) full.set(m.taskId, limit)
+  }
+  let isSkipped = false
+  for (const [taskId, limit] of full) if (!limit.waits) isSkipped = (await skipWaiting(tx, env, { workspaceId, taskId }, limit, waiting.find((m) => m.taskId === taskId)!.toldAt, now)) > 0 || isSkipped
+  if (isSkipped) return { kind: 'again' }
   if (!isOn(env, tx.orgId) || !env.flags.isEnabled(TASKS_START_FLAG, { orgId: tx.orgId })) return { kind: 'rest', reason: 'off' }
 
   const mayStart = new Map<string, boolean>()
@@ -148,9 +166,17 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
   const held = new Set<string>()
   /** "Start again" of somebody who may not start tasks here any more: nobody else takes it over. */
   const lost: WaitingRow[] = []
+  /** When the first of the tasks that are full has room again. */
+  let room: Date | undefined
   for (const m of waiting) {
     if (rows.size >= TASK_STARTS_PER_CALL) break
     if (held.has(m.taskId)) continue
+    const limit = full.get(m.taskId)
+    if (limit) {
+      held.add(m.taskId)
+      if (!room || limit.until < room) room = limit.until
+      continue
+    }
     const isAgain = m.againOf !== null
     const person = (await may(m.inNameOf)) ? m.inNameOf : !isAgain && (await may(m.madeBy)) ? m.madeBy : null
     if (person === null && isAgain) lost.push(m)
@@ -167,12 +193,32 @@ async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me
     await settle(lost, 'refused', 'rights')
     return { kind: 'again' }
   }
-  if (userId === null) return { kind: 'rest', reason: [...spent.values()].includes(true) ? 'budget' : 'rights' }
+  if (userId === null) {
+    const isOther = held.size > full.size || waiting.some((m) => !held.has(m.taskId))
+    return { kind: 'rest', reason: !isOther ? 'limit' : [...spent.values()].includes(true) ? 'budget' : 'rights', ...(room ? { until: room } : {}) }
+  }
   // before the workspace has them: whatever it says of them later, they stand in this name
   const others = [...rows.values()].filter((m) => m.inNameOf !== userId).map((m) => m.id)
   await lockMessages(tx, others)
   if (others.length > 0) await tx.named('cowork.task_messages_taken_over')`update cowork_task_messages set in_name_of = ${userId} where org_id = ${tx.orgId} and id = any(${uuidArray(others)}::uuid[])`
   return { kind: 'go', userId, rows, starts: [...rows.values()].map(startOf) }
+}
+
+/** What waits for a task that skips now, because its limit was reached meanwhile. */
+async function skipWaiting(tx: OrgTx, env: TaskStartsEnv, key: { workspaceId: string; taskId: string }, limit: Full, toldAt: Date | null, now: Date): Promise<number> {
+  const rows = await tx.named('cowork.task_messages_full')<{ id: string }>`
+    select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${key.workspaceId} and task_id = ${key.taskId} and state = 'waiting' order by received_at, number limit ${limit.skips ?? 100_000}`
+  if (rows.length === 0) return 0
+  // in the one order in which everybody takes them
+  await lockMessages(tx, rows.map((r) => r.id))
+  const skipped = countOf(await tx.named('cowork.task_messages_limit')`
+    update cowork_task_messages set state = 'skipped', reason = ${limit.reason}, ended_at = ${now} where org_id = ${tx.orgId} and id = any(${uuidArray(rows.map((r) => r.id))}::uuid[]) and state = 'waiting'`)
+  await countSkipped(tx, key, skipped, limit.by)
+  await planLimitNotice(tx, env, key, toldAt, skipped, now)
+  await dropOldContents(tx, key.workspaceId, [key.taskId])
+  await dropOldSkipped(tx, key)
+  env.metrics.taskMessages.inc({ outcome: 'skipped' }, skipped)
+  return skipped
 }
 
 function startOf(m: WaitingRow): TaskStart {
@@ -189,16 +235,50 @@ function startOf(m: WaitingRow): TaskStart {
     ...(missing.length > 0 ? { missing } : {}),
     ...(left > 0 ? { left } : {}),
     ...(m.againOf !== null ? { againBy: m.againBy ?? '' } : {}),
+    ...(m.limitSkipped > 0 ? { skippedBefore: { total: m.limitSkipped, ...(m.limitBy ? { by: m.limitBy } : {}) } } : {}),
   }
 }
 
 const REFUSED = { task_gone: 'task_gone', task_off: 'task_off' } as const
 
-/** Writes what became of the messages; how many of them are settled. */
-async function settleResults(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, rows: ReadonlyMap<string, WaitingRow>, results: readonly TaskStartResult[]): Promise<number> {
+const LIMITED_BY: ReadonlySet<unknown> = new Set(TASK_LIMITED_BY)
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1_000_000
+/** A limit as the workspace names it; null for one that is not known here, or that says nothing. */
+function limitOf(value: unknown, now: number): SaidFull | null {
+  const { by, until, waits, skips, heard } = (value ?? {}) as { by?: unknown; until?: unknown; waits?: unknown; skips?: unknown; heard?: unknown }
+  if (!LIMITED_BY.has(by)) return null
+  const at = typeof until === 'string' ? Date.parse(until) : NaN
+  // one that is over by its own clock is asked for again in a moment
+  return { by: by as string, until: Number.isNaN(at) ? null : new Date(Math.max(at, now + 5_000)), waits: waits === true, skips: isCount(skips) ? skips : null, heard: isCount(heard) ? heard : 0 }
+}
+
+/** What the workspace answered: `held` and `full` name tasks with a limit. */
+interface Said {
+  results: readonly TaskStartResult[]
+  held: readonly unknown[]
+  full: readonly unknown[]
+}
+
+/** Writes what became of the messages; how many of them are settled. `askedAt`: when the workspace was called. */
+async function settleResults(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, rows: ReadonlyMap<string, WaitingRow>, { results, held, full }: Said, askedAt: number): Promise<number> {
   const nowMs = env.now()
   const now = new Date(nowMs)
   const tasks = new Set<string>()
+  const asked = new Set([...rows.values()].map((m) => m.taskId))
+  const since = new Date(askedAt)
+  let heldTasks = 0
+  const limits = new Map<string, SaidFull>()
+  for (const [values, isHeld] of [[full, false], [held, true]] as const) {
+    for (const value of values) {
+      const limit = limitOf(value, nowMs)
+      const { taskId } = (value ?? {}) as { taskId?: unknown }
+      if (!limit || typeof taskId !== 'string' || !asked.has(taskId)) continue
+      if (isHeld) heldTasks++
+      // one that had room again in the meantime is asked for again all the same, not at once
+      if (!limits.has(taskId)) limits.set(taskId, isHeld ? { ...limit, waits: true } : limit)
+    }
+  }
+  for (const [taskId, limit] of [...limits].sort(([a], [b]) => (a < b ? -1 : 1))) await setFull(tx, { workspaceId, taskId }, limit, since, now)
   await lockMessages(tx, results.map((r) => r?.id).filter((id) => rows.has(id)))
   for (const result of results) {
     const m = rows.get(result?.id)
@@ -208,7 +288,8 @@ async function settleResults(tx: OrgTx, env: TaskStartsEnv, workspaceId: string,
     } else {
       const off = result.state === 'refused' && result.code === 'task_off'
       const state = result.state === 'skipped' || off ? 'skipped' : 'refused'
-      const reason = result.state === 'refused' && result.code in REFUSED ? REFUSED[result.code as keyof typeof REFUSED] : 'other'
+      const limit = result.state === 'skipped' ? limitOf(result.limit, nowMs) : null
+      const reason = limit ? skippedBy(limit.by, limit.until) : result.state === 'refused' && result.code in REFUSED ? REFUSED[result.code as keyof typeof REFUSED] : 'other'
       const words = result.state === 'skipped' ? result.reason : result.message
       await tx.named('cowork.task_message_not_started')`
         update cowork_task_messages set state = ${state}, reason = ${reason}, detail = ${reason === 'other' ? String(words ?? '').toWellFormed().replaceAll('\0', '').slice(0, 300) || null : null}, ended_at = ${now}
@@ -218,7 +299,8 @@ async function settleResults(tx: OrgTx, env: TaskStartsEnv, workspaceId: string,
     tasks.add(m.taskId)
   }
   if (tasks.size > 0) await dropOldContents(tx, workspaceId, [...tasks])
-  return results.filter((r) => rows.has(r?.id)).length
+  for (const taskId of limits.keys()) await dropOldSkipped(tx, { workspaceId, taskId })
+  return results.filter((r) => rows.has(r?.id)).length + heldTasks
 }
 
 /** Why a workspace does not take its messages now; `gone`: it never will. */
@@ -276,7 +358,8 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
   }, HOLD_EVERY_MS)
   timer.unref?.()
 
-  const rest = async (reason: TaskWaitReason, inLine = false): Promise<void> => {
+  /** `until`: there is room again then, if nothing is said before. */
+  const rest = async (reason: TaskWaitReason, { inLine = false, until }: { inLine?: boolean; until?: Date | undefined } = {}): Promise<void> => {
     await env.db.withOrg(
       orgId,
       async (tx) => {
@@ -287,7 +370,10 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
         if (!row) return
         // its runner came up while this call to it failed (`runnerIsUp`)
         const isUp = reason === 'unreachable' && row.upAt !== null && new Date(row.upAt).getTime() > askedAt
-        const next = new Date(nowMs + (isUp ? UP_WAIT_MS : waitMs(row.tries - 1)))
+        const usual = nowMs + (isUp ? UP_WAIT_MS : waitMs(row.tries - 1))
+        const room = until ? Math.max(until.getTime(), nowMs + 1_000) : null
+        // other tasks may wait for something else at the same time
+        const next = new Date(room === null ? usual : reason === 'limit' ? room : Math.min(usual, room))
         await tx.named('cowork.task_queue_next')`update cowork_task_queues set next_at = ${inLine ? null : next} where org_id = ${orgId} and workspace_id = ${workspaceId}`
         if (inLine) return
         // out of the line meanwhile, so that it holds up nobody
@@ -306,11 +392,11 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
       const next = await env.db.withOrg(orgId, (tx) => nextStarts(tx, env, workspaceId, me), { name: 'cowork.task_starts_next' })
       if (next.kind === 'none') return
       if (next.kind === 'again') continue
-      if (next.kind === 'rest') return await rest(next.reason)
+      if (next.kind === 'rest') return await rest(next.reason, { until: next.until })
       askedAt = env.now()
       const actingFor = { userId: next.userId }
       const opts = { service: TASK_STARTS_SERVICE, actingFor, timeoutMs: CALL_MS, signal: ctx.signal }
-      let results: TaskStartResult[]
+      let said: Said
       try {
         place ??= await placeOrRest(
           { db: env.db, now: env.now, logger: env.logger, line: env.line },
@@ -319,10 +405,11 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
           { subject: tasksSubject(workspaceId), kind: 'cowork', rank: 3, userId: next.userId, resume: { kind: START_JOB, payload: { workspaceId }, maxAttempts: 5 }, reason: 'platform_call', actor: { type: 'system', id: `platform:${TASK_STARTS_SERVICE}` } },
           async () => true,
         )
-        if (!place) return await rest('line', true)
+        if (!place) return await rest('line', { inLine: true })
         const ws = await runnerWorkspaceId(env.runnerCalls, target, opts)
-        const answer = await env.runnerCalls.callRunner<{ results?: unknown }>(target, 'automations:startTasks', [ws.id, next.starts], opts)
-        results = Array.isArray(answer?.results) ? (answer.results as TaskStartResult[]) : []
+        const answer = await env.runnerCalls.callRunner<{ [part in keyof Said]?: unknown }>(target, 'automations:startTasks', [ws.id, next.starts], opts)
+        const listOf = (part: keyof Said): unknown[] => (Array.isArray(answer?.[part]) ? answer[part] : [])
+        said = { results: listOf('results') as TaskStartResult[], held: listOf('held'), full: listOf('full') }
       } catch (err) {
         if (err instanceof RunnerCallError && err.reason === 'runner_error' && /workspace not found/i.test(err.message)) forgetRunnerWorkspace(workspaceId)
         const why = whyNot(err)
@@ -332,7 +419,7 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
       const settled = await env.db.withOrg(
         orgId,
         async (tx) => {
-          const n = await settleResults(tx, env, workspaceId, next.rows, results)
+          const n = await settleResults(tx, env, workspaceId, next.rows, said, askedAt)
           if (n > 0) await tx.named('cowork.task_queue_going')`update cowork_task_queues set tries = 0, reason = 'waking', reason_since = ${new Date(env.now())} where org_id = ${orgId} and workspace_id = ${workspaceId} and held_by = ${me} and (tries > 0 or reason <> 'waking')`
           return n
         },

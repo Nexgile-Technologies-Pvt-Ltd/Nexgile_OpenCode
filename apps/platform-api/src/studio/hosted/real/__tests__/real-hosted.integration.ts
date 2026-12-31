@@ -33,8 +33,10 @@ test('from the order to the first administrator, through a change of its size an
   const page = await comesIn(ada, address, ADA)
   expect([page.status, page.address]).toEqual([200, `${address}/areas/service`])
   expect(page.text).toContain('<div id="root"')
+  /** Beside the areas of the customer, their administrators see the one in which it is looked whether the Runtime works. */
+  const CHECKS = { id: 'nexgile-check', roles: ['administrator', 'operator'] }
   const meOf = async (browser: Browser) => JSON.parse((await browser.go(`${address}/api/v1/me`, { headers: { accept: 'application/json' } })).text)
-  expect(await meOf(ada)).toMatchObject({ email: ADA, areas: [{ id: 'service', name: 'Service', roles: ['administrator', 'operator'] }] })
+  expect(await meOf(ada)).toMatchObject({ email: ADA, areas: [{ id: 'service', name: 'Service', roles: ['administrator', 'operator'] }, CHECKS] })
   const bo = new Browser(app, '', owner)
   await comesIn(bo, address, BO)
   expect((await meOf(bo)).areas).toEqual([])
@@ -73,7 +75,7 @@ test('from the order to the first administrator, through a change of its size an
   expect([...new Set(answers.map(({ status }) => status))]).toEqual([200])
   times.pause = Math.round(Math.max(...answers.map(({ ms }) => ms)))
   expect(times.pause).toBeLessThan(60_000)
-  expect(await meOf(ada)).toMatchObject({ email: ADA, areas: [{ roles: ['administrator', 'operator'] }] })
+  expect(await meOf(ada)).toMatchObject({ email: ADA, areas: [{ id: 'service', roles: ['administrator', 'operator'] }, CHECKS] })
 
   // no key and no secret lies on its volume in the open
   const files = (await readdir(join(folder, id), { recursive: true, withFileTypes: true })).filter((one) => one.isFile())

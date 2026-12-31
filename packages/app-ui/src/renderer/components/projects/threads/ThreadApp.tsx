@@ -16,10 +16,12 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { previewsOfHost } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
+import { isPreviewUrl } from '@nexgile/shared/threads/previews'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
@@ -35,7 +37,7 @@ interface ThreadAppsValue {
   projectSlug: string
 }
 
-const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
+export const ThreadAppsContext = createContext<ThreadAppsValue | null>(null)
 
 /** The apps of a project's threads, for the cards under it. */
 export function ThreadAppsProvider({ workspaceId, projectSlug, available, children }: {
@@ -78,6 +80,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const context = useContext(ThreadAppsContext)
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
+  const Share = previewsOfHost()?.Share
   if (!context?.available || thread.resolvedAt) return null
   const { apps, reload, workspaceId, projectSlug } = context
   const app = apps.get(thread.id)
@@ -127,6 +130,8 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             )}
           </>
         )}
+        {/* SHW-2: for others. An app that does not run is started again when somebody opens its address. */}
+        {Share && (app?.running || thread.preview) && <Share port={app?.running ? app.port : null} {...(thread.sessionId !== undefined && { sessionId: thread.sessionId })} isThread look="words" />}
         {app?.output && (
           <button type="button" className="text-tertiary hover:underline" onClick={() => setShowOutput(v => !v)} data-testid="thread-app-output-toggle">
             {showOutput ? t('threads.app.hideOutput') : t('threads.app.output')}
@@ -201,6 +206,21 @@ function RecordingThumbnail({ video, threadId, workspaceId, projectSlug }: { vid
         ? <img src={preview.url} alt={name} className="h-20 w-auto max-w-40 object-cover" />
         : <video src={preview.url} className="h-20 w-auto max-w-40 object-cover" autoPlay muted loop playsInline aria-hidden="true" />}
     </button>
+  )
+}
+
+/** SHW-2: the address at which others open the thread's app, with the commit that it shows, on the thread's newest report. */
+export function ReportPreviewLine({ thread }: { thread: ThreadRecord | undefined }) {
+  const { t, i18n } = useTranslation()
+  const preview = thread?.preview
+  if (!preview || !isPreviewUrl(preview.url) || !(new Date(preview.until).getTime() > Date.now())) return null
+  const until = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(preview.until))
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 text-label-sm" data-testid="thread-report-preview">
+      <span className="font-medium text-secondary">{t('threads.report.preview')}</span>
+      <a href={preview.url} target="_blank" rel="noreferrer" className="min-w-0 break-all text-accent underline-offset-2 hover:underline">{preview.url}</a>
+      <span className="text-secondary">{preview.commit ? t('threads.report.previewShows', { commit: preview.commit.slice(0, 7), until }) : t('threads.report.previewUntil', { until })}</span>
+    </div>
   )
 }
 

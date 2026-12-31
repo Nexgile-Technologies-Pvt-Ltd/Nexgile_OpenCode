@@ -47,7 +47,7 @@ import { budgetEndText } from '../sessions/session-manager/budget-end'
 import { BudgetTimers, endOfBudget } from './budget-waits'
 import { loadArtifactConfig, setArtifactVersionReference } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
@@ -56,8 +56,10 @@ import { saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
-import { isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
-import type { SendMessageOptions } from '@nexgile/shared/protocol'
+import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
+import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
+import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
+import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import { getSecretCommandEnv } from '@nexgile/shared/agent/extra-env'
@@ -119,14 +121,17 @@ import {
   prBaseBranch,
   landingForReviewer,
   landingOfThread,
+  requestHostOf,
   THREAD_PR_INSTRUCTIONS,
-  threadPrBody,
+  THREAD_PR_SIGNATURE,
+  prRepoOf,
   threadPrButtons,
   threadPrInstruction,
   type ThreadPrButton,
 } from '@nexgile/shared/threads/pull-requests'
+import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
 import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
-import { THREAD_MERGE_GRANT_MS, openPr } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
   budgetReached,
@@ -166,6 +171,8 @@ import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-s
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
+import type { PullRequestName } from '@nexgile/shared/git/person-git'
+import { isScheduledContinue, type ScheduledRunTrigger } from '@nexgile/shared/threads/scheduled-tasks'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -176,9 +183,14 @@ import { modeGroupNames } from '@nexgile/shared/modes/tool-groups'
 import type { DoneWhenProgressToolInput, MessageProjectToolInput, ReportToProjectToolInput, RequestFolderToolInput } from '@nexgile/session-tools-core'
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import type { SessionWork } from '../sessions/session-manager/turn-persons'
+import { nobodySince, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
+import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
+import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
+import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
+import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -187,10 +199,12 @@ import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
+  readsItsFiles,
   screenshotsSentBackMessage,
   THREAD_APP_ANSWER_MS,
   THREAD_SCREENSHOTS_MAX,
   threadAppCommand,
+  threadAppOwner,
   threadAppPort,
   threadAppRefusal,
   threadAppRefusalText,
@@ -203,7 +217,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -287,6 +301,8 @@ export interface ThreadRunnerHost {
   github?: ThreadGitHost
   /** THR-16: a thread has a pull request new to it, or one that was open is merged or closed now: the PR watcher reads it at once. */
   prFound?(workspaceId: string, project: LoadedProject, threadId: string): void
+  /** SHW-2: gives the thread's app an address that others can open (`preview-host.ts`). Absent, or undefined: this app has none to give. */
+  sharePreview?(app: ThreadAppToShare): ReturnType<ThreadPreviewHost> | undefined
   /**
    * THR-10: something the coordinator is told about a thread: a `thread_message` it wrote to the
    * coordinator, or `budget_reached`.
@@ -340,6 +356,10 @@ interface ThreadSession {
   folder?: string
   /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. */
   budgetStop?: boolean
+  /** It reached its budget with the request of the step that it is in (its id, or true): it stops when the calls of that step have ended. */
+  lastStep?: string | true
+  /** The calls of its chat that work now, by their ids. */
+  openCalls?: Set<string>
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -389,6 +409,8 @@ const SUBTASK_CHECK_MS = 5000
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
 const SPEND_SAID_USD = 0.01
+/** How often the PR watcher looks for the pull request of a report whose lookup failed: every 30 seconds, so for ten minutes. */
+const PR_LOOKUPS = 20
 /** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
 const REQUEST_OPENED_WITHIN_MS = 20_000
 /** The sentence on a run's pull request (CWK-7) holds its last step up no longer than this, for each model that is asked. */
@@ -401,14 +423,24 @@ const RUN_ROLE_OF_MODE: Partial<Record<string, RunModelRole>> = { [EXPLORE_MODE_
  */
 const FROM_THE_APP = { sender: 'app' } as const
 
+/** For whom a run of a scheduled task works: nobody, and which kind of start it was. */
+export const nobodyBehind = (trigger: ScheduledRunTrigger): string => nobodySince(trigger === 'schedule' || trigger === 'run_now' ? 'schedule' : 'event')
+
 /** DOR-1: where a thread came from, as its messages keep it. */
 const outsideOf = ({ door, from, service }: NonNullable<ThreadRecord['outside']>): NonNullable<SendMessageOptions['outside']> => ({ door, ...(from ? { from } : {}), ...(service ? { service: true } : {}) })
 /**
  * The same for a message that carries `notes`; one that holds the person's own words stays theirs. With words from outside among them it is
  * marked as from there, whatever else it holds.
  */
-const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside'> | undefined => {
-  if (thread?.outside && notes.some(isOutsideHeld)) return { author: thread.outside.person, outside: outsideOf(thread.outside) }
+const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outside' | 'scheduled'>): Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'actsFor'> | undefined => {
+  const held = thread?.outside ? notes.filter(isOutsideHeld) : []
+  if (thread?.outside && held.length > 0) {
+    const { person } = thread.outside
+    // what somebody else or an integration sent is worked on with the rights of the thread's person, and not in their name (PRQ-6)
+    return { author: person, outside: outsideOf(thread.outside), ...(held.every(note => isHeldFrom(note, person)) ? {} : { actsFor: [throughService(person.id)] }) }
+  }
+  // a run that waited is still nobody's: it does not go on in the name of whoever wrote before it (PRQ-6)
+  if (thread?.scheduled && notes.some(isScheduledContinue)) return { ...FROM_THE_APP, actsFor: [nobodyBehind(thread.scheduled.trigger)] }
   return notes.some(note => isPersonsWords({ role: 'user', content: note })) ? undefined : FROM_THE_APP
 }
 
@@ -632,9 +664,13 @@ export class ThreadRunner {
   private readonly withSteps = new Map<string, { workspaceId: string; projectId: string }>()
   private readonly github: ThreadGitHost
   /** THR-15: a thread's PR lookups, one after another (`<projectId>/<threadId>`). */
-  private readonly prRefresh = new Map<string, Promise<ThreadRecord | undefined>>()
+  private readonly prRefresh = new Map<string, Promise<unknown>>()
   /** THR-13: the sets of linked PRs whose bodies already link each other (this run of the app). */
   private readonly linkedPrs = new Set<string>()
+  /** SHW-2: what the text of each thread's pull request says of its app now. */
+  private readonly linkedPreviews = new Map<string, string>()
+  /** SHW-2: the commit for which each shared app was started again last. */
+  private readonly shownCommits = new Map<string, string>()
   /** THR-24: threads waiting to try a failed request again (`<projectId>/<threadId>`). */
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** CTL-1: the threads that wait for money. Their turn comes when they get a place again (`goOnAfterBudget`). */
@@ -1360,6 +1396,7 @@ export class ThreadRunner {
       },
       message: async (input) => this.messageProject(sessionId, input),
       progress: async (input) => this.doneWhenProgress(sessionId, input),
+      failedChecks: async (input) => ({ message: await failedChecksAnswer(this.github, this.ownRequests(live), input) }),
       requestFolder: async (input) => this.requestFolder(sessionId, input),
       runApp: async (input) => this.runAppFromThread(sessionId, input?.restart === true),
       journeysRan: (run) => this.noteRecordings(sessionId, run),
@@ -1383,7 +1420,7 @@ export class ThreadRunner {
    * turn starts is kept before the message goes; `turnStarted(threadId)` resolves once it is and
    * the message is handed over.
    */
-  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside'>): boolean {
+  private wake(workspaceId: string, project: LoadedProject, thread: ThreadRecord, message: string, options?: Pick<SendMessageOptions, 'sender' | 'author' | 'outside' | 'turnNote' | 'actsFor'>): boolean {
     const sessionId = thread.sessionId!
     if (this.holdForBudget(workspaceId, project, thread, message)) return false
     // THR-24: while the project is paused the message waits; Resume runs the thread with it.
@@ -1425,7 +1462,7 @@ export class ThreadRunner {
   }
 
   /** THR-11: resolves once the turn `wake` last started for the thread has its message (see `trackTurnStart`). */
-  private async turnStarted(threadId: string): Promise<void> {
+  async turnStarted(threadId: string): Promise<void> {
     await this.startingByThread.get(threadId)
   }
 
@@ -1609,13 +1646,14 @@ export class ThreadRunner {
   /**
    * The person's **Approve** or **Deny** for a thread at its budget. Approve lets it spend as much
    * again as it was given and it goes on (with what was written to it meanwhile); Deny stops it
-   * (Stopped at its budget).
+   * (Stopped at its budget). AUT-5: more for a run of a task is above the task's limit, which only an owner raises.
    */
-  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean): Promise<ThreadRecord> {
+  async answerBudget(workspaceId: string, projectIdOrSlug: string, threadId: string, approve: boolean, by?: { mayRaiseTaskLimits: boolean }): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { config } = project
     const thread = this.threadOf(project, threadId)
     if (!thread.budget?.ask) throw new Error('This thread is not waiting on its budget.')
+    if (approve && thread.scheduled && by?.mayRaiseTaskLimits === false) throw new CodedError('FORBIDDEN_ROLE', ONLY_OWNERS_RAISE)
     const before = thread.budget
     if (!approve) {
       this.patch(project, threadId, th => {
@@ -2391,11 +2429,12 @@ export class ThreadRunner {
 
   /** For whom a new thread works, where several people share the workspace: whose message it was started for, or whose the thread that asked for it. */
   private personBehind(root: string, slug: string, thread: ThreadRecord): string | undefined {
-    if (thread.outside) return thread.outside.person.id
+    if (thread.outside) return thread.outside.service ? throughService(thread.outside.person.id) : thread.outside.person.id
     const entry = thread.fromEntryId ? readProjectChat(root, slug).find(e => e.id === thread.fromEntryId) : undefined
     if (entry?.kind === 'user_message') return entry.author?.id
     const asking = thread.askedBy && readThreadsIndex(root, slug).threads.find(t => t.id === thread.askedBy!.threadId)
-    return asking ? this.sentFor(asking).actsFor?.[0] : undefined
+    if (asking) return this.sentFor(asking).actsFor?.[0]
+    return thread.scheduled ? nobodyBehind(thread.scheduled.trigger) : undefined
   }
 
   /** Words of a thread are sent for the person it works for. */
@@ -2477,6 +2516,8 @@ export class ThreadRunner {
     })
     this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} "${thread.title}" started in ${modeSlug} mode (session ${sessionId})`)
     this.host.changed(workspaceId, config.id)
+    // Its first message needs the repository's host and a snapshot of its folder: meanwhile its agent starts
+    const warm = this.host.sessions.warmAgent?.(sessionId)
 
     const personMessage = thread.fromEntryId
       ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId && e.kind === 'user_message')
@@ -2535,6 +2576,7 @@ export class ThreadRunner {
     }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
+    await warm
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
     // The first thread started for a message in the project chat shows that message in its place.
     // One from outside shows what came from there (DOR-1).
@@ -3066,6 +3108,44 @@ export class ThreadRunner {
     return this.prPlace(project, thread)
   }
 
+  /** PRQ-8: the threads whose Fix CI reads the logs now. */
+  private readonly readsLogs = new Set<string>()
+
+  /** PRQ-8: the pull requests of a thread as its record has them now, each with the folder of its checkout. */
+  private ownRequests(live: Pick<ThreadSession, 'workspaceId' | 'projectId' | 'threadId'>): OwnRequest[] {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    return threadPrTargets(thread).flatMap((target) => {
+      const cwd = this.targetPlace(project, thread, target)
+      return cwd ? [{ cwd, pr: target.pr }] : []
+    }).reverse()
+  }
+
+  /** PRQ-8: the lines around the failure of a job that a card of the thread names; `folder`: the card of another repository of its. */
+  async prJobLog(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardJob): Promise<ShownJobLog> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const pr = asked.folder ? thread.repos?.find(r => r.folder === asked.folder)?.pr : thread.pr
+    return cardJobLog(this.github, this.ownRequests({ workspaceId, projectId: project.config.id, threadId }), { ...asked, repo: pr?.number === asked.number ? pr.repo : '' })
+  }
+
+  /** PRQ-11: what the pull request of a card says; `folder`: the card of another repository of the thread. */
+  async prText(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardPr): Promise<ShownPrText> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const target = threadPrTargets(thread).find(t => t.folder === asked.folder && t.pr.number === asked.number)
+    const cwd = target && this.targetPlace(project, thread, target)
+    if (!cwd) throw new Error(CARD_IS_OLD)
+    return cardPrText(this.github, cwd, target.pr, {
+      titles: [target.pr.title ?? thread.title, thread.title], ...(target.branch ? { head: target.branch } : {}), ...(target.base ? { base: prBaseBranch(target.base) } : {}),
+    }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /** The checkout of one of a thread's pull requests. */
+  private targetPlace(project: LoadedProject, thread: ThreadRecord, target: ThreadPrTarget): string | undefined {
+    return target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+  }
+
   private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
     if (thread.worktree && !thread.worktreeRemovedAt && existsSync(thread.worktree)) return thread.worktree
     const folder = (thread.folder || project.config.workingDirectory || '').trim()
@@ -3085,23 +3165,45 @@ export class ThreadRunner {
     } catch {
       return Promise.resolve(undefined)
     }
+    return this.afterLookups(project, threadId, () => this.lookUpPr(workspaceId, project, threadId))
+  }
+
+  /** One after another for one thread. */
+  private afterLookups<T>(project: LoadedProject, threadId: string, work: () => Promise<T>): Promise<T> {
     const key = `${project.config.id}/${threadId}`
     const previous = this.prRefresh.get(key) ?? Promise.resolve(undefined)
-    const next = previous.catch(() => undefined).then(() => this.lookUpPr(workspaceId, project, threadId))
+    const next = previous.catch(() => undefined).then(work)
     this.prRefresh.set(key, next)
     void next.catch(() => undefined).finally(() => { if (this.prRefresh.get(key) === next) this.prRefresh.delete(key) })
     return next
   }
 
   private async lookUpPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
-    const own = await this.lookUpOwnPr(workspaceId, project, threadId)
+    const report = this.recordOf(project, threadId)?.lastReport?.at
+    const failed: unknown[] = []
+    const own = await this.shareWithRequest(workspaceId, project, await this.lookUpOwnPr(workspaceId, project, threadId, failed))
+    if (own?.preview) await this.linkPreview(project, own)
     // THR-13: the PRs of its other repositories, and the links between them all.
-    if (!own?.repos?.length) return own
-    return this.lookUpRepoPrs(workspaceId, project, own)
+    const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
+    // not for a report that came while this one looked: that one looks again
+    if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
+    return this.patch(project, threadId, (th) => {
+      const tries = (th.prLookup ?? 0) + 1
+      th.prLookup = failed.length > 0 && tries < PR_LOOKUPS ? tries : undefined
+    })
+  }
+
+  /** PRQ-11: looks again for the PR of a thread whose lookup a restart cut short, or its host did not answer. Nothing while one looks. */
+  async lookUpMissedPr(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    if (!this.prRefresh.has(`${this.resolve(workspaceId, projectIdOrSlug).config.id}/${threadId}`)) await this.refreshPr(workspaceId, projectIdOrSlug, threadId)
+  }
+
+  private recordOf(project: LoadedProject, threadId: string): ThreadRecord | undefined {
+    return readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(th => th.id === threadId)
   }
 
   /** THR-13: each other repository's PR (from its branch there), new ones carded; then they are linked. */
-  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<ThreadRecord> {
+  private async lookUpRepoPrs(workspaceId: string, project: LoadedProject, thread: ThreadRecord, failed: unknown[]): Promise<ThreadRecord> {
     const { workspaceRootPath: root, config } = project
     for (const repo of thread.repos ?? []) {
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
@@ -3115,7 +3217,7 @@ export class ThreadRunner {
             th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: { ...found, title: found.title ?? r.pr?.title ?? th.title }, pushed: true } : r)
           })
           if (isNew) {
-            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder })
+            appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId: thread.id, number: found.number, url: found.url, repo: repo.folder, ...this.nameOfPr(thread, repo.branch, found) })
             this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} has pull request #${found.number} in ${repo.folder}`)
           }
           if (ended) this.host.prFound?.(workspaceId, project, thread.id)
@@ -3128,6 +3230,7 @@ export class ThreadRunner {
           }
         }
       } catch (error) {
+        failed.push(error)
         this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${repo.branch} in ${repo.folder}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
@@ -3167,9 +3270,107 @@ export class ThreadRunner {
     if (done) this.linkedPrs.add(key)
   }
 
-  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadRecord | undefined> {
+  /**
+   * SHW-2: the address at which others open the thread's app, in the text of its open pull request, with the commit that the app shows. Read and written
+   * when the address or the commit changed, not at each look. False when the text could not be read or written.
+   */
+  private async linkPreview(project: LoadedProject, thread: ThreadRecord): Promise<boolean> {
+    const { pr, preview } = thread
+    const cwd = this.prPlace(project, thread)
+    if (!pr || !openPr(pr) || !cwd || !existsSync(cwd)) return true
+    const key = `${project.config.id}/${thread.id}`
+    try {
+      const commit = preview ? (await gitText(cwd, ['rev-parse', 'HEAD'])) || undefined : undefined
+      const wanted = `${pr.url} ${preview?.url ?? ''} ${preview?.until ?? ''} ${commit ?? ''}`
+      if (this.linkedPreviews.get(key) === wanted) return true
+      const address = { number: pr.number, url: pr.url, repo: pr.repo || prRepoOf(pr.url) || '' }
+      const body = await this.github.prBody(cwd, address)
+      const next = withPreviewLink(body, preview, commit, DESCRIPTION_ROOM[requestHostOf(pr.url) ?? 'github'])
+      if (next.trim() !== body.trim()) {
+        await this.github.prEditBody(cwd, address, next)
+        this.host.log?.info(`[threads] ${project.config.slug}: #${pr.number} ${preview ? 'has' : 'no longer has'} the address of the app of thread ${thread.id}`)
+      }
+      this.linkedPreviews.set(key, wanted)
+      return true
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${project.config.slug}: the pull request of thread ${thread.id} does not say how its app is shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /** SHW-2: where the workstream says so, a thread whose pull request is open shares its app, once. */
+  private async shareWithRequest(workspaceId: string, project: LoadedProject, thread: ThreadRecord | undefined): Promise<ThreadRecord | undefined> {
+    const { config, workspaceRootPath: root } = project
+    if (!thread?.pr || !openPr(thread.pr) || !thread.sessionId || thread.preview || thread.previewShared || !projectThreadSettings(config).previewInPullRequest) return thread
+    if (threadAppRefusal(config, thread, this.appPlace(project, thread))) return thread
+    try {
+      const app = { sessionId: thread.sessionId, owner: threadAppOwner(thread.id), port: threadAppPort(config, thread.id, readThreadsIndex(root, config.slug).threads), title: thread.title, command: threadAppCommand(config)!, ...(thread.branch && { branch: thread.branch }) }
+      const asked = this.host.sharePreview?.(app)
+      if (!asked) return thread
+      const preview = await asked
+      const saved = this.patch(project, thread.id, th => { Object.assign(th, { previewShared: true, ...(preview && { preview }) }) })
+      if (preview) await this.noteShownCommit(project, thread.id)
+      this.host.log?.info(`[threads] ${config.slug}: the app of thread ${thread.id} was ${preview ? 'shared' : 'not shared: its people may not'}`)
+      this.host.changed(workspaceId, config.id)
+      return (preview && this.recordOf(project, thread.id)) || (saved ?? thread)
+    } catch (error) {
+      this.host.log?.warn(`[threads] ${config.slug}: the app of thread ${thread.id} could not be shared now: ${error instanceof Error ? error.message : String(error)}`)
+      return thread
+    }
+  }
+
+  /**
+   * SHW-2: whoever opens the address of a thread's app sees its newest commit. An app that does not read its files again by itself, such as one that was
+   * built first, is started once more when there is a commit that is newer than its start.
+   */
+  private async showNewState(workspaceId: string, project: LoadedProject, threadId: string): Promise<void> {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    const cwd = thread?.preview && this.appPlace(project, thread)
+    const app = cwd ? await this.apps.status(threadId) : undefined
+    if (!cwd || !app?.running) return
+    let scripts: Record<string, unknown> = {}
+    try {
+      scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+    } catch {
+      // no package.json, or none that can be read
+    }
+    if (readsItsFiles(app.command, scripts)) return
+    const [commit = '', seconds = ''] = (await gitText(cwd, ['log', '-1', '--format=%H %ct']).catch(() => '')).trim().split(' ')
+    if (!commit || Number(seconds) * 1000 <= app.startedAt || this.shownCommits.get(threadId) === commit) return
+    // A commit whose clock is ahead starts it once, not after each turn
+    this.shownCommits.set(threadId, commit)
+    this.host.log?.info(`[threads] ${project.config.slug}: the shared app of thread ${threadId} starts again to show ${commit.slice(0, 7)}`)
+    await this.runApp(workspaceId, project.config.id, threadId, 'thread', true)
+  }
+
+  /** SHW-2: which commit the address shows now, for the thread's report. A thread whose folder is gone keeps the last one. */
+  private async noteShownCommit(project: LoadedProject, threadId: string): Promise<boolean> {
+    const thread = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === threadId)
+    const cwd = thread?.preview && this.appPlace(project, thread)
+    const commit = cwd ? (await gitText(cwd, ['rev-parse', 'HEAD']).catch(() => '')).trim() : ''
+    if (!commit || commit === thread!.preview!.commit) return false
+    this.patch(project, threadId, th => { if (th.preview) th.preview = { ...th.preview, commit } })
+    return true
+  }
+
+  /** SHW-2: the address of the thread's app, for its report and its pull request; null takes it out of both. Fails while an address that ended still stands there. */
+  async keepPreview(workspaceId: string, projectIdOrSlug: string, threadId: string, preview: ThreadRecord['preview'] | null): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.patch(project, threadId, th => { th.preview = preview ?? undefined })
+    if (preview) await this.noteShownCommit(project, threadId)
+    this.host.changed(workspaceId, project.config.id)
+    // One that goes in is tried again whenever the pull request is looked at; nobody looks for one that ended
+    if (thread && !(await this.linkPreview(project, thread)) && !preview) throw new Error('The address still stands in the pull request.')
+  }
+
+  /** SHW-2: a comment from the address of its app is the thread's now: the same one does not come again. */
+  previewCommentTaken(workspaceId: string, projectIdOrSlug: string, threadId: string, id: string): void {
+    this.patch(this.resolve(workspaceId, projectIdOrSlug), threadId, th => { th.previewComments = [...(th.previewComments ?? []).filter(known => known !== id), id].slice(-PREVIEW_COMMENTS_KEPT) })
+  }
+
+  private async lookUpOwnPr(workspaceId: string, project: LoadedProject, threadId: string, failed: unknown[]): Promise<ThreadRecord | undefined> {
     const { config } = project
-    const thread = readThreadsIndex(project.workspaceRootPath, config.slug).threads.find(th => th.id === threadId)
+    const thread = this.recordOf(project, threadId)
     if (!thread?.branch) return thread
     const cwd = this.prPlace(project, thread)
     if (!cwd || !existsSync(cwd) || !(await this.worktrees.hasHostedRemote(cwd))) return thread
@@ -3183,7 +3384,7 @@ export class ThreadRunner {
           head: thread.branch,
           ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
-          body: threadPrBody(thread),
+          body: await this.prDescription(project, thread, cwd, { head: thread.branch, base: thread.base }),
           ...(thread.sessionId ? { by: { sessionId: thread.sessionId } } : {}),
         })
         this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
@@ -3194,6 +3395,7 @@ export class ThreadRunner {
       this.host.changed(workspaceId, config.id)
       return saved
     } catch (error) {
+      failed.push(error)
       this.host.log?.warn(`[threads] ${config.slug}: could not look up the pull request of ${thread.branch}: ${error instanceof Error ? error.message : String(error)}`)
       return thread
     }
@@ -3221,8 +3423,35 @@ export class ThreadRunner {
     clearTimeout(timer)
   }
 
+  /** PRQ-11: what a pull request that the app opens says: the team's template filled in, else the thread's own words. */
+  private prDescription(project: LoadedProject, thread: ThreadRecord, cwd: string, { head, base }: { head: string; base?: string }): Promise<string> {
+    return descriptionFor(this.github, cwd, thread, { head, title: thread.title, ...(base ? { base: prBaseBranch(base) } : {}) }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /**
+   * PRQ-11: puts the description of a pull request that the thread opened itself under the team's template, for the PR watcher. It takes its turn
+   * among the thread's lookups, whose links between several requests are in the same text.
+   */
+  followTemplate(workspaceId: string, projectIdOrSlug: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    // the requests of the other hosts are opened by the app
+    if (requestHostOf(target.pr.url)) return Promise.resolve()
+    return this.afterLookups(project, threadId, async () => {
+      const thread = this.threadOf(project, threadId)
+      const cwd = this.targetPlace(project, thread, target)
+      const head = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
+      if (!cwd || !head) return
+      const changed = await putUnderTemplate(this.github, {
+        cwd, pr: target.pr, facts: thread,
+        change: { head, title: target.pr.title ?? thread.title, ...(base ? { base } : {}) },
+        isOurs: body => body.includes(THREAD_PR_SIGNATURE),
+      }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+      if (changed) this.host.log?.info(`[threads] ${project.config.slug}: the description of #${target.pr.number} follows the team's template now`)
+    })
+  }
+
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
-  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
+  private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person', personId?: string): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
     let isNew = false
     let ended = false
@@ -3249,6 +3478,7 @@ export class ThreadRunner {
         number: found.number,
         url: found.url,
         ...(by ? { by } : {}),
+        ...(saved?.branch ? this.nameOfPr(saved, saved.branch, found, personId) : {}),
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
@@ -3260,6 +3490,13 @@ export class ThreadRunner {
     if (isNew || ended) this.host.prFound?.(workspaceId, project, threadId)
     this.host.changed(workspaceId, config.id)
     return saved
+  }
+
+  /** PRQ-6: whose name a new pull request has, for its card. `personId`: who pressed Create PR. */
+  private nameOfPr(thread: ThreadRecord, branch: string, pr: ThreadPr, personId?: string): { name?: PullRequestName } {
+    const by = personId ? { personId } : thread.sessionId ? { sessionId: thread.sessionId } : undefined
+    const name = by && this.host.sessions.pullRequestName?.(by, { url: pr.url, head: branch, ...(pr.isBots ? { isBots: true } : {}) })
+    return name ? { name } : {}
   }
 
   /** Whether the person opened the thread's pull request with **Create PR**: its card in the chat keeps it (`by`). */
@@ -3275,9 +3512,12 @@ export class ThreadRunner {
    */
   async prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: ThreadPrButton, personId?: string): Promise<ThreadPrActionResult> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
-    const thread = this.threadOf(project, threadId)
-    const shown = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
-    if (!shown.includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+    const withButton = () => {
+      const th = this.threadOf(project, threadId)
+      if (!threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed }).includes(action)) throw new Error('That button is no longer on the thread\'s card: its pull request changed. Look at the card again.')
+      return th
+    }
+    const thread = withButton()
     const pr = thread.pr
     if (action === 'review_pr') {
       if (!isPrAddress(pr!.url)) throw new Error(`${pr!.url} is not the address of a pull request, so it was not opened.`)
@@ -3290,10 +3530,10 @@ export class ThreadRunner {
         head: thread.branch!,
         ...(thread.base ? { base: prBaseBranch(thread.base) } : {}),
         title: thread.title,
-        body: threadPrBody(thread),
+        body: await this.prDescription(project, thread, cwd, { head: thread.branch!, base: thread.base }),
         ...(personId ? { by: { personId } } : {}),
       })
-      this.adoptPr(workspaceId, project, threadId, created, 'person')
+      this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
       if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
       return { pr: created }
@@ -3318,9 +3558,24 @@ export class ThreadRunner {
     }
     if (!thread.sessionId) throw new Error('This thread has no chat to send the instruction to.')
     const instruction = threadPrInstruction(action, pr, thread.base, requests)!
+    // PRQ-8: on a host whose logs the thread cannot read itself, Fix CI brings them, for this turn; the chat shows the person's words alone
+    let logs = ''
+    if (action === 'fix_ci' && requests !== 'agent' && cwd) {
+      const key = `${project.config.id}/${threadId}`
+      // pressed again while they are read: the first press asks the thread
+      if (this.readsLogs.has(key)) return { asked: true }
+      this.readsLogs.add(key)
+      try {
+        logs = await failedLogs(this.github, { cwd, pr }, { warn: text => this.host.log?.warn(`[threads] ${project.config.slug}: the logs of #${pr.number} could not be read: ${text}`) })
+      } finally {
+        this.readsLogs.delete(key)
+      }
+      // the request may have changed meanwhile
+      withButton()
+    }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
-    if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, instruction, logs ? { turnNote: logs } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }
   }
@@ -3333,11 +3588,11 @@ export class ThreadRunner {
       if (repo.pr) continue
       const cwd = !repo.removedAt && existsSync(repo.worktree) ? repo.worktree : repo.folder
       if (!(await this.github.branchOnRemote(cwd, repo.branch).catch(() => false))) continue
-      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: threadPrBody(thread), ...(personId ? { by: { personId } } : {}) })
+      const created = await this.github.prCreate(cwd, { head: repo.branch, base: prBaseBranch(repo.base), title: thread.title, body: await this.prDescription(project, thread, cwd, { head: repo.branch, base: repo.base }), ...(personId ? { by: { personId } } : {}) })
       this.patch(project, threadId, th => {
         th.repos = th.repos?.map(r => r.worktree === repo.worktree ? { ...r, pr: created, pushed: true } : r)
       })
-      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder })
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'pr_card', threadId, number: created.number, url: created.url, by: 'person', repo: repo.folder, ...this.nameOfPr(thread, repo.branch, created, personId) })
     }
     this.host.changed(workspaceId, config.id)
     await this.linkPullRequests(project, this.threadOf(project, threadId))
@@ -3389,7 +3644,7 @@ export class ThreadRunner {
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
    * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender'>): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender' | 'actsFor'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')
@@ -3455,6 +3710,13 @@ export class ThreadRunner {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
     }
+    // What the request cost is counted while this event is handled, right after its announcement
+    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.toolUseId && !event.parentToolUseId) {
+      const open = (live.openCalls ??= new Set())
+      if (event.type === 'tool_start') open.add(event.toolUseId)
+      else if (event.type === 'tool_result' && open.delete(event.toolUseId) && open.size === 0 && live.lastStep) this.stopAtBudget(sessionId)
+    }
     if (live.activityCheck) return
     live.activityCheck = setTimeout(() => {
       live.activityCheck = undefined
@@ -3503,6 +3765,46 @@ export class ThreadRunner {
     })
   }
 
+  /**
+   * THR-10: at its budget a thread's turn stops; its end asks the person. Notes what it spent; true: it was stopped.
+   *
+   * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
+   * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   */
+  private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+    } catch {
+      return false
+    }
+    const { workspaceRootPath: root, config } = project
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
+    if (!thread?.budget || !thread.running || live.budgetStop || live.stopping) return false
+    const budget = this.noteSpend(project, thread).budget
+    if (budget && budgetReached(budget)) {
+      const goesOn = counted
+        ? !counted.parentToolUseId && (live.lastStep === undefined || (counted.requestId !== undefined && counted.requestId === live.lastStep))
+        : live.lastStep !== undefined && !!live.openCalls?.size && !live.subtaskChecks
+      if (goesOn) {
+        live.lastStep ??= counted?.requestId ?? true
+        return false
+      }
+      live.budgetStop = true
+      void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
+      return true
+    }
+    live.lastStep = undefined
+    const spent = budget?.spentUsd ?? 0
+    if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!budget?.withoutPrice !== !!thread.budget.withoutPrice) {
+      live.spendSaid = spent
+      this.host.changed(live.workspaceId, config.id)
+    }
+    return false
+  }
+
   private checkWaiting(sessionId: string): void {
     const live = this.bySession.get(sessionId)
     if (!live) return
@@ -3514,22 +3816,8 @@ export class ThreadRunner {
       return
     }
     const { workspaceRootPath: root, config } = project
-    let thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
-    // THR-10: at its budget its turn stops; its end asks the person.
-    if (thread?.budget && thread.running && !live.budgetStop && !live.stopping) {
-      const wasUnknown = !!thread.budget.withoutPrice
-      thread = this.noteSpend(project, thread)
-      if (thread.budget && budgetReached(thread.budget)) {
-        live.budgetStop = true
-        void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
-        return
-      }
-      const spent = thread.budget?.spentUsd ?? 0
-      if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!thread.budget?.withoutPrice !== wasUnknown) {
-        live.spendSaid = spent
-        this.host.changed(live.workspaceId, config.id)
-      }
-    }
+    if (this.stopAtBudget(sessionId)) return
+    const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
     if (!thread || !thread.running) return
     // THR-22: what it asks, so its row and pane can answer it. **Allow for this thread** answers
     // each new ask it covers at once.
@@ -3906,6 +4194,8 @@ export class ThreadRunner {
     const spent = this.noteSpend(project, thread)
     const budgetStop = !!live.budgetStop
     live.budgetStop = undefined
+    live.lastStep = undefined
+    live.openCalls = undefined
     if (spent.budget && !live.stopping && !live.report && (budgetStop || (evt.reason === 'complete' && budgetReached(spent.budget)))) {
       this.askBudget(live.workspaceId, project, thread.id)
       void this.schedule(live.workspaceId, project.config.id)
@@ -4781,6 +5071,8 @@ export class ThreadRunner {
       th.allowAll = undefined
       th.lastActivityAt = at
       th.lastReport = { at, report }
+      // its lookup may be cut short: the PR watcher makes up for it
+      th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
       th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
       // THR-10: a report ends what it waited on.
       th.waitFailed = undefined
@@ -4814,6 +5106,12 @@ export class ThreadRunner {
     if (thread) this.tellWaiters(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
     const looked = thread?.branch || thread?.repos?.length ? this.refreshPr(workspaceId, config.id, threadId) : undefined
+    if (thread?.preview) {
+      void this.noteShownCommit(project, threadId).then(isNew => { if (isNew) this.host.changed(workspaceId, project.config.id) }).catch(() => { /* the report says the commit before */ })
+      void this.showNewState(workspaceId, project, threadId).catch((error: unknown) => {
+        this.host.log?.warn(`[threads] ${config.slug}: the shared app of thread ${threadId} was not started again: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }
     // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
     if (thread?.runSteps) {
       void this.runSteps.settle(threadId, report.outcome)

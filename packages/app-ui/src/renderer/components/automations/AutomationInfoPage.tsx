@@ -5,7 +5,7 @@
  * Follows SourceInfoPage pattern: Hero → Sections (When, Then, Settings, History, JSON).
  *
  * Where the host can start a task from outside (AUT-1), a scheduled task's page has two columns: what starts it at the left (When, its
- * address, If), what it does and what came in at the right. Everywhere else it is one column, as before.
+ * address, If), what it does, what it may use at most (AUT-5) and what came in at the right. Everywhere else it is one column.
  */
 
 import * as React from 'react'
@@ -31,11 +31,18 @@ import { AutomationActionRow } from './AutomationActionRow'
 import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
-import { useTaskStarts, type HostTaskRun } from '@/host'
+import { SwitchedItselfOff, TaskLimitsPart, type TaskLimitsPartProps } from './TaskLimitsPart'
+import { useTaskStarts, type HostTaskRun, type HostTaskStarts } from '@/host'
 import { useOpenThread } from '@/components/projects/threads/useOpenThreadPane'
+import { useTaskLimits } from '@/hooks/useTaskLimits'
 import { usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { getEventDisplayName, getPermissionDisplayName, flattenConditions, type AutomationListItem, type ExecutionEntry, type TestResult } from './types'
 import { describeCron, editedAutomationNote, upcomingRuns } from './utils'
+
+/** "At most" with what the platform skipped by itself while the workspace slept. */
+function LimitsWithOutside({ starts, ...props }: TaskLimitsPartProps & { starts: HostTaskStarts }) {
+  return <TaskLimitsPart {...props} outside={starts.useOutside(props.taskId)} />
+}
 
 // ============================================================================
 // Component
@@ -74,6 +81,7 @@ export function AutomationInfoPage({
   const taskStarts = useTaskStarts()
   // A task is what runs at its times; an automation that reacts to something in the workspace has no address
   const starts = automation.event === 'SchedulerTick' ? taskStarts : null
+  const limits = useTaskLimits(workspace?.id, automation.id)
   const openThread = useOpenThread(workspace?.id ?? '')
   const openRun = React.useCallback((run: HostTaskRun) => {
     if (run.projectSlug && run.threadId) {
@@ -223,8 +231,10 @@ export function AutomationInfoPage({
           </Info_Alert>
         )}
 
-        {/* Disabled warning */}
-        {!automation.enabled && (
+        {/* Disabled warning, or that it switched itself off */}
+        {!automation.enabled && limits.view?.off ? (
+          <SwitchedItselfOff off={limits.view.off} onSwitchOn={onToggleEnabled} />
+        ) : !automation.enabled && (
           <Info_Alert variant="warning" icon={<PauseCircle />}>
             <Info_Alert.Title>{t('automations.pausedTitle')}</Info_Alert.Title>
             <Info_Alert.Description>
@@ -243,6 +253,7 @@ export function AutomationInfoPage({
               </div>
               <div className="min-w-0 space-y-6">
                 {then}
+                {workspace && <LimitsWithOutside starts={starts} workspaceId={workspace.id} taskId={automation.id} limits={limits} />}
                 <starts.CameIn taskId={automation.id} onOpenRun={openRun} />
               </div>
             </div>
@@ -252,6 +263,7 @@ export function AutomationInfoPage({
             {when}
             {conditions}
             {then}
+            {workspace && <TaskLimitsPart workspaceId={workspace.id} taskId={automation.id} limits={limits} />}
           </>
         )}
 

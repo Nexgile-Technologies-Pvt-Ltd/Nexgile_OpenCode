@@ -11,7 +11,7 @@ import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type Noti
 import { namesOf } from './names.ts'
 import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
 import type { PushQueue } from './push/queue.ts'
-import { channelDefault, ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
+import { channelDefault, fixedForPerson, ownPreferences, type PreferenceRow, uuidArray, writePreferences } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
 
@@ -243,6 +243,11 @@ export class Inbox {
     return this.db.withUser(userId, (tx) => ownPreferences(tx, userId), { name: 'notifications.preferences_get' })
   }
 
+  /** What the organisations of this person have fixed for everybody in them. */
+  fixed(userId: string): ReturnType<typeof fixedForPerson> {
+    return this.db.withUser(userId, (tx) => fixedForPerson(tx, userId), { name: 'notifications.fixed_ways' })
+  }
+
   /**
    * Sets the given switches (upsert); returns the rows that changed. The caller has checked every type and channel
    * (`checkPreferenceItems`). The switches for every organisation are written through `withUser`; those of one
@@ -274,19 +279,7 @@ export class Inbox {
     if (notMember.length > 0) return { changed: [], notMember }
 
     const write = async (tx: Tx, orgId: string | null, group: typeof items): Promise<PreferenceRow[]> => {
-      const before = await tx.named('notifications.pref_before')<{ type: string; channel: NotificationChannel; enabled: boolean }>`
-        select type, channel, enabled from notification_preferences
-        where user_id = ${userId} and (${orgId}::uuid is null and org_id is null or org_id = ${orgId}::uuid)`
-      const changed: PreferenceRow[] = []
-      for (const i of group) {
-        if (before.find((b) => b.type === i.type && b.channel === i.channel)?.enabled === i.enabled) continue
-        await tx.named('notifications.pref_upsert')`
-          insert into notification_preferences (user_id, org_id, type, channel, enabled, updated_at)
-          values (${userId}, ${orgId}, ${i.type}, ${i.channel}, ${i.enabled}, ${at})
-          on conflict (user_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid), type, channel)
-          do update set enabled = excluded.enabled, updated_at = excluded.updated_at`
-        changed.push({ userId, orgId, type: i.type, channel: i.channel, enabled: i.enabled })
-      }
+      const changed = await writePreferences(tx, userId, orgId, group, at)
       if (changed.length > 0 && onChanged) await onChanged(tx, orgId, changed)
       return changed
     }

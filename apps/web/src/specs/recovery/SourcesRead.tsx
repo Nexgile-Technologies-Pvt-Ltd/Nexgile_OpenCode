@@ -209,7 +209,8 @@ export function RunSources({ client, params, run, areas, at, mayAdd }: { client:
     <>
       <SpecsProblemNotice problem={problem} onRetry={() => void read()} />
       <WhatIRead run={run} areas={areas} sources={sources} at={at} mayAdd={mayAdd} />
-      <OnlyOnPaper run={run} sources={sources} at={at} />
+      {/* nobody built it: all of it is only on paper */}
+      {!run.isNew && <OnlyOnPaper run={run} sources={sources} at={at} />}
     </>
   )
 }

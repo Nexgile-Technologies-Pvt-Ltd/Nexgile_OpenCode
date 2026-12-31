@@ -141,7 +141,7 @@ describe.each(PLACES)('the memory is kept in %s', (where) => {
     expect([await reads('C-1'), await reads('C-2')]).toEqual([['Has a dog.', 'Pays after 30 days.', 'The shipping goes to the neighbour.'], ['Pays at once.']])
     // found as the first one in other words, among those of both
     expect((await one.memory.recall(place('C-1'), 'delivery neighbour')).entries[0]!.text).toBe('The shipping goes to the neighbour.')
-    const found = await one.programs.find('finance', ALL, 'delivery neighbour', { owner: customer('C-1'), ownerKind: null, from: null }, 10)
+    const found = await one.programs.find('finance', CRM, ALL, 'delivery neighbour', { owner: customer('C-1'), ownerKind: null, from: null }, 10)
     expect(found.entries[0]!.text).toBe('The shipping goes to the neighbour.')
     expect(await send(entry('C-1', 'crm-1', 'The shipping goes to the neighbour.'), entry('C-1', 'crm-2', 'Pays after 14 days.'))).toEqual(['known', 'changed'])
     expect(await reads('C-1', 'pays')).toEqual(['Has a dog.', 'Pays after 14 days.', 'The shipping goes to the neighbour.'])
