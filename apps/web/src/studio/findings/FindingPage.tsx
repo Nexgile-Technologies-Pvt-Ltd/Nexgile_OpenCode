@@ -25,21 +25,23 @@ import type { StudioClient } from '../home-store'
 import { Change } from '../improve/Change'
 import { ChangeDialogs, titlesOf } from '../improve/Dialogs'
 import { cameOf, isOpen, proposalOf, triedOf } from '../improve/improve'
-import { CameMark, Refused } from '../improve/parts'
+import { CameMark } from '../improve/parts'
 import { AGAIN_MS, useAgain, useChange } from '../improve/use-change'
-import { improveProblem, titleOfTool } from '../improve/words'
+import { titleOfTool } from '../improve/words'
 import { BADGE } from '../judges/parts'
 import { SeverityMark } from '../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
-import { studioFindingPath, studioFindingsPath, studioProjectPath } from '../paths'
+import { studioAllFindingsPath, studioFindingPath, studioFindingsPath, studioProjectPath } from '../paths'
 import { readFiles } from '../project/check'
 import { ProjectStore } from '../project/project-store'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
 import { useKeptFresh } from '../tests/use-kept'
 import { useWhileOn } from '../while-on'
+import { GiveForm } from './GiveForm'
 import { History } from './History'
 import { FindingStateMark } from './parts'
+import { findingsProblem, Refused } from './problems'
 import { type Said, SayDismissed, SayRepaired } from './SayDialogs'
 import { WatchCard } from './WatchCard'
 import { Where } from './Where'
@@ -95,7 +97,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   }, [isTrying, ended, t])
 
   const [dialog, setDialog] = useState<'repaired' | 'dismissed' | null>(null)
-  const saying = useStep(again, improveProblem)
+  const saying = useStep(again, findingsProblem)
   const say = useCallback(async (one: StudioAgentFinding, what: Said) => {
     await client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body: { ...what, version: one.version } })
     again()
@@ -119,7 +121,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
 
   const off = useWhileOn(page.error, orgId)
   if (off) return off
-  const back = <ShellLink href={studioFindingsPath(slug)} className={PROJECT_BACK} data-to-findings=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.findings.title')}</ShellLink>
+  const back = <ShellLink href={finding?.agent ? studioAllFindingsPath(slug, { project: projectId, agent: finding.agent }) : studioFindingsPath(slug)} className={PROJECT_BACK} data-to-findings=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{finding?.agent ? t('studio.findings.ofAgent.title', { agent: agentName(finding) }) : t('studio.findings.title')}</ShellLink>
   if (!look || !finding) {
     return (
       <div className={STUDIO_PAGE} data-finding-page="">
@@ -190,6 +192,10 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
           <Where look={look} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          <section aria-labelledby="finding-give" className={CARD} data-finding-part="give">
+            <h2 id="finding-give" className={SECTION_TITLE}>{t('studio.findings.give.title')}</h2>
+            {project ? <GiveForm client={client} orgId={orgId} finding={finding} mayEdit={mayEdit} onChanged={again} /> : <LoadingRows label={t('studio.findings.readingOne')} />}
+          </section>
           <History events={look.events} state={state} />
           {look.watch && <WatchCard client={client} params={params} watch={look.watch} mayEdit={mayEdit} onChanged={again} />}
           {(finding.needs || needing.length > 0) && (

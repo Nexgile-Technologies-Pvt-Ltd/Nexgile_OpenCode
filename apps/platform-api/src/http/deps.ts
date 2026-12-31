@@ -57,6 +57,7 @@ import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { hostedHeard } from '../studio/hosted/real/heard.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { roundKeeper } from '../studio/rounds/told.ts'
 import { systemsKeeper } from '../studio/systems/service.ts'
@@ -432,7 +433,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
         simulate: roundKeeper,
-        groups: groupsKeeper({ now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }),
+        groups: groupsKeeper({
+          now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+          tellNews: newsTeller({ notifier, enabled: (orgId) => flags.isEnabled('studio.enabled', { orgId }) && flags.isEnabled('studio.gaps.qua', { orgId }) }),
+        }),
         improve: improveKeeper({ now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }),
         classify: classesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),

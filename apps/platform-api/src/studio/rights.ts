@@ -42,17 +42,22 @@ export async function releaseApprovalOf(tx: OrgTx): Promise<{ personal: boolean;
 export const noProjectRight = (action: string, projectId: string): AuthzRefusal =>
   new AuthzRefusal(action, 'project_right', 'forbidden', { message: NO_PROJECT_RIGHT, details: { reason: 'project_right' }, target: { studio_project_id: projectId } })
 
+/** Whether the person's role and their right allow the action in each of these projects. One that is shut to them is not in the answer. */
+export async function rightsInProjects(tx: OrgTx, action: StudioAction, projectIds: readonly string[], { userId, role }: { userId: string; role: OrgRole }): Promise<Map<string, boolean>> {
+  const rows = await tx.named('studio.rights_in_projects')<{ id: string; access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
+    select p.id::text as id, r.access, r.in_unit as "inUnit", r.may::int as may from unnest(${uuidArray([...new Set(projectIds)])}::uuid[]) p(id) cross join lateral studio_project_grant(p.id, ${userId}::uuid) r`
+  return new Map(rows.flatMap(({ id, may, ...project }) => {
+    const grant = grantOf(project, may, role)
+    return grant ? [[id, studioRightAllows(grant, action)] as const] : []
+  }))
+}
+
 /**
  * For a request that names several projects: 403 when the person's right on one of them does not allow the action. One that is shut to them is
  * passed over: the caller does not find it either, and says so.
  */
-export async function requireInProjects(tx: OrgTx, action: StudioAction, projectIds: readonly string[], { userId, role }: { userId: string; role: OrgRole }): Promise<void> {
-  const rows = await tx.named('studio.rights_in_projects')<{ id: string; access: StudioProjectAccessKind; inUnit: boolean; may: number | null }>`
-    select p.id::text as id, r.access, r.in_unit as "inUnit", r.may::int as may from unnest(${uuidArray([...new Set(projectIds)])}::uuid[]) p(id) cross join lateral studio_project_grant(p.id, ${userId}::uuid) r`
-  for (const { id, may, ...project } of rows) {
-    const grant = grantOf(project, may, role)
-    if (grant && !studioRightAllows(grant, action)) throw noProjectRight(action, id)
-  }
+export async function requireInProjects(tx: OrgTx, action: StudioAction, projectIds: readonly string[], who: { userId: string; role: OrgRole }): Promise<void> {
+  for (const [id, may] of await rightsInProjects(tx, action, projectIds, who)) if (!may) throw noProjectRight(action, id)
 }
 
 /**

@@ -19,7 +19,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   areas: ['Ask.areas', ...['id', 'isTest', 'open', 'active', 'models', 'files', 'chat', 'code', 'databases', 'improves', 'systems'].map((name) => `Area.${name}`)],
   numbers: [
     'Numbers.days', ...['day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'costUsd', 'quality', 'keptBack'].map((name) => `Day.${name}`),
-    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem', 'lowWaiting'].map((name) => `Agent.${name}`),
+    'Agents.days', 'Agents.areas', ...['day', 'area', 'package', 'agent', 'runs', 'failed', 'costUsd', 'quality'].map((name) => `AgentDay.${name}`), ...['package', 'agent', 'lastUsedAt', 'asked', 'problem', 'lowWaiting'].map((name) => `Agent.${name}`),
   ],
   use: [
     'AreaNow.use', 'Use.days', ...['day', 'area', 'tells', 'keptBack', 'lines'].map((name) => `UseDay.${name}`),

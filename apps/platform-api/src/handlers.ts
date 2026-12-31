@@ -124,6 +124,7 @@ import { hostedWatchHandlers } from './studio/hosted/watch/routes.ts'
 import { studioHostedCopiesHandlers } from './studio/hosted/real/copies/routes.ts'
 import { studioHostedHandlers } from './studio/hosted/real/routes.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
+import { studioAllFindingsHandlers } from './studio/improve/all/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
 import { studioPackagesHandlers } from './studio/packages/routes.ts'
@@ -277,6 +278,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioJudgeHandlers(deps),
       ...studioRoundHandlers(deps),
       ...studioImproveHandlers(deps),
+      ...studioAllFindingsHandlers(deps),
       ...studioClassHandlers(deps),
       ...studioTrialHandlers(deps),
       ...studioHostedHandlers(deps),

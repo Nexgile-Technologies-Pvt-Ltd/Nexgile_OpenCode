@@ -11,7 +11,7 @@ import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -533,6 +533,10 @@ export class StudioLink {
     }
   }
 
+  private agentLineOf({ version: _, judged, scoreSum, ...day }: StudioAgentDay): StudioLinkAgentDay {
+    return { ...day, quality: this.keptOfDays.includes('quality') ? null : { judged, sum: scoreSum } }
+  }
+
   /** Tells every day that changed since Studio heard of it. */
   async tellDays(): Promise<void> {
     const { store } = this.options
@@ -715,7 +719,7 @@ export class StudioLink {
         if (!link || link.row.refused !== null) return
         const days = this.keptOfDays.some((number) => number !== 'quality') ? [] : await store.asAdministrator((tx) => listUntoldAgentDays(tx, L.numbers), 'studio.agent_days')
         if (days.length === 0) break
-        const leftOut = await link.client.tellAgents({ days: days.map(({ version: _, ...day }): StudioLinkAgentDay => day), areas: [] }, signal)
+        const leftOut = await link.client.tellAgents({ days: days.map((day) => this.agentLineOf(day)), areas: [] }, signal)
         if (leftOut > 0) this.isLeftOut(leftOut, L.agentLinesOfDay)
         await store.asAdministrator(async (tx) => {
           if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markAgentDaysTold(tx, days)

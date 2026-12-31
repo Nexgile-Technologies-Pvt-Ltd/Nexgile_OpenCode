@@ -32,7 +32,7 @@ import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
-import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
+import { channelEnabled, isFixedEmail, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { goneSince, mayStillHave } from '../still.ts'
 import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
@@ -335,9 +335,9 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     const type = row.template
 
     // 1. the suppression list, then the checks of the row in its organisation
-    const suppressed = await system('email.suppression_check', (tx) => suppressionOf(tx, row.to_address))
-    // somebody who wanted no more emails still gets the ones their account needs
-    if (suppressed && !(suppressed === 'unsubscribed_all' && notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)) {
+    const { suppressed, isFixed } = await system('email.suppression_check', async (tx) => ({ suppressed: await suppressionOf(tx, row.to_address), isFixed: row.user_id !== null && (await isFixedEmail(tx, row.org_id, type)) }))
+    // somebody who wanted no more emails still gets the ones their account needs, and those that their organisation has fixed
+    if (suppressed && !(suppressed === 'unsubscribed_all' && (isFixed || (notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)))) {
       await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now, told: told(type, 'blocked') })
       summary.suppressed++
       count(type, 'suppressed')
@@ -410,7 +410,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     // oldest first: the statement that takes them answers in no order (ids are UUIDv7, so in the order they were made)
     items.sort((a, b) => (a.row.id < b.row.id ? -1 : 1))
     const template = items.length > 1 ? 'digest' : type
-    const links = unsubscribeLinks(row, type, items.length > 1, now, leaderCheck.data)
+    const links = unsubscribeLinks(row, type, items.length > 1, isFixed, now, leaderCheck.data)
 
     // 4. render, send, record
     let email: RenderedEmail
@@ -426,6 +426,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
+        fixed: isFixed && items.length === 1,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,
@@ -473,7 +474,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
    * one https URI, with the token in the query string, and List-Unsubscribe-Post). FDB-3: a message to somebody outside who
    * wrote feedback has one of its own, to be forgotten.
    */
-  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, now: Date, data: unknown): UnsubscribeLinks | null {
+  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, isFixed: boolean, now: Date, data: unknown): UnsubscribeLinks | null {
     if (!o.unsubscribeKey) return null
     const key = o.unsubscribeKey
     if (type === 'feedback.live') {
@@ -481,7 +482,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const own = signUnsubscribeToken(key, { userId: (data as NotificationPayload<'feedback.live'>).toldId, orgId: row.org_id, scope: 'feedback', type: null }, now)
       return linksFor(own, null)
     }
-    if (!row.user_id || notificationTypeSpec(type).mandatory) return null
+    // a link that would change nothing is none
+    if (!row.user_id || notificationTypeSpec(type).mandatory || (isFixed && !digest)) return null
     const token = (scope: UnsubscribeScope) => signUnsubscribeToken(key, { userId: row.user_id as string, orgId: row.org_id, scope, type: scope === 'type' ? type : null }, now)
     return linksFor(token(digest ? 'digest' : 'type'), token('all'))
   }

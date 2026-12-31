@@ -629,6 +629,17 @@ describe('agents', () => {
     expect(await days(program)).toEqual([])
   })
 
+  test('what judges said of the runs of an agent: kept back, or of a program of before, is not known, and that is not none', async () => {
+    const program = await connected()
+    const marks = async () => (await w.t.admin`select agent, judged, score_sum::float8 as sum from studio_runtime_agent_numbers where runtime_id = ${program.id} order by agent`).map(({ agent, judged, sum }: Record<string, unknown>) => [agent, judged, sum])
+    await program.agents({ days: [{ quality: { judged: 4, sum: '15.5' } }, { agent: 'writer', quality: { judged: 0, sum: '0' } }, { agent: 'zed' }] })
+    expect(await marks()).toEqual([['reader', 4, 15.5], ['writer', 0, 0], ['zed', null, null]])
+    // the settings keep the marks back from now on, and what was told before goes
+    await program.agents({ days: [{ quality: null }] })
+    expect(await marks()).toEqual([['reader', null, null], ['writer', 0, 0], ['zed', null, null]])
+    for (const quality of [{ judged: -1, sum: '1' }, { judged: 1, sum: '-1' }, { judged: 1 }, { judged: 1.5, sum: '3' }]) expect((await program.agents({ days: [{ quality: quality as never }] })).status).toBe(400)
+  })
+
   test('the list of an area takes the place of the one before, and an agent keeps since when it is known', async () => {
     const program = await connected()
     const first = NOON()

@@ -1,15 +1,16 @@
 /**
  * The routes of what went wrong and of the changes for it (QUA-5, `STUDIO_IMPROVE_ROUTES`), of the findings and of how often an agent is looked at
- * (EVA-7, `STUDIO_FINDING_ROUTES`; docs/agents/improve.md), behind the switch
- * `studio.gaps.qua`. Every member sees them. Who may change the package lets a Runtime look and try, and takes a change over or says no.
+ * (EVA-7, `STUDIO_FINDING_ROUTES`; docs/agents/improve.md), behind the switch `studio.gaps.qua`. The page of all agents is in `all/routes.ts`.
+ * Every member sees them. Who may change the package lets a Runtime look and try, and takes a change over or says no.
  */
 import type { STUDIO_FINDING_ROUTES, STUDIO_IMPROVE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
+import { findPeople } from '../notes/people.ts'
 import { actorOf } from '../projects/routes.ts'
-import { findingLook, findingsPage, sayOfFinding } from './findings.ts'
+import { findingLook, findingsPage, giveFinding, sayOfFinding } from './findings.ts'
 import { allowAgain, type ImproveEnv, improvePage, lookAtChange, refuseChange, startChange, startLook, stopImproving, takeChange } from './service.ts'
 import { listWatches, setWatch } from './watches.ts'
 
@@ -31,9 +32,11 @@ export const improveEnv = (deps: AppDeps): ImproveEnv => ({
 export function studioImproveHandlers(deps: AppDeps): Handlers<typeof STUDIO_IMPROVE_ROUTES & typeof STUDIO_FINDING_ROUTES> {
   const env = improveEnv(deps)
   return {
-    'studio.findings.list': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { query }) => findingsPage(env, orgScope(ctx).tx, query) },
+    'studio.findings.list': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { query }) => findingsPage(env, orgScope(ctx).tx, actorOf(ctx).userId, query) },
     'studio.findings.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => findingLook(env, orgScope(ctx).tx, params.projectId, params.findingId) },
     'studio.findings.state': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => sayOfFinding(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.findingId, body) },
+    'studio.findings.give': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => giveFinding({ ...env, notifier: deps.notifier }, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.findingId, body) },
+    'studio.findings.people': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params, query }) => findPeople(orgScope(ctx).tx, params.projectId, query.q) },
     'studio.watches.list': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => listWatches(env, orgScope(ctx).tx, params.projectId) },
     'studio.watches.set': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => setWatch(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
     'studio.improve.page': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => improvePage(env, orgScope(ctx).tx, params.projectId) },

@@ -920,6 +920,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
   'studio.tours.said.*': 'apps/web/src/studio/tours/StudioTours.tsx',
+  'studio.findings.audit.csv.*': 'apps/platform-api/src/studio/improve/all/audit-view.ts',
+  'studio.findings.report.csv.*': 'apps/platform-api/src/studio/improve/all/report.ts',
   'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
   'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
   'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',

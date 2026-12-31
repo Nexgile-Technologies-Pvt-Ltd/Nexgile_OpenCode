@@ -39,7 +39,11 @@ const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const UsePage = lazy(() => import('./all-runtimes/use/UsePage'))
 const BuildersPage = lazy(() => import('./builders/BuildersPage'))
+const AgentsOfFindingsPage = lazy(() => import('./findings/all/AgentsPage'))
 const FindingsPage = lazy(() => import('./findings/FindingsPage'))
+const FindingsReportPage = lazy(() => import('./findings/all/ReportPage'))
+const FindingsMessagesPage = lazy(() => import('./findings/all/MessagesPage'))
+const FindingsAuditPage = lazy(() => import('./findings/all/AuditPage'))
 const FindingPage = lazy(() => import('./findings/FindingPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
@@ -146,7 +150,15 @@ function StudioPage({ route }: { route: StudioRoute }) {
     case 'builders':
       return <WithGap group="obs" loading={t('studio.use.reading')}><BuildersPage /></WithGap>
     case 'findings':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><AgentsOfFindingsPage /></WithGap>
+    case 'findingsAll':
       return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsPage /></WithGap>
+    case 'findingsReport':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsReportPage /></WithGap>
+    case 'findingsMessages':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsMessagesPage /></WithGap>
+    case 'findingsAudit':
+      return <WithGap group="qua" loading={t('studio.findings.reading')}><FindingsAuditPage /></WithGap>
     case 'finding':
       return <WithGap group="qua" loading={t('studio.findings.readingOne')}><FindingPage projectId={route.projectId} findingId={route.findingId} /></WithGap>
     case 'agents':

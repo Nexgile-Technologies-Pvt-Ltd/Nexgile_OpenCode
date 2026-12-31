@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { StudioAgentFinding, StudioFindingEvent, StudioFindingKind, StudioFindingState, StudioMissingKind, StudioSeverityReason, StudioWatch, StudioWatchProblem, StudioWrongSign } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { activeLanguage, dateTimeFormat, formatList, formatNumber } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDay, formatList, formatNumber } from '../../format'
 import { nameOr, percentWords } from '../release/words'
 import { severityWord } from '../judges/Severity'
 
@@ -34,6 +34,12 @@ export function dayWords(at: string, now: number, withTime = false): string {
   return dateTimeFormat(activeLanguage(), { day: 'numeric', month: 'short', ...(!isThisYear && { year: 'numeric' }), ...(withTime && { hour: 'numeric', minute: '2-digit' }) }).format(day)
 }
 
+/** The day of the calendar where the person is, "2026-12-31". */
+export function localDay(now: number): string {
+  const day = new Date(now)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
+}
+
 export const agentName = ({ agent, agentTitle }: Pick<StudioAgentFinding, 'agent' | 'agentTitle'>): string | null => (agentTitle ?? agent) && written((agentTitle ?? agent)!)
 
 /** "31 of 412 runs (7.5%)". When nobody knows how many runs there were, only how often it was there. */
@@ -53,6 +59,15 @@ export function factWords(t: TFunction, finding: StudioAgentFinding, now: number
 const SAID: Readonly<Record<StudioFindingState, string | null>> = {
   new: null, back: null, seen: 'studio.findings.event.seen', working: 'studio.findings.event.working', repaired: 'studio.findings.event.repaired', dismissed: 'studio.findings.event.dismissed',
 }
+/** "Adam Admin gave it to Mia Member, until 14 Jan 2027". */
+function givenWords(t: TFunction, { to, until, by }: StudioFindingEvent, name: string): string {
+  const day = until ? formatDay(until) : ''
+  // somebody whose account is gone has no name any more
+  if (to === undefined) return t('studio.findings.event.givenAway', { name })
+  if (to === null) return t(until ? 'studio.findings.event.dayOnly' : 'studio.findings.event.nobody', { name, day })
+  if (by?.id === to.id) return t(until ? 'studio.findings.event.takenOnUntil' : 'studio.findings.event.takenOn', { name, day })
+  return t(until ? 'studio.findings.event.givenUntil' : 'studio.findings.event.given', { name, person: nameOr(t, to), day })
+}
 /** One line of the history. What a person wrote stands under it, not in it. */
 export function eventWords(t: TFunction, event: StudioFindingEvent): string {
   const cases = { count: event.cases ?? 0, number: formatNumber(event.cases ?? 0) }
@@ -71,6 +86,8 @@ export function eventWords(t: TFunction, event: StudioFindingEvent): string {
     case 'needs': return t('studio.findings.event.needs')
     case 'taken': return t('studio.findings.event.taken', { name, version: formatNumber(event.version ?? 0) })
     case 'refused': return t('studio.findings.event.refused', { name })
+    case 'given': return givenWords(t, event, name)
+    case 'note': return t('studio.findings.event.note', { name })
   }
 }
 

@@ -36,9 +36,9 @@ export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.ac
 /** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
 export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open', 'studio.hosted.operators'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), those about the findings of agents only where they are looked for (EVA-8), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioQua?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioQua === false && /^studio\.findings?\./.test(type)) && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -174,6 +174,11 @@ export interface NotificationDetail {
 }
 
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** EVA-8: whose finding it is. Its sentence stands on its page alone. */
+const findingDetail = (payload: Record<string, unknown>): NotificationDetail | null => {
+  const [agent, name] = [textOf(payload, 'agent'), textOf(payload, 'name')]
+  return name ? { key: agent ? 'web.notifications.inbox.finding.news' : 'web.notifications.inbox.finding.newsOfSeveral', values: { name, agent: agent ?? '' } } : null
+}
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
 /** A moment in the reader's own time zone. */
@@ -658,6 +663,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.given.answered': (payload) => {
     const name = textOf(payload, 'name')
     return name ? { key: 'web.notifications.inbox.given.answered', values: { name } } : null
+  },
+  'studio.finding.critical': (payload) => findingDetail(payload),
+  'studio.finding.back': (payload) => findingDetail(payload),
+  'studio.finding.given': (payload, { locale, somebody }) => {
+    const [name, until] = [textOf(payload, 'name'), day(payload.until, locale)]
+    const values = { name: name ?? '', actorName: personName(payload.actorName, somebody), until }
+    return name ? { key: until ? 'web.notifications.inbox.finding.givenUntil' : 'web.notifications.email.studio.finding.given.subject', values } : null
+  },
+  'studio.findings.digest': ({ agents, moreOpen, every }) => {
+    if (!Array.isArray(agents) || typeof moreOpen !== 'number') return null
+    const count = (agents as Array<{ open?: unknown }>).reduce((sum, { open }) => sum + (typeof open === 'number' ? open : 0), moreOpen)
+    return { key: every === 'week' ? 'web.notifications.email.studio.findings.digest.subject.week' : 'web.notifications.email.studio.findings.digest.subject.day', values: { count } }
   },
   'studio.all_runtimes.weekly': ({ from, to }, { locale }) => {
     const [first, last] = [day(from, locale), day(to, locale)]

@@ -1,6 +1,6 @@
 /** What an area counts for Studio and tells of itself (STU-12). What is of the whole Runtime, such as its key, is in `admin.ts`. */
 import { SIGN_IN } from '@nexgile/agent-spec/content-rules'
-import { sqlOf, type AreaTx } from './internal.ts'
+import { partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** What one event adds to the numbers of its day. */
 export interface StudioCount {
@@ -44,12 +44,16 @@ export async function addStudioCounts(tx: AreaTx, counts: readonly StudioCount[]
       canceled = studio_days.canceled + excluded.canceled, overdue = studio_days.overdue + excluded.overdue, cost_usd = studio_days.cost_usd + excluded.cost_usd, version = studio_days.version + 1`
 }
 
-/** Adds what the judges say of one run to its day, in the transaction that counts it for the area. An area that tells Studio nothing has no such days. */
-export async function addStudioScore(tx: AreaTx, of: { day: string; package: string; score: string }): Promise<void> {
-  await sqlOf(tx)`
-    insert into studio_days (area_id, day, package, judged, score_sum)
-    select ${tx.area}, ${of.day}::text::date, ${of.package}, 1, ${of.score}::numeric where exists (select 1 from receivers where name = 'studio')
+/** Adds what the judges say of one run to its day and to the day of its agent, in the transaction that counts it for the area. An area that tells Studio nothing has no such days. */
+export async function addStudioScore(tx: AreaTx, of: { day: string; package: string; agent: string; score: string }): Promise<void> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const isTold = part`exists (select 1 from receivers where name = 'studio')`
+  await sql`
+    insert into studio_days (area_id, day, package, judged, score_sum) select ${tx.area}, ${of.day}::text::date, ${of.package}, 1, ${of.score}::numeric where ${isTold}
     on conflict (area_id, day, package) do update set judged = studio_days.judged + 1, score_sum = studio_days.score_sum + excluded.score_sum, version = studio_days.version + 1`
+  await sql`
+    insert into studio_agent_days (area_id, day, package, agent, judged, score_sum) select ${tx.area}, ${of.day}::text::date, ${of.package}, ${of.agent}, 1, ${of.score}::numeric where ${isTold}
+    on conflict (area_id, day, package, agent) do update set judged = studio_agent_days.judged + 1, score_sum = studio_agent_days.score_sum + excluded.score_sum, version = studio_agent_days.version + 1`
 }
 
 /** Runs for real work that wait for an answer or a yes of a person, each once, and since when the first of them does. It looks at what is open, and never at all runs. */

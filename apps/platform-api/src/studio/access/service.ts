@@ -72,12 +72,12 @@ export async function setWhoSees(env: AccessEnv, tx: OrgTx, actor: AccessActor, 
   if (project.access === access) return view(tx, actor, project)
   if (project.access !== was) throw meanwhile()
   if (access === 'people') {
-    // whoever shuts it stays inside, and manages it, by themselves or through a group
-    if (project.entry !== STUDIO_PROJECT_RIGHTS.length) {
+    // whoever shuts it stays inside, and manages it, by themselves or through a group; their right in its unit (ORG-3) counts for nothing in it from now on
+    if (project.unitId !== null || project.entry !== STUDIO_PROJECT_RIGHTS.length) {
       const own = await entryFor(tx, projectId, { kind: 'person', id: actor.userId })
       if (own) await changeEntry(tx, own.id, 'manage')
       else await insertEntry(tx, { projectId, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'added', by: actor.userId, at: new Date(env.now()) })
-      await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: 'person', whoId: actor.userId, may: 'manage', was: own?.may ?? null, ...why(reason) })
+      if (own?.may !== 'manage') await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: 'person', whoId: actor.userId, may: 'manage', was: own?.may ?? null, ...why(reason) })
     }
   }
   await setAccess(tx, projectId, access)

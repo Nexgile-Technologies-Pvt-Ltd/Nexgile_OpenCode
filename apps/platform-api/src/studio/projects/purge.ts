@@ -166,6 +166,18 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_watch_months where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_look_costs', rows: 1000,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_look_costs')`
+      delete from studio_look_costs where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_look_costs where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_finding_sends', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_finding_sends')`
+      delete from studio_finding_sends where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_finding_sends where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_agent_watches', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_agent_watches')`
       delete from studio_agent_watches where org_id = ${tx.orgId} and ctid = any(array(

@@ -17,6 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { useTranslation } from 'react-i18next'
 import { NOTIFICATION_TYPES_PUBLIC, type FlagKey } from '@nexgile/platform-client'
 import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
+import { formatList } from '../format'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
 import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
@@ -30,7 +31,7 @@ import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
 import { pushStore } from '../push/runtime'
 import { PushPart } from './push/PushPart'
-import { hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, type PreferenceChannel } from './preferences'
+import { fixedIn, hasOwnRows, hasSwitch, PreferencesStore, switchValue, typesByCategory, type PreferenceChannel } from './preferences'
 
 const EVERY_ORG = 'all'
 const SAVED_MS = 2000
@@ -56,8 +57,9 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioSaf = useStudioIn(orgIds, 'studio.gaps.saf')
   const studioObs = useStudioIn(orgIds, 'studio.gaps.obs')
   const studioHst = useStudioIn(orgIds, 'studio.gaps.hst')
+  const studioQua = useStudioIn(orgIds, 'studio.gaps.qua')
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven }), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioGiven])
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
 }
 
 const FAILED_KEYS = {
@@ -214,18 +216,21 @@ export default function NotificationPreferencesTab() {
               <tbody>
                 {group.types.map(info => {
                   const title = t(info.titleKey, wording)
-                  const inApp = switchValue(snap.rows, orgId, info, 'in_app')
-                  const email = switchValue(snap.rows, orgId, info, 'email')
+                  const inApp = switchValue(snap.rows, orgId, info, 'in_app', snap.fixed)
+                  const email = switchValue(snap.rows, orgId, info, 'email', snap.fixed)
+                  const fixed = fixedIn(snap.fixed, orgId, info.type).map(one => memberships.find(m => m.orgId === one)).filter(one => one !== undefined).map(one => spaceName(one, t))
+                  const fixedNote = `${id}-fixed-${info.type}`
                   return (
                     <tr key={info.type} className="border-b border-border/60 align-top last:border-0" data-preferences-type={info.type}>
                       <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
                         <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
-                        {email.locked && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                        {info.mandatory && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                        {!info.mandatory && fixed.length > 0 && <span id={fixedNote} dir="auto" className="block text-foreground/65" data-preferences-fixed="">{t('web.notifications.preferences.fixed', { names: formatList(fixed) })}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
                         {hasSwitch(info, 'in_app') ? (
-                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
+                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? fixedNote : undefined} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
                         ) : (
                           <>
                             <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -250,7 +255,7 @@ export default function NotificationPreferencesTab() {
                           name={`${info.type}:email`}
                           checked={email.enabled}
                           disabled={email.locked}
-                          describedBy={email.locked ? mandatoryNote : undefined}
+                          describedBy={email.locked ? (info.mandatory ? mandatoryNote : fixedNote) : undefined}
                           label={t('web.notifications.preferences.emailOf', { title })}
                           onChange={next => change(info, 'email', next)}
                         />
