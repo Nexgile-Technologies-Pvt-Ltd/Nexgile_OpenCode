@@ -139,6 +139,8 @@ describe("prefix registry", () => {
       "web.notifications.unsubscribe.question.*": "apps/web/src/notifications/unsubscribe.ts",
       "web.security.confidence.*": "apps/platform-api/src/security/findings/csv.ts",
       "web.security.file.columns.*": "apps/platform-api/src/security/findings/csv.ts",
+      "web.security.area.*": "apps/web/src/cloud/security/words.ts",
+      "web.security.write.*": "apps/web/src/cloud/security/FileDialogs.tsx",
       "web.security.kind.*": "apps/platform-api/src/security/findings/csv.ts",
       "web.security.severity.*": "apps/platform-api/src/security/findings/csv.ts",
       "web.security.source.*": "apps/platform-api/src/security/findings/csv.ts",
