@@ -1,7 +1,7 @@
 /** `whole-saves.cjs` in a Node.js of its own, saving as VS Code's server does it: open for writing, write, close. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -103,6 +103,41 @@ describe('a file that VS Code saves', () => {
       expect(save('only.txt', 'new').out).toBe('saved')
       expect(read('only.txt')).toBe('new')
     } finally { chmodSync(project, 0o700) }
+  })
+})
+
+describe('what VS Code keeps of a text that is not saved', () => {
+  const kept = join(dir, 'User', 'Backups', '-2497c3e0', 'vscode-remote')
+  const keep = (name: string, about: string, text: string, age = 10) => {
+    mkdirSync(kept, { recursive: true })
+    writeFileSync(join(kept, name), `vscode-remote://shop.example${about.split('/').map(encodeURIComponent).join('/')} {"mtime":1,"size":4,"etag":"a"}\n${text}`)
+    const at = Date.now() / 1_000 - age
+    utimesSync(join(kept, name), at, at)
+  }
+  beforeEach(() => rmSync(join(dir, 'User'), { recursive: true, force: true }))
+
+  test('goes with the save of that file, also when the workspace is killed right after it, and only that one', () => {
+    writeFileSync(join(project, 'grüße 1.txt'), 'old')
+    writeFileSync(join(project, 'empty.txt'), '')
+    keep('one', join(project, 'grüße 1.txt'), 'old and more')
+    keep('two', join(project, 'other.txt'), 'something else')
+    keep('three', join(project, 'empty.txt'), 'a')
+    writeFileSync(join(kept, 'four'), 'no address\n')
+    expect(save('grüße 1.txt', 'old and more, saved', 'closed').signal).toBe('SIGKILL')
+    expect(readdirSync(kept).sort()).toEqual(['four', 'three', 'two'])
+    // A file that is written in place too
+    save('empty.txt', 'a, saved')
+    expect(readdirSync(kept).sort()).toEqual(['four', 'two'])
+  })
+
+  test('stays when the save does not get there, and when it was kept after the save began', () => {
+    writeFileSync(join(project, 'log.txt'), 'one\n')
+    keep('one', join(project, 'log.txt'), 'one\ntwo\n')
+    expect(save('log.txt', 'one\ntwo\n', 'written').signal).toBe('SIGKILL')
+    expect(readdirSync(kept)).toEqual(['one'])
+    keep('one', join(project, 'log.txt'), 'one\ntwo\nthree\n', -60)
+    expect(save('log.txt', 'one\ntwo\n').out).toBe('saved')
+    expect(readdirSync(kept)).toEqual(['one'])
   })
 })
 

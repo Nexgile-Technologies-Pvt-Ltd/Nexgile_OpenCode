@@ -5,6 +5,9 @@
  * was in it before (seen in 1 of 30 killed runs). Here a file that has something in it gets its new text beside itself, and that takes its place in one
  * step when it is whole. When it cannot be written, the old text stays and VS Code says why.
  *
+ * VS Code also keeps what is typed and not saved yet in a file of its own, and takes it away some time after the save. A workspace that was killed in between
+ * showed that older text again instead of the file, and then refused to save it (seen in 1 of 30 killed runs). Here it goes together with the save.
+ *
  * It keeps out of everything else: a new or empty file, a link with several names, a file of somebody else, a folder that takes no new file, and whoever
  * opens a file to write behind its end. What a killed run left beside a file is noted in `NEXGILE_HALVES` and taken away at the next start.
  */
@@ -16,8 +19,10 @@ const { basename, dirname, join } = require('node:path')
 /** Only of this process: the extensions and the terminals of VS Code do not need to know. */
 const notes = process.env.NEXGILE_HALVES
 delete process.env.NEXGILE_HALVES
-/** Files that are being written: by their number, where they are and where they belong. */
+/** Files that are being written: by their number, where they are and where they belong. What is written in place has no `half`. */
 const halves = new Map()
+/** What VS Code keeps of texts that were not saved, in the folder of the person: `Backups/<window>/<kind of address>/<name>`. */
+const kept = notes ? join(dirname(notes), 'User', 'Backups') : ''
 
 const { open, write, close } = fs
 
@@ -53,24 +58,51 @@ function besides(path) {
   }
 }
 
+/** The first line of a kept text is its address and what the file was like: `vscode-remote://place/path%20of/file.txt {"mtime":…}`. */
+function isAbout(path, file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const start = Buffer.alloc(16_384)
+    const [address] = start.toString('utf8', 0, fs.readSync(fd, start, 0, start.length, 0)).split('\n', 1)[0].split(' ', 1)
+    return decodeURIComponent(new URL(address).pathname) === path
+  } finally { fs.closeSync(fd) }
+}
+
+/** `path` was saved: what was kept of it before that began is older than what is in the file now. What was kept since may be newer, and stays. */
+function forget({ path, from }) {
+  const inside = (folder) => { try { return fs.readdirSync(folder).map((name) => join(folder, name)) } catch { return [] } }
+  for (const file of inside(kept).flatMap(inside).flatMap(inside)) {
+    try {
+      const now = fs.lstatSync(file)
+      if (now.isFile() && now.mtimeMs < from && isAbout(path, file)) fs.unlinkSync(file)
+    } catch { /* VS Code took it away itself, or it is about something else */ }
+  }
+}
+
 if (notes) {
   fs.open = function openWhole(path, flags, ...rest) {
     const done = rest.at(-1)
-    const place = flags === 'w' && typeof done === 'function' ? besides(path) : null
-    if (!place) return open.call(fs, path, flags, ...rest)
+    if (flags !== 'w' || typeof done !== 'function' || typeof path !== 'string') return open.call(fs, path, flags, ...rest)
+    const from = Date.now()
+    const inPlace = () => open.call(fs, path, flags, ...rest.slice(0, -1), (error, fd) => {
+      if (!error && !path.startsWith(kept)) halves.set(fd, { path, from, isWhole: true })
+      done(error, fd)
+    })
+    const place = besides(path)
+    if (!place) return inPlace()
     const note = join(notes, place.id)
     try {
       fs.writeFileSync(note, place.half, { mode: 0o600 })
     } catch {
-      return open.call(fs, path, flags, ...rest)
+      return inPlace()
     }
     open.call(fs, place.half, 'wx', place.mode, (error, fd) => {
       if (error) {
         try { fs.unlinkSync(note) } catch { /* nothing to note */ }
-        return open.call(fs, path, flags, ...rest)
+        return inPlace()
       }
       try { fs.fchmodSync(fd, place.mode) } catch { /* it has what the folder gives */ }
-      halves.set(fd, { ...place, note, isWhole: true })
+      halves.set(fd, { ...place, note, path, from, isWhole: true })
       done(null, fd)
     })
   }
@@ -95,14 +127,17 @@ if (notes) {
     halves.delete(fd)
     close.call(fs, fd, (error) => {
       let trouble = error
-      try {
-        if (half.isWhole && !error) fs.renameSync(half.half, half.real)
-        else fs.unlinkSync(half.half)
-      } catch (reason) {
-        trouble = trouble ?? reason
-        try { fs.unlinkSync(half.half) } catch { /* it is gone */ }
+      if (half.half) {
+        try {
+          if (half.isWhole && !error) fs.renameSync(half.half, half.real)
+          else fs.unlinkSync(half.half)
+        } catch (reason) {
+          trouble = trouble ?? reason
+          try { fs.unlinkSync(half.half) } catch { /* it is gone */ }
+        }
+        try { fs.unlinkSync(half.note) } catch { /* so is this */ }
       }
-      try { fs.unlinkSync(half.note) } catch { /* so is this */ }
+      if (half.isWhole && !trouble) forget(half)
       done?.(trouble)
     })
   }

@@ -140,6 +140,8 @@ flowchart LR
 6. `whole-saves.cjs` is loaded into VS Code's server before its own code. VS Code empties a file and then writes it, so a workspace that was killed in that moment, or a full disk,
    left an empty file. Now the new text is written beside the file (`.<name>.<letters>.half`) and takes its place when it is whole. What a killed run left is taken away at the next
    start. New files, links with several names and files of another user are written in place, as VS Code does it.
+   VS Code also keeps typed text that is not saved yet (`User/Backups`), and takes it away a moment after the save. It goes together with the save here, or a workspace that was killed in
+   between would show the older text again and refuse to save it.
 
 Where the parts are: `apps/cloud-runner/src/web-editor/` (the program), `apps/cloud-runner/src/layers/` (how it is fetched), `apps/platform-api/src/modules/web-editor/` (routes and
 kept settings), `apps/platform-api/src/modules/previews/` (the door), `apps/web/src/cloud/web-editor/` (the panel), `packages/app-ui/src/renderer/components/files/OpenInVsCode.tsx`
