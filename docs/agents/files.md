@@ -377,6 +377,18 @@ areas:
 
 **How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
 
+### A long scan
+
+Of each file 30 pages that are pictures are read, and in an area that [takes more than 50 MB for a file](#how-large-files-can-be) 500. The rest is named as not read, so the agent never takes the part for the whole.
+
+With five pages or more that nobody has read yet, the run does not hold a worker while they are read:
+
+1. The step says which pages it needs, and the run waits. It takes no memory meanwhile, and a stop, a new version or a restart of the Runtime does it no harm.
+2. Every copy of the Runtime reads pages of it, eight of one file before the next file has its turn. Each page is kept as soon as it is read, so after a crash only the pages go again that somebody had in hand.
+3. When all are read, the run goes on by itself. A stop of the area holds the reading too. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
+
+Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
+
 ### A person says what a word is
 
 **Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
@@ -414,7 +426,7 @@ A stamp, a ticked box, a drawing or the form of a table says something that no t
 
 **What a black place does not cover.** The program covers words that it has recognised. A signature, a face, a logo or a note by hand beside the print is no word for it, so a model sees them. In an area in which nobody outside may see those, leave `toModels` off.
 
-**What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
+**What it does not do.** Of one file, 30 such pages are read, or 500 in an area that takes large files ([a long scan](#a-long-scan)), and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ### Everything on a page
 

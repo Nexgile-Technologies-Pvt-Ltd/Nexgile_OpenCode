@@ -17,7 +17,7 @@ import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-
 import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
 import { allOf, type GivenBytes, isAskedFor } from '../own-process/index.ts'
-import { nameOfNumber, type OwnerOfFile, type PageOfFile, papersOfPicture, papersWithPictures, type ReadPages, recognise, type Written } from '../recognition/index.ts'
+import { nameOfNumber, type OwnerOfFile, type PageOfFile, type PageWaits, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
 
@@ -26,8 +26,10 @@ const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', h
 /** Where a part of it stands. The lines are those of the made-up text, and neither a PDF nor a Word file has any. */
 const placeIn = (form: Form, place: string): string => (form === 'pdf' ? 'Page 1' : form === 'docx' ? place.replace(/^Line \d+$/, '') : place)
 
-/** So many pages of one file are recognised, which is more than an agent gets of a text. */
+/** So many pages of one file are recognised, which is more than an agent gets of a text at once. */
 export const MOST_PICTURES = 30
+/** So many are in an area that takes large files: the run waits for them (STP-7). */
+export const MOST_PICTURES_OF_LARGE = 500
 
 /** Which pictures of its files an area shows to a model that can see. `unread`: also those on which nobody can say what stands there. */
 export interface ShownToModels {
@@ -42,7 +44,25 @@ export interface PicturesOfCases {
   isOn(areaId: string): boolean
   /** Without it: none. */
   shownToModels?(of: ContentOf): Promise<ShownToModels>
+  /** How many pages of one file are read. Without it: `MOST_PICTURES`. */
+  mostPages?(areaId: string): number
+  /** Who reads the pages of a long file behind its run. Without it, whoever reads the file reads them. */
+  waits?: Pick<PageWaits, 'ask'>
 }
+
+/** The step has to wait. */
+class PagesAsked extends Error {
+  constructor(readonly waitId: string) {
+    super('The pages of this file are read behind the run.')
+  }
+}
+/** The step that reads, when its run can wait. */
+interface Waiting {
+  runId: string
+  stepKey: string
+}
+
+type ScopeOfFile = Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>
 
 export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private readonly reader: DocumentReader
@@ -60,14 +80,27 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (personal.length > 0) await this.deps.store.inArea(areaId, (tx) => noteFoundInFile(tx, id, personal), 'files.note_found')
   }
 
-  async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+  read(scope: ScopeOfFile, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+    return this.readFor(scope, id, null, signal)
+  }
+
+  async readOrWait({ runId, ...scope }: ScopeOfFile & Pick<RunScope, 'runId'>, id: string, stepKey: string, signal?: AbortSignal): Promise<{ file: FileOfCase | null } | { waitsForPages: string }> {
+    try {
+      return { file: await this.readFor(scope, id, { runId, stepKey }, signal) }
+    } catch (error) {
+      if (error instanceof PagesAsked) return { waitsForPages: error.waitId }
+      throw error
+    }
+  }
+
+  private async readFor({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner, reading } = (ofRun ?? ofAnswer)!
     const isRead = pictures?.isOn(areaId) === true
-    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
+    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, by, signal)) }
     if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
     // somebody has looked into the one, and the other is what its name says
     const known = ofRun && told === null ? FORM_BY_TYPE[type] : (formOf(name) ?? FORM_BY_TYPE[type])
@@ -172,17 +205,17 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   }
 
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
-  private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, signal?: AbortSignal): Promise<Told> {
+  private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
     const bytes = await openedOf(this.parts, this.deps.store, owner.areaId, found)
     const lost: Told = { kind: 'no_text', why: 'lost' }
-    return bytes === null ? lost : unlessLost(this.readWhole(found, bytes, owner, readBy, signal), lost)
+    return bytes === null ? lost : unlessLost(this.readWhole(found, bytes, owner, readBy, by, signal), lost)
   }
 
-  private async readWhole(found: FileFound, bytes: GivenBytes, owner: OwnerOfFile, readBy: ContentOf, signal?: AbortSignal): Promise<Told> {
+  private async readWhole(found: FileFound, bytes: GivenBytes, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
     const type = found.ofRun ? said : await typeIn(bytes, name)
-    const file = { id, bytes, owner, readBy }
+    const file = { id, bytes, owner, readBy, by }
     if (PICTURE_TYPES.includes(plainType(type))) {
       const papers = await papersOfPicture(bytes)
       const count = papers[0]?.count ?? 0
@@ -198,8 +231,12 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   }
 
   /** `papers`: the file itself, or those in an archive or on an email. `written`: what stands in the same file as a text. */
-  private async recognised({ id, bytes, owner, readBy }: { id: string; bytes: GivenBytes; owner: OwnerOfFile; readBy: ContentOf }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
-    const { parts, files, notes, why, recognised, pages, unclear } = await recognise(this.deps.pictures!.pages, owner, { id, bytes, papers }, written, { most: MOST_PICTURES }, signal)
+  private async recognised({ id, bytes, owner, readBy, by }: { id: string; bytes: GivenBytes; owner: OwnerOfFile; readBy: ContentOf; by: Waiting | null }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
+    const { waits, mostPages } = this.deps.pictures!
+    const most = mostPages?.(owner.areaId) ?? MOST_PICTURES
+    const waitId = by && waits ? await waits.ask({ owner, ...by, fileId: id, pages: picturesOn(papers).slice(0, most) }) : null
+    if (waitId !== null) throw new PagesAsked(waitId)
+    const { parts, files, notes, why, recognised, pages, unclear } = await recognise(this.deps.pictures!.pages, owner, { id, bytes, papers }, written, { most }, signal)
     const pictures = await this.shown(readBy, pages, unclear, written?.files ? (number) => nameOfNumber(papers, number) : null)
     return why !== null ? { kind: 'no_text', ...pictures, why, recognised } : { kind: 'text', ...pictures, parts, notes, ...(files && { files }), recognised }
   }

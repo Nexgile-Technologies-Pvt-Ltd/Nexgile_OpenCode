@@ -87,7 +87,7 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 | `state` of an answer | Means |
 | --- | --- |
 | `in_line` | An earlier message is answered first, or a [budget](budgets.md) of the area has nothing free: then `waitsFor` says which, and since the answer begins by itself nobody has to write again |
-| `works` | The agent is at work |
+| `works` | The agent is at work. `reads` says which [long scan](files.md#a-long-scan) is read first, and how many of its pages are done |
 | `waits` | A person has to approve or to answer something. The parts `approval` and `question` say [what, and who is asked](#approvals-and-questions) |
 | `held` | An operator has [stopped](stops.md) the agent or the area. The answer comes when the stop is taken away |
 | `answered` | It is there |

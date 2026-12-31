@@ -6,6 +6,7 @@
 import { type FileRow, getFile, getQuestionFile, type Store } from '../../store/index.ts'
 import { FileLost } from '../../files/parts.ts'
 import { type Owner } from '../owner.ts'
+import type { GivenPages } from '../given.ts'
 import type { PapersOfFiles } from '../papers-of-files.ts'
 import type { ReadPages } from '../read-pages.ts'
 import type { GivenBytes } from '../../own-process/index.ts'
@@ -47,22 +48,27 @@ export class LaterPages {
 
   /** Those that somebody has at least tried. */
   private async read(areaId: string, fileId: string, pages: readonly number[], signal: AbortSignal): Promise<number[]> {
-    const { store, papers } = this.parts
-    const found = await store.inArea(areaId, async (tx) => {
-      const file = await getFile(tx, fileId)
-      if (file) return { kind: 'start' as const, file }
-      const answer = await getQuestionFile(tx, fileId)
-      return answer && { kind: 'answer' as const, file: answer }
-    }, 'pieces.file')
-    if (found === null || (found.kind === 'start' && found.file.state !== 'ready')) return []
-    const owner = ownerOf(areaId, found.file, found.kind === 'start' ? found.file : null)
-    const bytes = owner && (await this.parts.opened(areaId, found))
-    if (!owner || !bytes) return []
-    const inside = await papers.of(areaId, found.file, () => Promise.resolve(bytes), signal)
-    if (inside.length === 0) return []
-    const read = await this.parts.pages.read(owner, { id: fileId, bytes, papers: inside }, pages, signal)
+    const file = await fileToRead(this.parts, areaId, fileId, signal)
+    if (file === null) return []
+    const read = await this.parts.pages.read(file.owner, file.given, pages, signal)
     return read.flatMap(({ page, pieces }) => (pieces === undefined || pieces.state === 'open' || pieces.state === 'reading' ? [] : [page]))
   }
+}
+
+/** A file whose pages somebody reads who has only its number. Null: it is gone, or nobody can see a page of it. */
+export async function fileToRead({ store, papers, opened }: Pick<LaterPagesParts, 'store' | 'papers' | 'opened'>, areaId: string, fileId: string, signal: AbortSignal): Promise<{ owner: Owner; given: GivenPages } | null> {
+  const found = await store.inArea(areaId, async (tx) => {
+    const file = await getFile(tx, fileId)
+    if (file) return { kind: 'start' as const, file }
+    const answer = await getQuestionFile(tx, fileId)
+    return answer && { kind: 'answer' as const, file: answer }
+  }, 'pieces.file')
+  if (found === null || (found.kind === 'start' && found.file.state !== 'ready')) return null
+  const owner = ownerOf(areaId, found.file, found.kind === 'start' ? found.file : null)
+  const bytes = owner && (await opened(areaId, found))
+  if (!owner || !bytes) return null
+  const inside = await papers.of(areaId, found.file, () => Promise.resolve(bytes), signal)
+  return inside.length === 0 ? null : { owner, given: { id: fileId, bytes, papers: inside } }
 }
 
 /** A file that a run began with or that somebody gave with an answer belongs to a case, and one of a knowledge base to nobody (`base`). */

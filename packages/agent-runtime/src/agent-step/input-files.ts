@@ -61,6 +61,12 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
   read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null>
 
   /**
+   * The same for a step of a run that can wait: when many pages of the file are pictures that nobody has read yet, the number of a wait instead, and the
+   * run gets `pagesSignal` when they are read. `stepKey`: whoever asks once more under the same one waits under the same number. Absent: nobody waits.
+   */
+  readOrWait?(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>, id: string, stepKey: string, signal?: AbortSignal): Promise<{ file: FileOfCase | null } | { waitsForPages: string }>
+
+  /**
    * The rows of a table in such a file as data, for a step that takes them (FIL-3), or why there are none. Null: nobody gave this case such a file.
    *
    * - Repeat: the same rows. A file never changes.

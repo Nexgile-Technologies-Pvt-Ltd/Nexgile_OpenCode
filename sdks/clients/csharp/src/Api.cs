@@ -1185,9 +1185,16 @@ public sealed record RunRowStartedBy
 }
 
 /// <summary>Of <c>runs.list</c>.</summary>
+public sealed record RunRowWaitsForPages
+{
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("of")] public long Of { get; init; }
+}
+
+/// <summary>Of <c>runs.list</c>.</summary>
 public sealed record RunRowWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1196,6 +1203,7 @@ public sealed record RunRowWaitsFor
     [JsonPropertyName("key")] public string? Key { get; init; }
     [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("pages")] public RunRowWaitsForPages? Pages { get; init; }
 }
 
 /// <summary>Of <c>runs.list</c>.</summary>
@@ -1275,9 +1283,16 @@ public sealed record RunInfoStartedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoWaitsForPages
+{
+    [JsonPropertyName("read")] public long Read { get; init; }
+    [JsonPropertyName("of")] public long Of { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1286,6 +1301,7 @@ public sealed record RunInfoWaitsFor
     [JsonPropertyName("key")] public string? Key { get; init; }
     [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
     [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+    [JsonPropertyName("pages")] public RunInfoWaitsForPages? Pages { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>

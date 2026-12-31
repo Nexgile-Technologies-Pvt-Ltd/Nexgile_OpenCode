@@ -1368,16 +1368,27 @@ public final class Api {
 
     /**
      * Of {@code runs.list}.
-     * @param about approval, question, event, time, worker, agent, connection
+     */
+    public record RunRowWaitsForPages(Long read, Long of) {
+        static RunRowWaitsForPages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunRowWaitsForPages(As.read(it, "read", As::whole), As.read(it, "of", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.list}.
+     * @param about approval, question, event, time, worker, agent, connection, file
      * @param role can be null
      * @param name can be null
      * @param key can be null
      * @param until can be null
+     * @param pages can be null
      */
-    public record RunRowWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until) {
+    public record RunRowWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until, RunRowWaitsForPages pages) {
         static RunRowWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunRowWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time));
+            return new RunRowWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time), As.read(it, "pages", RunRowWaitsForPages::of));
         }
     }
 
@@ -1469,16 +1480,27 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
-     * @param about approval, question, event, time, worker, agent, connection
+     */
+    public record RunInfoWaitsForPages(Long read, Long of) {
+        static RunInfoWaitsForPages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoWaitsForPages(As.read(it, "read", As::whole), As.read(it, "of", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param about approval, question, event, time, worker, agent, connection, file
      * @param role can be null
      * @param name can be null
      * @param key can be null
      * @param until can be null
+     * @param pages can be null
      */
-    public record RunInfoWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until) {
+    public record RunInfoWaitsFor(String about, String id, String role, List<String> people, String name, String key, OffsetDateTime since, OffsetDateTime until, RunInfoWaitsForPages pages) {
         static RunInfoWaitsFor of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time));
+            return new RunInfoWaitsFor(As.read(it, "about", As::text), As.read(it, "id", As::text), As.read(it, "role", As::text), As.read(it, "people", As.list(As::text)), As.read(it, "name", As::text), As.read(it, "key", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time), As.read(it, "pages", RunInfoWaitsForPages::of));
         }
     }
 

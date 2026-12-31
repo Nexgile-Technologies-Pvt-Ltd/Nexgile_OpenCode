@@ -68,7 +68,7 @@ import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './
 import type { PiecesReader, ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
 import { showDots } from '@nexgile/text-recognition'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
-import { answerOf, deliveryNote, filesOfCase, type FoundThere } from './files-of-case.ts'
+import { answerOf, deliveryNote, filesOfCase, type FoundThere, longScan } from './files-of-case.ts'
 import { factsModel } from './facts-model.ts'
 import { freePort } from './free-port.ts'
 import { entry as entryOf, filesOfOffice, FREE as FREELY, GOOGLE as GOOGLE_APP, MIA, officeKey, officeLine } from './google-office.ts'
@@ -1863,6 +1863,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** The delivery note of `files` as somebody would hand it in: three pages, and the second is a picture. */
   deliveryNote: async () => ({ base64: Buffer.from(await deliveryNote()).toString('base64') }),
+  /** A scan of so many pages, each a picture of a delivery note. */
+  longScan: async ({ pages }: { pages: number }) => ({ base64: Buffer.from(await longScan(pages)).toString('base64') }),
   /** Without `says`, nothing changes. */
   async pageReader({ area, says }) {
     const reader = pageReaders.get(area)!

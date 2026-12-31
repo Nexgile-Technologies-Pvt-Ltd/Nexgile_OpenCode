@@ -246,6 +246,8 @@ const Message = z.discriminatedUnion('role', [
     problem: z.object({ code: z.string(), message: z.string() }).nullable(),
     /** Of an answer in the line that waits for a budget of the area, and begins by itself. */
     waitsFor: BudgetStop.nullable(),
+    /** Of an answer that `works`: a long scan whose pages are read first, and how many of them are. The answer goes on by itself. */
+    reads: z.object({ name: z.string(), pages: z.object({ read: z.int(), of: z.int() }) }).nullable(),
     /** `conversations.again` lets it be answered once more. */
     canTryAgain: z.boolean(),
     release: Release,
@@ -420,7 +422,7 @@ const EXAMPLE_MESSAGES = {
   messages: [
     { role: 'person', number: 1, turn: 1, at: '2027-01-04T08:00:00.000Z', isReadable: true, parts: [{ kind: 'text', text: 'Where is my new laptop?' }] },
     {
-      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
+      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, reads: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
         { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420, ofTables: false },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },

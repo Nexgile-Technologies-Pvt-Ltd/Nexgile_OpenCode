@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPerson, searchRuns, setReleaseState, startStep, takeCase,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
   type InboxTimes, type RunSearch, talkBecame, waitForTalk,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -150,7 +150,7 @@ test('whom a run waits for: the role, the stand-in once it was asked, or persons
     await addQuestion(tx, { ...times({ askedAt: minute(2) }), id: 'q1', runId: 'waits', requestKey: 'q1', title: 't', request: { inline: {} }, role: null, toPeople: ['p1', 'p2'], standIn: null, about: { approvalId: 'a1', askedBy: 'p2' } })
   })
   const found = await t.store.inArea('finance', (tx) => listWaitsFor(tx, ['waits not', 'waits']))
-  const nothing = { name: null, key: null }
+  const nothing = { name: null, key: null, pages: null }
   expect(found).toEqual([
     { runId: 'waits', about: 'approval', id: 'a1', role: 'finance-lead', standIn: null, people: [], ...nothing, since: at, until: minute(3) },
     { runId: 'waits', about: 'approval', id: 'a2', role: 'finance-lead', standIn: 'finance-head', people: [], ...nothing, since: minute(1), until: minute(3) },
@@ -193,7 +193,7 @@ test('what a run waits for when it is no person: events with their key, the time
 
   const of = (id: string) => t.store.inArea('finance', (tx) => listWaitsFor(tx, [id]))
   const found = await of('outside')
-  const nobody = { runId: 'outside', role: null, standIn: null, people: [] }
+  const nobody = { runId: 'outside', role: null, standIn: null, people: [], pages: null }
   expect(found[0]).toEqual({ ...nobody, about: 'time', id: 'sleep/7', name: null, key: null, since: minute(1), until: minute(30) })
   expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 || n === 2 ? null : `INV-${n}`, minute(90)]))
   expect(found.slice(11)).toEqual(['code', 'wanted'].map((id) => ({ ...nobody, about: 'worker' as const, id, name: 'shop', key: 'get-order', since: minute(4), until: null })))
@@ -210,6 +210,21 @@ test('what a run waits for when it is no person: events with their key, the time
   await talk('t-over', 'over', true)
   await talk('t-alone', 'at_work', false)
   expect((await of('outside')).filter(({ about }) => about === 'agent')).toEqual([{ ...nobody, about: 'agent', id: 't-works', name: 'Freight agent', key: 'freight', since: minute(6), until: minute(99) }])
+
+  // the pages of its files are read: of one for which two steps wait, and of one that somebody has given with an answer
+  const [scan, given] = ['file-00000000-0000-4000-8000-000000000001', 'gone']
+  await owner`insert into files ${owner({ area_id: 'finance', id: scan, state: 'ready', name: 'plans.pdf', type: 'application/pdf', size: 9, received: 9, given_as: 'person', given_by: 'ada', added_at: at, run_id: 'outside', case_id: 'case of outside' })}`
+  await t.store.inArea('finance', async (tx) => {
+    for (const [id, fileId, pages] of [['w1', scan, [1, 2, 3, 5]], ['w2', scan, [1, 2, 3, 5]], ['w3', given, [1]]] as const) await putPageWait(tx, { id, fileId, runId: 'outside', pages: [...pages], askedAt: minute(id === 'w1' ? 7 : 8) }, id)
+    for (const page of [1, 2, 4, 5]) await takePage(tx, { fileId: scan, page, runId: 'outside', now: at, busyUntil: minute(9) })
+    // a page that nobody wants does not count, and neither does one that is being read
+    for (const page of [1, 4]) await putPage(tx, { fileId: scan, page }, { state: 'blank', at })
+    await putPage(tx, { fileId: scan, page: 5 }, { state: 'failed', why: 'too_much', at })
+  })
+  expect((await of('outside')).filter(({ about }) => about === 'file')).toEqual([
+    { ...nobody, about: 'file', id: scan, name: 'plans.pdf', key: null, since: minute(7), until: null, pages: { read: 2, of: 4 } },
+    { ...nobody, about: 'file', id: given, name: null, key: null, since: minute(8), until: null, pages: { read: 0, of: 1 } },
+  ])
 
   // the step goes on
   await t.store.inArea('finance', (tx) => endStep(tx, { runId: 'outside', key: 'sleep/7', state: 'done', at: minute(30) }))

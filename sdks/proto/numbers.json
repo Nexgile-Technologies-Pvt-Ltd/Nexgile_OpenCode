@@ -110,7 +110,8 @@
       "name": [5,"string"],
       "key": [6,"string"],
       "since": [7,"string"],
-      "until": [8,"string"]
+      "until": [8,"string"],
+      "pages": [9,".Waiting.Pages"]
     },
     "Door": {
       "agent": [1,"string"],
@@ -1416,6 +1417,10 @@
       "name_title": [2,"string"],
       "key": [3,"string"],
       "title": [4,"string"]
+    },
+    "Waiting.Pages": {
+      "read": [1,"int64"],
+      "of": [2,"int64"]
     }
   },
   "calls": {

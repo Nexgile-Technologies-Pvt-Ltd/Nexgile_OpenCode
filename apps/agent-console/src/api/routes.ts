@@ -25964,6 +25964,13 @@ export interface ApiRoutes {
           seconds?: number
           message: string
         } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
+        } | null
         canTryAgain: boolean
         release: {
           version: string
@@ -26592,6 +26599,13 @@ export interface ApiRoutes {
           seconds?: number
           message: string
         } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
+        } | null
         canTryAgain: boolean
         release: {
           version: string
@@ -27106,6 +27120,13 @@ export interface ApiRoutes {
           }
           seconds?: number
           message: string
+        } | null
+        reads: {
+          name: string
+          pages: {
+            read: number
+            of: number
+          }
         } | null
         canTryAgain: boolean
         release: {
@@ -27709,7 +27730,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
           id: string
           role: string | null
           people: Array<string>
@@ -27717,6 +27738,10 @@ export interface ApiRoutes {
           key: string | null
           since: string
           until: string | null
+          pages: {
+            read: number
+            of: number
+          } | null
         }>
         door: {
           agent: string
@@ -27773,7 +27798,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
         id: string
         role: string | null
         people: Array<string>
@@ -27781,6 +27806,10 @@ export interface ApiRoutes {
         key: string | null
         since: string
         until: string | null
+        pages: {
+          read: number
+          of: number
+        } | null
       }>
       door: {
         agent: string
@@ -28625,7 +28654,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
             id: string
             role: string | null
             people: Array<string>
@@ -28633,6 +28662,10 @@ export interface ApiRoutes {
             key: string | null
             since: string
             until: string | null
+            pages: {
+              read: number
+              of: number
+            } | null
           }>
           door: {
             agent: string

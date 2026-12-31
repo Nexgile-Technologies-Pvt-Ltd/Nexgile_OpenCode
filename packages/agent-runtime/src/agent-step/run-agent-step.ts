@@ -61,6 +61,7 @@ import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
+import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
@@ -541,10 +542,9 @@ class AgentStep {
         break
       }
       const free = left
-      const read = await ctx.step(
-        `${key}/file-${index + 1}`,
-        async (_attempt, signal): Promise<Json> => {
-          const kept = await files.read(scope, file.id, signal)
+      const kept = await stepWithFile(
+        { ctx, files, scope, id: file.id, key: `${key}/file-${index + 1}`, until: this.request.until ?? null },
+        async (kept, signal): Promise<Json> => {
           const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
           if (packed) return packed as unknown as Json
           if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
@@ -558,8 +558,12 @@ class AgentStep {
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
           return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }) }
         },
-        TOOL_OPTIONS,
       )
+      if (kept === null) {
+        this.ending = { kind: 'failed', code: 'overdue', message: `The file ${placeOf(file)}: ${PAGES_OVERDUE}`, attemptId: null }
+        return null
+      }
+      const read = kept.saved
       if ('refused' in (read as JsonObject)) {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
@@ -1212,7 +1216,7 @@ class AgentStep {
     const { scope, chat } = this.request
     return {
       ref: null, name, ...fileTool(chat !== undefined), opensFiles: true,
-      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
+      call: (key, input) => this.told(key, { kind: 'file', id: String(input.file) }, FILE, () => openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels } })),
     }
   }
 

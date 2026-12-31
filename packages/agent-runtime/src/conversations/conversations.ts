@@ -26,7 +26,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -705,14 +705,14 @@ export class Conversations {
   private async read(areaId: string, row: ConversationRow, page: MessagesPage, isOwn: boolean): Promise<MessagesView> {
     const { store, keys, releases } = this.options
     const { caseId } = row
-    const { key, turns, tools, made, asked, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
+    const { key, turns, tools, made, asked, events, came, summary, there, waits } = await store.inArea(areaId, async (tx) => {
       // first how far the events are: what comes while this reads, the window hears once more
       const [standing] = await standingsOfTalks(tx, [row.id])
       const found = await listTurns(tx, row.id, page)
       const runIds = found.map(({ runId }) => runId)
       const pieces: TalkEventRow[] = []
       for (const { number, answered } of found) if (answered === null) pieces.push(...(await listTalkEvents(tx, row.id, { turn: number, upTo: standing?.events ?? 0, limit: null })))
-      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), made: await listMadeFiles(tx, found.flatMap(({ runId, answered }) => (answered === null ? [] : [runId]))), asked: await askedOfTurns(tx, runIds, isOwn ? row.personId : null), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
+      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), made: await listMadeFiles(tx, found.flatMap(({ runId, answered }) => (answered === null ? [] : [runId]))), asked: await askedOfTurns(tx, runIds, isOwn ? row.personId : null), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id), waits: await listWaitsFor(tx, found.flatMap(({ runId, answered, endedAt }) => (answered === null && endedAt === null ? [runId] : []))) }
     }, 'conversations.messages')
     const eyes = this.eyesOf(row, key, areaId)
     const timeZone = turns.some((turn) => turn.waitsForBudget) ? (await this.options.budgets?.ready(areaId))?.timeZone : undefined
@@ -742,10 +742,12 @@ export class Conversations {
         ...(await Promise.all(asked.approvals.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg), from: await placeOfAsked(one.id) })))),
         ...(await Promise.all(asked.questions.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'question' as const, ...questionPart(one, asked), from: await placeOfAsked(one.id) })))),
       ].sort((a, b) => a.at.getTime() - b.at.getTime())
+      const reads = state === 'works' ? waits.find(({ runId, pages }) => runId === turn.runId && pages !== null) : undefined
       messages.push({
         number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
         problem: state === 'failed' ? problemOfAnswer(turn.errorCode) : null, canTryAgain: isOwn && mayTryAgain(turn, row),
         waitsFor: turn.waitsForBudget && timeZone !== undefined ? toldOf(turn.waitsForBudget as unknown as BudgetStop, { timeZone, does: 'waits', isTheirs: isOwn && isOwnOf(turn.waitsForBudget as unknown as BudgetStop, { personId: row.personId }) }) : null,
+        reads: reads?.pages ? { name: await shown(reads.name ?? ''), pages: reads.pages } : null,
         release: { version: turn.releaseVersion, digest: turn.releaseDigest }, isNewer: turn.isNewer, tokens: turn.tokens, costUsd: turn.costUsd, runId: turn.runId,
         later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: await placeOf(from), after }))),
         parts: [

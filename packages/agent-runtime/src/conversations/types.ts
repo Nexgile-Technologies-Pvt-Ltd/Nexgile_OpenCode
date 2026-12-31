@@ -297,6 +297,8 @@ export type MessageView = {
       problem: AnswerProblem | null
       /** Of an answer that waits for a budget. */
       waitsFor: BudgetStopTold | null
+      /** Of an answer that is made: a long scan whose pages are read first. */
+      reads: { name: string; pages: { read: number; of: number } } | null
       /** The person can let it be answered once more. */
       canTryAgain: boolean
       release: { version: string; digest: string }

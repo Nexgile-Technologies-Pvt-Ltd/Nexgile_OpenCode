@@ -4,13 +4,13 @@ import type { Texts } from '../i18n/index.ts'
 
 export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
 
-/** One sentence for each approval, question, event, time, worker, agent of another platform and broken connection, in the order of the answer. `moment` writes a time for people. */
+/** One sentence for each approval, question, event, time, worker, agent of another platform, broken connection and file that is read, in the order of the answer. `moment` writes a time for people. */
 export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, waitsFor: readonly WaitsFor[], moment: (at: string) => string): Array<{ id: string; text: string }> {
   const either = new Intl.ListFormat(language, { type: 'disjunction' })
   const quoted = (text: string | null): string => t('runs.quoted', { text: text ?? '' })
   // a role and its stand-in are two entries of the same approval
   return [...Map.groupBy(waitsFor, ({ about, id }) => `${about} ${id}`)].map(([id, asked]) => {
-    const { about, name, key, since: at, until: end } = asked[0]!
+    const { about, name, key, pages, since: at, until: end } = asked[0]!
     const [since, until] = [moment(at), end === null ? '' : moment(end)]
     switch (about) {
       case 'time':
@@ -23,6 +23,8 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
         return { id, text: t('runs.waits.agent', { agent: quoted(name), connection: quoted(key), since, until }) }
       case 'connection':
         return { id, text: key === null ? t('runs.waits.connection', { connection: quoted(name), since }) : t('runs.waits.connectionMissing', { connection: quoted(name), kind: key, since }) }
+      case 'file':
+        return { id, text: t(name === null ? 'runs.waits.fileUnnamed' : 'runs.waits.file', { file: quoted(name), ...pages!, since }) }
       case 'approval':
       case 'question': {
         const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null || role.startsWith('person:') ? people : [quoted(role.replaceAll('-', ' '))]))))

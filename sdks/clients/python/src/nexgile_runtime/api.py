@@ -1168,10 +1168,17 @@ class RunRowStartedBy(TypedDict):
     name: str | None
 
 
+class RunRowWaitsForPages(TypedDict):
+    """Of `runs.list`."""
+
+    read: int
+    of: int
+
+
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1179,6 +1186,7 @@ class RunRowWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunRowWaitsForPages | None
 
 
 class RunRowDoor(TypedDict):
@@ -1261,10 +1269,17 @@ class RunInfoStartedBy(TypedDict):
     name: str | None
 
 
+class RunInfoWaitsForPages(TypedDict):
+    """Of `runs.get`."""
+
+    read: int
+    of: int
+
+
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1272,6 +1287,7 @@ class RunInfoWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunInfoWaitsForPages | None
 
 
 class RunInfoDoor(TypedDict):

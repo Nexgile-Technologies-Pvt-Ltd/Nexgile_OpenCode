@@ -2456,6 +2456,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdTestMoney: { call: (tx) => store.holdTestMoney(tx, { day: '2026-12-05', usd: '0.9', isAgain: false, mostADay: '1' }), answer: true },
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
+  // page-waits.ts
+  putPageWait: { call: (tx, ids) => store.putPageWait(tx, { id: 'pages-new', fileId: FILE.given, runId: ids.runId, pages: [1], askedAt: at }, 'draft/file'), answer: 'refused' },
+  listPageWaits: { call: (tx) => store.listPageWaits(tx, { tellAgain: new Date('2031-01-01'), limit: 10 }), answer: [] },
+  takePageWaits: { call: (tx) => store.takePageWaits(tx, ['pages-there'], { at, tellAgain: new Date('2031-01-01') }), answer: [] },
+  endPageWaits: { call: (tx) => store.endPageWaits(tx, ['pages-there']), answer: undefined },
+  forgetPageWaits: { call: (tx, ids) => store.forgetPageWaits(tx, [ids.runId]), answer: undefined },
   // read-pages.ts
   listReadPages: { call: (tx) => store.listReadPages(tx, FILE.given), answer: [] },
   listReadPagesOfRun: { call: (tx, ids) => store.listReadPagesOfRun(tx, ids.runId), answer: [] },
@@ -3079,6 +3085,7 @@ beforeAll(async () => {
     await store.beginConnectionProof(tx, PROOF)
     await store.takeConnectionProof(tx, PROOF, PROVER.holder, { now: at, until: new Date('2029-01-01') })
     await store.waitForConnection(tx, WANTED, { runId, requestKey: 'read/1' }, 'connection-there', at)
+    await store.putPageWait(tx, { id: 'pages-there', fileId: FILE.given, runId, pages: [1], askedAt: at }, 'draft/file')
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
     await store.noteAskedRead(tx, { ...ASKS, runId }, 'asked-read')

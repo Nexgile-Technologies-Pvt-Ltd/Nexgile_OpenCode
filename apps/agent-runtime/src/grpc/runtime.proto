@@ -349,7 +349,7 @@ message Starter {
 }
 
 message Waiting {
-  // One of: approval, question, event, time, worker, agent, connection.
+  // One of: approval, question, event, time, worker, agent, connection, file.
   string about = 1;
   string id = 2;
   optional string role = 3;
@@ -358,6 +358,12 @@ message Waiting {
   optional string key = 6;
   string since = 7;
   optional string until = 8;
+  Pages pages = 9;
+
+  message Pages {
+    int64 read = 1;
+    int64 of = 2;
+  }
 }
 
 message Door {

@@ -1,0 +1,20 @@
+import { useTexts } from '../../state/console.tsx'
+
+/** A long scan of which the pages are read behind the run: how far it is. The page asks for it again and again. `then`: what comes of it. */
+export function FileIsRead({ name, pages: { read, of }, then }: { /** Null: whoever looks may not see it. */ name: string | null; pages: { read: number; of: number }; then: 'run' | 'answer' }) {
+  const { t, language } = useTexts()
+  const title = name === null ? t('runs.reads.unnamed') : t('runs.reads.file', { file: t('runs.quoted', { text: name }) })
+  const far = t('runs.reads.far', { read, of })
+  return (
+    <div data-file-is-read className="space-y-2 rounded-lg border border-subtle px-3 py-2 text-label">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <span className="min-w-0 font-medium break-words">{title}</span>
+        <span className="text-secondary">{new Intl.NumberFormat(language, { style: 'percent' }).format(read / of)}</span>
+      </p>
+      <progress aria-label={title} aria-valuetext={far} value={read} max={of} className="block h-2 w-full accent-(--color-accent)" />
+      <p>
+        {far} <span className="text-secondary">{t(then === 'run' ? 'runs.reads.waits' : 'runs.reads.answer')}</span>
+      </p>
+    </div>
+  )
+}

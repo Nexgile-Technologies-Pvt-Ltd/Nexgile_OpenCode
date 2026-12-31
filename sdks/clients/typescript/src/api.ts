@@ -1059,8 +1059,14 @@ export interface RunRowStartedBy {
 }
 
 /** Of `runs.list`. */
+export interface RunRowWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1068,6 +1074,7 @@ export interface RunRowWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunRowWaitsForPages | null
 }
 
 /** Of `runs.list`. */
@@ -1138,8 +1145,14 @@ export interface RunInfoStartedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1147,6 +1160,7 @@ export interface RunInfoWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunInfoWaitsForPages | null
 }
 
 /** Of `runs.get`. */

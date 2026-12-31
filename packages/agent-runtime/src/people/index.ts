@@ -5,7 +5,7 @@
  * started unless the package says so with a reason.
  */
 export { MOST_ASKED_BACK, PostgresApprovals } from './approvals.ts'
-export { MOST_PICTURES, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
+export { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
 export { type CasePicturesOptions, StoredCasePictures } from './case-pictures.ts'
 export { FileLinks, type FileLinksOptions, type LinkedCall, MOST_OPENINGS } from './file-links.ts'
 export { type FilesToSendOptions, MOST_TO_LOOK_THROUGH, StoredFilesToSend } from './files-to-send.ts'

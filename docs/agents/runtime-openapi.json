@@ -209133,6 +209133,46 @@
                                   }
                                 ]
                               },
+                              "reads": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "pages": {
+                                        "type": "object",
+                                        "properties": {
+                                          "read": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "of": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "read",
+                                          "of"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "pages"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "canTryAgain": {
                                 "type": "boolean"
                               },
@@ -209217,6 +209257,7 @@
                               "state",
                               "problem",
                               "waitsFor",
+                              "reads",
                               "canTryAgain",
                               "release",
                               "isNewer",
@@ -209358,6 +209399,7 @@
                       "state": "answered",
                       "problem": null,
                       "waitsFor": null,
+                      "reads": null,
                       "canTryAgain": false,
                       "release": {
                         "version": "1.4.0",
@@ -213744,6 +213786,46 @@
                                   }
                                 ]
                               },
+                              "reads": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "pages": {
+                                        "type": "object",
+                                        "properties": {
+                                          "read": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "of": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "read",
+                                          "of"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "pages"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "canTryAgain": {
                                 "type": "boolean"
                               },
@@ -213828,6 +213910,7 @@
                               "state",
                               "problem",
                               "waitsFor",
+                              "reads",
                               "canTryAgain",
                               "release",
                               "isNewer",
@@ -214779,6 +214862,7 @@
                       "state": "answered",
                       "problem": null,
                       "waitsFor": null,
+                      "reads": null,
                       "canTryAgain": false,
                       "release": {
                         "version": "1.4.0",
@@ -217372,6 +217456,46 @@
                                   }
                                 ]
                               },
+                              "reads": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "pages": {
+                                        "type": "object",
+                                        "properties": {
+                                          "read": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "of": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "read",
+                                          "of"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "pages"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "canTryAgain": {
                                 "type": "boolean"
                               },
@@ -217456,6 +217580,7 @@
                               "state",
                               "problem",
                               "waitsFor",
+                              "reads",
                               "canTryAgain",
                               "release",
                               "isNewer",
@@ -217597,6 +217722,7 @@
                       "state": "answered",
                       "problem": null,
                       "waitsFor": null,
+                      "reads": null,
                       "canTryAgain": false,
                       "release": {
                         "version": "1.4.0",
@@ -222589,7 +222715,8 @@
                                     "time",
                                     "worker",
                                     "agent",
-                                    "connection"
+                                    "connection",
+                                    "file"
                                   ]
                                 },
                                 "id": {
@@ -222638,6 +222765,33 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "pages": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "read": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "of": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "read",
+                                        "of"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -222648,7 +222802,8 @@
                                 "name",
                                 "key",
                                 "since",
-                                "until"
+                                "until",
+                                "pages"
                               ],
                               "additionalProperties": false
                             }
@@ -223073,7 +223228,8 @@
                               "time",
                               "worker",
                               "agent",
-                              "connection"
+                              "connection",
+                              "file"
                             ]
                           },
                           "id": {
@@ -223122,6 +223278,33 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "pages": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "read": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "of": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "read",
+                                  "of"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -223132,7 +223315,8 @@
                           "name",
                           "key",
                           "since",
-                          "until"
+                          "until",
+                          "pages"
                         ],
                         "additionalProperties": false
                       }
@@ -230757,7 +230941,8 @@
                                         "time",
                                         "worker",
                                         "agent",
-                                        "connection"
+                                        "connection",
+                                        "file"
                                       ]
                                     },
                                     "id": {
@@ -230806,6 +230991,33 @@
                                           "type": "null"
                                         }
                                       ]
+                                    },
+                                    "pages": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "read": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "of": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "read",
+                                            "of"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -230816,7 +231028,8 @@
                                     "name",
                                     "key",
                                     "since",
-                                    "until"
+                                    "until",
+                                    "pages"
                                   ],
                                   "additionalProperties": false
                                 }

@@ -605,7 +605,6 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, store, record, engine, content, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, log, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({
       settings, store, pieces, files, readers: pageReaders, stops, clock, log,
-      opened: async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(objects, area, found.file)),
     }, options.pageReadingTimes)
     const readingTests = createReadingTests({
       settings, store, clock, log, readers: pageReaders, planOf: (area) => pageReaders.planOfTest(area), words: files.words, languagesOf: files.languagesOf,

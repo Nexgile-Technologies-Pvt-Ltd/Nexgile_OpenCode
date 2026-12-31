@@ -10,7 +10,7 @@ import { whyFileHeld } from './content-step.ts'
 import { markAsData, MAX_TOOL_TEXT } from './data-text.ts'
 import { type CaseFiles, type FileOfCase, readEvent, textFrom } from './input-files.ts'
 import type { SourceText } from './prompt.ts'
-import { TOOL_OPTIONS } from './steps.ts'
+import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import type { ToolOutcome } from './tool-step.ts'
 
 /** Whether a file can stand in such a value. */
@@ -44,18 +44,19 @@ export interface FileCall {
   /** Unique in the run, and also the key of the durable step. */
   key: string
   input: JsonObject
+  /** When the time of the run is over. */
+  until: Date | null
   /** What the checks of the content hear about the step. */
   forChecks: Pick<ContentRequest, 'modelLabels'> & { about: ContentAbout }
 }
 
-export async function openFile({ ctx, files, content, record, scope, actor, key, input, forChecks }: FileCall): Promise<ToolOutcome> {
+export async function openFile({ ctx, files, content, record, scope, actor, key, input, until, forChecks }: FileCall): Promise<ToolOutcome> {
   const { file: id, from = 1 } = input as { file: string; from?: number }
-  const saved = await ctx.step(
-    key,
-    async (_attempt, signal): Promise<Json> => {
+  const read = await stepWithFile(
+    { ctx, files, scope, id, key, until },
+    async (file, signal): Promise<Json> => {
       const started = performance.now()
       const told = (text: string, isError: boolean, title?: string): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started), ...(title !== undefined && { title }) })
-      const file = await files.read(scope, id, signal)
       if (file === null) return told(`This case has no file with the number ${JSON.stringify(id)}. The number stands in the answer of the tool that brought the file. Copy it exactly.`, true)
       await record.append({ scope, eventKey: `file.read:${id}`, actor: { kind: 'system' }, event: readEvent(id, file) })
       const found = textFrom(file, from, MAX_TOOL_TEXT)
@@ -67,7 +68,6 @@ export async function openFile({ ctx, files, content, record, scope, actor, key,
       const { source, text } = value as unknown as SourceText
       return told(markAsData(source, text), false, file.name)
     },
-    TOOL_OPTIONS,
   )
-  return saved as unknown as ToolOutcome
+  return (read === null ? { kind: 'told', text: PAGES_OVERDUE, isError: true, receipt: null, ms: 0 } : read.saved) as unknown as ToolOutcome
 }

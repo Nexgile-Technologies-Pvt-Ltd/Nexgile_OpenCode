@@ -4,12 +4,12 @@ import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles,
 import { AreaFiles } from '@nexgile/agent-runtime/area-files'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
-import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
-import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
-import type { ShownToModels } from '@nexgile/agent-runtime/people'
-import { AskedPages, createPageReader, createPageShower, type Languages, type PagePieces, type PageReader, type PageShower, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import type { Clock, ContentOf, ContentPlace, DurableEngine, RunScope } from '@nexgile/agent-runtime/contracts'
+import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '@nexgile/agent-runtime/files'
+import { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type ShownToModels } from '@nexgile/agent-runtime/people'
+import { AskedPages, createPageReader, createPageShower, type Languages, type LaterPages, type PagePieces, type PageReader, type PageShower, PageWaits, PapersOfFiles, PieceCorrections, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { type FileGiver, listAreas, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
+import { type FileGiver, listAreas, loadFile, settleTroubles, type Store, type WholeRoom } from '@nexgile/agent-runtime/store'
 import { fileOfSheet, type SheetFile, type SheetFileKind, type SheetToFile } from '@nexgile/agent-runtime/sheets'
 import { createFileWriter, type Look } from '@nexgile/agent-runtime/written-files'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -61,6 +61,12 @@ export type FileDesk = Files & {
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
   documents: Pick<DocumentReader, 'begin' | 'lines'>
+  /** The runs that wait until the pages of a long scan are read (STP-7). */
+  waits: PageWaits
+  /** How many pages that are pictures are read of one file. */
+  mostPages(areaId: string): number
+  /** All of a file with which a run began, or that somebody gave with an answer. Null: it is lost. */
+  openedOf: ConstructorParameters<typeof LaterPages>[0]['opened']
   /** Makes PDFs of files of Office programs: for whoever writes one, and for the pages of one that somebody looks at. */
   printer: Printer
   printed: PrintedFiles
@@ -70,7 +76,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, pieces, fetchFile, fetch, room }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, pieces, fetchFile, fetch, room }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of' | 'onChange'>; engine: ForgettingEngine & Pick<DurableEngine, 'signal'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; pieces: PagePieces; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response>; /** The storage of the whole Runtime, where it has a limit. */ room?: WholeRoom | undefined }): { part: Part; files: FileDesk } {
   const rules = new Map(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -90,6 +96,8 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
   const words = createPageReader()
   const languagesOf = (areaId: string): Languages => picturesIn(areaId).languages
   const pagesRead = new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf, reader: words, pieces })
+  const papers = new PapersOfFiles(documents)
+  const openedOf: FileDesk['openedOf'] = async (area, found) => (found.kind === 'start' ? files.opened(area, found.file) : loadFile(store.objects, area, found.file))
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), room, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     ofArea,
@@ -111,7 +119,10 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     shower: createPageShower(),
     office,
     rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),
-    papers: new PapersOfFiles(documents),
+    papers,
+    openedOf,
+    waits: new PageWaits({ store, clock, engine, pages: pagesRead, papers, opened: openedOf, onError: (area, file, error) => log.warn('pages_not_read_now', { area, file, ...errorWords(error) }) }),
+    mostPages: (areaId: string) => (rulesIn(areaId).sizes.file > USUAL_MOST_OF_AN_AREA ? MOST_PICTURES_OF_LARGE : MOST_PICTURES),
     documents,
     printer,
     printed: new PrintedFiles({ printer, hasOffice: office !== null, clock }),
