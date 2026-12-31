@@ -514,7 +514,9 @@ async function start() {
     '--disable-telemetry', '--disable-update-check', '--disable-getting-started-override', '--disable-proxy', '--enable-remote-storage', '--ignore-last-opened',
     ...(o.isTrusted ? ['--disable-workspace-trust'] : []), '--app-name', o.appName, '--reconnection-grace-time', String(o.graceSeconds),
   ]))
-  editor = fork(join(o.program, 'out', 'node', 'entry.js'), [], { env: { ...editorEnv(), CODE_SERVER_PARENT_PID: String(process.pid), NODE_EXEC_PATH: process.execPath }, silent: true, cwd: o.folder })
+  // Its own rooms for new objects are 16 MB each by default, times three, and stay full while nobody types: with 2 MB VS Code at rest needs 410 MB, not 510
+  const execArgv = ['--max-semi-space-size=2']
+  editor = fork(join(o.program, 'out', 'node', 'entry.js'), [], { execArgv, env: { ...editorEnv(), CODE_SERVER_PARENT_PID: String(process.pid), NODE_EXEC_PATH: process.execPath }, silent: true, cwd: o.folder })
   editor.on('message', (message) => { if (message?.type === 'handshake') editor.send({ type: 'handshake', args }) })
   let said = ''
   for (const stream of [editor.stdout, editor.stderr]) stream.on('data', (chunk) => { said = (said + chunk).slice(-4_000) })
