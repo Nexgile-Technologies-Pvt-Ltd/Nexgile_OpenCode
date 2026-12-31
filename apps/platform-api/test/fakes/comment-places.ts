@@ -3,6 +3,8 @@
  * place up in its own difference and keeps the text of the line that it found there. So a test sees at which line a comment really
  * stands, whatever the caller meant.
  */
+import type { FakeGitRepository } from './git-repository.ts'
+
 export interface FakeSpot {
   path: string
   side: 'new' | 'old'
@@ -44,3 +46,16 @@ export function rowsOf(diff: string): Row[] {
 /** The row at a line of one side; undefined: the difference does not show that line. */
 export const rowAt = (rows: readonly Row[], side: 'new' | 'old', line: number): Row | undefined =>
   rows.find((r) => (side === 'new' ? r.sign !== '-' && r.now === line : r.sign !== '+' && r.old === line))
+
+/**
+ * PRQ-5: where a comment stands after a later commit, as all of these hosts move them: at the same text, the nearest one, with `line` null when it is gone. A
+ * line of the file before stays as it is, because the base is the same.
+ */
+export function movedTo(git: Pick<FakeGitRepository, 'entry' | 'blob'>, spot: FakeSpot, head: string | null): FakeSpot {
+  const { line, startLine } = spot
+  if (!head || head === spot.commit || line === null || spot.text === null || spot.side === 'old') return spot
+  const blob = git.entry(head, spot.path)?.sha
+  const lines = blob ? git.blob(blob).toString('utf8').split('\n') : []
+  const found = lines.flatMap((text, i) => (text === spot.text ? [i + 1] : [])).sort((a, b) => Math.abs(a - line) - Math.abs(b - line))[0] ?? null
+  return { ...spot, line: found, startLine: startLine === null || found === null ? null : startLine + found - line, commit: found === null ? spot.commit : head }
+}

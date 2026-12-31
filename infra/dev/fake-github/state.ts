@@ -55,6 +55,8 @@ export interface Pull {
   reviewComments: ReviewComment[]
   /** PRQ-4: who was asked to look at it and has not answered yet; a team is `team/<slug>`. */
   asked?: string[]
+  /** PRQ-5: how many approvals the rules of its base branch ask for before a merge. */
+  needs?: number
 }
 
 /** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */

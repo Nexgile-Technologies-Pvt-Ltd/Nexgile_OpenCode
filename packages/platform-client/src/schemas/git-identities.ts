@@ -130,6 +130,11 @@ export const OrgGitSettings = z.strictObject({
       people: z.strictObject({ linked: z.number().int().min(0), total: z.number().int().min(0) }).nullable(),
     })
     .optional(),
+  /**
+   * Whether people may approve a pull request of their own in Nexgile, or one that an agent opened for them (PRQ-5); not by default. Left out while the pages of
+   * pull requests are switched off.
+   */
+  approveOwn: z.boolean().optional(),
   /** The last change, or null while it was never changed. */
   updatedAt: Timestamp.nullable(),
 })
@@ -157,8 +162,9 @@ export const OrgGitSettingsBody = z
   .strictObject({
     agentReadsPersonAccess: z.boolean().optional(),
     commits: z.strictObject({ identity: z.enum(COMMIT_IDENTITIES), required: z.boolean().default(false) }).optional(),
+    approveOwn: z.boolean().optional(),
   })
-  .refine((b) => b.agentReadsPersonAccess !== undefined || b.commits !== undefined, { message: 'nothing to change' })
+  .refine((b) => b.agentReadsPersonAccess !== undefined || b.commits !== undefined || b.approveOwn !== undefined, { message: 'nothing to change' })
   .refine((b) => !b.commits?.required || b.commits.identity === 'person', { path: ['commits', 'required'], message: 'only with the name of the person' })
 export type OrgGitSettingsBody = z.input<typeof OrgGitSettingsBody>
 

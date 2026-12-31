@@ -12,6 +12,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
@@ -317,6 +318,10 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     }
     const payload = { action: 'created', issue, comment: { ...issueCommentJson(s, p, c, b), user }, repository: repoJson(s, repoRow, b), sender: user, ...(installation ? { installation } : {}) }
     return send(ctx, 'issue_comment', payload, p.number)
+  }
+  if (what === 'needs') {
+    p.needs = typeof body.approvals === 'number' ? body.approvals : 0
+    return json({ needs: p.needs })
   }
   if (what === 'merge') {
     const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'
