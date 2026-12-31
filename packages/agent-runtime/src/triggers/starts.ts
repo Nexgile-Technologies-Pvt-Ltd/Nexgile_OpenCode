@@ -509,7 +509,8 @@ export class Starts {
     const { areaId, personalWords } = asked
     const personal = personalWords && { personalWords }
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow }, ...personal })
+    const looked = withFiles(workflow.input, input, files, () => 'file')
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: looked, about: { workflow: row.workflow }, ...personal })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -528,8 +529,10 @@ export class Starts {
       if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { trigger: row.id }, by: asked.by.kind === 'person' ? asked.by.id : null, harms, tells: harm.tells(areaId), at: clock.now() }), 'starts.harm')
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
-    // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: key, onlyHere: true, ...personal })).value !== key) {
+    // Lists, logs and searches show the key of a case to people who may not see its values. What the input gives away counts for the key too: "Summer Rain, 4 pieces" alone says nothing
+    const beside = note.found.some(({ kind }) => ['name', 'address', 'user_name'].includes(kind)) ? [looked] : []
+    const { value: seen } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: [key, ...beside], onlyHere: true, ...personal })
+    if ((seen as Json[])[0] !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null

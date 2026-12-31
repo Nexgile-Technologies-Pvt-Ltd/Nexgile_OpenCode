@@ -63,7 +63,7 @@ import { Readable } from './readable.ts'
 import { settledOfAnswer } from './settled-answer.ts'
 import { putValues, signsIn, withoutForeignSigns } from './signs.ts'
 import { standsIn } from './stands-in.ts'
-import { placesOfWords } from './words-there.ts'
+import { placesOfWords, saysEnough } from './words-there.ts'
 
 export interface ContentChecksOptions {
   values: HiddenValues
@@ -129,6 +129,8 @@ interface Looked {
   /** The text as a person reads it, for the model that finds what can hurt people. */
   toWeigh?: string
   harms?: HarmCounts
+  /** It is the name of a field that a program gave. */
+  isField?: true
 }
 
 interface Find {
@@ -266,6 +268,7 @@ class Harms {
   }
 }
 
+const isMeaning = (kind: ContentShape): kind is PersonalWord['is'] => (CONTENT_MEANINGS as readonly ContentShape[]).includes(kind)
 const pointer = (path: string, part: string | number) => `${path}/${String(part).replaceAll('~', '~0').replaceAll('/', '~1')}`
 
 /** The text with other words in the places of the hits. */
@@ -298,6 +301,30 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       const more = (found[all.length + i] ?? []).filter((find) => find.kind === 'name' && namesSomebody(find, others[i]!.slice(find.start, find.end), true))
       const finds = [...found[i]!.filter((find) => asked.has(find.kind) && (noNames?.from !== 'nowhere' || find.kind !== 'name' || namesSomebody(find, whole.slice(find.start, find.end), false))), ...more.map(({ kind, start, end }) => ({ kind, start: start + words.length, end: end + words.length }))]
       if (finds.length > 0) one.hits = withMore(one.text, one.hits, aroundSigns(one.text, inText(finds, words, reading, one.text)), asked)
+    }
+  }
+
+  /**
+   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too. The words
+   * are known by now, so nobody asks the small model again.
+   */
+  function* hideEverywhere(looked: ReadonlySet<Looked>, asked: ReadonlySet<ContentShape>): Generator<void, void> {
+    if (looked.size < 2) return
+    const known = new Map<string, PersonalWord>()
+    for (const { text, hits } of looked) {
+      yield
+      for (const { kind, start, end } of hits) {
+        const words = text.slice(start, end)
+        if (isMeaning(kind) && !known.has(words) && saysEnough(kind, words)) known.set(words, { value: words, is: kind })
+      }
+    }
+    if (known.size === 0) return
+    const placesOfKnown = placesOfWords([...known.values()])
+    for (const one of looked) {
+      yield
+      if (one.isField) continue
+      const places = placesOfKnown(one.text)
+      if (places.length > 0) one.hits = withMore(one.text, one.hits, aroundSigns(one.text, places), asked)
     }
   }
 
@@ -371,7 +398,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       let looked = kept.get(id)
       if (!looked) {
         looked = yield* look(written, words, isFromOutside, find)
-        if (isKey && isNameOfField(written)) delete looked.toRead
+        if (isKey && isNameOfField(written)) {
+          delete looked.toRead
+          looked.isField = true
+        }
         // the system has said what it is, so nobody has to guess
         if (is !== undefined && asked.has(is) && find.shapes) {
           looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, wholeAs(is, looked.text)), asked)
@@ -411,6 +441,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     }
     await inTurns(gather(value, [], 0, false, request.personal), turns)
     if (find.byMeaning) await addMeanings(new Set(all), asked, refuses.includes('name') ? { from: ['let_through', 'note'].includes(policy.places[place].name) ? 'nowhere' : 'here' } : null, signal)
+    if (find.byMeaning) await inTurns(hideEverywhere(new Set(all), asked), turns)
     if (find.byHarm && !(await addHarms(new Set(all.filter((_, i) => !notForHarm.has(i))), policy.harm!, signal))) gaps.add('harm_not_checked', '')
     const harms = new Harms(policy.harm, place, allowed)
 
