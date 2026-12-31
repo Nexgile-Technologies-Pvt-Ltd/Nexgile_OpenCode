@@ -300,7 +300,7 @@ export async function takeWithoutKey(asking: VisitorAsking, message: Message): P
     const given = await visits.handOver(visit, { contact, message: words, key, conversation, ...(riddle && { riddle }) })
     if (given.kind === 'refused') throw refusedVisit(asking, given)
     if (given.kind === 'riddle') throw mustSolve(given)
-    return answered([{ text: `Your message is with the company. A person answers you: ${contact.trim()}` }])
+    return answered([...(given.say === undefined ? [] : [{ text: given.say }]), { text: `Your message is with the company. A person answers you: ${contact.trim()}` }])
   }
 
   const words = WORDS[asking.face.language]

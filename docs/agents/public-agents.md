@@ -158,7 +158,7 @@ curl -sS "$RUNTIME/talk/shop/help/a2a" \
 | Reads an answer again, lists or ends one | `GetTask`, `CancelTask`, and `ListTasks` with the `contextId` |
 | Reads an answer while it is written | `SendStreamingMessage`, or `SubscribeToTask` for one that is on its way |
 | Proves who the person is | When the agent needs it, the task has a second artifact, `proofs`, with the `id` of each. The next message of the context answers with a part `data`: `{"proof": "<id>", "answer": "419 123"}`. For a code, the six digits as a text are enough. `{"proof": "<id>", "again": true}` sends another code |
-| Reaches a person of the company | A part `data` with `{"contact": "nora@example.com", "message": "Please call me."}`. The answer is a message and no task |
+| Reaches a person of the company | A part `data` with `{"contact": "nora@example.com", "message": "Please call me."}`. The answer is a message and no task. For somebody who may hurt themselves, it begins with where help is |
 | Deletes everything | `DELETE /api/v1/public/shop/help/visitor?door=a2a` with the `contextId` in the header `X-Visitor`. The protocol has no word for it |
 
 - **The `contextId` is a secret.** Nobody signs in here, so whoever knows it reads this one talk and goes on with it. The Runtime makes it, 32 random bytes, and takes none that a program has made up. The number of a task has it inside: over HTTP it stands in the address, and so in the log of a proxy. Over JSON-RPC it stands in no address.
