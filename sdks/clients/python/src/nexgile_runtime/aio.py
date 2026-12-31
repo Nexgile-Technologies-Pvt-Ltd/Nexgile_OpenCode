@@ -17,6 +17,9 @@ from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from ._line import Stop
 from .agents import Agent, Talk, Task
+from .api import GuardAnswer, GuardRestored
+from .errors import NexgileError
+from .guard import Guard
 from .memory import Memory
 from .runtime import Area, File, Result, Run, Runtime
 
@@ -144,6 +147,14 @@ class AsyncMemory(_Around):
     entries = _each(Memory.entries)
 
 
+class AsyncGuard(_Around):
+    prompt = _awaited(Guard.prompt, GuardAnswer)
+    tool_call = _awaited(Guard.tool_call, GuardAnswer)
+    tool_answer = _awaited(Guard.tool_answer, GuardAnswer)
+    reply = _awaited(Guard.reply, GuardAnswer)
+    restore = _awaited(Guard.restore, GuardRestored)
+
+
 class AsyncArea(_Around):
     call: Callable[..., Awaitable[Any]] = _awaited(Area.call)
     start = _awaited(Area.start, AsyncRun)
@@ -164,6 +175,10 @@ class AsyncArea(_Around):
     def memory(self) -> AsyncMemory:
         return AsyncMemory(self._one.memory)
 
+    def guard(self, *policies: str, when_away: Callable[[NexgileError], None] | None = None, limit: float = 10) -> AsyncGuard:
+        """As `guard` of the area without `async`. `when_away` is called in another thread."""
+        return AsyncGuard(self._one.guard(*policies, when_away=when_away, limit=limit))
+
 
 class AsyncRuntime(_Around):
     """`Runtime` for a program with `async`. It takes the same."""
@@ -175,4 +190,4 @@ class AsyncRuntime(_Around):
         return AsyncArea(self._one.area(name))
 
 
-__all__ = ["AsyncAgent", "AsyncArea", "AsyncMemory", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]
+__all__ = ["AsyncAgent", "AsyncArea", "AsyncGuard", "AsyncMemory", "AsyncRun", "AsyncRuntime", "AsyncTalk", "AsyncTask"]

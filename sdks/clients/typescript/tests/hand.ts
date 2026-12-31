@@ -4,12 +4,13 @@
  */
 import { createInterface } from 'node:readline'
 import { inspect } from 'node:util'
-import { type Area, checkWebhook, FileRefused, NexgileError, NotReached, Refused, Run, RunFailed, Runtime, SentFile, Stopped, type Talk, Task, TookTooLong, WrongSignature } from '../src/index.ts'
+import { type Area, checkWebhook, FileRefused, Guard, NexgileError, NotReached, Refused, Run, RunFailed, Runtime, SentFile, Stopped, type Talk, Task, TookTooLong, WrongSignature } from '../src/index.ts'
 import type { RunEvent } from '../src/index.ts'
 import { overProxy } from '../src/node.ts'
 
 type Values = Record<string, any>
 const kept = new Map<string, unknown>()
+const heard = new Map<string, string[]>()
 const stops = new Map<number, AbortController>()
 const of = <T>(name: string): T => kept.get(name) as T
 
@@ -99,6 +100,19 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   change: ({ on, entry, to }, waiting) => of<Area>(on).memory.change(entry, native(to), waiting),
   forget: ({ on, id }, waiting) => of<Area>(on).memory.delete(id, waiting),
   webhook: async ({ body, headers, secrets, now }) => await checkWebhook(new TextEncoder().encode(body), headers, secrets, { now: now * 1000 }),
+  /** Checks for a model of one's own. With `goesOn` the program goes on without them, and what it heard then is kept. */
+  async guard({ on, as, policies, goesOn, limitMs }) {
+    heard.set(as, [])
+    kept.set(as, of<Area>(on).guard(policies, { limitMs, ...(goesOn && { whenAway: (error: Error) => void heard.get(as)!.push(error.constructor.name) }) }))
+  },
+  async check({ of: guard, what, text, messages, name, values, answer, value, more = {} }, { signal }) {
+    const [asks, with_] = [of<Guard>(guard), { ...more, signal }]
+    if (what === 'prompt') return await asks.prompt(messages ?? text, with_)
+    if (what === 'toolCall') return await asks.toolCall(name, native(values), with_)
+    if (what === 'toolAnswer') return await asks.toolAnswer(name, answer, with_)
+    return what === 'reply' ? await asks.reply(text, with_) : await asks.restore(value, with_)
+  },
+  heard: async ({ of: guard }) => heard.get(guard),
   /** Everything that somebody could write into a log. */
   show: async ({ of: names }) => (names as string[]).map((name) => [String(of(name)), inspect(of(name), { depth: 9, showHidden: true }), JSON.stringify(of(name))].join('\n')).join('\n'),
   stop: async ({ number }) => void stops.get(number)?.abort(),

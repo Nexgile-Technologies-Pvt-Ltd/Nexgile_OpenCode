@@ -116,3 +116,21 @@ private static int OnCall(byte[] body, Func<string, string?> header, string secr
 `header` gives a header by its name. In ASP.NET: `name => request.Headers[name]`.
 
 Apache License 2.0.
+
+## Checks for a model of your own
+
+A program with a model of its own can have each text and each call of a tool looked at, before and after, with the rules of your company. An administrator writes the policy and makes the key: [how it works](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/checks-for-programs.md).
+
+```csharp
+var guard = new NexgileRuntime().Area("finance").Guard(["shop"]);
+var asked = await guard.PromptAsync(
+    "My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?",
+    new() { Talk = "chat-7" });
+
+if (asked.Result is "go_on" or "changed")
+    Console.WriteLine((await guard.ReplyAsync(await MyModel(asked.Text!), new() { Talk = "chat-7" })).Text);
+else
+    Console.WriteLine(asked.Says ?? asked.Ask!.Question);
+```
+
+`changed` means: go on with what stands in the answer. While the Runtime is away this raises an error, so nothing goes on unchecked, unless you give `Guard(["shop"], whenAway: …)`. The whole talk with a call of a tool is `examples/AskBefore.cs`.

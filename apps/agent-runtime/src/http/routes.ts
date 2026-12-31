@@ -20,11 +20,11 @@ export type Who =
   | { kind: 'signed_in'; people?: true }
   /**
    * One of these roles in the area that the path names as `:area`. `people`: an access key may not. `costsKey`: so may the access key that can read
-   * what agents cost, which can do nothing else (OBS-3).
+   * what agents cost, which can do nothing else (OBS-3), and `guardKey` the one that can only ask for checks (GRD-6).
    */
-  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true }
+  | { kind: 'roles'; roles: readonly Role[]; people?: true; costsKey?: true; guardKey?: true }
   /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
-  | { kind: 'any_role'; people?: true; costsKey?: true }
+  | { kind: 'any_role'; people?: true; costsKey?: true; guardKey?: true }
   /**
    * Whoever is signed in, also without a role in the area any more, and only for what is theirs, such as a conversation: the route itself answers
    * 404 for everything else, as if it were not there. Never an access key.

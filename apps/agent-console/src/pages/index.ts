@@ -47,6 +47,8 @@ export interface ConsolePage {
   feature?: Feature | readonly Feature[]
   /** Where this part is on, everybody with a role in the area sees it, for what is about themselves. */
   forAll?: Feature
+  /** A part of it has a switch and roles of its own: whoever may see this part sees the page too, with this part alone. */
+  or?: Pick<ConsolePage, 'needs' | 'feature'>
   /** Links lead to it, and the navigation does not have it. */
   isByLink?: true
   /** Its code, and `withLateTexts` when it has texts that a start does not load (`src/i18n/late.ts`). */
@@ -76,7 +78,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'channels', title: 'channels.title', group: 'setUp', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'connect.field', 'inbox.list', 'setting')).Channels },
   { path: 'limits', title: 'budgets.title', group: 'setUp', needs: 'budgets.list', feature: 'budgets', load: async () => (await withLateTexts(import('./Limits.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'content.kind', 'inbox.problem', 'setting', 'severity', 'tries.why')).Limits },
   { path: 'alerts', title: 'alerts.title', group: 'setUp', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'setting', 'severity', 'tries.why')).Alerts },
-  { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'programs')).Programs },
+  { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', or: { needs: 'guard.use', feature: 'organization_rules' }, load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'changes', 'content.fit', 'content.harm', 'content.kind', 'content.packages', 'guard', 'programs', 'setting', 'severity')).Programs },
   { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.design', 'outside.domain', 'outside.domains', 'outside.front', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'runs.head', 'setting')).Changes },
@@ -96,10 +98,10 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
 export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || [feature].flat().some((one) => features?.includes(one))
 
 /** Whether this address has a page for somebody with these roles. */
-export const mayOpen = (page: Pick<ConsolePage, 'needs' | 'feature' | 'forAll'>, area: Pick<AreaOfMe, 'roles' | 'features'>): boolean =>
-  isHere(page, area) && (maySee(page, area.roles) || (page.forAll !== undefined && area.roles.length > 0 && isHere({ feature: page.forAll }, area)))
+export const mayOpen = (page: Pick<ConsolePage, 'needs' | 'feature' | 'forAll' | 'or'>, area: Pick<AreaOfMe, 'roles' | 'features'>): boolean =>
+  (isHere(page, area) && (maySee(page, area.roles) || (page.forAll !== undefined && area.roles.length > 0 && isHere({ feature: page.forAll }, area)))) || (page.or !== undefined && mayOpen(page.or, area))
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'forAll' | 'isByLink'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && mayOpen(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature' | 'forAll' | 'isByLink' | 'or'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => page.isByLink !== true && mayOpen(page, area) && (page.sees === undefined || area.sees[page.sees] === true)
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

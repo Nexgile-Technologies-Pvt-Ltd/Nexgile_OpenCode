@@ -83,7 +83,6 @@ final class Lines extends Spliterators.AbstractSpliterator<RunEvent> {
                 case "id" -> id = value;
                 case "event" -> name = value;
                 case "data" -> data.add(value);
-                default -> { }
             }
             if (!text.isEmpty() || data.length() == 0) continue;
             // not before the whole event is there: a line can break in the middle of one

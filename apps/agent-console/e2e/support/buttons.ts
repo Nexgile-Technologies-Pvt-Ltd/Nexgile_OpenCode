@@ -940,6 +940,17 @@ async function provider(bench: Bench, context: BrowserContext, { isThere = true,
   return { ...opened, name, address, key, one, card: main(opened.page).getByRole('region', { name, exact: true }) }
 }
 
+/** The policies of `echo` for programs with a model of their own. `made`: one is there. */
+async function policiesOf(bench: Bench, context: BrowserContext, path: (name: string) => string, made?: 'made') {
+  const name = unique('p').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
+  const opened = await at(bench, context, 'echo', path(name), ['administrator'], {
+    first: async (send) => made && send('PUT', `settings/guards.${name}`, { value: { rules: { data: [{ kinds: ['iban'], then: 'hide' }] } }, replaces: null, reason: 'For the chat of the shop' }),
+  })
+  await settled(opened.page)
+  const changes = async (): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((one: any) => one.name === `guards.${name}`).length
+  return { ...opened, name, changes }
+}
+
 /** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
 async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   const opened = await at(bench, context, 'echo', 'limits', ['administrator'])
@@ -2350,6 +2361,41 @@ export const BUTTONS: Record<string, PressedButton> = {
       await settled(page)
       const form = await inDialog(page, box.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
       return { page, ...form, shows: () => expect(budgets.getByRole('rowheader')).toHaveCount(before + 1), count: async () => (await rows()).length }
+    },
+  },
+  'a policy for programs that is made': {
+    route: 'settings.set',
+    hears: /^The policy is there\. A program can ask with it within five seconds\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, () => 'programs/guard/new')
+      await main(page).getByLabel('Name in the request').fill(name)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep the policy' }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: `Policy ${name}` })).toBeVisible(), count: changes }
+    },
+  },
+  'a policy for programs that gets a next version': {
+    route: 'settings.set',
+    hears: /^The new version is there, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, (one) => `programs/guard/policies/${one}/change`, 'made')
+      await main(page).getByLabel('Phone numbers').selectOption('refuse')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep as the next version' }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: `Policy ${name}` })).toBeVisible(), count: changes }
+    },
+  },
+  'a policy for programs that is taken away': {
+    route: 'settings.back',
+    hears: /^The policy is gone\. A question that names it is refused\./,
+    async open(bench, context) {
+      const { page, name, changes } = await policiesOf(bench, context, (one) => `programs/guard/policies/${one}`, 'made')
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the policy away')
+      return {
+        page, ...form, count: changes,
+        async shows() {
+          await expect(page.getByRole('heading', { level: 1, name: 'Guardrails as a service' })).toBeVisible()
+          await expect(main(page).getByText(name, { exact: true })).toHaveCount(0)
+        },
+      }
     },
   },
   'a limit that gets another amount': {

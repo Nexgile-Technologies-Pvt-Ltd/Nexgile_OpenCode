@@ -104,6 +104,27 @@ async function onCall(body, headers, secret) {
 
 `body` is the text or the bytes as they came, before anything reads them as JSON. `secret` can be two, while one takes the place of the other.
 
+## Checks for a model of your own
+
+A program with a model of its own can have each text and each call of a tool looked at, before and after, with the rules of your company. An administrator writes the policy and makes the key: [how it works](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/checks-for-programs.md).
+
+```js
+const guard = new Runtime().area('finance').guard(['shop'])
+const asked = await guard.prompt(
+  'My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?',
+  { talk: 'chat-7' })
+
+if (asked.result === 'go_on' || asked.result === 'changed') {
+  console.log((await guard.reply(await myModel(asked.text), { talk: 'chat-7' })).text)
+} else {
+  console.log(asked.says ?? asked.ask.question)
+}
+```
+
+`changed` means: go on with what stands in the answer. While the Runtime is away this raises an error, so nothing goes on unchecked, unless you give `guard('shop', { whenAway })`. The whole talk with a call of a tool is `examples/guard.mjs`.
+
+`examples/in-front-of-a-model.mjs` does all of it for a program that talks with any model of the interface of OpenAI, and that nobody wants to change.
+
 ## In a page
 
 Never put an access key into a page: everybody who opens it can read the key. A page of the Runtime's own address needs none. There `new Runtime()` asks with the session of the person who is signed in.

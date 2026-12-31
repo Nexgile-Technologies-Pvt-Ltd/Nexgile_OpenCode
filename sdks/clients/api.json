@@ -14,5 +14,8 @@
   "memory_entries.list": { "answer": "MemoryPage", "names": { "entries": "MemoryEntry", "entries.agent": "MemoryAgent" } },
   "memory_entries.find": { "answer": "MemoryFound", "names": { "entries": "MemoryHit", "entries.agent": "MemoryAgent" } },
   "memory_entries.get": { "answer": "MemoryHistory", "names": { "agent": "MemoryAgent", "versions": "MemoryVersion" } },
-  "memory_entries.change": { "answer": "MemoryResult", "names": { "entry": "MemoryPlace" } }
+  "memory_entries.change": { "answer": "MemoryResult", "names": { "entry": "MemoryPlace" } },
+  "guard.ask": { "body": "GuardRequest", "answer": "GuardAnswer", "names": { "found": "GuardFind", "ask": "GuardAsk" } },
+  "guard.restore": { "answer": "GuardRestored" },
+  "guard.policies": { "answer": "GuardPolicies", "names": { "policies": "GuardPolicy" } }
 }

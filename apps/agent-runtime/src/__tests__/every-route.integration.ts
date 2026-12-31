@@ -27,6 +27,7 @@ interface Kind {
   readsCosts: boolean
   /** The key of a program that uses what agents remember, and can do nothing else: about whom it may read, and write. */
   memory: KeyMemory | null
+  asksChecks: boolean
   roles: readonly string[]
 }
 
@@ -45,7 +46,7 @@ afterAll(() => t.drop())
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
   const now = Date.now()
-  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, asks: false, readsCosts: false, memory: null, roles: [], ...more })
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, asks: false, readsCosts: false, memory: null, asksChecks: false, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
   for (const role of ROLES) {
     put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
@@ -58,6 +59,7 @@ async function everybody(): Promise<Map<string, Kind>> {
     put(`key of a worker in ${area}`, await addKey(program, area, 'worker', { worker: GRANT }), { isKey: true, isWorker: true })
     put(`key of an agent of another kit in ${area}`, await addKey(program, area, 'agent', { agent: DOOR }), { isKey: true, isAgent: true })
     put(`key of an agent of another platform in ${area}`, await addKey(program, area, 'caller'), { isKey: true, asks: true })
+    put(`key that only asks for checks in ${area}`, await addKey(program, area, 'guard'), { isKey: true, asksChecks: true, roles: area === 'finance' ? ['guard'] : [] })
     put(`key that only reads costs in ${area}`, await addKey(program, area, 'costs'), { isKey: true, readsCosts: true, roles: area === 'finance' ? ['costs'] : [] })
     for (const [does, memory] of Object.entries({ 'reads and writes': { read: ['customer'], write: ['customer'] }, 'only reads': { read: ['customer'], write: [] }, 'only writes': { read: [], write: ['customer'] } }))
       put(`key that ${does} what agents remember in ${area}`, await addKey(program, area, 'memory', { memory }), { isKey: true, memory, roles: area === 'finance' ? ['memory'] : [] })
@@ -78,7 +80,7 @@ async function everybody(): Promise<Map<string, Kind>> {
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, does, keys, costsKey, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, asks, readsCosts, memory, roles }: Kind): number {
+function wanted({ who, does, keys, costsKey, guardKey, status, onlyFor, saysNo }: RouteFixture, { signedIn, isKey, isWorker, isAgent, asks, readsCosts, memory, asksChecks, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
   if (asks) return 403
@@ -86,6 +88,7 @@ function wanted({ who, does, keys, costsKey, status, onlyFor, saysNo }: RouteFix
   if (memory) return who === 'memory' && roles.length > 0 ? (memory[does!].length > 0 ? status : 403) : roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own' || who === 'memory') ? 404 : 403
   if (who === 'memory') return roles.length === 0 && !isAgent ? 404 : 403
   if (readsCosts) return roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own') ? 404 : costsKey ? status : 403
+  if (asksChecks) return roles.length === 0 && (typeof who !== 'string' || who === 'any_role' || who === 'own') ? 404 : guardKey ? status : 403
   if (isAgent || who === 'outside_agent') return isAgent && who === 'outside_agent' ? status : 403
   if (who === 'own' && isKey) return roles.length === 0 ? 404 : 403
   if (who === 'own') return onlyFor && !onlyFor.some((role) => roles.includes(role)) ? 403 : status
@@ -106,7 +109,7 @@ describe('every route', () => {
     for (const { id, who } of ROUTES) {
       const entry = ROUTE_FIXTURES[id]!
       const roles = who.kind === 'roles' ? [...who.roles].sort() : who.kind
-      expect({ id, roles, keys: 'people' in who && who.people ? false : undefined, costsKey: who.kind === 'roles' && who.costsKey }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys, costsKey: entry.costsKey ?? (typeof entry.who === 'string' ? false : undefined) })
+      expect({ id, roles, keys: 'people' in who && who.people ? false : undefined, costsKey: who.kind === 'roles' && who.costsKey, guardKey: who.kind === 'roles' && who.guardKey }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys, costsKey: entry.costsKey ?? (typeof entry.who === 'string' ? false : undefined), guardKey: entry.guardKey ?? (typeof entry.who === 'string' ? false : undefined) })
     }
   })
 

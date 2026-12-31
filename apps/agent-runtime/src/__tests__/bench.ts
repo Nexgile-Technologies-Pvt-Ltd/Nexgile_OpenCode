@@ -261,6 +261,11 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
   till: { parts: ['budgets'], settings: '    budgets: { all: { for: area, per: day, runs: 2, atEnd: wait } }\n' },
   coffer: { settings: `    budgets: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`b-${i + 1}`, { for: 'package', package: `package-${String(i + 1).padStart(4, '0')}`, per: 'month', money: '5.00', atEnd: 'warn' }])))}\n` },
 }
+// and those of guardrails as a service (GRD-6): in the first ones each test makes its policies, one has neither the pages that change settings nor the part "programs", and in one two people agree to each change
+for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldron']) BUDGET_AREAS[id] = { parts: ['organization_rules', 'programs', 'settings'] }
+BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
+// in this one a model can say what a text is about
+BUDGET_AREAS.cuisse = { parts: ['organization_rules', 'programs'] }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
@@ -452,6 +457,7 @@ WITH_RUNS.push(...TIMED_AREAS)
 // and most of those with rounds of judging, which begin in the list of the runs
 WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
+MODEL_AREAS.cuisse = MODEL_AREAS.forge!
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
 const MODEL_CONNECTIONS = (): string => `    drawing: { kind: openai-compatible, address: '${drawing.address}/v1', key: { env: MEANING_KEY } }
@@ -1425,6 +1431,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const added = await (host ? webhooks.allowHost(area, { host: to, ...by }) : webhooks.add(area, { address: to, events, workflows, withOutput, ...by }))
     if (added.kind !== 'done') throw new Error(added.message)
     return { id: added.id, secret: added.secret }
+  },
+  /** An access key that only asks for checks (GRD-6), as the page "People and keys" makes one. */
+  async guardKey({ area, name = 'Shop chat', policies = null, perMinute = null }) {
+    return addKey(program!, area, 'guard', { name, guard: { policies, perMinute } })
+  },
+  /** So many calls of this key today, one second after the other, with their sums, as the route writes them. */
+  async guardCalls({ area, key, count }) {
+    await installation.owner.begin(async (sql) => {
+      await sql`insert into guard_calls (area_id, id, at, by_kind, by_id, kind, policies, result, found, chars, took_ms)
+        select ${area}, (lpad(to_hex((extract(epoch from now() - i * interval '1 second') * 1000)::bigint), 12, '0') || substr(replace(gen_random_uuid()::text, '-', ''), 13))::uuid, now() - i * interval '1 second', 'access_key', ${key}, 'prompt', '{shop@1}',
+          case when i % 10 = 0 then 'changed' else 'go_on' end, case when i % 10 = 0 then '[{"what":"value","kind":"iban","name":null,"rule":"hide","severity":"high","count":1}]' else '[]' end::jsonb, 200, 38 from generate_series(1, ${count}::int) i`
+      await sql`insert into guard_days (area_id, day, by_kind, by_id, policies, kind, result, took, calls, found)
+        select ${area}, (now() at time zone 'Asia/Tokyo')::date, 'access_key', ${key}, 'shop@1', 'prompt', 'go_on', 20, ${count}::int, ${Math.floor(count / 10)}::int`
+    })
   },
   /** From now on the program at this host answers so. */
   async programSays({ host, status }) {

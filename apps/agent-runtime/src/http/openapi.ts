@@ -55,7 +55,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'memory') return `Only for the access key of a program of the role memory that may ${who.does} what agents remember.`
   if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
-  return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}`
+  return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}${who.kind === 'roles' && who.guardKey ? ' Also with the access key of the role guard, which can do nothing else.' : ''}`
 }
 
 /** What a route takes as bytes, in one piece or as they come. */

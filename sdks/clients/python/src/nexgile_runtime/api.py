@@ -49,6 +49,12 @@ alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
 usage.report GET /api/v1/areas/{area}/usage/report
 usage.planned GET /api/v1/areas/{area}/usage/planned
+guard.ask POST /api/v1/areas/{area}/guard
+guard.restore POST /api/v1/areas/{area}/guard/restore
+guard.policies GET /api/v1/areas/{area}/guard/policies
+guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+guard.use GET /api/v1/areas/{area}/guard/use
+guard.calls GET /api/v1/areas/{area}/guard/calls
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -329,6 +335,147 @@ class Me(TypedDict):
     areas: list[MeAreas]
     version: str
     development: bool
+
+
+class GuardRequestMessages(TypedDict):
+    """Of `guard.ask`."""
+
+    role: Literal["user", "assistant", "system", "tool"] | str
+    text: str
+
+
+class _GuardRequestTool(TypedDict, total=False):
+    values: dict[str, Any]
+    answer: Any
+    onlyReads: bool
+
+
+class GuardRequestTool(_GuardRequestTool):
+    """Of `guard.ask`."""
+
+    name: str
+
+
+class GuardRequestYes(TypedDict):
+    """Of `guard.ask`."""
+
+    ticket: str
+    by: str
+
+
+class _GuardRequest(TypedDict, total=False):
+    text: str
+    messages: list[GuardRequestMessages]
+    tool: GuardRequestTool
+    map: str
+    talk: str
+    isBeginning: bool
+    restore: bool
+    language: Literal["en", "de"] | str
+    yes: GuardRequestYes
+
+
+class GuardRequest(_GuardRequest):
+    """Of `guard.ask`."""
+
+    kind: Literal["prompt", "tool_call", "tool_answer", "reply"] | str
+    policies: list[str]
+
+
+class GuardAnswerMessages(TypedDict):
+    """Of `guard.ask`."""
+
+    role: Literal["user", "assistant", "system", "tool"] | str
+    text: str
+
+
+class _GuardAnswerTool(TypedDict, total=False):
+    values: dict[str, Any]
+    answer: Any
+    onlyReads: bool
+
+
+class GuardAnswerTool(_GuardAnswerTool):
+    """Of `guard.ask`."""
+
+    name: str
+
+
+class GuardFind(TypedDict):
+    """Of `guard.ask`."""
+
+    what: Literal["value", "order", "topic", "harm", "server", "off_topic", "no_sense", "tool", "sign", "depth", "stop"] | str
+    kind: str
+    name: str | None
+    rule: Literal["note", "hide", "ask", "refuse"] | str
+    severity: Literal["low", "medium", "high", "critical"] | str
+    count: int
+    at: list[str]
+
+
+class GuardAsk(TypedDict):
+    """Of `guard.ask`."""
+
+    question: str
+    ticket: str
+    until: str
+
+
+class GuardAnswerOnly(TypedDict):
+    """Of `guard.ask`."""
+
+    topics: list[str]
+    says: str
+
+
+class _GuardAnswer(TypedDict, total=False):
+    text: str
+    messages: list[GuardAnswerMessages]
+    tool: GuardAnswerTool
+
+
+class GuardAnswer(_GuardAnswer):
+    """Of `guard.ask`."""
+
+    result: Literal["go_on", "changed", "ask_a_person", "blocked"] | str
+    found: list[GuardFind]
+    gaps: list[str]
+    says: str | None
+    ask: GuardAsk | None
+    only: GuardAnswerOnly | None
+    notPutBack: list[str]
+    settled: int | None
+    map: str | None
+    mapUntil: str | None
+    policies: list[str]
+    call: str
+
+
+class _GuardRestored(TypedDict, total=False):
+    text: str
+    value: Any
+
+
+class GuardRestored(_GuardRestored):
+    """Of `guard.restore`."""
+
+    notPutBack: list[str]
+    call: str
+
+
+class GuardPolicy(TypedDict):
+    """Of `guard.policies`."""
+
+    name: str
+    version: int
+    title: str | None
+    policy: Any
+
+
+class GuardPolicies(TypedDict):
+    """Of `guard.policies`."""
+
+    policies: list[GuardPolicy]
 
 
 class MemoryPlace(TypedDict):

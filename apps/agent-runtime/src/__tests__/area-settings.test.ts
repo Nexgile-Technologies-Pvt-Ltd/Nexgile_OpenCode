@@ -37,8 +37,9 @@ describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
-    // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
+    // the models of an area, and its own connections to them, stand beside `areas`; its parts stand there as "features"; what programs have looked at is
+    // a policy with versions, which only pages have
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'guards', 'memoryServices', 'models', 'modelConnections', 'parts'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -76,6 +77,10 @@ describe('the kinds', () => {
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc', approvals: 'all', alsoForGood: true },
       // a bot that only asks people
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Approvals', agents: [], approvals: { upTo: { value: '500.00', currency: 'EUR' } }, questions: true },
+    ],
+    guards: [
+      { rules: { data: [{ kinds: ['card', 'secret'], places: ['input'], then: 'refuse' }], orders_wait: true } },
+      { title: 'Shop chat', tools: [{ tool: 'pay-*', value: 'amount', moreThan: '1000', then: 'ask', reason: 'More than 1,000 EUR.' }], map: { kept: 'program', minutes: 60 }, says: 'Not here.', perMinute: 600, usdPerDay: '2.50' },
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],

@@ -3201,7 +3201,7 @@ export interface ApiRoutes {
     query: {
       search?: string
       only?: "working"
-      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
+      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
       before?: string
       limit?: number
     }
@@ -3211,7 +3211,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
         worker: {
           connection: string
           functions: Array<string>
@@ -3225,6 +3225,10 @@ export interface ApiRoutes {
           read: Array<string>
           write: Array<string>
           people: boolean
+        } | null
+        guard: {
+          policies: Array<string> | null
+          perMinute: number | null
         } | null
         clientId: string | null
         createdBy: string
@@ -3246,7 +3250,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory" | "guard"
       worker?: {
         connection: string
         functions: Array<string>
@@ -3259,6 +3263,10 @@ export interface ApiRoutes {
       memory?: {
         read: Array<string>
         write: Array<string>
+      }
+      guard?: {
+        policies: Array<string> | null
+        perMinute: number | null
       }
       client?: {
         id: string
@@ -4487,6 +4495,248 @@ export interface ApiRoutes {
       status: number | null
       code: string | null
       problem: string | null
+    }
+  }
+  /** For a program with a model of its own: looks at a prompt, at a call of a tool by its values, at the answer of a tool or at a reply, with the checks and rules of the area and with the named policies. It says whether that goes on, changed, after the yes of a person, or not, and hides values behind signs that a map puts back. The call is counted and noted without its text. While a check cannot be made, the answer is 503, and the program decides whether it stops or goes on. */
+  'guard.ask': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      kind: "prompt" | "tool_call" | "tool_answer" | "reply"
+      policies: Array<string>
+      text?: string
+      messages?: Array<{
+        role: "user" | "assistant" | "system" | "tool"
+        text: string
+      }>
+      tool?: {
+        name: string
+        values?: Record<string, unknown>
+        answer?: unknown
+        onlyReads?: boolean
+      }
+      map?: string
+      talk?: string
+      isBeginning?: boolean
+      restore?: boolean
+      language?: "en" | "de"
+      yes?: {
+        ticket: string
+        by: string
+      }
+    }
+    answer: {
+      result: "go_on" | "changed" | "ask_a_person" | "blocked"
+      text?: string
+      messages?: Array<{
+        role: "user" | "assistant" | "system" | "tool"
+        text: string
+      }>
+      tool?: {
+        name: string
+        values?: Record<string, unknown>
+        answer?: unknown
+        onlyReads?: boolean
+      }
+      found: Array<{
+        what: "value" | "order" | "topic" | "harm" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
+        kind: string
+        name: string | null
+        rule: "note" | "hide" | "ask" | "refuse"
+        severity: "low" | "medium" | "high" | "critical"
+        count: number
+        at: Array<string>
+      }>
+      gaps: Array<string>
+      says: string | null
+      ask: {
+        question: string
+        ticket: string
+        until: string
+      } | null
+      only: {
+        topics: Array<string>
+        says: string
+      } | null
+      notPutBack: Array<string>
+      settled: number | null
+      map: string | null
+      mapUntil: string | null
+      policies: Array<string>
+      call: string
+    }
+  }
+  /** Puts the true values of a talk back in the place of the signs, in a text or in the fields of a value. Only for the one whose requests have hidden them. A key or a password stays hidden. Nothing is looked at: ask with the kind `reply` and `restore` to have a reply checked too. */
+  'guard.restore': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      policies: Array<string>
+      text?: string
+      value?: unknown
+      map?: string
+      talk?: string
+    }
+    answer: {
+      text?: string
+      value?: unknown
+      notPutBack: Array<string>
+      call: string
+    }
+  }
+  /** The named policies of the area for programs, each in its newest version. A program sees those that it may ask with. */
+  'guard.policies': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      policies: Array<{
+        name: string
+        version: number
+        title: string | null
+        policy: unknown
+      }>
+    }
+  }
+  /** One named policy with all of its versions, the newest first: who made each of them, when and why. */
+  'guard.policy': {
+    params: {
+      area: string
+      policy: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string
+      versions: Array<{
+        version: number
+        at: string
+        by: {
+          id: string
+          name: string | null
+        }
+        reason: string
+        policy: unknown
+      }>
+    }
+  }
+  /** How often programs have asked, how much was found and how long it took: today or in the last days, by program, with what was found by kind. The days are those of the area. */
+  'guard.use': {
+    params: {
+      area: string
+    }
+    query: {
+      days?: number
+      by?: string
+    }
+    body: undefined
+    answer: {
+      from: string
+      to: string
+      timeZone: string
+      total: {
+        calls: number
+        found: number
+        middleMs: number | null
+        results: {
+          go_on: number
+          changed: number
+          ask_a_person: number
+          blocked: number
+        }
+        costUsd: string
+      }
+      programs: Array<{
+        calls: number
+        found: number
+        middleMs: number | null
+        results: {
+          go_on: number
+          changed: number
+          ask_a_person: number
+          blocked: number
+        }
+        costUsd: string
+        by: {
+          kind: "access_key" | "person"
+          id: string
+          name: string | null
+        }
+      }>
+      byDay: Array<{
+        calls: number
+        found: number
+        middleMs: number | null
+        results: {
+          go_on: number
+          changed: number
+          ask_a_person: number
+          blocked: number
+        }
+        costUsd: string
+        day: string
+      }>
+      found: Array<{
+        what: string
+        kind: string
+        name: string | null
+        rule: string
+        severity: string
+        calls: number
+        times: number
+      }>
+      callDays: number
+    }
+  }
+  /** The single calls of programs, the newest first: who asked, with which policies, what came of it, what was found by kind and rule, and how long it took. No text of a call is in it, because none is kept. */
+  'guard.calls': {
+    params: {
+      area: string
+    }
+    query: {
+      by?: string
+      result?: "go_on" | "changed" | "ask_a_person" | "blocked"
+      kind?: "prompt" | "tool_call" | "tool_answer" | "reply" | "restore"
+      policy?: string
+      only?: "found"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      calls: Array<{
+        id: string
+        at: string
+        by: {
+          kind: "access_key" | "person"
+          id: string
+          name: string | null
+        }
+        kind: "prompt" | "tool_call" | "tool_answer" | "reply" | "restore"
+        isBeginning: boolean
+        policies: Array<string>
+        result: "go_on" | "changed" | "ask_a_person" | "blocked"
+        found: Array<{
+          what: "value" | "order" | "topic" | "harm" | "server" | "off_topic" | "no_sense" | "tool" | "sign" | "depth" | "stop"
+          kind: string
+          name: string | null
+          rule: "note" | "hide" | "ask" | "refuse"
+          severity: "low" | "medium" | "high" | "critical"
+          count: number
+        }>
+        gaps: Array<string>
+        chars: number
+        tookMs: number
+        yesBy: string | null
+        costUsd: string
+      }>
+      next: string | null
     }
   }
   /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that is judged. `judges=true`: with the judges of each kind. */
@@ -27815,6 +28065,12 @@ usage.get GET ~/usage builder,operator,auditor,administrator
 usage.report GET ~/usage/report builder,operator,auditor,administrator
 usage.planned GET ~/usage/planned builder,operator,auditor,administrator
 usage.send_planned POST ~/usage/planned/{report}/send administrator
+guard.ask POST ~/guard builder,operator,administrator
+guard.restore POST ~/guard/restore builder,operator,administrator
+guard.policies GET ~/guard/policies builder,operator,auditor,administrator
+guard.policy GET ~/guard/policies/{policy} builder,operator,auditor,administrator
+guard.use GET ~/guard/use builder,operator,auditor,administrator
+guard.calls GET ~/guard/calls builder,operator,auditor,administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator
 quality.runs GET ~/quality/runs builder,operator,auditor,administrator

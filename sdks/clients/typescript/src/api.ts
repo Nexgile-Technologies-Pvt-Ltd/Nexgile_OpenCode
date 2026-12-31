@@ -46,6 +46,12 @@ alerts.told_one GET /api/v1/areas/{area}/told-alerts/{id}
 usage.get GET /api/v1/areas/{area}/usage
 usage.report GET /api/v1/areas/{area}/usage/report
 usage.planned GET /api/v1/areas/{area}/usage/planned
+guard.ask POST /api/v1/areas/{area}/guard
+guard.restore POST /api/v1/areas/{area}/guard/restore
+guard.policies GET /api/v1/areas/{area}/guard/policies
+guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+guard.use GET /api/v1/areas/{area}/guard/use
+guard.calls GET /api/v1/areas/{area}/guard/calls
 quality.list GET /api/v1/areas/{area}/quality
 quality.days GET /api/v1/areas/{area}/quality/days
 quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -315,6 +321,119 @@ export interface Me {
   areas: Array<MeAreas>
   version: string
   development: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequestYes {
+  ticket: string
+  by: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardRequest {
+  kind: 'prompt' | 'tool_call' | 'tool_answer' | 'reply' | (string & {})
+  policies: Array<string>
+  text?: string
+  messages?: Array<GuardRequestMessages>
+  tool?: GuardRequestTool
+  map?: string
+  talk?: string
+  isBeginning?: boolean
+  restore?: boolean
+  language?: 'en' | 'de' | (string & {})
+  yes?: GuardRequestYes
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerMessages {
+  role: 'user' | 'assistant' | 'system' | 'tool' | (string & {})
+  text: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerTool {
+  name: string
+  values?: Record<string, unknown>
+  answer?: unknown
+  onlyReads?: boolean
+}
+
+/** Of `guard.ask`. */
+export interface GuardFind {
+  what: 'value' | 'order' | 'topic' | 'harm' | 'server' | 'off_topic' | 'no_sense' | 'tool' | 'sign' | 'depth' | 'stop' | (string & {})
+  kind: string
+  name: string | null
+  rule: 'note' | 'hide' | 'ask' | 'refuse' | (string & {})
+  severity: 'low' | 'medium' | 'high' | 'critical' | (string & {})
+  count: number
+  at: Array<string>
+}
+
+/** Of `guard.ask`. */
+export interface GuardAsk {
+  question: string
+  ticket: string
+  until: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswerOnly {
+  topics: Array<string>
+  says: string
+}
+
+/** Of `guard.ask`. */
+export interface GuardAnswer {
+  result: 'go_on' | 'changed' | 'ask_a_person' | 'blocked' | (string & {})
+  text?: string
+  messages?: Array<GuardAnswerMessages>
+  tool?: GuardAnswerTool
+  found: Array<GuardFind>
+  gaps: Array<string>
+  says: string | null
+  ask: GuardAsk | null
+  only: GuardAnswerOnly | null
+  notPutBack: Array<string>
+  settled: number | null
+  map: string | null
+  mapUntil: string | null
+  policies: Array<string>
+  call: string
+}
+
+/** Of `guard.restore`. */
+export interface GuardRestored {
+  text?: string
+  value?: unknown
+  notPutBack: Array<string>
+  call: string
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicy {
+  name: string
+  version: number
+  title: string | null
+  policy: unknown
+}
+
+/** Of `guard.policies`. */
+export interface GuardPolicies {
+  policies: Array<GuardPolicy>
 }
 
 /** Of `memory_entries.put`. */

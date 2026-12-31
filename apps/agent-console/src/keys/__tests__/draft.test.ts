@@ -62,11 +62,13 @@ describe('what goes to the Runtime', () => {
     expect(fieldsNamed([{ field: 'client.id' }, { field: 'client' }])).toEqual(['clientId'])
   })
 
-  test('a key that can only read costs, or only the memory, is offered where the area has this part, and nowhere else', () => {
-    expect(keyRolesOf({ features: ['chat', 'usage', 'memory'] })).toEqual(KEY_ROLES)
-    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(KEY_ROLES.filter((role) => role !== 'memory'))
-    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(KEY_ROLES.filter((role) => role !== 'costs' && role !== 'memory'))
-    expect(keyRolesOf({ features: ['memory'] })).toEqual(KEY_ROLES.filter((role) => role !== 'costs'))
+  test('a key that can only read costs, only the memory or only ask for checks is offered where the area has this part, and nowhere else', () => {
+    expect(keyRolesOf({ features: ['chat', 'usage', 'memory', 'organization_rules'] })).toEqual(KEY_ROLES)
+    const without = (...gone: string[]) => KEY_ROLES.filter((role) => !gone.includes(role))
+    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(without('memory', 'guard'))
+    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(without('costs', 'memory', 'guard'))
+    expect(keyRolesOf({ features: ['memory'] })).toEqual(without('costs', 'guard'))
+    expect(keyRolesOf({ features: ['organization_rules'] })).toEqual(without('costs', 'memory'))
   })
 
   test('a program for the memory names about whom it writes and reads, in the order of the form, and only those that the area has', () => {
@@ -78,12 +80,20 @@ describe('what goes to the Runtime', () => {
     expect(fieldsNamed([{ field: 'memory.write.0' }, { field: 'memory' }])).toEqual(['memory'])
   })
 
+  test('a program with a model of its own names its policies and how often it asks, or says nothing about them', () => {
+    expect(of({ role: 'guard' })).toMatchObject({ body: { role: 'guard', guard: { policies: null, perMinute: null } } })
+    expect(of({ role: 'guard', guard: { policies: ['shop', 'front'], perMinute: ' 600 ' } })).toMatchObject({ body: { guard: { policies: ['shop', 'front'], perMinute: 600 } } })
+    expect(of({ role: 'guard', guard: { policies: [], perMinute: '0' } })).toEqual({ missing: ['policies', 'perMinute'] })
+    for (const perMinute of ['1.5', '-1', 'many', '10000000']) expect(of({ role: 'guard', guard: { policies: null, perMinute } })).toEqual({ missing: ['perMinute'] })
+    expect(fieldsNamed([{ field: 'guard.policies.0' }, { field: 'guard.perMinute' }])).toEqual(['policies', 'perMinute'])
+  })
+
   test('nothing of a role that was chosen before goes with another one', () => {
-    const all = { comesWith: 'token' as const, clientId: 'shop', connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk', memory: { read: ['customer'], write: [] } }
+    const all = { comesWith: 'token' as const, clientId: 'shop', connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk', memory: { read: ['customer'], write: [] }, guard: { policies: ['shop'], perMinute: '600' } }
     for (const role of KEY_ROLES) {
       const wanted = of({ role, ...all })
       if ('missing' in wanted) throw new Error(wanted.missing.join())
-      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' || role === 'memory' ? [role] : role === 'caller' ? ['client'] : [])].sort())
+      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' || role === 'memory' || role === 'guard' ? [role] : role === 'caller' ? ['client'] : [])].sort())
     }
   })
 })

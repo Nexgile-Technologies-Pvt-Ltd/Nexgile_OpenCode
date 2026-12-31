@@ -25,6 +25,7 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath } from '../paths'
 import { saveAs } from '../save-as'
 import { keepUnsent, unsentOf } from '../unsent'
+import { Checks } from './Checks'
 import { Libraries, LibraryVersions } from './Libraries'
 import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
@@ -241,6 +242,7 @@ export default function ProgramsPage() {
             }}
           />
           <LibraryVersions />
+          <Checks />
         </div>
       </div>
       {isMaking && (

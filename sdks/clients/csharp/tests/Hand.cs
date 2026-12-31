@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Nexgile.Runtime;
+using Nexgile.Runtime.Shapes;
 
 // with their types in words: the compiler of the .NET SDK 8 takes a `var` for possibly null inside the functions below
 ConcurrentDictionary<string, object> kept = new();
@@ -166,6 +167,29 @@ async Task<object?> Does(string what, JsonNode w, CancellationToken token)
         {
             var given = new Dictionary<string, string>(headers!, StringComparer.OrdinalIgnoreCase);
             return Webhook.Check(Encoding.UTF8.GetBytes(Text("body")!), given.GetValueOrDefault, w["secrets"]!.AsArray().Select(one => (string)one!), DateTimeOffset.FromUnixTimeSeconds((long)w["now"]!));
+        }
+        // checks for a model of one's own. With goesOn the program goes on without them, and what it heard then is kept
+        case "guard":
+        {
+            var said = new ConcurrentQueue<string>();
+            kept[$"heard-{Text("as")}"] = said;
+            kept[Text("as")!] = Kept<Area>(w, "on").Guard(w["policies"]!.AsArray().Select(one => (string)one!).ToList(), w["goesOn"] is null ? null : error => said.Enqueue(error.GetType().Name.Replace("Exception", "")), limit);
+            return null;
+        }
+        case "heard": return kept[$"heard-{Text("of")}"];
+        case "check":
+        {
+            var guard = Kept<Guard>(w, "of");
+            var (more, onlyReads) = (w["more"]?.Deserialize<GuardRequest>(), (bool?)w["more"]?["onlyReads"] ?? false);
+            return Text("what") switch
+            {
+                "prompt" when w["messages"] is { } messages => await guard.PromptAsync(messages.Deserialize<List<GuardRequestMessages>>()!, more, token),
+                "prompt" => await guard.PromptAsync(Text("text")!, more, token),
+                "toolCall" => await guard.ToolCallAsync(Text("name")!, Native(w["values"])!, onlyReads, more, token),
+                "toolAnswer" => await guard.ToolAnswerAsync(Text("name")!, w["answer"], onlyReads, more, token),
+                "reply" => await guard.ReplyAsync(Text("text")!, more, token),
+                _ => await guard.RestoreAsync(w["value"]!, more!, token),
+            };
         }
         // everything that somebody could write into a log
         case "show": return string.Join('\n', w["of"]!.AsArray().Select(name => $"{kept[(string)name!]}\n{JsonSerializer.Serialize(kept[(string)name!])}"));

@@ -2,7 +2,7 @@
 
 Your company has agents that were made with LangGraph, with the Microsoft Agent Framework or with another kit. You do not have to build them again. They go on running where they run, with their own model. What they read and what they do in your business systems goes through the [Runtime](runtime.md): the same [gateway](gateway.md) checks each call, so the limits, the approvals and the record of a package hold for them too.
 
-The door is a server of the Model Context Protocol (MCP). Every kit that has an MCP client can use it. For an agent of another company that wants one of yours to do something, there is [another way](asked-by-others.md): it hands over the work, and never sees a tool.
+The door is a server of the Model Context Protocol (MCP). Every kit that has an MCP client can use it. A program that shall keep its own way, and only wants its texts and its calls of tools looked at, [asks before and after](checks-for-programs.md) instead. For an agent of another company that wants one of yours to do something, there is [another way](asked-by-others.md): it hands over the work, and never sees a tool.
 
 There is a small [example agent for LangGraph and one for the Microsoft Agent Framework](#two-example-agents).
 

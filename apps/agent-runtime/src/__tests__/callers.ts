@@ -1,5 +1,5 @@
 /** People and programs for tests: each with a session or a key, made in the store without the sign-in service. */
-import { addAccessKey, addSignIn, deactivatePerson, type DoorGrant, endSignIn, giveRole, type KeyMemory, type KeyRole, putPerson, revokeAccessKey, sha256, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { addAccessKey, addSignIn, deactivatePerson, type DoorGrant, endSignIn, giveRole, type KeyMemory, type GuardGrant, type KeyRole, putPerson, revokeAccessKey, sha256, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import { keyStartOf } from '../http/caller.ts'
 import { openApi } from '../http/openapi.ts'
 import { type Route, RouteTable } from '../http/routes.ts'
@@ -35,14 +35,14 @@ export async function addPerson(program: Program, name: string, roles: Record<st
 }
 
 /** `worker`: what the key of an action worker may offer. `agent`: the agent of another kit that the key is for. `clientId`: it is no key, and the program comes from the sign-in service. */
-export async function addKey(program: Program, area: string, role: KeyRole, more: { endsAt?: Date; revoked?: boolean; worker?: WorkerGrant; agent?: DoorGrant; memory?: KeyMemory; name?: string; clientId?: string } = {}): Promise<TestCaller> {
+export async function addKey(program: Program, area: string, role: KeyRole, more: { endsAt?: Date; revoked?: boolean; worker?: WorkerGrant; agent?: DoorGrant; memory?: KeyMemory; guard?: GuardGrant; name?: string; clientId?: string } = {}): Promise<TestCaller> {
   const { store, clock } = program.runtime
   const at = clock.now()
   const id = `key-${crypto.randomUUID()}`
   const key = `${keyStartOf(role)}${newSessionToken()}`
   const madeAt = more.endsAt && more.endsAt <= at ? new Date(more.endsAt.getTime() - DAY) : at
   await store.inArea(area, async (tx) => {
-    await addAccessKey(tx, { id, name: more.name ?? `${role} of ${area}`, hash: sha256(key), start: more.clientId === undefined ? key.slice(0, 10) : '', role, clientId: more.clientId ?? null, worker: more.worker ?? null, agent: more.agent ?? null, memory: more.memory ?? (role === 'memory' ? { read: ['customer', 'person', 'case', 'area'], write: ['customer', 'person', 'case', 'area'] } : null), by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
+    await addAccessKey(tx, { id, name: more.name ?? `${role} of ${area}`, hash: sha256(key), start: more.clientId === undefined ? key.slice(0, 10) : '', role, clientId: more.clientId ?? null, worker: more.worker ?? null, agent: more.agent ?? null, memory: more.memory ?? (role === 'memory' ? { read: ['customer', 'person', 'case', 'area'], write: ['customer', 'person', 'case', 'area'] } : null), guard: more.guard ?? (role === 'guard' ? { policies: null, perMinute: null } : null), by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
     if (more.revoked) await revokeAccessKey(tx, id, { by: 'test', at })
   })
   return { id, headers: { authorization: `Bearer ${key}` } }

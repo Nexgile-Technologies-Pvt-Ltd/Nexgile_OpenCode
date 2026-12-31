@@ -9,12 +9,13 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_GUIDE, guardExample, INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioProgramsPath } from '../../paths'
 import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES } from '../examples'
+import { Checks } from '../Checks'
 import { Libraries, LibraryVersions } from '../Libraries'
 import { BuildServer, Rights } from '../ProgramsPage'
 import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
@@ -125,4 +126,11 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
     const rows = [...show(<LibraryVersions releases={releases} />).matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, row]) => [...row!.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) => cell!.replaceAll(/<[^>]+>/g, '|').replaceAll(/^\|+|\|+$/g, '')))
     expect(rows).toEqual([['Library', 'Runtime', 'State'], ['1.8', '1.7 to 1.9', 'newest'], ['1.7', '1.6 to 1.8', 'supported'], ['1.6.1', '', 'marked as wrong||It loses the &lt;key&gt;.']])
   })
+})
+
+test('the checks for a program with a model of its own: the request as the Console has it, where its policy and its key are made, and the guide (GRD-6)', () => {
+  const html = show(<Checks />)
+  expect([...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(([, name]) => name)).toEqual(['cURL', 'Python', 'TypeScript', 'Java', 'C#'])
+  expect(html.replaceAll('&quot;', '"').replaceAll('&#x27;', "'")).toContain(guardExample('curl', 'prompt'))
+  for (const text of ['Checks for a program with a model of its own', 'Console of the area', `href="${GUARD_GUIDE}"`]) expect(html).toContain(text)
 })

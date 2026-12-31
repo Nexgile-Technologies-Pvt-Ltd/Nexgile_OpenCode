@@ -115,3 +115,22 @@ static int onCall(byte[] body, Function<String, String> header, String secret) {
 `header` gives a header by its name, such as `request::getHeader` of a servlet.
 
 Apache License 2.0.
+
+## Checks for a model of your own
+
+A program with a model of its own can have each text and each call of a tool looked at, before and after, with the rules of your company. An administrator writes the policy and makes the key: [how it works](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/checks-for-programs.md).
+
+```java
+var guard = new NexgileRuntime().area("finance").guard("shop");
+var asked = guard.prompt(
+    "My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?",
+    Map.of("talk", "chat-7"));
+
+if (List.of("go_on", "changed").contains(asked.result())) {
+    System.out.println(guard.reply(myModel(asked.text()), Map.of("talk", "chat-7")).text());
+} else {
+    System.out.println(asked.says() != null ? asked.says() : asked.ask().question());
+}
+```
+
+`changed` means: go on with what stands in the answer. While the Runtime is away this raises an error, so nothing goes on unchecked, unless you give `guard.whenAway(…)`. The whole talk with a call of a tool is `examples/AskBefore.java`.

@@ -5,5 +5,6 @@ await (args.FirstOrDefault() switch
     "helpdesk" => HelpDesk.RunAsync(),
     "more" => More.RunAsync(),
     "remember" => Remember.RunAsync(),
-    _ => throw new ArgumentException("Which one? refund, helpdesk, more or remember"),
+    "guard" => AskBefore.RunAsync(),
+    _ => throw new ArgumentException("Which one? refund, helpdesk, more, remember or guard"),
 });

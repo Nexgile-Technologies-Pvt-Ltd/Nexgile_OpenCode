@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { memoryCall, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_EXAMPLE_KINDS, guardExample, guardRequest, memoryCall, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { CLIENTS, madeFiles, madeNow, oldFiles, readMade } from '../agent-clients.ts'
 import type { OpenApi, Wanted } from '../agent-clients/model.ts'
 import { differs, filled } from '../agent-clients/match.ts'
@@ -139,6 +139,30 @@ describe('what the guides show', () => {
     if (library === 'python') expect(memoryExample(library)).toContain(memoryCall())
   })
 
+  // the program itself runs against a real Runtime with `bun run test:clients`
+  test.each([...PROGRAM_LIBRARIES])('and what the Console shows about guardrails as a service: %s', (library) => {
+    const inOne = (text: string): string => text.replaceAll(/\s+/g, '').replaceAll(',)', ')')
+    const program = { python: 'guard.py', typescript: 'guard.mjs', java: 'AskBefore.java', csharp: 'AskBefore.cs' }[library]
+    const run = inOne(readFileSync(join(CLIENTS, library, 'examples', program), 'utf8'))
+    for (const kind of GUARD_EXAMPLE_KINDS) {
+      const code = guardExample(library, kind)
+      const [uses, asks] = code.trimEnd().split('\n\n').map((part) => part.split('\n'))
+      for (const line of [...uses!, asks![0]!]) expect(run).toContain(inOne(line))
+      expect(run).toContain(inOne(asks!.slice(1).join('\n')))
+      // the same values as in the request that stands beside it
+      const { kind: _, ...said } = guardRequest(kind)
+      JSON.stringify(said, (_name, value) => (typeof value === 'object' ? value : expect(value === true || code.includes(String(value))).toBeTrue()))
+      expect(guardExample(library, kind, { area: 'my-area', policy: 'my-rules' })).toBe(code.replace('finance', 'my-area').replace('shop', 'my-rules'))
+    }
+  })
+  test('the request for a shell is what the interface takes, and nothing in it ends its text', () => {
+    for (const kind of GUARD_EXAMPLE_KINDS) {
+      const code = guardExample('curl', kind, { area: 'my-area', policy: 'my-rules', address: 'https://runtime.test' })
+      expect(code).toStartWith('curl https://runtime.test/api/v1/areas/my-area/guard \\\n')
+      const said = /-d '([^']*)'\n$/.exec(code)?.[1]
+      expect(JSON.parse(said!)).toEqual(guardRequest(kind, 'my-rules'))
+    }
+  })
   test('a run and its result are at most six lines', () => {
     for (const { code } of shown(join(CLIENTS, '../../docs/agents/program-libraries.md')).slice(0, 4)) expect(plain(code).split('\n').length).toBeLessThanOrEqual(6)
   })

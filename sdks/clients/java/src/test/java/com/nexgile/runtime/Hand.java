@@ -69,6 +69,19 @@ public final class Hand {
         return all;
     }
 
+    /** A record as a map, with all that stands in it. */
+    static Object plain(Object value) throws Exception {
+        var all = new LinkedHashMap<String, Object>();
+        if (value instanceof List<?> list) {
+            var some = new ArrayList<Object>();
+            for (var one : list) some.add(plain(one));
+            return some;
+        }
+        if (!(value instanceof Record)) return value;
+        for (var part : value.getClass().getRecordComponents()) if (part.getAccessor().invoke(value) != null) all.put(part.getName(), plain(part.getAccessor().invoke(value)));
+        return all;
+    }
+
     static List<Object> told(Stream<RunEvent> events, Long most) {
         try (var all = most == null ? events : events.limit(most)) {
             return all.map(one -> (Object) of("name", one.name(), "runId", one.runId(), "number", one.number(), "id", one.id(), "data", one.data())).toList();
@@ -181,6 +194,29 @@ public final class Hand {
             var headers = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
             headers.putAll(w.texts("headers"));
             return Webhook.check(w.text("body").getBytes(StandardCharsets.UTF_8), headers::get, ((List<?>) w.all().get("secrets")).stream().map(String.class::cast).toList(), Instant.ofEpochSecond(w.whole("now")));
+        });
+        // checks for a model of one's own. With goesOn the program goes on without them, and what it heard then is kept
+        DOES.put("guard", w -> {
+            var guard = w.<Area>kept("on").guard(((List<?>) w.all().get("policies")).toArray(String[]::new));
+            if (w.has("limitMs")) guard = guard.limit(w.limit());
+            var heard = Collections.synchronizedList(new ArrayList<Object>());
+            KEPT.put("heard-" + w.text("as"), heard);
+            w.keeps(w.has("goesOn") ? guard.whenAway(error -> heard.add(error.getClass().getSimpleName())) : guard);
+            return null;
+        });
+        DOES.put("heard", w -> KEPT.get("heard-" + w.text("of")));
+        DOES.put("check", w -> {
+            Guard guard = w.kept("of");
+            var more = new HashMap<>(w.map("more"));
+            var onlyReads = Boolean.TRUE.equals(more.remove("onlyReads"));
+            @SuppressWarnings("unchecked") var messages = (List<Map<String, String>>) w.all().get("messages");
+            return plain(switch (w.text("what")) {
+                case "prompt" -> messages == null ? guard.prompt(w.text("text"), more) : guard.prompt(messages, more);
+                case "toolCall" -> guard.toolCall(w.text("name"), Json.object(nativeOf(w.map("values"))), onlyReads, more);
+                case "toolAnswer" -> guard.toolAnswer(w.text("name"), w.all().get("answer"), onlyReads, more);
+                case "reply" -> guard.reply(w.text("text"), more);
+                default -> guard.restore(w.all().get("value"), more);
+            });
         });
         // everything that somebody could write into a log
         DOES.put("show", w -> ((List<?>) w.all().get("of")).stream().map(name -> KEPT.get((String) name).toString()).collect(Collectors.joining("\n")));

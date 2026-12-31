@@ -3,6 +3,7 @@
  * result in each language. `sdks/clients/<language>/examples` holds the same as programs that are run against a real Runtime, and
  * `scripts/__tests__/agent-clients.test.ts` compares.
  */
+export * from './guard.ts'
 export * from './releases.ts'
 
 export const PROGRAM_LIBRARIES = ['python', 'typescript', 'java', 'csharp'] as const

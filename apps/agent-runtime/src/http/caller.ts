@@ -1,5 +1,5 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
-import { type DoorGrant, findAccessKey, type KeyMemory, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { type DoorGrant, findAccessKey, type KeyMemory, type GuardGrant, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../runtime.ts'
 import { HttpError } from './errors.ts'
 import type { Route } from './routes.ts'
@@ -30,6 +30,8 @@ export interface KeyCaller {
   agent: DoorGrant | null
   /** About whom a program reads and writes what agents remember. Null for every other role. */
   memory: KeyMemory | null
+  /** Which policies a program may ask with that only asks for checks. Null for every other role. */
+  guard: GuardGrant | null
   /** Who made the key. What it starts counts as started by this person too. */
   madeBy: string
 }
@@ -60,9 +62,11 @@ export const CALLER_KEY_START = 'nxa_'
 export const COSTS_KEY_START = 'nxc_'
 /** How the key of a program begins that adds to what agents remember and does nothing else, for the same reason. */
 export const MEMORY_KEY_START = 'nxm_'
-const KEY = /^nx[rdacm]_[A-Za-z0-9_-]{43}$/
+/** How the key of a program begins that only asks for the checks of texts and of tool calls (GRD-6), for the same reason. */
+export const GUARD_KEY_START = 'nxg_'
+const KEY = /^nx[rdacmg]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
-const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START }
+const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START, guard: GUARD_KEY_START }
 export const keyStartOf = (role: KeyRole): string => STARTS[role] ?? KEY_START
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
@@ -90,7 +94,7 @@ export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store
     whole.countCall()
   }
   if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
-  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, madeBy: found.createdBy }
+  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, guard: found.guard, madeBy: found.createdBy }
 }
 
 export const noSuchArea = (): HttpError => new HttpError('not_found', 'There is no such area, or you have no role in it.')
@@ -112,9 +116,10 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
   }
   if (isAgent) throw new HttpError('forbidden', 'This access key belongs to an agent of another kit. It can use its tools at the open door and do nothing else.')
   if (caller.kind === 'access_key' && caller.role === 'caller') throw new HttpError('forbidden', 'This access key belongs to an agent of another platform. It can ask the agents that name it, over the protocol A2A, and do nothing else.')
-  if (caller.kind === 'access_key' && caller.role === 'costs') {
+  if (caller.kind === 'access_key' && (caller.role === 'costs' || caller.role === 'guard')) {
     if (area !== '' && caller.area !== area) throw noSuchArea()
-    if (!('costsKey' in who && who.costsKey)) throw new HttpError('forbidden', 'This access key can read what agents cost, and do nothing else.')
+    if (caller.role === 'costs' && !('costsKey' in who && who.costsKey)) throw new HttpError('forbidden', 'This access key can read what agents cost, and do nothing else.')
+    if (caller.role === 'guard' && !('guardKey' in who && who.guardKey)) throw new HttpError('forbidden', 'This access key can ask for the checks of texts and of tool calls, and do nothing else.')
     return
   }
   const isOfMemory = caller.kind === 'access_key' && caller.role === 'memory'

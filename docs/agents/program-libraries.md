@@ -171,6 +171,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
+| [Check a text or a call of a tool](#checks-for-a-model-of-your-own) | `area.guard("shop").prompt(…)` | `area.guard('shop').prompt(…)` | `area.guard("shop").prompt(…)` | `area.Guard(["shop"]).PromptAsync(…)` |
 | Have something remembered | `area.memory.put(…)` | `area.memory.put(…)` | `area.memory().put(…)` | `area.Memory.PutAsync(…)` |
 | The same for many | `area.memory.put_all(…)` | `area.memory.putAll(…)` | `area.memory().putAll(…)` | `area.Memory.PutAllAsync(…)` |
 | What is remembered | `area.memory.entries({"customer": "cus-1001"})` | `area.memory.entries({ owner })` | `area.memory().entries(owner, Map.of())` | `area.Memory.EntriesAsync(owner)` |
@@ -280,6 +281,22 @@ print(said.text)
 ```
 
 `question` holds the fields that are asked for, and `answer({…})` gives them. `approval` says what would be done, and `approve()` and `refuse(reason)` answer it. Whoever has asked for something cannot approve it, as everywhere, except for the small actions that a policy names. To give a fresh token each time, hand the library a function instead of a key.
+
+### Checks for a model of your own
+
+A program that talks with a model of its own can have each text and each call of a tool [looked at before and after](checks-for-programs.md), with the rules of your company. It needs a key with the role **Program with its own model**.
+
+```python
+guard = Runtime().area("finance").guard("shop")
+asked = guard.prompt("My name is Kim Schneider, IBAN AT61 1904 3002 3457 3201. Where is my money?", talk="chat-7")
+
+if asked["result"] in ("go_on", "changed"):
+    print(guard.reply(my_model(asked["text"]), talk="chat-7")["text"])
+else:
+    print(asked["says"] or asked["ask"]["question"])
+```
+
+`prompt`, `tool_call`, `tool_answer`, `reply` and `restore` have the same names in all four languages, written as each language does it, and there is a whole talk among the examples of each. While the Runtime is away they raise an error, so nothing goes on unchecked. A program that has to go on says so with `when_away` (`whenAway`), a function of yours that hears of each text that nobody has looked at.
 
 ### A call of the Runtime
 

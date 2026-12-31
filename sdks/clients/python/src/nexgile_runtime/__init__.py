@@ -2,8 +2,9 @@
 
 from ._line import Stop
 from .agents import Agent, Talk, Task
-from .aio import AsyncAgent, AsyncArea, AsyncMemory, AsyncRun, AsyncRuntime, AsyncTalk, AsyncTask
+from .aio import AsyncAgent, AsyncArea, AsyncGuard, AsyncMemory, AsyncRun, AsyncRuntime, AsyncTalk, AsyncTask
 from .errors import FileRefused, NexgileError, NotReached, Refused, RunFailed, Stopped, TookTooLong, WrongSignature
+from .guard import Guard
 from .memory import Memory
 from .runtime import Area, Event, File, Result, Run, Runtime
 from .webhooks import check_webhook
@@ -13,6 +14,7 @@ __all__ = [
     "Area",
     "AsyncAgent",
     "AsyncArea",
+    "AsyncGuard",
     "AsyncMemory",
     "AsyncRun",
     "AsyncRuntime",
@@ -21,6 +23,7 @@ __all__ = [
     "Event",
     "File",
     "FileRefused",
+    "Guard",
     "Memory",
     "NexgileError",
     "NotReached",

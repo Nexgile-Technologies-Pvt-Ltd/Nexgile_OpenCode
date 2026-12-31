@@ -58,6 +58,12 @@ public final class Api {
         usage.get GET /api/v1/areas/{area}/usage
         usage.report GET /api/v1/areas/{area}/usage/report
         usage.planned GET /api/v1/areas/{area}/usage/planned
+        guard.ask POST /api/v1/areas/{area}/guard
+        guard.restore POST /api/v1/areas/{area}/guard/restore
+        guard.policies GET /api/v1/areas/{area}/guard/policies
+        guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+        guard.use GET /api/v1/areas/{area}/guard/use
+        guard.calls GET /api/v1/areas/{area}/guard/calls
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -352,6 +358,171 @@ public final class Api {
         static Me of(Object json) {
             Map<String, Object> it = Json.object(json);
             return new Me(As.read(it, "kind", As::text), As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "email", As::text), As.read(it, "areas", As.list(MeAreas::of)), As.read(it, "version", As::text), As.read(it, "development", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param role user, assistant, system, tool
+     */
+    public record GuardRequestMessages(String role, String text) {
+        static GuardRequestMessages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestMessages(As.read(it, "role", As::text), As.read(it, "text", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param values can be null
+     * @param answer can be null
+     * @param onlyReads can be null
+     */
+    public record GuardRequestTool(String name, Map<String, Object> values, Object answer, Boolean onlyReads) {
+        static GuardRequestTool of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestTool(As.read(it, "name", As::text), As.read(it, "values", As.map(As::any)), As.read(it, "answer", As::any), As.read(it, "onlyReads", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardRequestYes(String ticket, String by) {
+        static GuardRequestYes of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequestYes(As.read(it, "ticket", As::text), As.read(it, "by", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param kind prompt, tool_call, tool_answer, reply
+     * @param text can be null
+     * @param messages can be null
+     * @param tool can be null
+     * @param map can be null
+     * @param talk can be null
+     * @param isBeginning can be null
+     * @param restore can be null
+     * @param language en, de; can be null
+     * @param yes can be null
+     */
+    public record GuardRequest(String kind, List<String> policies, String text, List<GuardRequestMessages> messages, GuardRequestTool tool, String map, String talk, Boolean isBeginning, Boolean restore, String language, GuardRequestYes yes) {
+        static GuardRequest of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRequest(As.read(it, "kind", As::text), As.read(it, "policies", As.list(As::text)), As.read(it, "text", As::text), As.read(it, "messages", As.list(GuardRequestMessages::of)), As.read(it, "tool", GuardRequestTool::of), As.read(it, "map", As::text), As.read(it, "talk", As::text), As.read(it, "isBeginning", As::flag), As.read(it, "restore", As::flag), As.read(it, "language", As::text), As.read(it, "yes", GuardRequestYes::of));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param role user, assistant, system, tool
+     */
+    public record GuardAnswerMessages(String role, String text) {
+        static GuardAnswerMessages of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerMessages(As.read(it, "role", As::text), As.read(it, "text", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param values can be null
+     * @param answer can be null
+     * @param onlyReads can be null
+     */
+    public record GuardAnswerTool(String name, Map<String, Object> values, Object answer, Boolean onlyReads) {
+        static GuardAnswerTool of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerTool(As.read(it, "name", As::text), As.read(it, "values", As.map(As::any)), As.read(it, "answer", As::any), As.read(it, "onlyReads", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param what value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop
+     * @param name can be null
+     * @param rule note, hide, ask, refuse
+     * @param severity low, medium, high, critical
+     */
+    public record GuardFind(String what, String kind, String name, String rule, String severity, Long count, List<String> at) {
+        static GuardFind of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardFind(As.read(it, "what", As::text), As.read(it, "kind", As::text), As.read(it, "name", As::text), As.read(it, "rule", As::text), As.read(it, "severity", As::text), As.read(it, "count", As::whole), As.read(it, "at", As.list(As::text)));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardAsk(String question, String ticket, OffsetDateTime until) {
+        static GuardAsk of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAsk(As.read(it, "question", As::text), As.read(it, "ticket", As::text), As.read(it, "until", As::time));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     */
+    public record GuardAnswerOnly(List<String> topics, String says) {
+        static GuardAnswerOnly of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswerOnly(As.read(it, "topics", As.list(As::text)), As.read(it, "says", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.ask}.
+     * @param result go_on, changed, ask_a_person, blocked
+     * @param text can be null
+     * @param messages can be null
+     * @param tool can be null
+     * @param says can be null
+     * @param ask can be null
+     * @param only can be null
+     * @param settled can be null
+     * @param map can be null
+     * @param mapUntil can be null
+     */
+    public record GuardAnswer(String result, String text, List<GuardAnswerMessages> messages, GuardAnswerTool tool, List<GuardFind> found, List<String> gaps, String says, GuardAsk ask, GuardAnswerOnly only, List<String> notPutBack, Long settled, String map, OffsetDateTime mapUntil, List<String> policies, String call) {
+        static GuardAnswer of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardAnswer(As.read(it, "result", As::text), As.read(it, "text", As::text), As.read(it, "messages", As.list(GuardAnswerMessages::of)), As.read(it, "tool", GuardAnswerTool::of), As.read(it, "found", As.list(GuardFind::of)), As.read(it, "gaps", As.list(As::text)), As.read(it, "says", As::text), As.read(it, "ask", GuardAsk::of), As.read(it, "only", GuardAnswerOnly::of), As.read(it, "notPutBack", As.list(As::text)), As.read(it, "settled", As::whole), As.read(it, "map", As::text), As.read(it, "mapUntil", As::time), As.read(it, "policies", As.list(As::text)), As.read(it, "call", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.restore}.
+     * @param text can be null
+     * @param value can be null
+     */
+    public record GuardRestored(String text, Object value, List<String> notPutBack, String call) {
+        static GuardRestored of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardRestored(As.read(it, "text", As::text), As.read(it, "value", As::any), As.read(it, "notPutBack", As.list(As::text)), As.read(it, "call", As::text));
+        }
+    }
+
+    /**
+     * Of {@code guard.policies}.
+     * @param title can be null
+     */
+    public record GuardPolicy(String name, Long version, String title, Object policy) {
+        static GuardPolicy of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardPolicy(As.read(it, "name", As::text), As.read(it, "version", As::whole), As.read(it, "title", As::text), As.read(it, "policy", As::any));
+        }
+    }
+
+    /**
+     * Of {@code guard.policies}.
+     */
+    public record GuardPolicies(List<GuardPolicy> policies) {
+        static GuardPolicies of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new GuardPolicies(As.read(it, "policies", As.list(GuardPolicy::of)));
         }
     }
 

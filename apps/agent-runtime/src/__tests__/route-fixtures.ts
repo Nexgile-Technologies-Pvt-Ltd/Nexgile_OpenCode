@@ -45,6 +45,8 @@ export interface RouteFixture {
   keys?: false
   /** So may the key of a program that reads what agents cost, and can do nothing else. */
   costsKey?: true
+  /** So may the key of a program that asks for checks, and can do nothing else. */
+  guardKey?: true
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
@@ -54,6 +56,14 @@ export interface RouteFixture {
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
+}
+
+const GUARD = '/api/v1/areas/finance/guard'
+/** A policy for programs with a model of their own. */
+async function shopPolicy({ runtime: { settingsDesk, areaSettings } }: Program): Promise<void> {
+  if (settingsDesk.one('finance', 'guards.shop').change) return
+  await settingsDesk.change('finance', { name: 'guards.shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } }, replaces: null, reason: 'For a test', by: 'test' })
+  await areaSettings.look()
 }
 
 /** A list of runs that the caller has saved. */
@@ -640,6 +650,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'usage.planned': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async () => ({ path: '/api/v1/areas/finance/usage/planned' }) },
   // to a person, because nothing listens at the address of a program here
   'usage.send_planned': { who: ['administrator'], keys: false, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage/planned/week/send', body: { rule: { what: { time: 'last_week', by: 'agent' }, each: 'monday', to: { by: 'email', roles: ['auditor'] } } } }) },
+  'guard.ask': { who: ['builder', 'operator', 'administrator'], guardKey: true, status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}`, body: { kind: 'prompt', policies: ['shop'], text: 'Hello' } }) },
+  'guard.restore': { who: ['builder', 'operator', 'administrator'], guardKey: true, status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}/restore`, body: { policies: ['shop'], text: 'Hello', talk: 'T-1' } }) },
+  'guard.policies': { who: ['builder', 'operator', 'auditor', 'administrator'], guardKey: true, status: 200, request: at(`${GUARD}/policies`) },
+  'guard.policy': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => (await shopPolicy(program), { path: `${GUARD}/policies/shop` }) },
+  'guard.use': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(`${GUARD}/use?days=7`) },
+  'guard.calls': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(`${GUARD}/calls?only=found`) },
   // an access key has no conversation
   'run_questions.list': { who: 'any_role', keys: false, status: 200, request: at(QUESTIONS) },
   'run_questions.ask': {

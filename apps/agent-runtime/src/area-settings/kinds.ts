@@ -17,6 +17,7 @@ import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, fitRulesOf, NEEDS_ANSWER_SOURCES, NEEDS_ORGANIZATION_RULES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
+import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
 import { memoryServicesKind, type OrganizationAbove } from './memory-services.ts'
@@ -147,6 +148,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
       write: (value) => value,
     }),
+    guards: guardsKind({ areas }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
     improvesIn: oneKind<string | false>({
       // in development every area is one for tests, those with work of their own too

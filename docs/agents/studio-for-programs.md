@@ -20,6 +20,9 @@ back.
 It shows a run and its result in Python, TypeScript, Java and C#, to copy. [Libraries for your programs](program-libraries.md) says how to get one. A
 token of Studio opens no Runtime: such a program needs an access key of its area.
 
+**Checks for a program with a model of its own** has the request with which a chat or an assistant of another team [asks our checks](checks-for-programs.md) before
+its model reads a text, and before the answer goes out. It is an example: the page **For programs** in the Console of an area has it with the names of that area, and can try it.
+
 ## The three rights
 
 You can make the token on your account page too, under **API tokens**, and choose under **Studio** what it may do. A route takes exactly one of the three:

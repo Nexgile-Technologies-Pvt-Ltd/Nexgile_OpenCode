@@ -54,7 +54,7 @@ public final class Area {
     /** The same with a body, which is written as JSON. A POST is sent again after a line that broke only when it has the header {@code Idempotency-Key}. */
     public Object call(String operation, Map<String, ?> values, Object body, Map<String, String> headers) { return call(operation, values, body, headers, new Line.Time((Duration) null)); }
 
-    private Object call(String operation, Map<String, ?> values, Object body, Map<String, String> headers, Line.Time time) {
+    Object call(String operation, Map<String, ?> values, Object body, Map<String, String> headers, Line.Time time) {
         var way = way(operation, values);
         return line.open(way.method(), way.path(), new Line.Asked(way.query(), body, headers), time, Line.Answer::json);
     }
@@ -162,6 +162,9 @@ public final class Area {
 
     /** What agents remember about a customer, a person, a case or the area. */
     public Memory memory() { return new Memory(this); }
+
+    /** Checks for a program with a model of its own (docs/agents/checks-for-programs.md), by one or several policies of the area. An answer is waited for ten seconds at most. */
+    public Guard guard(String... policies) { return new Guard(this, List.of(policies), Duration.ofSeconds(10), null); }
 
     @Override public String toString() { return "Area[" + name + " of " + line.address + "]"; }
 }

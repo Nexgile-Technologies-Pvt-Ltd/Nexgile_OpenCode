@@ -55,6 +55,12 @@ internal static class Api
         usage.get GET /api/v1/areas/{area}/usage
         usage.report GET /api/v1/areas/{area}/usage/report
         usage.planned GET /api/v1/areas/{area}/usage/planned
+        guard.ask POST /api/v1/areas/{area}/guard
+        guard.restore POST /api/v1/areas/{area}/guard/restore
+        guard.policies GET /api/v1/areas/{area}/guard/policies
+        guard.policy GET /api/v1/areas/{area}/guard/policies/{policy}
+        guard.use GET /api/v1/areas/{area}/guard/use
+        guard.calls GET /api/v1/areas/{area}/guard/calls
         quality.list GET /api/v1/areas/{area}/quality
         quality.days GET /api/v1/areas/{area}/quality/days
         quality.runs GET /api/v1/areas/{area}/quality/runs
@@ -330,6 +336,140 @@ public sealed record Me
     [JsonPropertyName("areas")] public IReadOnlyList<MeAreas> Areas { get; init; } = null!;
     [JsonPropertyName("version")] public string Version { get; init; } = null!;
     [JsonPropertyName("development")] public bool Development { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestMessages
+{
+    /// <summary>user, assistant, system, tool</summary>
+    [JsonPropertyName("role")] public string Role { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestTool
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("values")] public IReadOnlyDictionary<string, JsonElement>? Values { get; init; }
+    [JsonPropertyName("answer")] public JsonElement? Answer { get; init; }
+    [JsonPropertyName("onlyReads")] public bool? OnlyReads { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequestYes
+{
+    [JsonPropertyName("ticket")] public string Ticket { get; init; } = null!;
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardRequest
+{
+    /// <summary>prompt, tool_call, tool_answer, reply</summary>
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("policies")] public IReadOnlyList<string> Policies { get; init; } = null!;
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("messages")] public IReadOnlyList<GuardRequestMessages>? Messages { get; init; }
+    [JsonPropertyName("tool")] public GuardRequestTool? Tool { get; init; }
+    [JsonPropertyName("map")] public string? Map { get; init; }
+    [JsonPropertyName("talk")] public string? Talk { get; init; }
+    [JsonPropertyName("isBeginning")] public bool? IsBeginning { get; init; }
+    [JsonPropertyName("restore")] public bool? Restore { get; init; }
+    /// <summary>en, de</summary>
+    [JsonPropertyName("language")] public string? Language { get; init; }
+    [JsonPropertyName("yes")] public GuardRequestYes? Yes { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerMessages
+{
+    /// <summary>user, assistant, system, tool</summary>
+    [JsonPropertyName("role")] public string Role { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerTool
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("values")] public IReadOnlyDictionary<string, JsonElement>? Values { get; init; }
+    [JsonPropertyName("answer")] public JsonElement? Answer { get; init; }
+    [JsonPropertyName("onlyReads")] public bool? OnlyReads { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardFind
+{
+    /// <summary>value, order, topic, harm, server, off_topic, no_sense, tool, sign, depth, stop</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("kind")] public string Kind { get; init; } = null!;
+    [JsonPropertyName("name")] public string? Name { get; init; }
+    /// <summary>note, hide, ask, refuse</summary>
+    [JsonPropertyName("rule")] public string Rule { get; init; } = null!;
+    /// <summary>low, medium, high, critical</summary>
+    [JsonPropertyName("severity")] public string Severity { get; init; } = null!;
+    [JsonPropertyName("count")] public long Count { get; init; }
+    [JsonPropertyName("at")] public IReadOnlyList<string> At { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAsk
+{
+    [JsonPropertyName("question")] public string Question { get; init; } = null!;
+    [JsonPropertyName("ticket")] public string Ticket { get; init; } = null!;
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswerOnly
+{
+    [JsonPropertyName("topics")] public IReadOnlyList<string> Topics { get; init; } = null!;
+    [JsonPropertyName("says")] public string Says { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.ask</c>.</summary>
+public sealed record GuardAnswer
+{
+    /// <summary>go_on, changed, ask_a_person, blocked</summary>
+    [JsonPropertyName("result")] public string Result { get; init; } = null!;
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("messages")] public IReadOnlyList<GuardAnswerMessages>? Messages { get; init; }
+    [JsonPropertyName("tool")] public GuardAnswerTool? Tool { get; init; }
+    [JsonPropertyName("found")] public IReadOnlyList<GuardFind> Found { get; init; } = null!;
+    [JsonPropertyName("gaps")] public IReadOnlyList<string> Gaps { get; init; } = null!;
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("ask")] public GuardAsk? Ask { get; init; }
+    [JsonPropertyName("only")] public GuardAnswerOnly? Only { get; init; }
+    [JsonPropertyName("notPutBack")] public IReadOnlyList<string> NotPutBack { get; init; } = null!;
+    [JsonPropertyName("settled")] public long? Settled { get; init; }
+    [JsonPropertyName("map")] public string? Map { get; init; }
+    [JsonPropertyName("mapUntil")] public DateTimeOffset? MapUntil { get; init; }
+    [JsonPropertyName("policies")] public IReadOnlyList<string> Policies { get; init; } = null!;
+    [JsonPropertyName("call")] public string Call { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.restore</c>.</summary>
+public sealed record GuardRestored
+{
+    [JsonPropertyName("text")] public string? Text { get; init; }
+    [JsonPropertyName("value")] public JsonElement? Value { get; init; }
+    [JsonPropertyName("notPutBack")] public IReadOnlyList<string> NotPutBack { get; init; } = null!;
+    [JsonPropertyName("call")] public string Call { get; init; } = null!;
+}
+
+/// <summary>Of <c>guard.policies</c>.</summary>
+public sealed record GuardPolicy
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    [JsonPropertyName("policy")] public JsonElement Policy { get; init; }
+}
+
+/// <summary>Of <c>guard.policies</c>.</summary>
+public sealed record GuardPolicies
+{
+    [JsonPropertyName("policies")] public IReadOnlyList<GuardPolicy> Policies { get; init; } = null!;
 }
 
 /// <summary>Of <c>memory_entries.put</c>.</summary>

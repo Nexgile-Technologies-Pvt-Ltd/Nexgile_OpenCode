@@ -16,7 +16,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { INSTALL_LINES, librariesFor, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
+import { GUARD_GUIDE, guardExample, INSTALL_LINES, librariesFor, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
@@ -579,6 +579,38 @@ test('how a program tells agents what it knows stands beside each language, and 
       await expect(() => expectNoSidewaysScroll(page, `the memory at ${width} px`)).toPass({ timeout: 5_000 })
       if (width < 400) expect(await tooSmall(card), `the memory at ${width} px`).toEqual([])
       await shot(page, `libraries-memory-${colorScheme}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('the checks for a program with a model of its own: the request in five ways, to copy, and the way to the guide (GRD-6)', async ({ page, org, browserName, context }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  await openPrograms(page, org)
+  const card = page.locator('[data-programs-checks]')
+  await expect(card.getByRole('heading', { level: 2, name: en('studio.programs.checks.title'), exact: true })).toBeVisible()
+  const hands = new Hands(page, false)
+  await hands.reach(card.getByRole('tab', { name: 'cURL', exact: true }))
+  for (const [way, name] of [['curl', 'cURL'], ['python', 'Python'], ['typescript', 'TypeScript'], ['java', 'Java'], ['csharp', 'C#']] as const) {
+    const tabOf = card.getByRole('tab', { name, exact: true })
+    await expect(tabOf).toBeFocused()
+    await expect(tabOf).toHaveAttribute('aria-selected', 'true')
+    expect(await card.locator('[data-programs-check]').evaluate((element) => element.textContent)).toBe(guardExample(way, 'prompt'))
+    await page.keyboard.press('ArrowRight')
+  }
+  // behind the last one the first one comes again
+  await expect(card.getByRole('tab', { name: 'cURL', exact: true })).toBeFocused()
+  await card.locator('[data-programs-copy="checks"]').click()
+  await expect(card.getByRole('status')).toHaveText(en('studio.programs.build.wasCopied'))
+  await expect(page.locator('[data-programs-libraries] [data-programs-copied]')).toHaveText('')
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(guardExample('curl', 'prompt'))
+  await expect(card.locator('[data-programs-checks-guide]')).toHaveAttribute('href', GUARD_GUIDE)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(() => expectNoSidewaysScroll(page, `the checks at ${width} px`)).toPass({ timeout: 5_000 })
+      if (width < 400) expect(await tooSmall(card), `the checks at ${width} px`).toEqual([])
     }
     await expectNoSeriousViolations(page)
   }

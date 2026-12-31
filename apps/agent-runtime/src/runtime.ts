@@ -61,6 +61,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
 import type { HelpDoors } from './help-doors.ts'
+import type { GuardInProgram } from './guard-part.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -249,6 +250,8 @@ export interface Runtime {
   readonly useReports: UseReports
   /** Sends those that go out by themselves. */
   readonly reportSender: ReportSender
+  /** The checks for programs with a model of their own. */
+  readonly guard: GuardInProgram
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk

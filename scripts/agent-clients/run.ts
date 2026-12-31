@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { type Answer, built, CLASS, CLIENTS, type Example, type Language, LANGUAGES, runExample, startHand, type Values } from './hands.ts'
+import { runInFront } from './in-front.ts'
 import { type Fault, madeUpAuthority, startLine, startProxy } from './line.ts'
 import { differs, filled } from './match.ts'
 import { type ClientsWorld, type PersonOf, startWorld } from './world.ts'
@@ -98,6 +99,12 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
     taskOf: () => /\/tasks\/([^:?]+)/.exec(line.seen.findLast(({ path }) => path.includes('/tasks/'))!.path)![1],
     wentOverProxy: () => proxy!.went,
     away: ({ ms }) => line.away(ms),
+    /** Asks for checks with this key until its limit of a minute is there. */
+    async tooMany({ key }) {
+      const ask = () => fetch(`${world.address}/api/v1/areas/finance/guard`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'prompt', policies: ['shop'], text: 'Hello' }) })
+      for (let tries = 0; tries < 20; tries++) if ((await ask()).status === 429) return
+      throw new Error('There is no limit')
+    },
     sleep: ({ ms }) => Bun.sleep(ms),
     /** What the libraries do to a call of the Runtime. */
     signed: async ({ secret, id, at, body }) => {
@@ -132,7 +139,7 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
         const begun = performance.now()
         const values = filled(step.with ?? {}, each === null ? { ...known, numbers: Object.fromEntries(numbers) } : { ...known, each }) as Values
         const answer = step.world === undefined
-          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'task', 'taskFile', 'talk', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
+          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'task', 'taskFile', 'talk', 'guard', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
           : await Promise.resolve(around[step.world]!(values)).then((gives): Answer => ({ n: 0, gives }), (error: unknown): Answer => ({ n: 0, fails: { kind: 'World', message: String(error) } }))
         return { answer, ms: performance.now() - begun }
       }
@@ -198,6 +205,8 @@ async function runLanguage(name: string, tests: ListedTest[], world: ClientsWorl
       const since = performance.now()
       say(`the example "${example}"`, notBuiltEither ?? (await runExample(language, example, world)), performance.now() - since)
     }
+    const since = performance.now()
+    if (name === 'typescript') say('the example in front of a model', notBuiltEither ?? (await runInFront(world)), performance.now() - since)
   }
   console.log(`${name}: ${count.passed} passed, ${count.failed} failed${count.left > 0 ? `, ${count.left} do not apply` : ''} (${Math.round((performance.now() - begun) / 1000)} s)`)
   return count

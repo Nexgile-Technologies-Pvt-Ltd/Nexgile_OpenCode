@@ -356,6 +356,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   doorRequestsPerMinute: { value: 30 },
   eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   fileDays: { value: 60 },
+  guards: { key: 'shop', value: { rules: { data: [{ kinds: ['card'], places: ['input'], then: 'refuse' }] } } },
   improvesIn: { value: 'trials' },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
