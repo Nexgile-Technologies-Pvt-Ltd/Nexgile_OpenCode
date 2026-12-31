@@ -2,21 +2,25 @@
  * The table of all agents (LIB-1): what each one may do, who answers for it, where it works and how it is. On a narrow page each row is a card
  * with the same parts, and the words of the columns stand before them.
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { FileWarning, FolderClosed } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioRegistryItem, StudioRegistryOwn } from '@nexgile/platform-client'
-import { formatNumber } from '../../../format'
+import type { StudioRegistryColumn, StudioRegistryItem, StudioRegistryList, StudioRegistryOwn } from '@nexgile/platform-client'
+import { formatDate, formatNumber } from '../../../format'
 import { ShellLink } from '../../../shell/ShellLink'
 import { studioAgentPath, studioOutsideAgentPath, studioProjectPath } from '../../paths'
 import { dollars } from '../../runtimes/runtime-words'
+import { NoteValue } from './AgentNotes'
+import { languageWords } from './filter-words'
 import { keyOfItem } from './filters'
+import { MARK } from './marks'
+import { columnWords, noteOf } from './note-words'
 import { DOES_WORDS, nameOfItem, ownerWords, reasonWords, shareWords, STATE_WORDS, stateWords, usedWords } from './registry-words'
 
 /** Tags that a row shows. The rest is counted. */
 const MOST = 4
-const MARK = 'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 const CHIP = `${MARK} border border-border bg-raised`
 
 export const DoesMark = ({ does }: { does: keyof typeof DOES_WORDS }) => {
@@ -76,13 +80,25 @@ function Use({ item, now }: { item: StudioRegistryItem; now: number }) {
 }
 
 /** One part of a row. On a narrow page the word of its column stands before it; for whoever hears the page the head of the table says it. */
-const Cell = ({ label, children }: { label: string; children: ReactNode }) => (
-  <td role="cell" className="col-start-2 flex min-w-0 gap-2 px-0 py-0.5 text-start align-top text-label-sm @min-[56rem]:table-cell @min-[56rem]:px-2.5 @min-[56rem]:py-3">
+const Cell = ({ label, column, children }: { label: string; column: string; children: ReactNode }) => (
+  <td role="cell" data-cell={column} className="col-start-2 flex min-w-0 gap-2 px-0 py-0.5 text-start align-top text-label-sm @min-[56rem]:table-cell @min-[56rem]:px-2.5 @min-[56rem]:py-3">
     <span aria-hidden="true" className="w-28 shrink-0 text-secondary @min-[56rem]:hidden">{label}</span>
     <div className="min-w-0 flex-1">{children}</div>
   </td>
 )
 const NONE = <span className="sr-only">–</span>
+
+const Does = ({ item }: { item: StudioRegistryItem }) => (item.kind === 'own' && item.agent.isBroken ? NONE : <DoesMark does={item.kind === 'own' ? item.agent.does : item.outside.does} />)
+function Tags({ tags }: Pick<StudioRegistryItem, 'tags'>) {
+  const { t } = useTranslation()
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1">
+      {tags.slice(0, MOST).map((tag) => <Tag key={tag}>{tag}</Tag>)}
+      {tags.length > MOST && <span className="text-label-sm text-secondary">{t('studio.agents.more', { count: tags.length - MOST, number: formatNumber(tags.length - MOST) })}</span>}
+      {tags.length === 0 && NONE}
+    </span>
+  )
+}
 
 export interface RowsProps {
   items: readonly StudioRegistryItem[]
@@ -93,9 +109,19 @@ export interface RowsProps {
   onChoose(keys: readonly string[], isChosen: boolean): void
   /** The folder stands at each agent, unless all of them lie in the same one. */
   showsFolder: boolean
+  /** The columns that the person has chosen. Null: the usual ones. */
+  chosenColumns: readonly StudioRegistryColumn[] | null
+  said: Pick<StudioRegistryList, 'choices' | 'fields'>
 }
 
-function Row({ item, orgSlug, now, chosen, onChoose, showsFolder }: Omit<RowsProps, 'items'> & { item: StudioRegistryItem }) {
+interface Column {
+  key: string
+  label: string
+  width: string
+  cell(item: StudioRegistryItem): ReactNode
+}
+
+function Row({ item, orgSlug, chosen, onChoose, columns }: Pick<RowsProps, 'orgSlug' | 'chosen' | 'onChoose'> & { item: StudioRegistryItem; columns: readonly Column[] }) {
   const { t } = useTranslation()
   const key = keyOfItem(item)
   const name = nameOfItem(item)
@@ -104,7 +130,7 @@ function Row({ item, orgSlug, now, chosen, onChoose, showsFolder }: Omit<RowsPro
   return (
     <tr role="row" className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 border-t border-border px-3 py-3 first:border-t-0 @min-[56rem]:table-row @min-[56rem]:px-0 ${chosen?.has(key) ? 'bg-accent-tint' : 'hover:bg-sunken'}`} data-registry-row={key} data-row-state={item.state}>
       {chosen && (
-        <td role="cell" className="row-span-7 align-top @min-[56rem]:table-cell @min-[56rem]:py-3 @min-[56rem]:ps-3">
+        <td role="cell" style={{ gridRow: `span ${columns.length + 1}` }} className="align-top @min-[56rem]:table-cell @min-[56rem]:py-3 @min-[56rem]:ps-3">
           {!item.onlyLooks && <label className="grid size-6 place-items-center max-sm:size-8"><input type="checkbox" checked={chosen.has(key)} onChange={(event) => onChoose([key], event.target.checked)} aria-label={t('studio.registry.choose', { agent: name })} className="size-4" data-choose-agent="" /></label>}
         </td>
       )}
@@ -122,31 +148,70 @@ function Row({ item, orgSlug, now, chosen, onChoose, showsFolder }: Omit<RowsPro
           </span>
         )}
       </th>
-      <Cell label={t('studio.registry.column.does')}>{isOwn && item.agent.isBroken ? NONE : <DoesMark does={isOwn ? item.agent.does : item.outside.does} />}</Cell>
-      <Cell label={t('studio.registry.column.owner')}><OwnerName owner={item.owner} /></Cell>
-      <Cell label={t('studio.registry.column.tags')}>
-        <span className="flex min-w-0 flex-wrap items-center gap-1">
-          {item.tags.slice(0, MOST).map((tag) => <Tag key={tag}>{tag}</Tag>)}
-          {item.tags.length > MOST && <span className="text-label-sm text-secondary">{t('studio.agents.more', { count: item.tags.length - MOST, number: formatNumber(item.tags.length - MOST) })}</span>}
-          {item.tags.length === 0 && NONE}
-        </span>
-        {showsFolder && item.folder && <span className="mt-1 flex min-w-0 items-start gap-1 text-label-sm text-secondary" data-agent-folder={item.folder.id}><FolderClosed aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span className="sr-only">{t('studio.registry.folder')}</span><span dir="auto" className="min-w-0 wrap-anywhere">{written(item.folder.name)}</span></span>}
-      </Cell>
-      <Cell label={t('studio.registry.column.place')}>{isOwn ? <Works agent={item.agent} /> : item.outside.address ? <span dir="auto" className="wrap-anywhere">{written(hostOf(item.outside.address))}</span> : NONE}</Cell>
-      <Cell label={t('studio.registry.column.state')}><StateMark item={item} now={now} /></Cell>
-      <Cell label={t('studio.registry.column.days')}><Use item={item} now={now} /></Cell>
+      {columns.map(({ key: column, label, cell }) => <Cell key={column} label={label} column={column}>{cell(item)}</Cell>)}
     </tr>
   )
 }
 
-const COLUMNS = [
-  // the agent has what the others leave
-  ['studio.registry.column.agent', ''], ['studio.registry.column.does', '@min-[56rem]:w-42'], ['studio.registry.column.owner', '@min-[56rem]:w-[11%]'], ['studio.registry.column.tags', '@min-[56rem]:w-[13%]'],
-  ['studio.registry.column.place', '@min-[56rem]:w-[11%]'], ['studio.registry.column.state', '@min-[56rem]:w-[13%]'], ['studio.registry.column.days', '@min-[56rem]:w-[10%]'],
-] as const
+/** The usual columns, for whoever has chosen no others. */
+function usualColumns(t: TFunction, now: number, showsFolder: boolean): Column[] {
+  const none = NONE
+  return [
+    { key: 'does', label: t('studio.registry.column.does'), width: '@min-[56rem]:w-42', cell: (item) => <Does item={item} /> },
+    { key: 'owner', label: t('studio.registry.column.owner'), width: '@min-[56rem]:w-[11%]', cell: ({ owner }) => <OwnerName owner={owner} /> },
+    {
+      key: 'tags', label: t('studio.registry.column.tags'), width: '@min-[56rem]:w-[13%]',
+      cell: ({ tags, folder }) => <><Tags tags={tags} />{showsFolder && folder && <span className="mt-1 flex min-w-0 items-start gap-1 text-label-sm text-secondary" data-agent-folder={folder.id}><FolderClosed aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span className="sr-only">{t('studio.registry.folder')} </span><span dir="auto" className="min-w-0 wrap-anywhere">{written(folder.name)}</span></span>}</>,
+    },
+    { key: 'place', label: t('studio.registry.column.place'), width: '@min-[56rem]:w-[11%]', cell: (item) => (item.kind === 'own' ? <Works agent={item.agent} /> : item.outside.address ? <span dir="auto" className="wrap-anywhere">{written(hostOf(item.outside.address))}</span> : none) },
+    { key: 'state', label: t('studio.registry.column.state'), width: '@min-[56rem]:w-[13%]', cell: (item) => <StateMark item={item} now={now} /> },
+    { key: 'days', label: t('studio.registry.column.days'), width: '@min-[56rem]:w-[10%]', cell: (item) => <Use item={item} now={now} /> },
+  ]
+}
 
-export function Rows({ items, chosen, onChoose, ...row }: RowsProps) {
+const Dash = ({ words }: { words: string }) => <span className="text-secondary"><span aria-hidden="true">–</span><span className="sr-only">{words}</span></span>
+
+/** "1.8.0", and whether a newer release is there. */
+function Version({ item: { facts } }: { item: StudioRegistryItem }) {
   const { t } = useTranslation()
+  if (!facts) return <Dash words={t('studio.registry.notKnown')} />
+  if (facts.versions.length === 0) return <>{t('studio.registry.notReleased')}</>
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-agent-versions={facts.versions.join(' ')}>
+      <span className="wrap-anywhere">{facts.versions.map((version) => written(version)).join(', ')}</span>
+      {facts.newer !== null && <span className={`${MARK} bg-info-tint text-info`} data-agent-newer={facts.newer}>{t('studio.registry.newer', { version: written(facts.newer) })}</span>}
+    </span>
+  )
+}
+
+/** The columns that a person has chosen, in their order. */
+function chosenColumns(t: TFunction, now: number, columns: readonly StudioRegistryColumn[], said: Pick<StudioRegistryList, 'choices' | 'fields'>, orgSlug: string): Column[] {
+  const none = <Dash words={t('studio.registry.notKnown')} />
+  const each = (group: 'starts' | 'answer' | 'can') => ({ facts }: StudioRegistryItem): ReactNode => (facts && facts[group].length > 0 ? <span className="wrap-anywhere">{facts[group].map((one) => t(`studio.registry.${group}.${one}`)).join(', ')}</span> : none)
+  const cells: Readonly<Record<string, Column['cell']>> = {
+    does: (item) => <Does item={item} />, starts: each('starts'), answer: each('answer'), can: each('can'), version: (item) => <Version item={item} />, state: (item) => <StateMark item={item} now={now} />, owner: ({ owner }) => <OwnerName owner={owner} />,
+    folder: ({ folder }) => (folder ? <span dir="auto" className="wrap-anywhere">{written(folder.name)}</span> : none), tags: ({ tags }) => (tags.length > 0 ? <Tags tags={tags} /> : none),
+    model: (item) => (item.kind === 'own' && item.agent.model ? <span dir="auto" className="wrap-anywhere">{written(item.agent.model)}</span> : none),
+    project: (item) => (item.kind === 'own' ? <ShellLink href={studioProjectPath(orgSlug, item.agent.project.id)} dir="auto" className="inline-flex min-h-6 items-center text-accent wrap-anywhere hover:text-foreground">{written(item.agent.project.title)}</ShellLink> : none),
+    cost: ({ use }) => (use ? <span className="tabular-nums">{dollars(use.costUsd)}</span> : none),
+    runs: ({ use }) => (use ? <span className="flex min-w-0 flex-col tabular-nums"><span>{formatNumber(use.runs)}</span>{use.failed > 0 && <span className="text-secondary">{t('studio.registry.failedShare', { share: shareWords(use.failed, use.runs) })}</span>}</span> : none),
+    used: ({ use, lastUsedAt, isUnused }) => (use || lastUsedAt ? <span className={isUnused ? 'font-medium text-info' : undefined}>{usedWords(t, lastUsedAt, now)}</span> : none),
+    made: ({ madeAt }) => (madeAt ? formatDate(madeAt, { timeZone: 'UTC' }) : none), changed: ({ changedAt }) => (changedAt ? formatDate(changedAt, { timeZone: 'UTC' }) : none), language: ({ facts }) => (facts?.language ? languageWords(t, facts.language) : none),
+  }
+  return columns.map((column) => {
+    const note = column.startsWith('note:') ? column.slice('note:'.length) : null
+    return {
+      key: column, label: columnWords(t, column, said), width: '',
+      cell: note === null ? cells[column]! : (item) => { const here = noteOf(item, note); return <NoteValue note={{ value: here?.value ?? null, kind: here?.kind ?? 'text' }} isRequired={said.fields.some(({ id, isRequired }) => isRequired && id === here?.field)} /> },
+    }
+  })
+}
+/** So wide is a list with this many chosen columns at least, in rem: the agent, and each of them. */
+const wide = (columns: number): number => 15 + columns * 8
+
+export function Rows({ items, chosen, onChoose, orgSlug, now, showsFolder, chosenColumns: wanted, said }: RowsProps) {
+  const { t } = useTranslation()
+  const columns = wanted ? chosenColumns(t, now, wanted, said, orgSlug) : usualColumns(t, now, showsFolder)
   const box = useRef<HTMLInputElement>(null)
   const keys = items.filter(({ onlyLooks }) => !onlyLooks).map(keyOfItem)
   const count = keys.filter((key) => chosen?.has(key)).length
@@ -155,9 +220,13 @@ export function Rows({ items, chosen, onChoose, ...row }: RowsProps) {
     if (box.current) box.current.indeterminate = count > 0 && !isAll
   }, [count, isAll])
   return (
-    <div className="@container min-w-0 rounded-xl border border-border bg-raised shadow-lift-1">
+    <div
+      className={`@container min-w-0 rounded-xl border border-border bg-raised shadow-lift-1 ${wanted ? 'overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent' : ''}`} style={wanted ? { '--wide': `${wide(columns.length)}rem` } as CSSProperties : undefined}
+      // Many columns are wider than the window: whoever has no mouse moves the list with the arrow keys
+      {...(wanted && { tabIndex: 0, role: 'region', 'aria-label': t('studio.registry.columns.list') })}
+    >
       {/* The roles stand here once more, because a table that is drawn as cards is no table for some screen readers */}
-      <table role="table" aria-label={t('studio.agents.title')} className="block w-full min-w-0 @min-[56rem]:table @min-[56rem]:table-fixed" data-registry-rows={items.length}>
+      <table role="table" aria-label={t('studio.agents.title')} className={`block w-full min-w-0 @min-[56rem]:table @min-[56rem]:table-fixed ${wanted ? '@min-[56rem]:min-w-(--wide)' : ''}`} data-registry-rows={items.length}>
         <thead role="rowgroup" className="block @min-[56rem]:table-header-group">
           <tr role="row" className={`flex min-w-0 items-center border-b border-border text-label-sm text-secondary @min-[56rem]:table-row ${chosen ? 'px-3 py-1' : 'max-h-0 overflow-hidden border-b-0'} @min-[56rem]:max-h-none @min-[56rem]:px-0`}>
             {chosen && (
@@ -165,10 +234,10 @@ export function Rows({ items, chosen, onChoose, ...row }: RowsProps) {
                 <label className="inline-flex min-h-6 items-center gap-3 font-medium max-sm:min-h-10"><span className="grid size-6 place-items-center max-sm:size-8"><input ref={box} type="checkbox" checked={isAll} onChange={() => onChoose(keys, !isAll)} aria-label={t('studio.registry.chooseAll')} className="size-4" data-choose-all="" /></span><span aria-hidden="true" className="@min-[56rem]:hidden">{t('studio.registry.chooseAll')}</span></label>
               </th>
             )}
-            {COLUMNS.map(([name, width]) => <th key={name} role="columnheader" scope="col" className={`sr-only text-start font-medium @min-[56rem]:not-sr-only @min-[56rem]:table-cell @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:px-2.5 @min-[56rem]:py-2 ${width}`}>{t(name)}</th>)}
+            {[{ key: 'agent', label: t('studio.registry.column.agent'), width: wanted ? '@min-[56rem]:w-60' : '' }, ...columns].map(({ key, label, width }) => <th key={key} role="columnheader" scope="col" className={`sr-only text-start font-medium @min-[56rem]:not-sr-only @min-[56rem]:table-cell @min-[56rem]:border-b @min-[56rem]:border-border @min-[56rem]:px-2.5 @min-[56rem]:py-2 ${width}`}>{label}</th>)}
           </tr>
         </thead>
-        <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} chosen={chosen} onChoose={onChoose} {...row} />)}</tbody>
+        <tbody role="rowgroup" className="block min-w-0 @min-[56rem]:table-row-group">{items.map((item) => <Row key={keyOfItem(item)} item={item} chosen={chosen} onChoose={onChoose} orgSlug={orgSlug} columns={columns} />)}</tbody>
       </table>
     </div>
   )
