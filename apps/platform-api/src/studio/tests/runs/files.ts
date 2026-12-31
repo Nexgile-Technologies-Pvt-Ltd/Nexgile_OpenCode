@@ -59,8 +59,8 @@ export async function keepSaved(env: StudioEnv, tx: OrgTx, actor: Person, projec
   // one after the other: two people with one file, or a set that is deleted meanwhile
   const project = await holdProject(tx, projectId)
   const { looked, added, changed, seen, set } = await read(tx, project, body, mayDecide)
-  if (seen === null) throw refuse('content', 'This file changes nothing here.')
-  if (seen !== body.seen) throw new ApiError('conflict', 'The file changes other cases now, because the set or the project was changed. Look at it again.', { details: { reason: 'other_cases' } })
+  // a file that changes nothing here has no `seen`: whoever sends one has seen something else
+  if (seen !== body.seen) throw new ApiError('conflict', 'The file changes other cases now than those that you saw, because the set or the project was changed. Look at it again.', { details: { reason: 'other_cases' } })
 
   const at = new Date(env.now())
   const by = { userId: actor.userId, at }

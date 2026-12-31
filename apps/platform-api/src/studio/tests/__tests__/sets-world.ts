@@ -30,7 +30,7 @@ expect:
   result: ${result}
 ${actions}`
 }
-export const idOf = (n: number): string => n.toString(16).padStart(16, 'a')
+export const idOf = (n: number): string => `c${n.toString(16).padStart(15, '0')}`
 export type Row = StudioLinkCaseSet['rows'][number]
 export const row = (n: number, says = 'confirmed', over: Parameters<typeof runTest>[1] & Partial<Row> = {}): Row => ({
   id: idOf(n), version: '1.0.0', digest: DIGEST, says, note: null, made: ['Ella Winter', `INV-${n}`], test: runTest(n, over), ...(over.note !== undefined && { note: over.note }), ...(over.test !== undefined && { test: over.test }), ...(over.digest && { digest: over.digest }),
