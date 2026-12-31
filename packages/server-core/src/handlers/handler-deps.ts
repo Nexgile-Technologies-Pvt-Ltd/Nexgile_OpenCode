@@ -65,6 +65,8 @@ export interface HandlerDeps<
    * `cloud/desktop-cowork-specs.ts`). Absent: no host, or its own one (the cloud runner's).
    */
   coworkSpecs?: 'account'
+  /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
+  chatsToCloud?: 'account'
   /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */

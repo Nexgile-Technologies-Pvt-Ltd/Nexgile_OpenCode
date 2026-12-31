@@ -78,6 +78,14 @@ The app connects with a short-lived token for that one purpose, asked for on eve
 minute before it ends; the token is never written to disk or to the logs. Removing the workspace from your list
 (workspace menu, the bin icon) removes only this computer's entry: the workspace stays in Nexgile Cloud.
 
+## A chat that goes on in the cloud
+
+**Go on in the cloud** in the menu of a chat, and the button above it, send a chat of this computer to a cloud workspace,
+with its branch, the commits that are not pushed and the open changes. It is there when this computer is signed in, an
+organisation of the person has the switch `cloud.handoff` on, and the chat has a message. [Move a
+chat](../cloud/move-a-chat.md) says what goes along, what stays and how it is sent; [For the
+person](../cloud/move-a-chat.md#for-the-person) describes the panel.
+
 ## The Work items view
 
 **Work items** appears in the sidebar while the active workspace has the `nexgile-specs` source. Without a
@@ -199,7 +207,8 @@ sends it with the thread's words as they are then.
 
 Only statuses (In progress, In review, Blocked with its reason), pull request links and the comment at the
 end of a run (the thread's last summary, with values that look like secrets masked, at most 2,000 characters).
-Nothing from your code, diffs or chats is sent.
+Nothing from your code, diffs or chats is sent, unless you press **Go on in the cloud** for a chat: then what its panel
+lists is sent, and nothing else.
 
 ## Files and logs
 
@@ -207,6 +216,7 @@ Nothing from your code, diffs or chats is sent.
 |---|---|
 | `<CONFIG_DIR>/work-items-outbox.json` | Changes waiting to be sent: workspace, organisation, item key, status or pull request address, request id, times. No brief, comment or reason. Mode 0600; deleted at sign-out once empty. |
 | `<CONFIG_DIR>/work-items-runs.json` | The runs started here: item key and id, project, thread or spec task, the status the run last set, linked pull requests. No text. Mode 0600. |
+| `<CONFIG_DIR>/chat-moves/` | Chats that are on their way to a cloud workspace: for each a small record (workspaces, chat, size, how far it is) and the packed file until it is there. Mode 0600; both are deleted when the chat is there or was stopped. What arrived stands in the chat itself. |
 
 `CONFIG_DIR` is `~/.nexgile-opencode` unless `NEXGILE_CONFIG_DIR` is set. Tokens are kept only in the app's
 encrypted credential store.

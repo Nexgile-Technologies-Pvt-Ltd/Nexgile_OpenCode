@@ -1252,6 +1252,14 @@ export interface ElectronAPI {
   signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
+  /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */
+  getChatsToCloud(): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveOverview>
+  lookAtChatToCloud(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').ChatToCloudLook>
+  getChatToCloudTargets(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveTargets>
+  sendChatToCloud(request: import('@nexgile/shared/chat-moves/to-cloud').MoveRequest): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay>
+  goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
+  onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems(workspaceId: string, filter?: import('@nexgile/shared/cloud/work-items').WorkItemsListFilter): Promise<import('@nexgile/shared/cloud/work-items').WorkItemsListResult>

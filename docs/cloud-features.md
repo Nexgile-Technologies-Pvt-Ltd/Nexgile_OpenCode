@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1011 channels.
+1018 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 802 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 144 | |
+| Not offered | 151 | |
 
 ### Planned, by issue
 
@@ -103,8 +103,8 @@ Not offered:
 | Channel | Why |
 | --- | --- |
 | `sessions:runUtilityCompletion` | Nexgile Assist's Rewrite and Translate: Nexgile Assist is a macOS desktop helper for local workspaces, and the web app has none. |
-| `sessions:exportRemoteTransfer` | Sending a desktop session into a cloud workspace is HND-05's; the web app hides "Send to workspace". |
-| `sessions:importRemoteTransfer` | Sending a desktop session into a cloud workspace is HND-05's; the web app hides "Send to workspace". |
+| `sessions:exportRemoteTransfer` | Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
+| `sessions:importRemoteTransfer` | Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
 
 ### transfer
 
@@ -114,10 +114,10 @@ Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `transfer:start` | Moving a desktop session into a cloud workspace is HND-05's. |
-| `transfer:chunk` | Moving a desktop session into a cloud workspace is HND-05's. |
-| `transfer:commit` | Moving a desktop session into a cloud workspace is HND-05's. |
-| `transfer:abort` | Moving a desktop session into a cloud workspace is HND-05's. |
+| `transfer:start` | Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
+| `transfer:chunk` | Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
+| `transfer:commit` | Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
+| `transfer:abort` | Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |
 
 ### tasks
 
@@ -2130,6 +2130,22 @@ Not offered:
 | `cloudAccount:signIn` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
+
+### chatToCloud
+
+7 channels: 0 work, 7 not offered.
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `chatToCloud:getOverview` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:look` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:getTargets` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:send` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:goOn` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:stop` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
+| `chatToCloud:changed` | The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already. |
 
 ### workItems
 

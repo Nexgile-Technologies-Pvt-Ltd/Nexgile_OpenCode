@@ -92,6 +92,27 @@ others send within a moment. Other people added to the workspace work in it at t
 
 If the connection drops, the page reconnects by itself. What you typed stays in the message box.
 
+## Sending a chat from the desktop app
+
+A chat that began on your computer can go on in a workspace. This is new and is turned on for one organisation after the
+other; when yours has it, the desktop app shows it.
+
+1. In the desktop app, open the menu of the chat and press **Go on in the cloud**. The same button is above the chat. You
+   need to be signed in to Nexgile Cloud (**Settings > Account**).
+2. Choose where it goes: a workspace you may work in, those that have the chat's repository first, or a new one, which you
+   make in the browser.
+3. Look at what goes along: the chat with its files, the branch with the commits you did not push, and the changes you did
+   not commit. Files that Git ignores stay on your computer. If a key or a password is in what would go, you decide for
+   each one whether it is left out or sent.
+4. Press **Go on in the cloud**. You can close the panel, and the app: it goes on when you open it again.
+
+Nothing is pushed to your Git host. The chat works in a folder of its own, with the same commit and the same changes, and
+the agent is told where it is now and what is not there, such as a source that only your computer reaches. The chat on your
+computer stays and shows when it went and where; what you write there afterwards is not sent.
+
+A chat and what goes along with it can be up to 500 MB. Commits that the workspace has already are not sent, so choose one
+that has the repository.
+
 ## Limits
 
 These are the limits of the default plan. Your organisation's plan may differ; its **Settings > Usage and plan** page shows the

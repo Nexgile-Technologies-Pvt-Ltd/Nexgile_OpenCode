@@ -52,6 +52,9 @@ import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
 import { AnswerSourcePanel, type AnswerSource } from '@/components/answer-source/AnswerSourcePanel'
 import { attachedDocument, documentKind } from '@/components/answer-source/document-text'
+import { ChatToCloudPane } from '@/components/chat-to-cloud/ChatToCloudPane'
+import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
+import { useCanGoToCloud } from '@/hooks/useChatsToCloud'
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
 import { SaveAsArtifactProvider } from '@/components/artifacts/SaveAsArtifact'
@@ -344,8 +347,34 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     if (link instanceof HTMLElement && link.isConnected) link.focus({ preventScroll: true })
     else focusComposer()
   }, [focusComposer])
+  // Going on in the cloud (CLI-5), beside the transcript: it takes turns with the other panes too
+  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
+  const sessionMeta = sessionMetaMap.get(sessionId)
+  const [toCloudPane, setToCloudPane] = useAtom(chatToCloudPaneAtom)
+  const canGoToCloud = useCanGoToCloud(sessionMeta)
+  const toCloudOpen = toCloudPane === sessionId && canGoToCloud && !hideHeader
+  const closeToCloud = React.useCallback(() => {
+    setToCloudPane(null)
+    focusComposer()
+  }, [setToCloudPane, focusComposer])
+  React.useEffect(() => {
+    if (!toCloudOpen) return
+    closeBrowserDock()
+    closeSourceControl()
+    closeArtifactPanel()
+    setImagePreview(null)
+    setSpecPreview(null)
+    setPlanPreview(null)
+    setAnswerSource(null)
+  }, [toCloudOpen, closeBrowserDock, closeSourceControl, closeArtifactPanel])
   const otherSidePane = browserDockOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   React.useEffect(() => { if (otherSidePane) setAnswerSource(null) }, [otherSidePane])
+  // One that is opened after it takes its place
+  const otherPaneBefore = React.useRef(otherSidePane)
+  React.useEffect(() => {
+    if (otherSidePane && !otherPaneBefore.current && toCloudOpen) setToCloudPane(null)
+    otherPaneBefore.current = otherSidePane
+  }, [otherSidePane, toCloudOpen, setToCloudPane])
   const shownAnswerSource = answerSource?.sessionId === sessionId && !otherSidePane ? answerSource : null
 
   // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
@@ -358,7 +387,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
   // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
   // while it only says "No steps yet" it waits for the button.
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource || toCloudOpen
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
   const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
@@ -434,8 +463,6 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }, [sessionId, messagesLoaded, openPlanPreview])
 
   // Check if session exists in metadata (for loading state detection)
-  const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const sessionMeta = sessionMetaMap.get(sessionId)
 
   // Fallback: ensure messages are loaded when session is viewed
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
@@ -1024,6 +1051,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {/* The words of a document that a statement of an answer names, marked in the document */}
       {shownAnswerSource && (
         <AnswerSourcePanel key={shownAnswerSource.path} source={shownAnswerSource} onClose={closeAnswerSource} onOpenDocument={path => onOpenFile(path)} />
+      )}
+      {toCloudOpen && activeWorkspaceId && (
+        <ChatToCloudPane key={sessionId} sessionId={sessionId} workspaceId={activeWorkspaceId} isProcessing={turnProcessing} onClose={closeToCloud} />
       )}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}

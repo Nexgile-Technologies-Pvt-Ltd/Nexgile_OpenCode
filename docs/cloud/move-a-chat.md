@@ -4,6 +4,17 @@ A chat of the desktop app goes on in a cloud workspace, with everything that bel
 
 Task CLI-5 (#2374). The switch is `cloud.handoff`, off by default ([kill switches](../runbooks/kill-switches.md#cloudhandoff)). Limits are in [limits.md](limits.md#chats-that-move).
 
+## For the person
+
+**Go on in the cloud** is in the menu of a chat (above the chat, in the sidebar, and in the narrow window's menu) and a button in the chat's title row. It is there when this computer is signed in to Nexgile Cloud, one of the person's organisations has the switch on, the chat has a message, and the workspace is one of this computer. It opens a panel beside the chat:
+
+- **Where:** the workspaces in which the person may work, by organisation, those that have the chat's repository first. *New workspace at …* opens the page of the web app that makes one, with the repository chosen, because the desktop app's sign-in may not make workspaces. The panel asks every five seconds and chooses the new one as soon as it is there.
+- **What goes along:** the chat with its steps, pictures and files, each folder with its branch, commits and changed files, and what stays (ignored files, stashes, other repositories inside). A program, a source or a browser that is only on this computer is named here.
+- **Keys:** each one with its file and line, never with its value, and **Leave it out** or **Send it**. The button works once every one is decided.
+- **How far it is:** four steps, the megabytes that are sent, and **Stop**. The panel and the app can be closed: it goes on at the next start, with the parts that did not arrive yet.
+
+When the chat is there, it gets a card, *Went on in the cloud, 17:42 · Open there*, after the last message that both sides have. The chat stays and works on. It can be sent once more, which makes another chat in the cloud.
+
 ## The way of a chat
 
 1. **Look.** The desktop app reads the chat and its folder (`packages/server-core/src/chat-moves/send.ts`, `lookAtMove`): the branch, the commits that the Git host does not have, the changed files, what stays, and every key that it finds. Nothing leaves the computer for it, and nothing is written into the folder or its `.git`.
@@ -12,6 +23,8 @@ Task CLI-5 (#2374). The switch is `cloud.handoff`, off by default ([kill switche
 4. **Send.** `POST …/chat-moves` begins the move under a number that the app chose, `PUT …/parts/:part` sends parts of 5 MiB with their SHA-256, `POST …/finish` ends it. After a line that broke the same number answers which parts arrived, and only the others are sent.
 5. **Take.** The job `chat_moves.take` wakes the workspace, asks its runner for the chat (`chatMoves:take`), and the runner reads the file piece by piece over the internal listener (`apps/cloud-runner/src/chat-moves.ts`). It makes the folder first and the chat last (`packages/server-core/src/chat-moves/take.ts`).
 6. **Over.** What was sent is deleted from the storage as soon as the chat is there. A move that did not get there is deleted after a day (`chat_moves.sweep`).
+
+On the computer the engine `ChatsToCloud` (`packages/server-core/src/chat-moves/to-cloud.ts`) does steps 1 to 4 and waits for the rest. It keeps one record and one packed file for each move in `<CONFIG_DIR>/chat-moves` and deletes both at the end, sends three parts at a time, and tries again for up to 30 minutes when nobody answers. The window talks to it over `chatToCloud:*` (`packages/server-core/src/handlers/rpc/chat-to-cloud.ts`), which are local only: only the desktop app offers it (`deps.chatsToCloud`), and no browser and no cloud runner does.
 
 `GET …/chat-moves/:moveId` says how far a move is, and `DELETE` stops it. Once the workspace makes the chat it cannot be stopped any more (409 `being_taken`, then `chat_is_there`): the chat is there in a moment, and is deleted like every other one.
 

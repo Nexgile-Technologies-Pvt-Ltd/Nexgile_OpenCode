@@ -1938,6 +1938,10 @@ export class SessionManager implements ISessionManager {
     return moves.chatToMove.call(this, sessionId, workspaceId)
   }
 
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null {
+    return moves.foldersOfChat.call(this, sessionId, workspaceId)
+  }
+
   makeMovedChat(workspaceId: string, chat: NewChat, personId?: string): Promise<void> {
     return moves.makeMovedChat.call(this, workspaceId, chat, personId)
   }

@@ -169,14 +169,14 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:searchContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:export': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Returns the export to the tab; nothing is written on the person\'s computer.' },
   'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
-  'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
-  'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
+  'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
+  'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
 
-  // transfer (4): Desktop-to-workspace transfers wait for HND-05.
-  'transfer:start': { host: 'none', status: 'available', kind: 'invoke', note: 'Moving a desktop session into a cloud workspace is HND-05\'s.' },
-  'transfer:chunk': { host: 'none', status: 'available', kind: 'invoke', note: 'Moving a desktop session into a cloud workspace is HND-05\'s.' },
-  'transfer:commit': { host: 'none', status: 'available', kind: 'invoke', note: 'Moving a desktop session into a cloud workspace is HND-05\'s.' },
-  'transfer:abort': { host: 'none', status: 'available', kind: 'invoke', note: 'Moving a desktop session into a cloud workspace is HND-05\'s.' },
+  // transfer (4): chats of the desktop app that go to another server of its person.
+  'transfer:start': { host: 'none', status: 'available', kind: 'invoke', note: 'Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
+  'transfer:chunk': { host: 'none', status: 'available', kind: 'invoke', note: 'Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
+  'transfer:commit': { host: 'none', status: 'available', kind: 'invoke', note: 'Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
+  'transfer:abort': { host: 'none', status: 'available', kind: 'invoke', note: 'Parts of a large chat on its way to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
 
   // tasks (16): Conductor tasks and workflows.
   'tasks:validate': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
@@ -1340,6 +1340,15 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
   'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
   'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
+
+  // chatToCloud (7): a chat of the desktop app goes on in the cloud (CLI-5).
+  'chatToCloud:getOverview': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:getTargets': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:send': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:goOn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
+  'chatToCloud:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },
 
   // workItems (8): Work items on the desktop (HND-03).
   'workItems:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s Work items view (HND-03): runs items in this computer\'s projects; the web app has its own work item pages (SPC-10).' },

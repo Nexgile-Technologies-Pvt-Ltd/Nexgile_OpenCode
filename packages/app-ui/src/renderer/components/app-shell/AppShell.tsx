@@ -214,6 +214,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { PanelHeader } from "./PanelHeader"
 import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
+import { useWatchChatsToCloud } from "@/hooks/useChatsToCloud"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
 import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
@@ -852,6 +853,9 @@ function AppShellContent({
   const activeWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
   // Why the app has no workspace, in the host's words (the web host's Cowork before the first message)
   const noWorkspace = activeWorkspaceId ? undefined : withoutWorkspaceText()
+
+  // Chats of this computer that go on in the cloud (CLI-5)
+  useWatchChatsToCloud()
 
   // Send to Workspace dialog state (driven by sendToWorkspaceAtom set from SessionMenu/BatchSessionMenu)
   const sendToWorkspaceIds = useAtomValue(sendToWorkspaceAtom)

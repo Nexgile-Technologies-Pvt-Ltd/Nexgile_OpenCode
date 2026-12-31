@@ -253,6 +253,13 @@ export const CHANNEL_MAP = {
   listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
   signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),
+  getChatsToCloud: invoke(RPC_CHANNELS.chatToCloud.GET_OVERVIEW),
+  lookAtChatToCloud: invoke(RPC_CHANNELS.chatToCloud.LOOK),
+  getChatToCloudTargets: invoke(RPC_CHANNELS.chatToCloud.GET_TARGETS),
+  sendChatToCloud: invoke(RPC_CHANNELS.chatToCloud.SEND),
+  goOnWithChatToCloud: invoke(RPC_CHANNELS.chatToCloud.GO_ON),
+  stopChatToCloud: invoke(RPC_CHANNELS.chatToCloud.STOP),
+  onChatsToCloudChanged: listener(RPC_CHANNELS.chatToCloud.CHANGED),
 
   // Work items from Nexgile Cloud, run on this computer (HND-03)
   listWorkItems: invoke(RPC_CHANNELS.workItems.LIST),

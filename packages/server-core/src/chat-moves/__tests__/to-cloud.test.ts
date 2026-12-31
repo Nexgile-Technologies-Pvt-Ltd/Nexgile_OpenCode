@@ -4,10 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import type { ChatMoveMark, StoredMessage } from '@nexgile/core/types'
-import { CHAT_MOVE_LIMITS, ChatMoveAskRequest, ChatMoveBeginRequest, ChatMoveTargetsRequest, chatMoveParts, type ChatMove } from '@nexgile/platform-client'
+import { chatMoveParts } from '@nexgile/platform-client'
 import type { MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveOverview, MoveRequest, MoveStep, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CloudNotSignedInError } from '../../cloud/cloud-account'
@@ -15,6 +15,7 @@ import { CloudOAuthError } from '../../cloud/cloud-oauth'
 import { ChatIsBusyError, type ChatToMove } from '../../sessions/session-manager/moves'
 import { PackReader } from '../pack-file'
 import { ChatsToCloud, chatAddress, type ToCloudOptions } from '../to-cloud'
+import { FakeMovesCloud } from './fake-moves-cloud'
 import { commit, git, put, setUp, tearDown, world, type World } from './move-lib'
 
 setDefaultTimeout(30_000)
@@ -23,129 +24,9 @@ afterAll(tearDown)
 
 const ADDRESS = 'https://cloud.example.test'
 const ORG = '01a2273d-97a2-7000-9e62-918f72541c90'
-const SPACE = '01a2273d-97a2-7000-9e62-918f72541c91'
+const cloudOf = () => new FakeMovesCloud(ORG)
+const SPACE = cloudOf().workspaces[0]!.id
 const TARGET = { orgId: ORG, orgSlug: 'acme-dev', organisation: 'Acme Dev', workspaceId: SPACE, workspace: 'shop-demo' }
-
-interface Asked { method: string; path: string; status: number }
-type Problem = { status: number; code: string; reason?: string; retryAfter?: number } | 'cut'
-
-/** Nexgile Cloud with one workspace, for one person. */
-class Cloud {
-  moves = new Map<string, { move: ChatMove; parts: Map<number, Uint8Array> }>()
-  asked: Asked[] = []
-  /** Said once each, before anything else, to a request whose line matches. */
-  problems: Array<{ on: RegExp; problem: Problem; times: number }> = []
-  isOffline = false
-  starting = 0
-  /** How often it is asked before the workspace has the chat. */
-  takes = 2
-  failure: ChatMove['failure'] = null
-  has: string[] = []
-  isTaking = false
-  open = 0
-  mostOpen = 0
-
-  readonly fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
-    const url = new URL(String(input))
-    const method = init.method ?? 'GET'
-    const line = `${method} ${url.pathname}`
-    const say = (status: number, body: unknown, headers: Record<string, string> = {}) => {
-      this.asked.push({ method, path: url.pathname, status })
-      return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
-    }
-    const no = (status: number, code: string, reason?: string, retryAfter?: number) =>
-      say(status, { error: { code, message: code, requestId: 'r', ...(reason || retryAfter ? { details: { ...(reason ? { reason } : {}), ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}) } } : {}) } }, retryAfter ? { 'retry-after': String(retryAfter) } : {})
-    this.open++
-    this.mostOpen = Math.max(this.mostOpen, this.open)
-    try {
-      await Bun.sleep(1)
-      init.signal?.throwIfAborted()
-      if (this.isOffline) throw new TypeError('fetch failed')
-      const problem = this.problems.find(one => one.times > 0 && one.on.test(line))
-      if (problem) {
-        problem.times--
-        if (problem.problem === 'cut') throw new TypeError('socket closed')
-        return no(problem.problem.status, problem.problem.code, problem.problem.reason, problem.problem.retryAfter)
-      }
-      if (new Headers(init.headers).get('authorization') !== 'Bearer good') return no(401, 'unauthenticated')
-      const body = typeof init.body === 'string' ? JSON.parse(init.body) : null
-      if (line === `POST /api/v1/orgs/${ORG}/chat-moves/targets`) {
-        const { remotes } = ChatMoveTargetsRequest.parse(body)
-        expect(remotes.join()).not.toContain('secret')
-        const has = remotes.some(remote => remote.endsWith('origin.git'))
-        return say(200, { workspaces: [{ id: SPACE, name: 'shop-demo', state: 'stopped', hasRepository: has }], repository: has ? { id: SPACE, fullName: 'acme/shop demo' } : null, mayCreate: true })
-      }
-      const base = `/api/v1/orgs/${ORG}/workspaces/${SPACE}/chat-moves`
-      if (!url.pathname.startsWith(base)) return no(404, 'not_found')
-      const [id, what, number] = url.pathname.slice(base.length + 1).split('/')
-      if (method === 'POST' && id === 'ask') {
-        const { folders } = ChatMoveAskRequest.parse(body)
-        if (this.starting-- > 0) return say(200, { state: 'starting' })
-        return say(200, { state: 'ready', has: folders.map(folder => folder.commits.filter(sha => this.has.includes(sha))), known: folders.map(() => true), sources: [] })
-      }
-      if (method === 'POST' && !id) {
-        const begin = ChatMoveBeginRequest.parse(body)
-        const before = this.moves.get(begin.id)
-        if (before) return before.move.sizeBytes === begin.sizeBytes ? say(200, { move: before.move }) : no(409, 'conflict', 'other_move')
-        const move: ChatMove = {
-          id: begin.id, state: 'uploading', sizeBytes: begin.sizeBytes, partBytes: CHAT_MOVE_LIMITS.partBytes, parts: chatMoveParts(begin.sizeBytes), arrived: [], failure: null,
-          chatId: null, branchRenamed: false, differs: 0, createdAt: '2026-12-31T10:00:00.000Z', finishedAt: null,
-        }
-        this.moves.set(begin.id, { move, parts: new Map() })
-        return say(200, { move })
-      }
-      const one = this.moves.get(id!)
-      if (!one) return no(404, 'not_found')
-      const { move, parts } = one
-      if (method === 'PUT' && what === 'parts') {
-        const part = Number(number)
-        const bytes = new Uint8Array(await new Response(init.body as Blob).arrayBuffer())
-        if (move.state !== 'uploading') return no(409, 'conflict', 'not_uploading')
-        const expected = part < move.parts ? move.partBytes : move.sizeBytes - (move.parts - 1) * move.partBytes
-        if (part < 1 || part > move.parts || bytes.length !== expected) return no(400, 'bad_request', 'part_size')
-        if (createHash('sha256').update(bytes).digest('hex') !== url.searchParams.get('sha256')) return no(400, 'checksum_mismatch')
-        parts.set(part, bytes)
-        move.arrived = [...parts.keys()].sort((a, b) => a - b)
-        return say(200, { part, sizeBytes: bytes.length })
-      }
-      if (method === 'POST' && what === 'finish') {
-        if (move.state === 'failed') Object.assign(move, { state: 'taking', failure: null })
-        else if (move.state === 'uploading') {
-          if (move.arrived.length < move.parts) return no(409, 'conflict', 'parts_missing')
-          move.state = 'taking'
-        }
-        return say(200, { move })
-      }
-      if (method === 'GET') {
-        if (move.state === 'taking' && this.takes-- <= 0 && !this.isTaking) {
-          if (this.failure) Object.assign(move, { state: 'failed', failure: this.failure })
-          else Object.assign(move, { state: 'taken', chatId: '261231-brave-otter' })
-        }
-        return say(200, { move })
-      }
-      if (method === 'DELETE') {
-        if (move.state === 'taken') return no(409, 'conflict', 'chat_is_there')
-        if (this.isTaking) return no(409, 'conflict', 'being_taken')
-        Object.assign(move, { state: 'dropped' })
-        parts.clear()
-        return say(200, { move })
-      }
-      return no(404, 'not_found')
-    } finally {
-      this.open--
-    }
-  }) as typeof fetch
-
-  /** The file as it arrived. */
-  file(): Buffer {
-    const [one] = [...this.moves.values()].filter(({ parts }) => parts.size)
-    return Buffer.concat([...one!.parts].sort(([a], [b]) => a - b).map(([, bytes]) => bytes))
-  }
-
-  count(on: RegExp): number {
-    return this.asked.filter(({ method, path, status }) => on.test(`${method} ${path} ${status}`)).length
-  }
-}
 
 const open: ChatsToCloud[] = []
 afterEach(async () => {
@@ -153,7 +34,7 @@ afterEach(async () => {
 })
 
 interface Desk {
-  w: World; cloud: Cloud; chat: ChatToMove; marks: ChatMoveMark[]; said: MoveOverview[]; lines: string[]; folder: string
+  w: World; cloud: FakeMovesCloud; chat: ChatToMove; marks: ChatMoveMark[]; said: MoveOverview[]; lines: string[]; folder: string
   account: { address: string | null; token: () => Promise<string> }
   chats: { read: () => Promise<ChatToMove | null> }
   start(more?: Partial<ToCloudOptions>): ChatsToCloud
@@ -168,7 +49,7 @@ function desk(): Desk {
   appendFileSync(join(w.computer, 'README.md'), 'more\n')
   const chatFolder = join(w.dir, 'chat')
   mkdirSync(join(chatFolder, 'data'), { recursive: true })
-  const cloud = new Cloud()
+  const cloud = cloudOf()
   cloud.has = git(w.cloud, 'log', '--format=%H').trim().split('\n')
   const chat = {
     id: 'chat-1', name: 'Voucher', folder: chatFolder, settings: {}, workingDirectory: w.computer, additionalDirectories: [], moves: [], lacks: { sources: [], browser: false, computer: false },

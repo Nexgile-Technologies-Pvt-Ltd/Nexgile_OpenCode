@@ -46,11 +46,13 @@ import {
   MessageSquare,
   Pencil,
   RefreshCw,
+  ArrowUpToLine,
   Send,
   Tag,
   Trash2,
 } from 'lucide-react'
 
+import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { cn } from '@/lib/utils'
 import {
   Drawer,
@@ -150,6 +152,8 @@ export function CompactSessionMenu({
   trigger,
 }: CompactSessionMenuProps) {
   const { t } = useTranslation()
+  const canGoToCloud = useCanGoToCloud(item)
+  const openToCloud = useOpenChatToCloud()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -251,6 +255,7 @@ export function CompactSessionMenu({
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
+              onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -313,6 +318,7 @@ interface RootPaneProps {
   hasTransferTargets?: boolean
   onShowInfo?: () => void
   onSendToWorkspace?: () => void
+  onGoToCloud?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -346,6 +352,7 @@ function RootPane({
   hasTransferTargets,
   onShowInfo,
   onSendToWorkspace,
+  onGoToCloud,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -385,6 +392,7 @@ function RootPane({
       {hasTransferTargets && onSendToWorkspace && (
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
       )}
+      {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
 
       <Separator />
 

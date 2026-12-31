@@ -115,6 +115,13 @@ export async function makeMovedChat(this: SessionManager, workspaceId: string, c
   sessionLog.info(`[move] A chat came: ${chat.id} (${managed.messages.length} messages)`)
 }
 
+/** The folders in which a chat works; null when there is no such chat here. */
+export function foldersOfChat(this: SessionManager, sessionId: string, workspaceId: string): string[] | null {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.workspace.id !== workspaceId) return null
+  return [managed.workingDirectory, ...(managed.additionalDirectories ?? [])].filter(folder => folder !== undefined)
+}
+
 /** Whether a chat that came is there with everything. */
 export function hasMovedChat(this: SessionManager, sessionId: string): boolean {
   return (this.sessions.get(sessionId)?.moves?.length ?? 0) > 0

@@ -4,7 +4,7 @@
  *
  * Browser-safe: types only.
  */
-import type { KeyDecision } from './types.ts'
+import type { KeyDecision, MoveLook } from './types.ts'
 
 export interface MoveWorkspace {
   id: string
@@ -76,6 +76,9 @@ export type MoveProblem =
   /** What was sent is gone. */
   | 'too_late'
   | 'failed'
+
+/** What goes along, or why it can not. */
+export type ChatToCloudLook = MoveLook | { problem: MoveProblem }
 
 export interface MoveUnderWay {
   id: string

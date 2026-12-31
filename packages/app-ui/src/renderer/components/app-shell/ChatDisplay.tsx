@@ -104,6 +104,8 @@ import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { SourceSignInCard } from "./chat-display/SourceSignInCard"
 import { BudgetEndCard } from "./chat-display/BudgetEndCard"
+import { withMoveCards } from "@/components/chat-to-cloud/ChatMoveCard"
+import { placesOfMoves } from "@/components/chat-to-cloud/places"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useMayReact, useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
 import { ProcessingIndicator, statusParts } from "./chat-display/ProcessingIndicator"
@@ -1524,6 +1526,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     activePlanIndex >= 0 ? activePlanIndex : allTurns.length)
   const turns = allTurns.slice(startIndex)
   const hasMoreAbove = startIndex > 0
+  // Where the chat went on elsewhere, or came from (CLI-5)
+  const moveCards = placesOfMoves(session?.moves, session?.messages ?? [], turns, hasMoreAbove)
 
   // Per-prompt checkpoints (KR-107 Restore, KR-108 Revert): reloaded whenever the transcript or
   // the processing state changes, which is when a turn adds, reverts or drops one.
@@ -1869,7 +1873,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {!compactMode && hasUnrenderedLoadedMessages && <NoRenderableMessages />}
                   {/* Load more indicator - shown when there are older messages */}
                   {hasMoreAbove && <EarlierMessagesHint count={startIndex} />}
-                  {turns.map((turn, index) => {
+                  {withMoveCards(turns.map((turn, index) => {
                     // Compute turn key and check if it's a search match
                     const turnKey = getTurnKey(turn)
                     const isCurrentMatch = isSearchActive && validMatches[currentMatchIndex]?.turnId === turnKey
@@ -2229,7 +2233,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                       )}
                       </TurnFrame>
                     )
-                  })}
+                  }), moveCards)}
                     </div>
                     )}
                 </div>

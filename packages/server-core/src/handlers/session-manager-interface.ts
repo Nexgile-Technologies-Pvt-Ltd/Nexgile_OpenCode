@@ -542,6 +542,9 @@ export interface ISessionManager {
   /** CLI-5: reads a chat that goes on at another computer; null when there is none here. */
   chatToMove(sessionId: string, workspaceId: string): Promise<import('../sessions/session-manager/moves').ChatToMove | null>
 
+  /** The folders in which a chat works; null when there is no such chat here. */
+  foldersOfChat(sessionId: string, workspaceId: string): string[] | null
+
   /** Makes the chat that came from another computer; it shows once everything is written. */
   makeMovedChat(workspaceId: string, chat: import('../chat-moves/take').NewChat, personId?: string): Promise<void>
   hasMovedChat(sessionId: string): boolean

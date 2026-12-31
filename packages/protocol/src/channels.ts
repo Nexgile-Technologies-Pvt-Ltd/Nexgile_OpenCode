@@ -1675,6 +1675,26 @@ export const RPC_CHANNELS = {
     GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
   },
   /**
+   * A chat of this computer goes on in a cloud workspace (CLI-5: shared `chat-moves/to-cloud.ts`). Local only: the folder,
+   * its Git and the cloud account are on this computer.
+   */
+  chatToCloud: {
+    /** () → MoveOverview: whether it is offered, and the moves that are under way */
+    GET_OVERVIEW: 'chatToCloud:getOverview',
+    /** (workspaceId, sessionId) → MoveLook | { problem }: what goes along, without sending anything */
+    LOOK: 'chatToCloud:look',
+    /** (workspaceId, sessionId) → MoveTargets: the workspaces it can go to */
+    GET_TARGETS: 'chatToCloud:getTargets',
+    /** (MoveRequest) → MoveUnderWay */
+    SEND: 'chatToCloud:send',
+    /** (id) → MoveUnderWay | null: tries again where it stopped */
+    GO_ON: 'chatToCloud:goOn',
+    /** (id) → MoveUnderWay | null: null when nothing of it is left; otherwise the chat is there already */
+    STOP: 'chatToCloud:stop',
+    /** Push: the overview */
+    CHANGED: 'chatToCloud:changed',
+  },
+  /**
    * The desktop's Work items (HND-03, #435): the signed-in person's items from Nexgile Cloud through the workspace's
    * `nexgile-specs` source, and runs of them on this computer. Local only: the web app has its own work item pages.
    */
