@@ -169,7 +169,8 @@ function readControls({ y, sideMenu }: { y: number; sideMenu: string }): string[
     return middleOf(element) ?? (label ? middleOf(label) : null)
   }
   return [...document.querySelectorAll(CONTROLS)]
-    .filter(element => !element.closest(sideMenu) && !element.parentElement?.closest(CONTROLS))
+    // A message in the corner that came after `openStill` closed the others goes by itself: it is no part of the page
+    .filter(element => !element.closest(sideMenu) && !element.closest('[data-sonner-toast]') && !element.parentElement?.closest(CONTROLS))
     .filter(element => {
       const middle = middleOfField(element)
       return middle !== null && middle < y
