@@ -298,6 +298,11 @@ test.describe('Cowork on a phone', () => {
       })
     })
     await openRoute(page, inApp(org, workspace.id, route))
+    // A narrow window with a keyboard, or one at zoom 400 %: Tab leads into the page although nothing has the focus yet
+    await expect(page.getByTestId('project-chat-input')).toBeVisible()
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
     const say = async (words: string) => {
       const input = page.getByTestId('project-chat-input')
       await input.tap()
