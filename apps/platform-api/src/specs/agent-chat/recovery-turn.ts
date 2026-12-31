@@ -22,6 +22,7 @@ import { projectRepositories } from '../design-docs/coverage.ts'
 import { buildMap } from '../design-map/build.ts'
 import { answersOf, boxesOfParts } from '../design-map/from-code/propose.ts'
 import { readMap } from '../design-map/read.ts'
+import { placesInTree } from '../feature-designs/in-tree.ts'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import { promptPages } from '../recovery/branch-pages.ts'
 import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
@@ -289,6 +290,8 @@ async function designsPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPrompt
   const template = await projectTemplateText(tx, work.projectId, 'system-design-feature')
   const documents = await readDocuments(tx, work.runId)
   const isHere = new Set(own.map((f) => f.address))
+  const tree = await placesInTree(tx, work.projectId, documents)
+  const pageOf = ({ name, title }: { name: string; title: string }) => ({ title, address: featureAddress(name) })
   const p: DesignsPrompt = {
     isNew: work.isNew,
     area: from.name,
@@ -297,6 +300,8 @@ async function designsPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPrompt
       title: f.title,
       address: f.address,
       markdown: f.markdown,
+      above: tree.get(f.name)?.above ? pageOf(tree.get(f.name)!.above!) : null,
+      parts: (tree.get(f.name)?.parts ?? []).map(pageOf),
       flags: f.flags,
       design: { name: f.design.name },
       existing: f.design.doc && { id: f.design.doc.id, markdown: f.design.doc.markdown, ...(await decidedIn(tx, f.design.doc.id)) },

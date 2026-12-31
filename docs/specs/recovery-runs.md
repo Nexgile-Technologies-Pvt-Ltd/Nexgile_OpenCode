@@ -521,6 +521,8 @@ told which are missing. What was decided already is told to the agent as decided
 is away, the decisions with their reasons, and the files that somebody opens who changes the feature. What the feature says is not said again: the number of the criterion stands there. The sections are
 held to as those of [the pages](#the-pages-of-the-design) are, and those of the project's template of the scope Feature count when it has one.
 
+- A feature that has parts below it gets a design all the same. Beside each feature the answer reads which one stands above it and which are parts of it: the design of the whole says what its parts share and
+  how one leads to the next, links each, and tells the way of none.
 - A design that somebody wrote is not written again: it gets suggestions. What waits in it already, and what a person refused, is told to the agent.
 - A feature that somebody deleted meanwhile gets none, and one that somebody created or decided meanwhile is read as it is now.
 - The features of a large area do not fit into one answer: the next one goes on with those that are left. After three tries that brought nothing the row has failed, and the run goes on.

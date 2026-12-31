@@ -40,6 +40,7 @@ import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { withdrawSuggestion } from '../suggestions.ts'
 import { projectTemplateText, projectWritingStandard } from '../templates.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { placesInTree } from './in-tree.ts'
 import { DESIGN_UPDATE_KIND, readDesign, type DesignDocument } from './store.ts'
 
 /** What `onResult` needs from the time the prompt was built. */
@@ -180,12 +181,14 @@ export const designUpdateKind: AgentJobKind = {
     if (specs.length === 0 && !isFirst) throw new AgentJobTargetGone('spec_deleted')
     if (specs.length === 0 && repositories.length === 0 && !isPlanned) throw new AgentJobTargetGone('no_repository', 'no_repository')
     const [feature] = design.featureId
-      ? await tx.named('specs.feature_designs.feature_text')<{ title: string; markdown: string }>`select title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
+      ? await tx.named('specs.feature_designs.feature_text')<{ name: string; title: string; markdown: string }>`select name, title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
       : []
     if (isPlanned && !feature) throw new AgentJobTargetGone('document_deleted')
     // (a proposal is there in full depth alone: DPH-7)
     const isDeep = design.featureId !== null && (isPlanned || fullDepthOf(tx.orgId))
-    const deep = isDeep && feature && job.requestedBy ? { flags: await flagsOfDocument(tx, job.requestedBy, design.projectId, design.featureId!, feature.markdown), template: await deepTemplate(tx, design.projectId, isPlanned) } : undefined
+    const place = isDeep && feature ? (await placesInTree(tx, design.projectId)).get(feature.name) : undefined
+    const linkTo = ({ name, title }: { name: string; title: string }) => ({ title, address: featureAddress(name) })
+    const deep = isDeep && feature && job.requestedBy ? { above: place?.above ? linkTo(place.above) : null, below: (place?.parts ?? []).map(linkTo), flags: await flagsOfDocument(tx, job.requestedBy, design.projectId, design.featureId!, feature.markdown), template: await deepTemplate(tx, design.projectId, isPlanned) } : undefined
     const prompt = buildFeatureDesignPrompt({
       design: { file: posix.basename(fileOf(design)), title: design.title, scope: design.scope, markdown: design.markdown },
       feature: feature ?? null,

@@ -37,6 +37,7 @@ import { FULL_DEPTH_FLAG } from '../../full-depth.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { readJob } from '../../agent-jobs/store.ts'
+import { featureAddress } from '../../recovery/page-docs.ts'
 import { startFeatureDesigns } from '../env.ts'
 import { DESIGN_UPDATE_JOB } from '../finish.ts'
 import { FLAGS_SETTLED_JOB, settleInDesign, startSettled } from '../../flags/settled.ts'
@@ -970,6 +971,23 @@ describe('in full depth the design says first what nobody decided (DGN-3)', () =
     await finish(projectId, await aSpec(projectId, 'Guests', [feature], '# Design\n\nFor guests too.\n'))
     await settle()
     expect(await allOf(design.id)).not.toContain('Other words')
+  })
+
+  test('a part of a feature: the prompt names the one above it and its own parts as they stand in the tree now, no retired one and none of another project', async () => {
+    const { projectId, feature } = await aWrittenFeature()
+    const [above, part, retired] = [await aFeature(projectId, 'shopping', 'Shopping'), await aFeature(projectId, 'basket-lines', 'Lines of a basket'), await aFeature(projectId, 'old-basket', 'The old basket')]
+    const other = await aFeature(await aProject())
+    const names = new Map((await w.t.admin<Array<{ id: string; name: string; title: string }>>`select id, name, title from spec_documents where id = any(${`{${[above, part, retired, other].map((f) => f.id).join(',')}}`}::uuid[])`).map((f) => [f.id, `[${f.title}](${featureAddress(f.name)})`]))
+    await w.t.admin`update spec_documents set parent_id = ${above.id} where id = ${feature.id}`
+    await w.t.admin`update spec_documents set parent_id = ${feature.id} where id in (${part.id}, ${retired.id})`
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${retired.id}`
+    let prompt = ''
+    script = (p) => {
+      prompt = p
+      return { reply: answer(INSIDE) }
+    }
+    await asked(projectId, feature.id)
+    expect(prompt).toContain(`<untrusted_tree>\n- above it: ${names.get(above.id)}\n- a part of it: ${names.get(part.id)}\n</untrusted_tree>`)
   })
 
   test('with the switch off nothing of it is read or written', async () => {
