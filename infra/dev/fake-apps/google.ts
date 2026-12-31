@@ -75,6 +75,7 @@ export function createGoogle(around: Around): AppService {
     },
     state: () => ({ sign_in: identity.state(), ...Object.assign({}, ...google.apis.map(api => api.state())) }),
     signIns: () => identity.signIns(),
+    account: person => identity.account(person),
     guide: {
       follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS, ...SHEETS_FOLLOWS, ...DOCS_FOLLOWS, ...SLIDES_FOLLOWS, ...YOUTUBE_FOLLOWS],
       read: '2026-12-28',

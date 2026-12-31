@@ -14,7 +14,7 @@ import { wholeOf } from './files.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 
-const [SECOND, HOUR, DAY] = [1_000, 3_600_000, 86_400_000]
+const [SECOND, MINUTE, HOUR, DAY] = [1_000, 60_000, 3_600_000, 86_400_000]
 const MIB = 1024 * 1024
 type Asks = Pick<FunctionParts, 'ask'>
 type OfAccount = Pick<FunctionParts, 'ask' | 'me'>
@@ -155,15 +155,31 @@ function addressOf({ link, name }: AppFile): string {
 }
 /** A call waits so long for Instagram in all. What needs more is asked for by the next one. */
 const MOST_WAIT = 8 * SECOND
-/** Why Instagram cannot use a file that it has fetched. https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes */
+/**
+ * Why Instagram cannot use a file. https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes, and 2018008 for the picture of a
+ * message: https://developers.facebook.com/docs/messenger-platform/error-codes/
+ */
 const BROKEN: Readonly<Record<string, string>> = {
-  2207026: 'It does not take this form of a video. It wants MP4 or MOV with H.264 or HEVC and AAC.', 2207003: 'It took too long to fetch it.', 2207052: 'It could not fetch it from the address of this Runtime.',
-  2207053: 'It does not know why.', 2207057: 'The time of the cover lies outside of the video.', 2207020: 'What it had fetched is gone.',
+  2207026: 'It does not take this form of a video. It wants MP4 or MOV with H.264 or HEVC and AAC.', 2207003: 'It took too long to fetch it.', 2207052: 'It could not fetch it from the address of this Runtime, which everybody has to reach.',
+  2018008: 'It could not fetch it from the address of this Runtime, which everybody has to reach.', 2207053: 'It does not know why.', 2207057: 'The time of the cover lies outside of the video.', 2207020: 'What it had fetched is gone.',
 }
 const isWorkedOn = 'Instagram is still working on it, so nothing was posted yet.'
+/** "Try again", says the page of the others: this Runtime was away while Instagram wanted the file, for example, or Instagram itself had a fault. */
+const PASSES = ['2207001', '2207003', '2207020', '2207032', '2207052', '2207053', '2018008']
+/** For so long it is asked again. After that somebody has to look at it. */
+const MOST_PASSES = 3 * MINUTE
 
-/** `parts`: the containers of a row of pictures. `at`: since when the finished one may be out, because nobody has heard an answer. */
-interface Over { parts: string[]; whole?: string; at?: string; post?: string }
+/** `parts`: the containers of a row of pictures. `at`: since when the finished one may be out, because nobody has heard an answer. `fails`: since when Instagram says "try again". */
+interface Over { parts: string[]; whole?: string; at?: string; post?: string; fails?: string }
+/** Nothing has gone out, and in a moment it can go. `writeDown` gets since when. */
+async function onceMore({ now }: Pick<FunctionParts, 'now'>, code: string, fails: Json | undefined, writeDown: (fails: string) => Promise<void>): Promise<never> {
+  const since = isText(fails) ? fails : now().toISOString()
+  if (now().getTime() - Date.parse(since) >= MOST_PASSES) throw new NotDone(cannotUse(BROKEN[code] ?? 'It has a fault of its own. Try it again later.'))
+  await writeDown(since)
+  throw new NotReady(`Instagram could not get it ready, so nothing went out yet. ${BROKEN[code] ?? 'It has a fault of its own.'}`)
+}
+const cannotUse = (why: string): string => `Instagram cannot use this file, so nothing went out. ${why}`
+const codeOf = (value: Json): string => String((value as { error?: { error_subcode?: number } } | undefined)?.error?.error_subcode ?? '')
 
 /** The container of the whole post. It shows nothing to anybody, so it is made again when no answer comes. */
 async function container(parts: FunctionParts, own: string, over: Over, keep: () => Promise<void>): Promise<string> {
@@ -173,23 +189,28 @@ async function container(parts: FunctionParts, own: string, over: Over, keep: ()
   const shows = ((input.pictureTexts ?? []) as string[]).map((one) => (isText(one) ? one : undefined))
   const words = { ...(caption !== undefined && { caption }), ...(input.madeWithAi === true && { is_ai_generated: true }) }
   const make = async (body: Record<string, Json | undefined>): Promise<string> => {
-    const { value, refusal } = await maybe(sent(parts, 'POST', '/{of}/media', { at: 'publish', values: { of: own }, body: Object.fromEntries(Object.entries(body).filter((one): one is [string, Json] => one[1] !== undefined)), how: { prepares: true, mayRepeat: true, takes: [400], only: [NOT_READY] } }))
-    if (refusal) throw new NotReady(isWorkedOn)
+    const { value, refusal } = await maybe(sent(parts, 'POST', '/{of}/media', { at: 'publish', values: { of: own }, body: Object.fromEntries(Object.entries(body).filter((one): one is [string, Json] => one[1] !== undefined)), how: { prepares: true, mayRepeat: true, takes: [400], only: [NOT_READY, ...PASSES] } }))
+    if (refusal === NOT_READY) throw new NotReady(isWorkedOn)
+    if (refusal !== null) return onceMore(parts, refusal, over.fails, (fails) => (over.fails = fails, keep()))
     return said<{ id: string }>({ value }, ({ id }) => isText(id)).id
   }
   if (isText(input.video)) return make({ media_type: 'REELS', video_url: addressOf(file(input.video)), ...(isText(input.cover) && { cover_url: addressOf(file(input.cover)) }), share_to_feed: input.onlyReels !== true, ...words })
   if (pictures.length === 1) return make({ image_url: addressOf(file(pictures[0]!)), alt_text: shows[0], ...words })
   for (let index = over.parts.length; index < pictures.length; index++) {
     over.parts.push(await make({ image_url: addressOf(file(pictures[index]!)), alt_text: shows[index], is_carousel_item: true }))
+    delete over.fails
     await keep()
   }
   return make({ media_type: 'CAROUSEL', children: over.parts.join(','), ...words })
 }
 /** "The media is not ready for publishing, please wait for a moment" */
 const NOT_READY = '2207027'
-const maybe = async (asked: Promise<AskedAnswer>): Promise<{ value: Json; refusal: boolean }> => {
+/** "Temporary error publishing a container", when it is still there */
+const GONE = '2207008'
+/** `refusal`: with which code Instagram says that it is not possible yet. */
+const maybe = async (asked: Promise<AskedAnswer>): Promise<{ value: Json; refusal: string | null }> => {
   const { status, value } = await asked
-  return { value: value!, refusal: status === 400 }
+  return { value: value!, refusal: status === 400 ? codeOf(value!) : null }
 }
 
 async function writePost(parts: FunctionParts): Promise<JsonObject> {
@@ -209,19 +230,25 @@ async function writePost(parts: FunctionParts): Promise<JsonObject> {
       over = { parts: [] }
       await keep()
     } else if (state === 'ERROR') {
-      const [code] = /\d{7}/.exec(status ?? '') ?? []
-      throw new NotDone(`Instagram cannot use this file, so nothing was posted. ${BROKEN[code ?? ''] ?? `It says: ${squeezed(status ?? 'nothing')}`}`)
+      const [code = ''] = /\d{7}/.exec(status ?? '') ?? []
+      // what is broken stays broken, so the next try begins with a new one
+      if (PASSES.includes(code)) await onceMore(parts, code, over.fails, (fails) => (over = { parts: [], fails }, keep()))
+      throw new NotDone(cannotUse(BROKEN[code] ?? `It says: ${squeezed(status ?? 'nothing')}`))
     } else if (state === 'IN_PROGRESS') {
       const ms = Math.min(5 * SECOND, SECOND * 2 ** round++)
       if (ms > left) throw new NotReady(isWorkedOn)
       left -= ms
       await wait(ms)
     } else {
+      // it is ready, so the time for its files is over
+      if (over.at === undefined) delete over.fails
       // it is published once at most, so whoever has heard no answer can say it again
       over.at ??= now().toISOString()
       await keep()
-      const { value, refusal } = await maybe(sent(parts, 'POST', '/{of}/media_publish', { at: 'publish', values: { of: own }, body: { creation_id: over.whole }, how: { takes: [400], only: [NOT_READY] } }))
-      if (refusal) {
+      const { value, refusal } = await maybe(sent(parts, 'POST', '/{of}/media_publish', { at: 'publish', values: { of: own }, body: { creation_id: over.whole }, how: { takes: [400], only: [NOT_READY, ...PASSES, GONE] } }))
+      // the next try sees first what has become of it
+      if (refusal !== null && refusal !== NOT_READY) await onceMore(parts, refusal, over.fails, (fails) => (over.fails = fails, keep()))
+      if (refusal !== null) {
         const ms = Math.min(5 * SECOND, SECOND * 2 ** round++)
         if (ms > left) throw new NotReady(isWorkedOn)
         left -= ms
@@ -508,8 +535,9 @@ export const RUN: AppFunctions[string] = {
       if (left > 0) throw new NotYet('No answer came from Instagram, and the talk may not have a new message yet.', left)
     }
     const message: JsonObject = isText(input.text) ? { text: input.text } : { attachments: { type: 'image', payload: { url: addressOf(file(input.picture!)) } } }
-    await writeDown({ begunAt: begunAt ?? now().toISOString() })
-    const { value } = await sent(parts, 'POST', '/{of}/messages', { values: { of: own }, body: { recipient: { id: person }, message } })
+    await writeDown({ begunAt: begunAt ?? now().toISOString(), ...(isText(known?.fails) && { fails: known.fails }) })
+    const { value, refusal } = await maybe(sent(parts, 'POST', '/{of}/messages', { values: { of: own }, body: { recipient: { id: person }, message }, how: { takes: [400], only: PASSES } }))
+    if (refusal !== null) return onceMore(parts, refusal, known?.fails, (fails) => writeDown({ fails }))
     return { message: said<{ message_id: string }>({ value }, ({ message_id: id }) => isText(id)).message_id, person }
   },
 }

@@ -1,0 +1,27 @@
+id: comments-under-pictures
+title: Read new comments under our pictures
+description: Only those that we have not answered.
+object: comment-under-picture
+connection: instagram
+call: { action: read-comments, version: "1", limit: 50, values: { notAnswered: true } }
+input:
+  type: object
+  properties:
+    since: { type: string, title: Written since, format: date-time }
+  required: [since]
+output:
+  type: array
+  items:
+    type: object
+    properties:
+      comment: { type: string, title: Number of the comment }
+      text: { type: string, title: Text }
+      isOurs: { type: boolean, title: Your own account wrote it }
+      isHidden: { type: boolean, title: It is hidden }
+      link: { type: string, title: Address of the post, format: uri }
+    required: [comment, text, isOurs, link]
+  maxItems: 50
+state: approved
+source: { kind: service, ref: instagram, place: read-comments }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

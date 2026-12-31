@@ -265,8 +265,7 @@ export function createInstagram(around: Around): AppService {
 
   // ── A post ──────────────────────────────────────────────────
   /** "We cURL media used in publishing attempts, so the media must be hosted on a publicly accessible server": this copy fetches only from this machine. */
-  async function fetched(address: string): Promise<Uint8Array> {
-    const no = () => ofMedia(9004, 2207052, 'Media download failed', `The media could not be fetched from this uri: ${address.slice(0, 200)}`)
+  async function fetched(address: string, no: () => No = () => ofMedia(9004, 2207052, 'Media download failed', `The media could not be fetched from this uri: ${address.slice(0, 200)}`)): Promise<Uint8Array> {
     let url: URL
     try { url = new URL(address) } catch { throw no() }
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw no()
@@ -378,7 +377,7 @@ export function createInstagram(around: Around): AppService {
     const { text, attachments } = message
     if (attachments !== undefined) {
       if (text !== undefined || !isRecord(attachments) || attachments.type !== 'image' || !isRecord(attachments.payload)) throw wrong('Invalid attachments')
-      const bytes = await fetched(String(attachments.payload.url))
+      const bytes = await fetched(String(attachments.payload.url), () => new No(400, 100, '(#100) Failed to fetch the file from the url.', { subcode: 2018008 }))
       if (!sizeOfJpeg(bytes) && !isPng(bytes)) throw new No(400, 100, '(#100) Upload attachment failure.', { subcode: 2018047 })
       return { status: 200, body: { recipient_id: to, message_id: write(who.account.name, talk.other, '', now().getTime(), true, [{ type: 'image/jpeg', bytes: bytes.length }]).id } }
     }
@@ -643,6 +642,7 @@ export function createInstagram(around: Around): AppService {
         { what: 'Renewing an access before it is a day old', answer: '400', document: `${DOCS}/reference/refresh_access_token` },
         { what: 'A picture that is no JPEG, larger than 8 MiB, or narrower than 4:5 or wider than 1.91:1', answer: '400 with 36001, 36000 and 36003', document: `${DOCS}/instagram-graph-api/reference/error-codes` },
         { what: 'A picture at an address that nobody outside can open', answer: '400 with 9004 and 2207052', document: `${DOCS}/content-publishing` },
+        { what: 'The same for the picture of a message', answer: '400 with 100 and 2018008', document: 'https://developers.facebook.com/docs/messenger-platform/error-codes/' },
         { what: 'A text of more than 2,200 signs, 30 words with # or 20 names', answer: '400 with 36004, 100 and 2207040', document: `${DOCS}/instagram-graph-api/reference/ig-user/media` },
         { what: 'Making a post of a video that Instagram still works on', answer: '400 with 9007 and 2207027', document: `${DOCS}/content-publishing` },
         { what: 'More than 100 posts in 24 hours', answer: '400 with 9 and 2207042', document: `${DOCS}/content-publishing` },

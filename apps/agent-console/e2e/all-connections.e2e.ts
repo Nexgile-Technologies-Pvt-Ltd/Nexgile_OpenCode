@@ -57,7 +57,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
-  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string> }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
@@ -920,6 +920,47 @@ test('Microsoft 365 as a program: the form asks for the mailboxes, and agents re
   await remove(page, 'mails')
 })
 
+/** Those where the company registers an app of its own, and an administrator agrees over there in a browser: what an agent reads afterwards. */
+const AGREED: Record<string, [action: string, input: object]> = {
+  linkedin: ['find-pages-i-look-after', {}], x: ['read-mentions', {}], youtube: ['list-videos-of-channel', {}], instagram: ['list-posts', {}],
+}
+for (const [app, [action, input]] of Object.entries(AGREED)) {
+  test(`${app}: from the empty form to an account that somebody agreed with over there, a test and a first answer, in under three minutes`, async ({ context, bench }) => {
+    const { page, systems: { work }, reads, get } = await open(bench, context, 'tinworks', `connections/new-connection?kind=app&app=${app}`)
+    const began = Date.now()
+    const [form, name, [client, key]] = [main(page), `own-${app}`, work.apps[app]!]
+    await settled(page)
+    await field(page, 'Name of the connection').fill(name)
+    const ofArea = form.getByRole('radio', { name: 'One account for the area', exact: true })
+    if (await ofArea.count()) await ofArea.check()
+    // what has to be typed over there stands here to copy
+    await expect(form).toContainText(`${bench.address}/connect/callback`)
+    await field(page, 'Client ID, or application ID').fill(client)
+    await secret(page, 'Client secret').fill(key)
+    await form.getByText('More, which few need').click()
+    await field(page, 'Address of a made-up copy').fill(work.url)
+    await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+    await expectAccessible(page)
+    for (const width of [390, 320, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await nothingIsCut(page)
+    }
+    await confirm(page, 'Connect it')
+    await expect(main(page)).toContainText('No account is connected yet.')
+    await main(page).getByRole('link', { name: 'Connect an account' }).click()
+    await page.getByRole('button').click()
+    await page.getByRole(app === 'youtube' ? 'button' : 'link', { name: /Mia/ }).click()
+    await expect(main(page)).toContainText(/Adam Admin connected it on /)
+    await page.goto(`${bench.address}/areas/tinworks/connections/all/${name}`)
+    await testNow(page)
+    await expect(card(page, 'Test')).toContainText(`“${name}” works.`)
+    expect(((await reads(name, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
+    expect(Date.now() - began).toBeLessThan(180_000)
+    expect(JSON.stringify(await get(`connections/${name}`)) + (await page.content())).not.toContain(key)
+    await remove(page, name)
+  })
+}
+
 test('messages and dates: Discord and Calendly with a key, only into the channels of the form, and Slack as the bot that people know already', async ({ context, bench }) => {
   const { page, systems: { messages }, reads, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=discord')
   const form = async (app: string, name: string) => {
@@ -1037,6 +1078,7 @@ const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']):
   { app: 'notion', key: 'Token of a connection', read: ['find-pages', { words: 'Handbook' }] },
   { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
   { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
+  { app: 'instantly', key: 'API key', read: ['find-campaigns', { name: 'Spring' }] },
 ]
 for (const { app, key, fields, read: [action, input] } of WORK) {
   test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {

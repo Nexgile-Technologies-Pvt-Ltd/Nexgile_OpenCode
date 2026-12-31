@@ -1,0 +1,19 @@
+id: a-person-says-no
+title: A person does not want this answer, and it does not go out
+workflow: round
+input: { round: "2030-04-04", days: 1 }
+recorded:
+  - read: mentions
+    gave:
+      - { post: "102", text: "I read all evening with your lamp, and I love it.", link: "https://x.test/somebody/status/102" }
+  - { read: our-answers-on-x, gave: [] }
+  - { read: comments-under-videos, gave: [] }
+  - { read: comments-under-pictures, gave: [] }
+  - { read: messages-that-wait, gave: [] }
+  - { read: campaigns, gave: [] }
+answers:
+  - { step: x-answer, by: role:service-team, answer: no }
+expect:
+  result: ready
+  output: ["not is_missing(${output.page})"]
+  actions: [{ action: answer-on-x, times: 0 }, { action: answer-on-youtube, times: 0 }, { action: answer-on-instagram, times: 0 }]

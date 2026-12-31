@@ -1,0 +1,5 @@
+id: rule-link
+title: A draft with a link does not go out
+rule: gets-an-answer
+input: { kind: "question", answer: "Look at www.cheap-lamps.shop for more." }
+expect: { output: ["${output.gets} == 'a-look'"] }

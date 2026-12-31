@@ -251,7 +251,7 @@ describe('what the tests of a package ask a world for (docs/agents/tests.md)', (
     expect(Object.keys(urls)).toContain('todoist')
     const accounts = (body: unknown) => ask(`${url}/_dev/accounts`, 'POST', body)
     expect((await accounts({ system: 'todoist', account: 'mia' })).body).toMatchObject({ access_token: expect.any(String), refresh_token: expect.any(String), expires_in: 3600 })
-    for (const [body, says] of [[{ system: 'telegram', account: 'mia' }, 'gives no account here. These do: slack, microsoft, todoist'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
+    for (const [body, says] of [[{ system: 'telegram', account: 'mia' }, 'gives no account here. These do: slack, microsoft, google, todoist'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
       const { status, body: { error } } = await accounts(body)
       expect([status, error]).toEqual([400, expect.stringContaining(says)])
     }

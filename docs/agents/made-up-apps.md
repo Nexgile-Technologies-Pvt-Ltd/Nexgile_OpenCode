@@ -1876,6 +1876,7 @@ It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-p
 | Renewing an access before it is a day old | 400 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token) |
 | A picture that is no JPEG, larger than 8 MiB, or narrower than 4:5 or wider than 1.91:1 | 400 with 36001, 36000 and 36003 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes) |
 | A picture at an address that nobody outside can open | 400 with 9004 and 2207052 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
+| The same for the picture of a message | 400 with 100 and 2018008 | [developers.facebook.com](https://developers.facebook.com/docs/messenger-platform/error-codes/) |
 | A text of more than 2,200 signs, 30 words with # or 20 names | 400 with 36004, 100 and 2207040 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media) |
 | Making a post of a video that Instagram still works on | 400 with 9007 and 2207027 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |
 | More than 100 posts in 24 hours | 400 with 9 and 2207042 | [developers.facebook.com](https://developers.facebook.com/documentation/instagram-platform/content-publishing) |

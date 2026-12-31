@@ -1,0 +1,5 @@
+id: rule-account
+title: A draft that names an account does not go out
+rule: gets-an-answer
+input: { kind: "praise", answer: "Thank you! Also follow @somebody." }
+expect: { output: ["${output.gets} == 'a-look'"] }
